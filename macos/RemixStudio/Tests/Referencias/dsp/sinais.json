@@ -1,0 +1,30 @@
+{
+  "taxa": 44100,
+  "impulso": {
+    "amostras": 256,
+    "formula": "x[0] = 1"
+  },
+  "ruido": {
+    "amostras": 1024,
+    "formula": "numpy.random.default_rng(7).standard_normal(n), float64"
+  },
+  "varredura": {
+    "amostras": 1024,
+    "formula": "scipy.signal.chirp(t, f0=20, t1=t[-1], f1=20000, method='logarithmic'), t = arange(n)/sr"
+  },
+  "seno": {
+    "amostras": 512,
+    "formula": "10**(-20/20) * sin(2*pi*1000*arange(n)/sr)"
+  },
+  "vocal": {
+    "amostras": 2048,
+    "formula": "janela de maior energia entre 50 s e 60 s do stem vocals.wav sintético (PCM_16 -> float32 -> float64)"
+  },
+  "sha256": {
+    "impulso": "362a14fbd7bb688707c822da0304deaec1ca4e5880da46e876e87686b42131c0",
+    "ruido": "f19267a94da73edf133cf1f4b4829200284d14c3554345935366c469002052bb",
+    "varredura": "dc91f1e3f4f9221a94ee345d1ecac0d14f7d17c3459a31b334e9e9105e43206c",
+    "seno": "cce6bb3e0d98203f6315a865a90dc52cfa95c51d61aed795c699380450e4f862",
+    "vocal": "7dccfa54620ab778821b1d74fd0f7c66e2e81ad47cdc747ed9ac5c2aeb3841ab"
+  }
+}

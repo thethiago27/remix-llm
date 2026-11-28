@@ -1,0 +1,4330 @@
+{
+  "esquema": 1,
+  "ambiente": {
+    "python": "3.11.17",
+    "pacotes": {
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "librosa": "0.11.0",
+      "soxr": "1.1.0",
+      "pedalboard": "0.9.26",
+      "pyloudnorm": "0.2.0",
+      "soundfile": "0.14.0",
+      "demucs": "4.1.0",
+      "torch": "2.15.0",
+      "numba": "0.68.1",
+      "google-antigravity": "0.1.24",
+      "jsonschema": "4.26.0"
+    },
+    "libsndfile": "1.2.2",
+    "libsoxr": "0.1.3-14-ga66f3ee",
+    "plataforma": "Darwin 27.2.0 arm64"
+  },
+  "pesos_ggml": {
+    "arquivo": "ggml-model-htdemucs-4s-f16.bin",
+    "bytes": 83994361,
+    "sha256": "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064",
+    "esperado": {
+      "bytes": 83994361,
+      "sha256": "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064",
+      "origem": "Hugging Face (citado no design, seção de pesos)"
+    },
+    "confere_com_o_esperado": true,
+    "clone_do_demucs_cpp": "4edae497a114de1ccb17ac9b4a2b8fc0144714d7",
+    "checkpoint_de_entrada_sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
+  },
+  "desvios_e_observacoes": {
+    "desvios_da_spec": [
+      {
+        "tarefa": "2.3",
+        "spec": "sinal a 22.050 Hz (hash e RMS por compasso)",
+        "feito": "música sintética: só os 10 s iniciais do sinal em .npy (sinal_22050_inicio_10s.npy) mais o hash do sinal inteiro e o RMS em dB por compasso (etapas.energia); o sinal inteiro só existe nas músicas reais, em local",
+        "motivo": "o sinal inteiro tem 9,6 MB; o limite é 2 MB por arquivo"
+      },
+      {
+        "tarefa": "2.3",
+        "spec": "refazer a sequência de analisar() chamando as funções privadas na mesma ordem",
+        "feito": "roda o próprio analisar() com as funções privadas e as do librosa interceptadas no namespace de chamada; o que nenhuma função devolve (pontuação das 16 semicolcheias, correlações das 24 tonalidades, novidade por deslocamento, pico da autocorrelação, passo a passo do `fundamental`) é recomputado com as mesmas fórmulas e a captura falha se não bater com o resultado real; a análise sem nenhuma interceptação dá o mesmo JSON",
+        "motivo": "garante por construção que a sequência é a do Python"
+      },
+      {
+        "tarefa": "2.3",
+        "spec": "uma análise da música sintética",
+        "feito": "três variantes de stems: completa (vocals+bass+other), instrumental (base == harmonia, o ramo do UVR) e so-mix; arrays pesados só na completa",
+        "motivo": "cobrir os ramos do código que o HPSS reaproveitado e o ramo sem vocal exercitam"
+      },
+      {
+        "tarefa": "2.4",
+        "spec": "chops da música sintética por seção",
+        "feito": "dois trechos de 4 compassos (T1 = compassos 24-27, T2 = 8-11), não seções inteiras da análise; só T1 guarda o sinal a 22.050 Hz. Nas reais: as duas seções com mais voz, inteiras. `tocar`: 7 ajustes de afinação por sílaba (-12, -7, -2, 0, +3, +9, +14 semitons em torno da nota medida), 1 sílaba na sintética (0,2 s) e 3 nas reais (0,3 s)",
+        "motivo": "orçamento"
+      },
+      {
+        "tarefa": "2.5",
+        "spec": "2 s do vocal sintético passando por cada butter; esticamento sobre sinais de compasso",
+        "feito": "butter: impulso 256, ruído (semente 7) 1.024, varredura logarítmica 1.024, senoide de 1 kHz a -20 dBFS 512 e vocal sintético 2.048 amostras (46 ms), em float64; time_stretch e afinação com formantes: entradas estéreo de 0,1 s; efeitos: 0,15 s estéreo (L ruído semente 7 x0,25, R vocal); varreduras do LadderFilter e limiter: 0,3 s",
+        "motivo": "27 configurações de butter x 5 sinais x 2 filtros, 45 chamadas de time_stretch e 29 efeitos não cabem no orçamento com sinais longos"
+      },
+      {
+        "tarefa": "2.5",
+        "spec": "cada butter registrado em um render e uma análise",
+        "feito": "registrado durante a geração da música, uma análise e os renders de completo_house e completo_funk (o kit funk usa outros filtros). A análise não chama butter nenhuma vez. Dos cortes do passa-alta dos chops, que dependem de cada sílaba, entram os 3 primeiros distintos (foram 2)",
+        "motivo": "o corte dos chops varia a cada sílaba"
+      },
+      {
+        "tarefa": "2.6",
+        "spec": "primeiros 4.096 valores de standard_normal e random() para cada semente usada",
+        "feito": "4.096 valores (os dois métodos) para as 12 sementes fixas (1, 2, 3, 4, 7, 11, 12, 13, 14, 21, 22, 23); risers (sementes 100 a 163): 256 valores de standard_normal; supersaw (sementes 1000 + 10*nota + indice, notas 36-100, indices 0-3): 16 valores de random(); piano (sementes 7 + 10*nota + 31*indice): 256 valores de standard_normal; sementes 3, 7 e 100: SHA-256 de 1.000.000 valores. Mais o estado do PCG64 depois de semeado, para achar defeitos no SeedSequence",
+        "motivo": "centenas de sementes x 4.096 valores estouram o orçamento"
+      },
+      {
+        "tarefa": "2.6",
+        "spec": "nota_808 com três durações; tocar, nota_de_baixo, nota_slap, impacto e sirene",
+        "feito": "808: durações de 1.764, 4.410 e 11.025 amostras (0,04; 0,1 e 0,25 s), notas 28-39, longa e seca; baixo e slap: 6.615 amostras; tocar: 6.615 amostras, 5 casos (nota solta, tríade, tétrade, grave, agudo); impacto e sirene: 22.050 amostras",
+        "motivo": "a spec não fixa as durações; escolhidas para caber no orçamento"
+      },
+      {
+        "tarefa": "2.8",
+        "spec": "regras: 6 estilos x análises de referência x BPM alvo",
+        "feito": "versionado: duas análises (a sintética e a `analise_demo` dos pytest) x 6 estilos x 5 BPMs x 2 combinações de stems (todos e voz+other); as músicas reais ficam em local com as mesmas combinações. O corpus de validação tem 620 casos sobre cinco planos base, sorteados com semente fixa",
+        "motivo": "orçamento"
+      }
+    ],
+    "observacoes": [
+      "Para chroma_cqt, o estimate_tuning é chamado em librosa.core.constantq (e não em librosa.feature.spectral, como o exemplo do design diz); o tuning de cada chroma_cqt está em etapas.json (`tuning_dos_chroma_cqt`), em fração de bin com 36 bins por oitava (24 no croma do baixo).",
+      "remixer/analise.py não chama scipy.signal.butter; os filtros do Python estão em render, chops, instrumentos, sintese e na geração da música sintética (web._gerar_musica_demo).",
+      "O demucs 4.1.0 desta instalação carrega os pesos de safetensors do HuggingFace (adefossez/HTDemucs); o checkpoint legado .th que o convert-pth-to-ggml.py exige foi baixado da CDN do demucs para um TORCH_HOME temporário, conferido pelo prefixo do SHA-256 do nome e carregado com weights_only=True liberando só HTDemucs, fractions.Fraction e tipos de escalar e dtype do numpy. O resultado tem 83.994.361 bytes e SHA-256 72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064, iguais ao esperado.",
+      "Os pytest são 67 funções de teste e 72 itens coletados (5 vêm de parametrização em test_sprint3.py); os 72 passam.",
+      "O render completo do Python com o plano.json dos dois jobs de 27/11 reproduz o remix.wav (PCM_24) bit a bit e o arranjo.mid byte a byte; a análise refeita do Guess é idêntica à do cache de 27/11 e a do Hot & Sexy é idêntica à refeita na triagem.",
+      "O número de amostras de um MP3 decodificado pelo libsndfile é menor que `info.frames` dos metadados em 5.440 a 8.946 amostras nas quatro músicas; o Guess emite uma mensagem do libmpg123 ('dequantization failed') ao decodificar. Os dois valores estão em decodificacao.json (local).",
+      "Triagem de 28/11: o campo estimate_tuning_cents de m5_afinacao.json está 5 vezes maior que cents reais; m5 não tem script; os argumentos de m6 e m7 usados na rodada de novo foram reconstruídos das saídas; a mediana de SMR do Guess na tabela do design exclui o compasso sem voz (-34,7 dB); o bloco 0-7 de Hot & Sexy tem contraste_agudo 2,24, abaixo da faixa 3-8 citada. Ver triagem-2026-11-28/manifesto.json.",
+      "Linha de base de separação do Python (linha-de-base-python.json): `python -m demucs` usa por padrão o dispositivo MPS (GPU do Apple Silicon) quando não há CUDA; os 9,7 s (música sintética, 109 s) e 12,3 s (Guess, 143 s) são da GPU, não da CPU que o demucs.cpp vai usar. O phys_footprint dessas duas medições só vê o processo pai (23 MB); o rss_max_bytes é o do maior descendente. Comparar a Fase 6 com isso em mente.",
+      "Rodando de novo, a partir da cópia, os scripts da triagem (m1, m2, m2b, m3, m4, m6, m7), 12 dos 13 JSON saem idênticos aos originais (sem os campos de tempo); o 13º é analise_guess.json, que a triagem original não refez. Isso inclui m6 e m7, cujos argumentos foram reconstruídos das saídas: a reconstrução reproduziu os números originais.",
+      "A tarefa 1.2 foi tratada como satisfeita pelo commit que o usuário já tinha feito (fee6cd8), que não contém .env, .claude/settings.local.json nem .stems/."
+    ]
+  },
+  "commit_tarefa_1_2": "fee6cd8979ceddf2b62684effa4ed20c75b16c02",
+  "head_na_captura": "fee6cd8979ceddf2b62684effa4ed20c75b16c02",
+  "grupos_rodados": [
+    "musica",
+    "analise",
+    "chops",
+    "dsp",
+    "pcg_sintese",
+    "render",
+    "planejamento",
+    "linha_de_base"
+  ],
+  "nao_determinismo": {
+    "descricao": "Arquivos que mudaram entre duas execuções do script no mesmo ambiente. Deixam de ser comparados com tolerância zero.",
+    "arquivos": {}
+  },
+  "orcamento": {
+    "total_bytes": 19407663,
+    "maior_arquivo": "efeitos_saidas.npy",
+    "maior_bytes": 1428968,
+    "limite_arquivo": 2097152,
+    "limite_total": 26214400
+  },
+  "arquivos": {
+    "analise/sintetica-completa/analise.json": {
+      "sha256": "ce555864673f0bfb2efb5e8037bb359701bd352cbc15cf836969580a766e8561",
+      "bytes": 2703,
+      "origem": "json.dumps(analisar(...).para_dict(), ensure_ascii=False), igual ao que analisar_com_cache grava",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "stems": {
+        "vocal": "vocals.wav",
+        "base": "bass.wav",
+        "harmonia": "other.wav"
+      }
+    },
+    "analise/sintetica-completa/etapas.json": {
+      "sha256": "495b6d4ce29f2264ef1af692334c5c34443d040fb9b37f84977aa750f86f573e",
+      "bytes": 13228,
+      "origem": "captura/analise.py: intermediários de remixer.analise.analisar",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true
+    },
+    "analise/sintetica-completa/etapas/ataques_forca.npy": {
+      "sha256": "57ce9447b0067b67ace7e55d20e6ab321b4b34994984e169d48d1fd973605f8b",
+      "bytes": 2460,
+      "origem": "remixer.analise._ataques: força",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-completa/etapas/ataques_t.npy": {
+      "sha256": "ef26fe6ddb789c104ef8869a7522b0d6271c0d66090cf804ea83defbc13d4ce8",
+      "bytes": 4792,
+      "origem": "remixer.analise._ataques: instantes (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-completa/etapas/autocorrelacao.npy": {
+      "sha256": "b7d40e1d3b9c77c8c456111688470bd36f8066dfaf287ab4f7377b0a282da82a",
+      "bytes": 37608,
+      "origem": "librosa.autocorrelate(envelope centrado, hop 256)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        9370
+      ]
+    },
+    "analise/sintetica-completa/etapas/batidas_finais.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "remixer.analise._batidas: batidas devolvidas",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-completa/etapas/beats_chamada_1.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "librosa.beat.beat_track(units='time') chamada 1, tempos em s",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_cqt_acordes.npy": {
+      "sha256": "741b176f1f53165c4a231f01833a4025b5c2d63f3767e03cefa085503d49dba7",
+      "bytes": 225008,
+      "origem": "librosa.feature.chroma_cqt(fmin=C2, n_octaves=5)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        4685
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_cqt_baixo.npy": {
+      "sha256": "e5a6c197d3fc38c8755595b2969bdfe77e0de7ca0f6c7156f5333c95fec59b1c",
+      "bytes": 225008,
+      "origem": "librosa.feature.chroma_cqt(fmin=E1, n_octaves=3, bins_per_octave=24, norm=None)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        4685
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_cqt_hop128.npy": {
+      "sha256": "da63117445d5f1dd4d3b0dfe6d5028f20804f3d0b4776c550cb33355b86e4fce",
+      "bytes": 899648,
+      "origem": "librosa.feature.chroma_cqt(hop_length=128), usado no '1'",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        18740
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_cqt_mix.npy": {
+      "sha256": "cafaa74209880b7d6a81366d2194256652138397d21da1aed35c19e68c76ece9",
+      "bytes": 225008,
+      "origem": "librosa.feature.chroma_cqt(y, sr) do mix",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        4685
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_por_compasso_acordes.npy": {
+      "sha256": "629d8aeade5ca2466a96e1ac0069bc8c1ec8fdad2eb4ad492a5c090619e74dff",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt acordes)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/chroma_por_compasso_notas_baixo.npy": {
+      "sha256": "7eaed78f024309c0460213075443b7b4702339e2e6a864f0eac3a2c0022dd6b6",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt notas_baixo)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/correlacoes_das_24_tonalidades.npy": {
+      "sha256": "0d2d9be7f70d6604acd75681b717318f310c0a89df82d326cc9936d9554b440b",
+      "bytes": 320,
+      "origem": "np.corrcoef(croma médio, np.roll(perfil, t)): linha 0 maior, linha 1 menor, coluna = tônica",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        2,
+        12
+      ]
+    },
+    "analise/sintetica-completa/etapas/energia_db.npy": {
+      "sha256": "755c9028ad3960ab3a69f1dfdf3f49c4eaba6e987637218ca8a37d0449707d80",
+      "bytes": 552,
+      "origem": "remixer.analise._rms_db_por_compasso(y)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/features_por_compasso.npy": {
+      "sha256": "ddeee702c4d6c324a9e39d77675953ca915210fba2168424f995be2d40467c9d",
+      "bytes": 5428,
+      "origem": "remixer.analise._features_por_compasso (25 x compassos)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        25,
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/inicios_compasso.npy": {
+      "sha256": "2070dbbef42adbdc258b75c577483acbd937c5d516e99cfbd16aaf394a76e00f",
+      "bytes": 560,
+      "origem": "remixer.analise._grade_de_compassos",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        54
+      ]
+    },
+    "analise/sintetica-completa/etapas/matriz_das_frases.npy": {
+      "sha256": "f9ebd2401bd67f0b306a17195b82446956cef65638b78f3780fc2a45abba65db",
+      "bytes": 2936,
+      "origem": "remixer.analise._segmentar: matriz de frases escolhida",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        27,
+        13
+      ]
+    },
+    "analise/sintetica-completa/etapas/mfcc.npy": {
+      "sha256": "7275cdcdb0551656fd84bb3542d7cebf6e7038e8841729f3b2d14432e5d601f6",
+      "bytes": 243748,
+      "origem": "librosa.feature.mfcc(y, sr, n_mfcc=13)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        13,
+        4685
+      ]
+    },
+    "analise/sintetica-completa/etapas/onset_strength_0_hop512.npy": {
+      "sha256": "5ad19a397454e0d7d3f1aacccf6499e3135eacf6d4d930886c4c090e9b9e0974",
+      "bytes": 18868,
+      "origem": "librosa.onset.onset_strength {\"sr\": 22050, \"hop_length\": 512, \"aggregate\": \"<function median at 0x1087b2af0>\"}",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        4685
+      ]
+    },
+    "analise/sintetica-completa/etapas/onset_strength_1_hop256.npy": {
+      "sha256": "eb1773060e043512546c3bf6cb66d26b6feb01b7d88b72e72e4c3853866e9bb9",
+      "bytes": 37608,
+      "origem": "librosa.onset.onset_strength {\"sr\": 22050, \"hop_length\": 256}",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        9370
+      ]
+    },
+    "analise/sintetica-completa/etapas/onset_strength_2_hop64.npy": {
+      "sha256": "017cc5bc152805373649fedc673374e1aa31ea1680554385e318698234c8cf41",
+      "bytes": 150044,
+      "origem": "librosa.onset.onset_strength {\"sr\": 22050, \"hop_length\": 64}",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        37479
+      ]
+    },
+    "analise/sintetica-completa/etapas/onset_strength_3_hop128.npy": {
+      "sha256": "f98d212bc6fd8f7e434eaac94734219e30fa6dbf0591710a93e3aff4421fc384",
+      "bytes": 75088,
+      "origem": "librosa.onset.onset_strength {\"sr\": 22050, \"hop_length\": 128, \"fmax\": 200, \"n_mels\": 32}",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        18740
+      ]
+    },
+    "analise/sintetica-completa/etapas/presenca_vocal.npy": {
+      "sha256": "72e6a2a8edcff1f9c707e24e3e2885442e04f430b573e4aa831402adae6278bf",
+      "bytes": 552,
+      "origem": "remixer.analise._presenca_vocal (0/1 por compasso)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/rms_db_hpss_acordes.npy": {
+      "sha256": "36968fa3f4316403117b4e698786e7a5eff200100a5463e977d85c3a914d1509",
+      "bytes": 340,
+      "origem": "remixer.analise._rms_db_por_compasso(librosa.effects.harmonic(sinal, margin=3.0))",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/rms_db_hpss_base.npy": {
+      "sha256": "16d2f932633605c6b24edd87a776a359df1d242c5983531879d7ee1136fee839",
+      "bytes": 340,
+      "origem": "remixer.analise._rms_db_por_compasso(librosa.effects.harmonic(sinal, margin=3.0))",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-completa/etapas/semicolcheias.npy": {
+      "sha256": "25519cbf762ecf77290f989ac1d8b4e35e38d66141783289db31102e4e84ce84",
+      "bytes": 6968,
+      "origem": "remixer.analise._grade_de_semicolcheias: grade de semicolcheias (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        855
+      ]
+    },
+    "analise/sintetica-completa/etapas/sinal_22050_inicio_10s.npy": {
+      "sha256": "9fdee9e36309d2b1777baaa499546dea8ed1a12f2129412bd8e723159d8a0a95",
+      "bytes": 882128,
+      "origem": "librosa.load(mix, sr=22050, mono=True)[:n]",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        220500
+      ],
+      "amostras_do_total": 2398592
+    },
+    "analise/sintetica-instrumental/analise.json": {
+      "sha256": "4bbf244c2ed7d97f68cc115ef3a9d9090e6ad35e42cefb0c91b7acaf60e1221a",
+      "bytes": 2666,
+      "origem": "json.dumps(analisar(...).para_dict(), ensure_ascii=False), igual ao que analisar_com_cache grava",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "stems": {
+        "vocal": "vocals.wav",
+        "base": "instrumental.wav",
+        "harmonia": "instrumental.wav"
+      }
+    },
+    "analise/sintetica-instrumental/etapas.json": {
+      "sha256": "011e298117aaafa5880fd1d747c603c22cd35c3fc6dca5238fd2dd36f1c84f00",
+      "bytes": 13267,
+      "origem": "captura/analise.py: intermediários de remixer.analise.analisar",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true
+    },
+    "analise/sintetica-instrumental/etapas/ataques_forca.npy": {
+      "sha256": "57ce9447b0067b67ace7e55d20e6ab321b4b34994984e169d48d1fd973605f8b",
+      "bytes": 2460,
+      "origem": "remixer.analise._ataques: força",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/ataques_t.npy": {
+      "sha256": "ef26fe6ddb789c104ef8869a7522b0d6271c0d66090cf804ea83defbc13d4ce8",
+      "bytes": 4792,
+      "origem": "remixer.analise._ataques: instantes (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/batidas_finais.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "remixer.analise._batidas: batidas devolvidas",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/beats_chamada_1.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "librosa.beat.beat_track(units='time') chamada 1, tempos em s",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/chroma_por_compasso_acordes.npy": {
+      "sha256": "11ecc05ee9cc9fdb5c6e90505549ad75d4c355f3de81dbbc98fdbfd3fcfbbab6",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt acordes)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/chroma_por_compasso_notas_baixo.npy": {
+      "sha256": "9defe932c8de38a2e3704d212b04c1b67041c37664bd4a5c4bf4bca651b29dde",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt notas_baixo)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/correlacoes_das_24_tonalidades.npy": {
+      "sha256": "9c40052bf90390b8887d3e5469c02c993160e6430d8d69169befdcbff4df97c0",
+      "bytes": 320,
+      "origem": "np.corrcoef(croma médio, np.roll(perfil, t)): linha 0 maior, linha 1 menor, coluna = tônica",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        2,
+        12
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/energia_db.npy": {
+      "sha256": "755c9028ad3960ab3a69f1dfdf3f49c4eaba6e987637218ca8a37d0449707d80",
+      "bytes": 552,
+      "origem": "remixer.analise._rms_db_por_compasso(y)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/features_por_compasso.npy": {
+      "sha256": "ddeee702c4d6c324a9e39d77675953ca915210fba2168424f995be2d40467c9d",
+      "bytes": 5428,
+      "origem": "remixer.analise._features_por_compasso (25 x compassos)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        25,
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/inicios_compasso.npy": {
+      "sha256": "2070dbbef42adbdc258b75c577483acbd937c5d516e99cfbd16aaf394a76e00f",
+      "bytes": 560,
+      "origem": "remixer.analise._grade_de_compassos",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        54
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/matriz_das_frases.npy": {
+      "sha256": "f9ebd2401bd67f0b306a17195b82446956cef65638b78f3780fc2a45abba65db",
+      "bytes": 2936,
+      "origem": "remixer.analise._segmentar: matriz de frases escolhida",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        27,
+        13
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/presenca_vocal.npy": {
+      "sha256": "72e6a2a8edcff1f9c707e24e3e2885442e04f430b573e4aa831402adae6278bf",
+      "bytes": 552,
+      "origem": "remixer.analise._presenca_vocal (0/1 por compasso)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/rms_db_hpss_base.npy": {
+      "sha256": "5c4bf5f4e480844a5960155890da642dae647cff0198fbbc10ba38285c935cc2",
+      "bytes": 340,
+      "origem": "remixer.analise._rms_db_por_compasso(librosa.effects.harmonic(sinal, margin=3.0))",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-instrumental/etapas/semicolcheias.npy": {
+      "sha256": "25519cbf762ecf77290f989ac1d8b4e35e38d66141783289db31102e4e84ce84",
+      "bytes": 6968,
+      "origem": "remixer.analise._grade_de_semicolcheias: grade de semicolcheias (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        855
+      ]
+    },
+    "analise/sintetica-so-mix/analise.json": {
+      "sha256": "e8a7587120d624802036ea0f663c93e7fa64ad7a884f8e0a75397a3842fe322d",
+      "bytes": 2666,
+      "origem": "json.dumps(analisar(...).para_dict(), ensure_ascii=False), igual ao que analisar_com_cache grava",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "stems": {
+        "vocal": null,
+        "base": null,
+        "harmonia": null
+      }
+    },
+    "analise/sintetica-so-mix/etapas.json": {
+      "sha256": "dc75efcdeb09cae07bfa177c8c89b5e842770c223a5daaed6ac24d0333ae7018",
+      "bytes": 13224,
+      "origem": "captura/analise.py: intermediários de remixer.analise.analisar",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true
+    },
+    "analise/sintetica-so-mix/etapas/ataques_forca.npy": {
+      "sha256": "57ce9447b0067b67ace7e55d20e6ab321b4b34994984e169d48d1fd973605f8b",
+      "bytes": 2460,
+      "origem": "remixer.analise._ataques: força",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/ataques_t.npy": {
+      "sha256": "ef26fe6ddb789c104ef8869a7522b0d6271c0d66090cf804ea83defbc13d4ce8",
+      "bytes": 4792,
+      "origem": "remixer.analise._ataques: instantes (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        583
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/batidas_finais.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "remixer.analise._batidas: batidas devolvidas",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/beats_chamada_1.npy": {
+      "sha256": "ac25672e13eabd6044ce8a0ae1ae2181734804bb7e840c1a017ea012f870cb22",
+      "bytes": 1776,
+      "origem": "librosa.beat.beat_track(units='time') chamada 1, tempos em s",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        206
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/chroma_por_compasso_acordes.npy": {
+      "sha256": "52ebdd72ed2341c59d0900c61d9ed6a2b1e06bc4e54a0ea8376ef4da372fa66e",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt acordes)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/chroma_por_compasso_notas_baixo.npy": {
+      "sha256": "dff7dcf8762702ea76917e6f0946acad6443a6e48fc91591aa61f5f7abb45649",
+      "bytes": 2672,
+      "origem": "remixer.analise._agregar_por_compasso(chroma_cqt notas_baixo)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/correlacoes_das_24_tonalidades.npy": {
+      "sha256": "0d4261d5a25f0c0814188fce1d01e59328e61cf618645ec34ebdebd64096d4fc",
+      "bytes": 320,
+      "origem": "np.corrcoef(croma médio, np.roll(perfil, t)): linha 0 maior, linha 1 menor, coluna = tônica",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        2,
+        12
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/energia_db.npy": {
+      "sha256": "755c9028ad3960ab3a69f1dfdf3f49c4eaba6e987637218ca8a37d0449707d80",
+      "bytes": 552,
+      "origem": "remixer.analise._rms_db_por_compasso(y)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/features_por_compasso.npy": {
+      "sha256": "ddeee702c4d6c324a9e39d77675953ca915210fba2168424f995be2d40467c9d",
+      "bytes": 5428,
+      "origem": "remixer.analise._features_por_compasso (25 x compassos)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        25,
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/inicios_compasso.npy": {
+      "sha256": "2070dbbef42adbdc258b75c577483acbd937c5d516e99cfbd16aaf394a76e00f",
+      "bytes": 560,
+      "origem": "remixer.analise._grade_de_compassos",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        54
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/matriz_das_frases.npy": {
+      "sha256": "efd5bab4622c8d240117af14b71f20a8e5865e6809ebb8a3c04b73397c61e6c8",
+      "bytes": 2936,
+      "origem": "remixer.analise._segmentar: matriz de frases escolhida",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        27,
+        13
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/presenca_vocal.npy": {
+      "sha256": "89f0be1e6da3a9888d46b6264381655ae3852419af72af74ec8dd22a006f7c55",
+      "bytes": 552,
+      "origem": "remixer.analise._presenca_vocal (0/1 por compasso)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/rms_db_hpss_base.npy": {
+      "sha256": "e1fc1d0003400dd1d497ea4f38ac8ce6253b91ace5d2972eff44cb2b3ca9426c",
+      "bytes": 340,
+      "origem": "remixer.analise._rms_db_por_compasso(librosa.effects.harmonic(sinal, margin=3.0))",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        53
+      ]
+    },
+    "analise/sintetica-so-mix/etapas/semicolcheias.npy": {
+      "sha256": "25519cbf762ecf77290f989ac1d8b4e35e38d66141783289db31102e4e84ce84",
+      "bytes": 6968,
+      "origem": "remixer.analise._grade_de_semicolcheias: grade de semicolcheias (s)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "inicios_compasso",
+        "comparacao": "diferença absoluta",
+        "meta": "sintética: 1 ms; reais: mediana de 2 ms"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        855
+      ]
+    },
+    "chops/sintetica/T1/ataques.npy": {
+      "sha256": "29dc8c6e6e608853e5aaa4a491a1ff1f967d412d5772d6eacc88646f5a380f9e",
+      "bytes": 320,
+      "origem": "librosa.frames_to_samples(librosa.onset.onset_backtrack(picos, envelope), hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        24
+      ]
+    },
+    "chops/sintetica/T1/chops.json": {
+      "sha256": "a93d4072c8ccde39aa778d114c97e283dbc4cd8ee84991691e25ac0b701c11b9",
+      "bytes": 17954,
+      "origem": "remixer.chops.BancoDeSilabas",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true
+    },
+    "chops/sintetica/T1/envelope.npy": {
+      "sha256": "f0a2b102e1d469df518cdd27b958afad903ee8216134074539526ce808c79dd8",
+      "bytes": 2932,
+      "origem": "librosa.onset.onset_strength(mono, sr=22050, hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        701
+      ]
+    },
+    "chops/sintetica/T1/picos.npy": {
+      "sha256": "c34ee46968499f0874c878c24dbb0a8c69b67988d4eb16e2608781c546e11135",
+      "bytes": 320,
+      "origem": "librosa.onset.onset_detect(hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        24
+      ]
+    },
+    "chops/sintetica/T1/pyin_f0.npy": {
+      "sha256": "bde90d0501870b2205472732ac409c2b1c0079e451729a771fb90307aa9859a4",
+      "bytes": 11344,
+      "origem": "librosa.pyin(...)[0], NaN onde não vozeado",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T1/pyin_voiced.npy": {
+      "sha256": "19f7c4ba7c37b01a8b6a0e40623500aad72415304ea428adf6485abe168d49f8",
+      "bytes": 1530,
+      "origem": "librosa.pyin(...)[1]",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "|b1",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T1/pyin_voiced_prob.npy": {
+      "sha256": "b267ad3bca739be0439e0e00b5f5942d196f233c6ac45977a1da77b6d29cee32",
+      "bytes": 11344,
+      "origem": "librosa.pyin(...)[2]",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T1/sinal_22050.npy": {
+      "sha256": "eed75c5933b1a2a3ed7eac3c5b4dd0f4ba5ffcce4b6ad010c2b3bb12190bb464",
+      "bytes": 717552,
+      "origem": "librosa.resample(vocal.mean(axis=0), 44100->22050)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        179356
+      ]
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo55.npy": {
+      "sha256": "c7278b185cfcf33ffe78fc35b02e9043f24b0bd32cceb6ffa7134736b314f378",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 55, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo60.npy": {
+      "sha256": "2a7e209f199ffbc15eca9637e9fc3a68c604e832201bb92a131526568b8bf2cd",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 60, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo65.npy": {
+      "sha256": "bec3b0aa40e7b90da027718c96d610f2b9e362c42959930fd07b848b09b78978",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 65, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo67.npy": {
+      "sha256": "9537c047eac641595fd2e815b483bbdbecc8d530d2743d891af233f7b90c56a1",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 67, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo70.npy": {
+      "sha256": "d6e0f57d19bc2a52a96f57f4333a712608d84495358ca21ba0667ea738cf8e6d",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 70, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo76.npy": {
+      "sha256": "e2a2d130c8d013f0b6049fce89a4abc082212263bc7b5322185df056081485f6",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 76, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T1/tocar/tocar_s0_alvo81.npy": {
+      "sha256": "d55b306d3c500a28a62dd2ef0dcee2b625eb987e258ebd3ac982ce8196f855af",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 81, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/ataques.npy": {
+      "sha256": "e0e09f02c72d64581deb01be7b646c104396c1c24d8185279ba5e884258cf7fa",
+      "bytes": 272,
+      "origem": "librosa.frames_to_samples(librosa.onset.onset_backtrack(picos, envelope), hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        18
+      ]
+    },
+    "chops/sintetica/T2/chops.json": {
+      "sha256": "14087d1c140302b4b7181c4be9eb87940b6ae14a8ccc11a5a5e67cc58c687ac5",
+      "bytes": 14702,
+      "origem": "remixer.chops.BancoDeSilabas",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "seções, rótulos, acordes, baixo, tom",
+        "meta": "sintética: igualdade; reais: acordes e baixo iguais em 95% dos compassos, limites de seção em 90%, tom igual"
+      },
+      "versionado": true
+    },
+    "chops/sintetica/T2/envelope.npy": {
+      "sha256": "12dd65358ab78bb889cc3b4cb281a7c490837e6e2278ac00a6957bf68cd74f9d",
+      "bytes": 2932,
+      "origem": "librosa.onset.onset_strength(mono, sr=22050, hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        701
+      ]
+    },
+    "chops/sintetica/T2/picos.npy": {
+      "sha256": "6de3600cc9735fa9c656ec6d3412b155be398ca05b50e999bf198c206190b9c1",
+      "bytes": 272,
+      "origem": "librosa.onset.onset_detect(hop_length=256)",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        18
+      ]
+    },
+    "chops/sintetica/T2/pyin_f0.npy": {
+      "sha256": "6d270ab53c3b19d69e6e66a16b7d74b6f94686769038993f7d47b702e4f6b887",
+      "bytes": 11344,
+      "origem": "librosa.pyin(...)[0], NaN onde não vozeado",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T2/pyin_voiced.npy": {
+      "sha256": "36398dc781d4b38032c80852f43c3a73e313047057d359b6bf8f0fc656f27aac",
+      "bytes": 1530,
+      "origem": "librosa.pyin(...)[1]",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "|b1",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T2/pyin_voiced_prob.npy": {
+      "sha256": "6a9fad5fad77c72dc4944c85c63df2b35f8203f00d7b3838f66c104664b58771",
+      "bytes": 11344,
+      "origem": "librosa.pyin(...)[2]",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "cqt",
+        "comparacao": "erro relativo por quadro ou cents (CQT, croma, HPSS, pYIN)",
+        "meta": "1e-3 ou 1 cent"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        1402
+      ]
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo48.npy": {
+      "sha256": "771f7c5465231bfd3239fde90bfa591c0b74b628c46e626ef6e3e675bfd171d5",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 48, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo53.npy": {
+      "sha256": "6d1e9ab30ae41b6d2953afe78b036483d8e03a48d6b84979cfc5619a66468eea",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 53, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo58.npy": {
+      "sha256": "8f4862c9b2644cf21c0d94ec95d97ecce7719b63336dce1d5bc6fd178bb11214",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 58, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo60.npy": {
+      "sha256": "0e5630da17bf8fdb87b35e36ac2d706a9dee61758075173dda6d9825d2c78d1f",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 60, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo63.npy": {
+      "sha256": "22e61e1baad480ed90e9ec7cbc04bd30db00d462aaaac2aac260b962ac5b6b84",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 63, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo69.npy": {
+      "sha256": "fa77a59d64672dae86ab867d0014b10f67ac7120a10e440564b616b3fa58b7bd",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 69, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "chops/sintetica/T2/tocar/tocar_s0_alvo74.npy": {
+      "sha256": "f8ba6ec1e57bd1c76504df49d71200eb6a1c50cf736f3ff77a56763ce3a5afba",
+      "bytes": 70688,
+      "origem": "BancoDeSilabas.tocar(silaba 0, alvo 74, duracao 8820) -> (2, duracao) float32",
+      "grupo": "chops",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8820
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "dsp/afinacao_formantes.npy": {
+      "sha256": "b86ef16c1ae820cec5f28bc4faf069bd751584625b796fdf86784d2b9f42f801",
+      "bytes": 141248,
+      "origem": "pedalboard.time_stretch(vocal, stretch_factor=1.0, pitch_shift_in_semitones=s, preserve_formants=True)",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "rubberband",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": "medir; se não for bit a bit, 90"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        4,
+        2,
+        4410
+      ],
+      "semitons": [
+        -12.0,
+        -5.5,
+        0.0,
+        7.0
+      ],
+      "layout": "ajustes x canais x amostras"
+    },
+    "dsp/butter.json": {
+      "sha256": "03ec8fa796e1edc7171ebba94c8ffc64c05b81a9997f2483a8d27865d0d52123",
+      "bytes": 15685,
+      "origem": "captura/dsp.py: butter interceptado no namespace de cada módulo",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "filtros",
+        "comparacao": "erro relativo máximo, float64",
+        "meta": 1e-09
+      },
+      "versionado": true
+    },
+    "dsp/butter_sosfilt.npy": {
+      "sha256": "7ce92d55083de7329444fe72a28223eb8156d13c6b3914c1b160619f2c3d992f",
+      "bytes": 1050752,
+      "origem": "scipy.signal.sosfilt(butter(...), sinal), float64",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "filtros",
+        "comparacao": "erro relativo máximo, float64",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        27,
+        4864
+      ],
+      "layout": "configuracoes x (impulso|ruido|varredura|seno|vocal)"
+    },
+    "dsp/butter_sosfiltfilt.npy": {
+      "sha256": "7721dbc124fd55a740897eebe9dccd667947e2109e301c36acf7c21f46804923",
+      "bytes": 1050752,
+      "origem": "scipy.signal.sosfiltfilt(butter(...), sinal), float64",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "filtros",
+        "comparacao": "erro relativo máximo, float64",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        27,
+        4864
+      ],
+      "layout": "configuracoes x (impulso|ruido|varredura|seno|vocal)"
+    },
+    "dsp/efeitos.json": {
+      "sha256": "623a3d0fc558cbce228fcf6c71844669e5e9973e18e7ece8982b630e13f22d43",
+      "bytes": 6295,
+      "origem": "captura/dsp.py",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true
+    },
+    "dsp/efeitos_entrada.npy": {
+      "sha256": "2639633f586588ba7cd7fce480a63cdf5f90f96137eac53617bbe792f33515fc",
+      "bytes": 53048,
+      "origem": "estéreo: L ruído semente 7 x0,25; R vocal sintético com pico 0,5",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        6615
+      ],
+      "layout": "canais x amostras",
+      "taxa": 44100
+    },
+    "dsp/efeitos_saidas.npy": {
+      "sha256": "c186a16d75eaab41bcc0808149b2c93727e91dbb1ca25011756a5962f662abb2",
+      "bytes": 1428968,
+      "origem": "pedalboard.Pedalboard(cadeia)(entrada, 44100)",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        27,
+        2,
+        6615
+      ],
+      "layout": "efeitos x canais x amostras",
+      "taxa": 44100
+    },
+    "dsp/ladder.json": {
+      "sha256": "55b59f84cfc0e58b1512db776dd94de9c64b8baad1781657a7639799ee5ced66",
+      "bytes": 1013,
+      "origem": "captura/dsp.py",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true
+    },
+    "dsp/ladder_entrada.npy": {
+      "sha256": "1a61a3f6f24e560ca86f3f67f8efaf1ec5a65eb9f466733a2f0f200a1aa9bcff",
+      "bytes": 105968,
+      "origem": "estéreo de efeitos_entrada, 0,3 s",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        13230
+      ]
+    },
+    "dsp/ladder_saidas.npy": {
+      "sha256": "4ccf2bfcc3e23f278427424b306d161a9f59627a6664a9b9171da5cdd2f3aa67",
+      "bytes": 423488,
+      "origem": "remixer.render._varrer_filtro_com_cauda(audio, LadderFilter, ...)",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        4,
+        2,
+        13230
+      ],
+      "layout": "casos x canais x amostras"
+    },
+    "dsp/limiter_entrada.npy": {
+      "sha256": "4077a430a65fbe1cd1b9630367d417c063b7312114b66233001ae70b73dedc45",
+      "bytes": 105968,
+      "origem": "ruído semente 11 (L) e 12 (R) x1,2, float32",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        13230
+      ]
+    },
+    "dsp/limiter_saida.npy": {
+      "sha256": "22443c5ebf132c1f6c97916427947d195ddf8ecd954a9cb9d9ab63eed762d054",
+      "bytes": 105968,
+      "origem": "pedalboard.BrickwallLimiter(ceiling_db=-1, release_ms=80, lookahead_ms=5, true_peak=True)",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "efeitos",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": 60
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        13230
+      ]
+    },
+    "dsp/loudness.json": {
+      "sha256": "abfceee8b6bb1d90455c0021ed435296265506861b2ce43a2031730e865ccd28",
+      "bytes": 2866,
+      "origem": "pyloudnorm.Meter(44100).integrated_loudness",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "lufs",
+        "comparacao": "diferença absoluta (LU)",
+        "meta": 0.01
+      },
+      "versionado": true
+    },
+    "dsp/sinais.json": {
+      "sha256": "584d3511b99162c509216b803239b52ffbed29ecdbbe13c1426650b1b5925925",
+      "bytes": 1036,
+      "origem": "captura/dsp.py",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "dsp/sinais_entrada.npy": {
+      "sha256": "e085818b57ab429795ca9bb7e4a72d5e7c50cba10738fe1b4a16cbff352642f9",
+      "bytes": 39040,
+      "origem": "concatenação dos cinco sinais de teste, float64",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        4864
+      ],
+      "intervalos": {
+        "impulso": [
+          0,
+          256
+        ],
+        "ruido": [
+          256,
+          1280
+        ],
+        "varredura": [
+          1280,
+          2304
+        ],
+        "seno": [
+          2304,
+          2816
+        ],
+        "vocal": [
+          2816,
+          4864
+        ]
+      }
+    },
+    "dsp/time_stretch.json": {
+      "sha256": "524d29c01615068ac6798528df00755229973bc2c81b2b177e0856ed846ccfd1",
+      "bytes": 13086,
+      "origem": "captura/dsp.py",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "rubberband",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": "medir; se não for bit a bit, 90"
+      },
+      "versionado": true
+    },
+    "dsp/time_stretch_bateria.npy": {
+      "sha256": "c84a2b4c62059b78c174246894063cc20d44a13e62f27a5d77b0377ac756f0b6",
+      "bytes": 530888,
+      "origem": "pedalboard.time_stretch(trecho, 44100, stretch_factor, pitch_shift_in_semitones, **{'preserve_formants': False, 'transient_mode': 'crisp', 'transient_detector': 'percussive'})",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "rubberband",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": "medir; se não for bit a bit, 90"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        66345
+      ],
+      "layout": "canais x amostras concatenadas na ordem de time_stretch.json"
+    },
+    "dsp/time_stretch_entradas.npy": {
+      "sha256": "f7040522ed651e452bfe56e4a7ea037f63b35b11bc44d48f732c3ffcd61a483a",
+      "bytes": 105968,
+      "origem": "stems sintéticos a partir de 60 s, 0,1 s estéreo",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        3,
+        2,
+        4410
+      ],
+      "ordem": [
+        "vocal",
+        "bateria",
+        "outros"
+      ],
+      "layout": "stems x canais x amostras"
+    },
+    "dsp/time_stretch_outros.npy": {
+      "sha256": "fde21585c72c0544e600ea2163347af21a189a481c4751d99947cdfe5f9e1df8",
+      "bytes": 530888,
+      "origem": "pedalboard.time_stretch(trecho, 44100, stretch_factor, pitch_shift_in_semitones, **{'preserve_formants': False, 'transient_mode': 'mixed', 'use_long_fft_window': True})",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "rubberband",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": "medir; se não for bit a bit, 90"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        66345
+      ],
+      "layout": "canais x amostras concatenadas na ordem de time_stretch.json"
+    },
+    "dsp/time_stretch_vocal.npy": {
+      "sha256": "6d49c10e82c3192db4958b68ff854107b481cd76aed9311cbdae0df134139204",
+      "bytes": 530888,
+      "origem": "pedalboard.time_stretch(trecho, 44100, stretch_factor, pitch_shift_in_semitones, **{'preserve_formants': True, 'transient_mode': 'smooth', 'transient_detector': 'soft'})",
+      "grupo": "dsp",
+      "tolerancia": {
+        "tipo": "rubberband",
+        "comparacao": "SNR da diferença (dB)",
+        "meta": "medir; se não for bit a bit, 90"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        66345
+      ],
+      "layout": "canais x amostras concatenadas na ordem de time_stretch.json"
+    },
+    "linha-de-base-python.json": {
+      "sha256": "61d1a576a779ac2398792be826f2f0bf85efda5ff848df0d1d15cb6729cbea8a",
+      "bytes": 2308,
+      "origem": "captura/linha_de_base.py",
+      "grupo": "linha_de_base",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "informativo, sem asserção",
+        "meta": null
+      },
+      "versionado": true
+    },
+    "midi/compatibilidade_dos_planos_externos.json": {
+      "sha256": "7888fc255db26f833a4c164059708d33e4bc1795b39b7335e5fd9531275c3a82",
+      "bytes": 577,
+      "origem": "validar_plano de cada plano de exemplos/ e da GUI contra cada análise",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/completo_funk.mid": {
+      "sha256": "fbb718faa740fdc2d957bf1b6a0325392060b3f4fbbc94393ec1c2f0de1af6ec",
+      "bytes": 4559,
+      "origem": "remixer.midi.exportar_midi(completo_funk)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/completo_house.mid": {
+      "sha256": "0d95295552c0906c0bdc41c89f8bcf37e9e24ad53d42d7601e36ab40037a25a6",
+      "bytes": 4632,
+      "origem": "remixer.midi.exportar_midi(completo_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/exemplos_plano_garage__sintetica.mid": {
+      "sha256": "719087e99f0a70c0bff65ba4d3a0658a905ae825dad3f650896bb2ddc9b63137",
+      "bytes": 14864,
+      "origem": "remixer.midi.exportar_midi(exemplos_plano_garage__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/exemplos_plano_gerado_pelas_regras__sintetica.mid": {
+      "sha256": "81f4bfd5f7a2f5c6f00d58c566591d8a854e804cf7ed667df46139d63eac6fa0",
+      "bytes": 7781,
+      "origem": "remixer.midi.exportar_midi(exemplos_plano_gerado_pelas_regras__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/exemplos_plano_radio_brazilian_bass__sintetica.mid": {
+      "sha256": "e8b8d2af1db649d37da42be0793b5d5e6c033828e44ba798bf8ee1e2b5541fce",
+      "bytes": 19146,
+      "origem": "remixer.midi.exportar_midi(exemplos_plano_radio_brazilian_bass__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/exemplos_plano_telefone__sintetica.mid": {
+      "sha256": "1a67b88b8199b8e1b3618253512e724c2e89e1283e0faf4f18eb45fec7b43139",
+      "bytes": 9446,
+      "origem": "remixer.midi.exportar_midi(exemplos_plano_telefone__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/exemplos_plano_telefone_big_room__sintetica.mid": {
+      "sha256": "4c143388d0d66bbd800570c1a8f637681356e36173460d7fb0a7f1b9aa98186a",
+      "bytes": 15917,
+      "origem": "remixer.midi.exportar_midi(exemplos_plano_telefone_big_room__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/gui_e1358f4eed6c4985__sintetica.mid": {
+      "sha256": "ce8b071865b711994e7dabd76d1b8b21023f08fc87ac9fd2429b60b866776d44",
+      "bytes": 20478,
+      "origem": "remixer.midi.exportar_midi(gui_e1358f4eed6c4985__sintetica)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_big_room.mid": {
+      "sha256": "aa5f6011f37b0df37a131075b971229c5a602ed48840666f20941ed7f994138a",
+      "bytes": 15718,
+      "origem": "remixer.midi.exportar_midi(regras_big_room)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_brazilian_bass.mid": {
+      "sha256": "5829423b7908248e14f0f41ea9487060fb8593c17418ec33e4945aaffe867d76",
+      "bytes": 16742,
+      "origem": "remixer.midi.exportar_midi(regras_brazilian_bass)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_funk.mid": {
+      "sha256": "7c3f71d96078fe57ef8c4098e2bc0c9c67d961b8f538f2be9c5bf61a0373584b",
+      "bytes": 14230,
+      "origem": "remixer.midi.exportar_midi(regras_funk)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_garage.mid": {
+      "sha256": "170ef0e8a97c9a4e434aa59d0266476dbddbe06c69237d99194538c44b5a3edb",
+      "bytes": 11486,
+      "origem": "remixer.midi.exportar_midi(regras_garage)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_house.mid": {
+      "sha256": "647d3f32940ee60820c125cd3c96c35625b1717e7f5c001f5e1a62cef8416ac3",
+      "bytes": 7781,
+      "origem": "remixer.midi.exportar_midi(regras_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "midi/sintetica/regras_piano_house.mid": {
+      "sha256": "93d33d87c2e72114aeda4369a298e02222dc816d6cc82e34505f9d2b2180c56e",
+      "bytes": 22260,
+      "origem": "remixer.midi.exportar_midi(regras_piano_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "musica/musica.json": {
+      "sha256": "29ac7095288d1488b88804fd2ea4263700c053fc407b9e29b266fe7119356ed5",
+      "bytes": 9337,
+      "origem": "web._gerar_musica_demo, lido de volta com soundfile em int16",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "musica/trechos_bass.npy": {
+      "sha256": "20a779715d3508c0a975e578b993169ea37731b71d4cbeccf2e075af3a730e2d",
+      "bytes": 264728,
+      "origem": "web._gerar_musica_demo -> bass.wav, 3 trechos de 0,5 s em PCM_16 (inteiros de -32768 a 32767)",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        3,
+        22050
+      ],
+      "inicios_s": [
+        30.0,
+        60.0,
+        90.0
+      ],
+      "taxa": 44100
+    },
+    "musica/trechos_drums.npy": {
+      "sha256": "d370b54594b0a2e838de1050480de230ab7f219b817817dae946b3c066b25468",
+      "bytes": 264728,
+      "origem": "web._gerar_musica_demo -> drums.wav, 3 trechos de 0,5 s em PCM_16 (inteiros de -32768 a 32767)",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        3,
+        22050
+      ],
+      "inicios_s": [
+        30.0,
+        60.0,
+        90.0
+      ],
+      "taxa": 44100
+    },
+    "musica/trechos_mix.npy": {
+      "sha256": "c27dfca2e286ce1aae504bf21f60abdf067b8092fdb003a1218f759ea2ffd8f6",
+      "bytes": 264728,
+      "origem": "web._gerar_musica_demo -> musica_teste.wav, 3 trechos de 0,5 s em PCM_16 (inteiros de -32768 a 32767)",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        3,
+        22050
+      ],
+      "inicios_s": [
+        30.0,
+        60.0,
+        90.0
+      ],
+      "taxa": 44100
+    },
+    "musica/trechos_other.npy": {
+      "sha256": "fb68bc4eb46eb0531093e51efed2a6439a5e51c1d2cdd8524d7561c44d2f25f0",
+      "bytes": 264728,
+      "origem": "web._gerar_musica_demo -> other.wav, 3 trechos de 0,5 s em PCM_16 (inteiros de -32768 a 32767)",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        3,
+        22050
+      ],
+      "inicios_s": [
+        30.0,
+        60.0,
+        90.0
+      ],
+      "taxa": 44100
+    },
+    "musica/trechos_vocals.npy": {
+      "sha256": "34968161455288b5f80d5c5700b701b102f626f78b2a0a3e6cac172173ed675f",
+      "bytes": 264728,
+      "origem": "web._gerar_musica_demo -> vocals.wav, 3 trechos de 0,5 s em PCM_16 (inteiros de -32768 a 32767)",
+      "grupo": "musica",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        3,
+        22050
+      ],
+      "inicios_s": [
+        30.0,
+        60.0,
+        90.0
+      ],
+      "taxa": 44100
+    },
+    "pcg64/pcg64.json": {
+      "sha256": "bfbec66ddbb15176f91ae60e7ae3132bcd11bb85a1ba96d91c08665b5d4ac311",
+      "bytes": 2957,
+      "origem": "numpy.random.PCG64(semente).state",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "pcg64/piano_normal.npy": {
+      "sha256": "beecb01e3b2dba242416068410315466bf7ebf9ac569dc0ba7077fc9608c2dbe",
+      "bytes": 532608,
+      "origem": "default_rng(7 + round(midi*10) + 31*indice).standard_normal(256)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        260,
+        256
+      ],
+      "sementes": [
+        367,
+        398,
+        429,
+        460,
+        377,
+        408,
+        439,
+        470,
+        387,
+        418,
+        449,
+        480,
+        397,
+        428,
+        459,
+        490,
+        407,
+        438,
+        469,
+        500,
+        417,
+        448,
+        479,
+        510,
+        427,
+        458,
+        489,
+        520,
+        437,
+        468,
+        499,
+        530,
+        447,
+        478,
+        509,
+        540,
+        457,
+        488,
+        519,
+        550,
+        467,
+        498,
+        529,
+        560,
+        477,
+        508,
+        539,
+        570,
+        487,
+        518,
+        549,
+        580,
+        497,
+        528,
+        559,
+        590,
+        507,
+        538,
+        569,
+        600,
+        517,
+        548,
+        579,
+        610,
+        527,
+        558,
+        589,
+        620,
+        537,
+        568,
+        599,
+        630,
+        547,
+        578,
+        609,
+        640,
+        557,
+        588,
+        619,
+        650,
+        567,
+        598,
+        629,
+        660,
+        577,
+        608,
+        639,
+        670,
+        587,
+        618,
+        649,
+        680,
+        597,
+        628,
+        659,
+        690,
+        607,
+        638,
+        669,
+        700,
+        617,
+        648,
+        679,
+        710,
+        627,
+        658,
+        689,
+        720,
+        637,
+        668,
+        699,
+        730,
+        647,
+        678,
+        709,
+        740,
+        657,
+        688,
+        719,
+        750,
+        667,
+        698,
+        729,
+        760,
+        677,
+        708,
+        739,
+        770,
+        687,
+        718,
+        749,
+        780,
+        697,
+        728,
+        759,
+        790,
+        707,
+        738,
+        769,
+        800,
+        717,
+        748,
+        779,
+        810,
+        727,
+        758,
+        789,
+        820,
+        737,
+        768,
+        799,
+        830,
+        747,
+        778,
+        809,
+        840,
+        757,
+        788,
+        819,
+        850,
+        767,
+        798,
+        829,
+        860,
+        777,
+        808,
+        839,
+        870,
+        787,
+        818,
+        849,
+        880,
+        797,
+        828,
+        859,
+        890,
+        807,
+        838,
+        869,
+        900,
+        817,
+        848,
+        879,
+        910,
+        827,
+        858,
+        889,
+        920,
+        837,
+        868,
+        899,
+        930,
+        847,
+        878,
+        909,
+        940,
+        857,
+        888,
+        919,
+        950,
+        867,
+        898,
+        929,
+        960,
+        877,
+        908,
+        939,
+        970,
+        887,
+        918,
+        949,
+        980,
+        897,
+        928,
+        959,
+        990,
+        907,
+        938,
+        969,
+        1000,
+        917,
+        948,
+        979,
+        1010,
+        927,
+        958,
+        989,
+        1020,
+        937,
+        968,
+        999,
+        1030,
+        947,
+        978,
+        1009,
+        1040,
+        957,
+        988,
+        1019,
+        1050,
+        967,
+        998,
+        1029,
+        1060,
+        977,
+        1008,
+        1039,
+        1070,
+        987,
+        1018,
+        1049,
+        1080,
+        997,
+        1028,
+        1059,
+        1090,
+        1007,
+        1038,
+        1069,
+        1100
+      ],
+      "layout": "(nota, indice) x valores"
+    },
+    "pcg64/risers.npy": {
+      "sha256": "636df4f8769cfea39b04c99f8550be3c60f801e784bc3ec41aad7e730445dbb6",
+      "bytes": 131200,
+      "origem": "default_rng(s).standard_normal(256), s = 100..163 (ruido_branco dos risers)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        64,
+        256
+      ],
+      "sementes": [
+        100,
+        163
+      ],
+      "layout": "sementes x valores"
+    },
+    "pcg64/sementes_fixas.npy": {
+      "sha256": "a305bd8724a32340e0613838d2566e1e4af1c8add66fbaf8f75d5a3dbf6b2d1f",
+      "bytes": 786560,
+      "origem": "numpy.random.default_rng(semente).standard_normal(4096) e .random(4096)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        2,
+        4096
+      ],
+      "sementes": [
+        1,
+        2,
+        3,
+        4,
+        7,
+        11,
+        12,
+        13,
+        14,
+        21,
+        22,
+        23
+      ],
+      "layout": "sementes x (standard_normal|random) x 4096"
+    },
+    "pcg64/supersaw_random.npy": {
+      "sha256": "119bf7bd9625de9ca14862df8eee5561ca15f3f19c24369a8aee66f31559adcb",
+      "bytes": 33408,
+      "origem": "default_rng(1000 + int(midi*10) + indice).random(16)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        260,
+        16
+      ],
+      "sementes": [
+        1360,
+        1361,
+        1362,
+        1363,
+        1370,
+        1371,
+        1372,
+        1373,
+        1380,
+        1381,
+        1382,
+        1383,
+        1390,
+        1391,
+        1392,
+        1393,
+        1400,
+        1401,
+        1402,
+        1403,
+        1410,
+        1411,
+        1412,
+        1413,
+        1420,
+        1421,
+        1422,
+        1423,
+        1430,
+        1431,
+        1432,
+        1433,
+        1440,
+        1441,
+        1442,
+        1443,
+        1450,
+        1451,
+        1452,
+        1453,
+        1460,
+        1461,
+        1462,
+        1463,
+        1470,
+        1471,
+        1472,
+        1473,
+        1480,
+        1481,
+        1482,
+        1483,
+        1490,
+        1491,
+        1492,
+        1493,
+        1500,
+        1501,
+        1502,
+        1503,
+        1510,
+        1511,
+        1512,
+        1513,
+        1520,
+        1521,
+        1522,
+        1523,
+        1530,
+        1531,
+        1532,
+        1533,
+        1540,
+        1541,
+        1542,
+        1543,
+        1550,
+        1551,
+        1552,
+        1553,
+        1560,
+        1561,
+        1562,
+        1563,
+        1570,
+        1571,
+        1572,
+        1573,
+        1580,
+        1581,
+        1582,
+        1583,
+        1590,
+        1591,
+        1592,
+        1593,
+        1600,
+        1601,
+        1602,
+        1603,
+        1610,
+        1611,
+        1612,
+        1613,
+        1620,
+        1621,
+        1622,
+        1623,
+        1630,
+        1631,
+        1632,
+        1633,
+        1640,
+        1641,
+        1642,
+        1643,
+        1650,
+        1651,
+        1652,
+        1653,
+        1660,
+        1661,
+        1662,
+        1663,
+        1670,
+        1671,
+        1672,
+        1673,
+        1680,
+        1681,
+        1682,
+        1683,
+        1690,
+        1691,
+        1692,
+        1693,
+        1700,
+        1701,
+        1702,
+        1703,
+        1710,
+        1711,
+        1712,
+        1713,
+        1720,
+        1721,
+        1722,
+        1723,
+        1730,
+        1731,
+        1732,
+        1733,
+        1740,
+        1741,
+        1742,
+        1743,
+        1750,
+        1751,
+        1752,
+        1753,
+        1760,
+        1761,
+        1762,
+        1763,
+        1770,
+        1771,
+        1772,
+        1773,
+        1780,
+        1781,
+        1782,
+        1783,
+        1790,
+        1791,
+        1792,
+        1793,
+        1800,
+        1801,
+        1802,
+        1803,
+        1810,
+        1811,
+        1812,
+        1813,
+        1820,
+        1821,
+        1822,
+        1823,
+        1830,
+        1831,
+        1832,
+        1833,
+        1840,
+        1841,
+        1842,
+        1843,
+        1850,
+        1851,
+        1852,
+        1853,
+        1860,
+        1861,
+        1862,
+        1863,
+        1870,
+        1871,
+        1872,
+        1873,
+        1880,
+        1881,
+        1882,
+        1883,
+        1890,
+        1891,
+        1892,
+        1893,
+        1900,
+        1901,
+        1902,
+        1903,
+        1910,
+        1911,
+        1912,
+        1913,
+        1920,
+        1921,
+        1922,
+        1923,
+        1930,
+        1931,
+        1932,
+        1933,
+        1940,
+        1941,
+        1942,
+        1943,
+        1950,
+        1951,
+        1952,
+        1953,
+        1960,
+        1961,
+        1962,
+        1963,
+        1970,
+        1971,
+        1972,
+        1973,
+        1980,
+        1981,
+        1982,
+        1983,
+        1990,
+        1991,
+        1992,
+        1993,
+        2000,
+        2001,
+        2002,
+        2003
+      ],
+      "layout": "(nota, indice) x valores; nota 36..100 e indice 0..3, nota varia mais devagar"
+    },
+    "planejamento/analise_demo.json": {
+      "sha256": "ab8e2c828adaadbb6596f9f9e0fadb9790513b61cf71810c335e890465c913f3",
+      "bytes": 995,
+      "origem": "tests/test_antigravity.py::analise_demo",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "planejamento/helpers.json": {
+      "sha256": "2f0132729dfef85b955ab90519d6bc49790fc261269111a26ee9efaafb56f14f",
+      "bytes": 21392,
+      "origem": "remixer.planejamento.antigravity._extrair_json_texto, web.montar_pedido, dominio.classe_da_nota/camelot/filtrar_secoes, separacao._chave_cache",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "planejamento/regras.jsonl": {
+      "sha256": "8bda9ae691314fe4b03a143216fc99a92fd81b7d754100dfe6f2040ab0420bee",
+      "bytes": 315836,
+      "origem": "PlanejadorPorRegras(bpm_alvo, estilo).planejar(analise, '', stems)",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true,
+      "linhas": 120
+    },
+    "planejamento/schema_e_resumo.jsonl": {
+      "sha256": "943e33cc35218170ba40742992a5a5d4f70fc94747954e4c4b9da65a16c21290",
+      "bytes": 175020,
+      "origem": "json.dumps(schema_para_analise(...), indent=2) e json.dumps(resumo_para_llm(...), indent=2)",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true,
+      "linhas": 12
+    },
+    "planejamento/sintetica/prompts.json": {
+      "sha256": "5876e82d46ea736c3a7d619e215150ac1a02badbe8adf7f79134105b2d9da32a",
+      "bytes": 103761,
+      "origem": "PlanejadorAntigravity.planejar/revisar com agente_factory falso",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "planejamento/validacao_bases.json": {
+      "sha256": "41e915f316ee6824e556942d839a0f6aea156221d3f713a3d0711a22ec991821",
+      "bytes": 41320,
+      "origem": "captura/planejamento.py: planos base do corpus de validação",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "planejamento/validacao_corpus.jsonl": {
+      "sha256": "ddcc3b9d0414fe4d17e6237f5bbedd65cc09e2cc09b0af486a2cb0736c640c69",
+      "bytes": 232421,
+      "origem": "remixer.validacao.validar_plano(plano_base + mutações, analise, stems)",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true,
+      "linhas": 620,
+      "semente": 20261128,
+      "valores_ruins": 72
+    },
+    "planejamento/validacao_corpus_resumo.json": {
+      "sha256": "54693a20b381fb51428c1c20178f5f349e73d5b8f1be813a5915f1abaa32e093",
+      "bytes": 57,
+      "origem": "captura/planejamento.py",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "informativo, sem asserção",
+        "meta": null
+      },
+      "versionado": true
+    },
+    "render/sintetica/completo_funk.json": {
+      "sha256": "bde7adde5746fac145014c645a044c7ea4807a052a616994119e47eefd8c2435",
+      "bytes": 9032,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (completo_funk)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/completo_house.json": {
+      "sha256": "4062247db09687303e86ff9dddb715ec7ef7e4d0927cdee6e0b5882c19705ed4",
+      "bytes": 11851,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (completo_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_big_room.json": {
+      "sha256": "107c14388107169ae3c37c385878d42a3ae644ec5d42003bebae5313ad1907a0",
+      "bytes": 15665,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_big_room)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_brazilian_bass.json": {
+      "sha256": "d999a64c6601741a978acbb10be86dc6570022d84b395424a5ccb7bb6a824aaa",
+      "bytes": 16293,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_brazilian_bass)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_funk.json": {
+      "sha256": "a8eec5e8ed7fdee5e292bcce5986898a297ea665915802f038b99f3e35af8ff8",
+      "bytes": 15195,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_funk)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_garage.json": {
+      "sha256": "2b48f0c4760fd886c5ff1a2e3c33d20f0fe3ccd225bf69932b470b6aac723fe1",
+      "bytes": 13841,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_garage)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_house.json": {
+      "sha256": "5818ad3fc034582d1ba5f2af0c800227ddaa9d903dcec1a04e03d107df301e37",
+      "bytes": 14315,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "render/sintetica/regras_piano_house.json": {
+      "sha256": "90fb3c13959377596ff9182401e1c21716f0c1bc1728609e733f95421d5a4ee0",
+      "bytes": 15126,
+      "origem": "remixer.render.Renderizador.renderizar_com_buses + critica.analisar_render (regras_piano_house)",
+      "grupo": "render",
+      "tolerancia": {
+        "tipo": "render_lufs",
+        "comparacao": "diferença absoluta (LU), por seção e por bus",
+        "meta": 0.2
+      },
+      "versionado": true
+    },
+    "sintese/baixo_e_slap.npy": {
+      "sha256": "8f33a80033a9189ada6e395e41cf3a4224b7575e02145d18df79236d74b832c8",
+      "bytes": 635168,
+      "origem": "nota_de_baixo(midi, 6615) e nota_slap(midi, 6615)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        158760
+      ],
+      "indice": [
+        {
+          "nome": "m28",
+          "forma": [
+            6615
+          ],
+          "inicio": 0,
+          "amostras": 6615
+        },
+        {
+          "nome": "m29",
+          "forma": [
+            6615
+          ],
+          "inicio": 6615,
+          "amostras": 6615
+        },
+        {
+          "nome": "m30",
+          "forma": [
+            6615
+          ],
+          "inicio": 13230,
+          "amostras": 6615
+        },
+        {
+          "nome": "m31",
+          "forma": [
+            6615
+          ],
+          "inicio": 19845,
+          "amostras": 6615
+        },
+        {
+          "nome": "m32",
+          "forma": [
+            6615
+          ],
+          "inicio": 26460,
+          "amostras": 6615
+        },
+        {
+          "nome": "m33",
+          "forma": [
+            6615
+          ],
+          "inicio": 33075,
+          "amostras": 6615
+        },
+        {
+          "nome": "m34",
+          "forma": [
+            6615
+          ],
+          "inicio": 39690,
+          "amostras": 6615
+        },
+        {
+          "nome": "m35",
+          "forma": [
+            6615
+          ],
+          "inicio": 46305,
+          "amostras": 6615
+        },
+        {
+          "nome": "m36",
+          "forma": [
+            6615
+          ],
+          "inicio": 52920,
+          "amostras": 6615
+        },
+        {
+          "nome": "m37",
+          "forma": [
+            6615
+          ],
+          "inicio": 59535,
+          "amostras": 6615
+        },
+        {
+          "nome": "m38",
+          "forma": [
+            6615
+          ],
+          "inicio": 66150,
+          "amostras": 6615
+        },
+        {
+          "nome": "m39",
+          "forma": [
+            6615
+          ],
+          "inicio": 72765,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m28",
+          "forma": [
+            6615
+          ],
+          "inicio": 79380,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m29",
+          "forma": [
+            6615
+          ],
+          "inicio": 85995,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m30",
+          "forma": [
+            6615
+          ],
+          "inicio": 92610,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m31",
+          "forma": [
+            6615
+          ],
+          "inicio": 99225,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m32",
+          "forma": [
+            6615
+          ],
+          "inicio": 105840,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m33",
+          "forma": [
+            6615
+          ],
+          "inicio": 112455,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m34",
+          "forma": [
+            6615
+          ],
+          "inicio": 119070,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m35",
+          "forma": [
+            6615
+          ],
+          "inicio": 125685,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m36",
+          "forma": [
+            6615
+          ],
+          "inicio": 132300,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m37",
+          "forma": [
+            6615
+          ],
+          "inicio": 138915,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m38",
+          "forma": [
+            6615
+          ],
+          "inicio": 145530,
+          "amostras": 6615
+        },
+        {
+          "nome": "slap_m39",
+          "forma": [
+            6615
+          ],
+          "inicio": 152145,
+          "amostras": 6615
+        }
+      ],
+      "taxa": 44100
+    },
+    "sintese/caixa_impacto_sirene.npy": {
+      "sha256": "60f87443ff5c2f1e026363f25d6125e646daa334d4d4fe1c93ba94e3afa0a14f",
+      "bytes": 458768,
+      "origem": "caixa_de_rolo(44100, p) nas 5 afinações, impacto(22050), sirene(22050, tempo)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        114660
+      ],
+      "indice": [
+        {
+          "nome": "caixa_de_rolo_0.0",
+          "forma": [
+            5292
+          ],
+          "inicio": 0,
+          "amostras": 5292
+        },
+        {
+          "nome": "caixa_de_rolo_0.75",
+          "forma": [
+            5292
+          ],
+          "inicio": 5292,
+          "amostras": 5292
+        },
+        {
+          "nome": "caixa_de_rolo_1.5",
+          "forma": [
+            5292
+          ],
+          "inicio": 10584,
+          "amostras": 5292
+        },
+        {
+          "nome": "caixa_de_rolo_2.25",
+          "forma": [
+            5292
+          ],
+          "inicio": 15876,
+          "amostras": 5292
+        },
+        {
+          "nome": "caixa_de_rolo_3.0",
+          "forma": [
+            5292
+          ],
+          "inicio": 21168,
+          "amostras": 5292
+        },
+        {
+          "nome": "impacto",
+          "forma": [
+            2,
+            22050
+          ],
+          "inicio": 26460,
+          "amostras": 44100
+        },
+        {
+          "nome": "sirene_118",
+          "forma": [
+            22050
+          ],
+          "inicio": 70560,
+          "amostras": 22050
+        },
+        {
+          "nome": "sirene_124",
+          "forma": [
+            22050
+          ],
+          "inicio": 92610,
+          "amostras": 22050
+        }
+      ],
+      "taxa": 44100
+    },
+    "sintese/instrumentos.npy": {
+      "sha256": "5608078ac499092aa52f2b22956665b9bab655b4560ae570f701611b64df340d",
+      "bytes": 1058528,
+      "origem": "instrumentos.tocar(instrumento, notas, 6615, 44100)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        264600
+      ],
+      "indice": [
+        {
+          "nome": "supersaw_solta",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 0,
+          "amostras": 13230
+        },
+        {
+          "nome": "supersaw_triade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 13230,
+          "amostras": 13230
+        },
+        {
+          "nome": "supersaw_tetrade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 26460,
+          "amostras": 13230
+        },
+        {
+          "nome": "supersaw_grave",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 39690,
+          "amostras": 13230
+        },
+        {
+          "nome": "supersaw_agudo",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 52920,
+          "amostras": 13230
+        },
+        {
+          "nome": "pluck_solta",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 66150,
+          "amostras": 13230
+        },
+        {
+          "nome": "pluck_triade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 79380,
+          "amostras": 13230
+        },
+        {
+          "nome": "pluck_tetrade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 92610,
+          "amostras": 13230
+        },
+        {
+          "nome": "pluck_grave",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 105840,
+          "amostras": 13230
+        },
+        {
+          "nome": "pluck_agudo",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 119070,
+          "amostras": 13230
+        },
+        {
+          "nome": "piano_solta",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 132300,
+          "amostras": 13230
+        },
+        {
+          "nome": "piano_triade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 145530,
+          "amostras": 13230
+        },
+        {
+          "nome": "piano_tetrade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 158760,
+          "amostras": 13230
+        },
+        {
+          "nome": "piano_grave",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 171990,
+          "amostras": 13230
+        },
+        {
+          "nome": "piano_agudo",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 185220,
+          "amostras": 13230
+        },
+        {
+          "nome": "orgao_solta",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 198450,
+          "amostras": 13230
+        },
+        {
+          "nome": "orgao_triade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 211680,
+          "amostras": 13230
+        },
+        {
+          "nome": "orgao_tetrade",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 224910,
+          "amostras": 13230
+        },
+        {
+          "nome": "orgao_grave",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 238140,
+          "amostras": 13230
+        },
+        {
+          "nome": "orgao_agudo",
+          "forma": [
+            2,
+            6615
+          ],
+          "inicio": 251370,
+          "amostras": 13230
+        }
+      ],
+      "taxa": 44100,
+      "casos": {
+        "solta": [
+          60
+        ],
+        "triade": [
+          57,
+          60,
+          64
+        ],
+        "tetrade": [
+          53,
+          57,
+          60,
+          64
+        ],
+        "grave": [
+          40,
+          47
+        ],
+        "agudo": [
+          72,
+          79,
+          84
+        ]
+      }
+    },
+    "sintese/kits.npy": {
+      "sha256": "875689dc349b179c7f071ec48955184635ef513c1ca7fb0937f19e2832ab9cf1",
+      "bytes": 263840,
+      "origem": "KitDeBateria.carregar(None, 44100, 'house'|'funk')",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        65928
+      ],
+      "indice": [
+        {
+          "nome": "house_kick",
+          "forma": [
+            15434
+          ],
+          "inicio": 0,
+          "amostras": 15434
+        },
+        {
+          "nome": "house_clap",
+          "forma": [
+            11025
+          ],
+          "inicio": 15434,
+          "amostras": 11025
+        },
+        {
+          "nome": "house_hat",
+          "forma": [
+            3528
+          ],
+          "inicio": 26459,
+          "amostras": 3528
+        },
+        {
+          "nome": "house_perc",
+          "forma": [
+            13230
+          ],
+          "inicio": 29987,
+          "amostras": 13230
+        },
+        {
+          "nome": "funk_kick",
+          "forma": [
+            9702
+          ],
+          "inicio": 43217,
+          "amostras": 9702
+        },
+        {
+          "nome": "funk_clap",
+          "forma": [
+            6174
+          ],
+          "inicio": 52919,
+          "amostras": 6174
+        },
+        {
+          "nome": "funk_hat",
+          "forma": [
+            1543
+          ],
+          "inicio": 59093,
+          "amostras": 1543
+        },
+        {
+          "nome": "funk_perc",
+          "forma": [
+            5292
+          ],
+          "inicio": 60636,
+          "amostras": 5292
+        }
+      ],
+      "taxa": 44100
+    },
+    "sintese/nota_808_longa.npy": {
+      "sha256": "52540f998bdd9b062b14fb7c90d73f6fd00628eeebe704486e6cbb52b5b58051",
+      "bytes": 825680,
+      "origem": "nota_808(midi, n, 44100, seco=False)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        206388
+      ],
+      "indice": [
+        {
+          "nome": "m28_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 0,
+          "amostras": 1764
+        },
+        {
+          "nome": "m28_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 1764,
+          "amostras": 4410
+        },
+        {
+          "nome": "m28_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 6174,
+          "amostras": 11025
+        },
+        {
+          "nome": "m29_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 17199,
+          "amostras": 1764
+        },
+        {
+          "nome": "m29_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 18963,
+          "amostras": 4410
+        },
+        {
+          "nome": "m29_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 23373,
+          "amostras": 11025
+        },
+        {
+          "nome": "m30_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 34398,
+          "amostras": 1764
+        },
+        {
+          "nome": "m30_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 36162,
+          "amostras": 4410
+        },
+        {
+          "nome": "m30_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 40572,
+          "amostras": 11025
+        },
+        {
+          "nome": "m31_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 51597,
+          "amostras": 1764
+        },
+        {
+          "nome": "m31_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 53361,
+          "amostras": 4410
+        },
+        {
+          "nome": "m31_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 57771,
+          "amostras": 11025
+        },
+        {
+          "nome": "m32_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 68796,
+          "amostras": 1764
+        },
+        {
+          "nome": "m32_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 70560,
+          "amostras": 4410
+        },
+        {
+          "nome": "m32_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 74970,
+          "amostras": 11025
+        },
+        {
+          "nome": "m33_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 85995,
+          "amostras": 1764
+        },
+        {
+          "nome": "m33_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 87759,
+          "amostras": 4410
+        },
+        {
+          "nome": "m33_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 92169,
+          "amostras": 11025
+        },
+        {
+          "nome": "m34_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 103194,
+          "amostras": 1764
+        },
+        {
+          "nome": "m34_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 104958,
+          "amostras": 4410
+        },
+        {
+          "nome": "m34_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 109368,
+          "amostras": 11025
+        },
+        {
+          "nome": "m35_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 120393,
+          "amostras": 1764
+        },
+        {
+          "nome": "m35_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 122157,
+          "amostras": 4410
+        },
+        {
+          "nome": "m35_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 126567,
+          "amostras": 11025
+        },
+        {
+          "nome": "m36_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 137592,
+          "amostras": 1764
+        },
+        {
+          "nome": "m36_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 139356,
+          "amostras": 4410
+        },
+        {
+          "nome": "m36_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 143766,
+          "amostras": 11025
+        },
+        {
+          "nome": "m37_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 154791,
+          "amostras": 1764
+        },
+        {
+          "nome": "m37_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 156555,
+          "amostras": 4410
+        },
+        {
+          "nome": "m37_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 160965,
+          "amostras": 11025
+        },
+        {
+          "nome": "m38_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 171990,
+          "amostras": 1764
+        },
+        {
+          "nome": "m38_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 173754,
+          "amostras": 4410
+        },
+        {
+          "nome": "m38_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 178164,
+          "amostras": 11025
+        },
+        {
+          "nome": "m39_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 189189,
+          "amostras": 1764
+        },
+        {
+          "nome": "m39_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 190953,
+          "amostras": 4410
+        },
+        {
+          "nome": "m39_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 195363,
+          "amostras": 11025
+        }
+      ],
+      "taxa": 44100
+    },
+    "sintese/nota_808_seca.npy": {
+      "sha256": "be75adf5b98c321f3da26e92624fb016cf5577003477775dff4d3d640d721f1d",
+      "bytes": 825680,
+      "origem": "nota_808(midi, n, 44100, seco=True)",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        206388
+      ],
+      "indice": [
+        {
+          "nome": "m28_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 0,
+          "amostras": 1764
+        },
+        {
+          "nome": "m28_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 1764,
+          "amostras": 4410
+        },
+        {
+          "nome": "m28_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 6174,
+          "amostras": 11025
+        },
+        {
+          "nome": "m29_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 17199,
+          "amostras": 1764
+        },
+        {
+          "nome": "m29_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 18963,
+          "amostras": 4410
+        },
+        {
+          "nome": "m29_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 23373,
+          "amostras": 11025
+        },
+        {
+          "nome": "m30_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 34398,
+          "amostras": 1764
+        },
+        {
+          "nome": "m30_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 36162,
+          "amostras": 4410
+        },
+        {
+          "nome": "m30_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 40572,
+          "amostras": 11025
+        },
+        {
+          "nome": "m31_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 51597,
+          "amostras": 1764
+        },
+        {
+          "nome": "m31_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 53361,
+          "amostras": 4410
+        },
+        {
+          "nome": "m31_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 57771,
+          "amostras": 11025
+        },
+        {
+          "nome": "m32_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 68796,
+          "amostras": 1764
+        },
+        {
+          "nome": "m32_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 70560,
+          "amostras": 4410
+        },
+        {
+          "nome": "m32_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 74970,
+          "amostras": 11025
+        },
+        {
+          "nome": "m33_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 85995,
+          "amostras": 1764
+        },
+        {
+          "nome": "m33_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 87759,
+          "amostras": 4410
+        },
+        {
+          "nome": "m33_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 92169,
+          "amostras": 11025
+        },
+        {
+          "nome": "m34_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 103194,
+          "amostras": 1764
+        },
+        {
+          "nome": "m34_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 104958,
+          "amostras": 4410
+        },
+        {
+          "nome": "m34_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 109368,
+          "amostras": 11025
+        },
+        {
+          "nome": "m35_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 120393,
+          "amostras": 1764
+        },
+        {
+          "nome": "m35_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 122157,
+          "amostras": 4410
+        },
+        {
+          "nome": "m35_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 126567,
+          "amostras": 11025
+        },
+        {
+          "nome": "m36_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 137592,
+          "amostras": 1764
+        },
+        {
+          "nome": "m36_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 139356,
+          "amostras": 4410
+        },
+        {
+          "nome": "m36_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 143766,
+          "amostras": 11025
+        },
+        {
+          "nome": "m37_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 154791,
+          "amostras": 1764
+        },
+        {
+          "nome": "m37_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 156555,
+          "amostras": 4410
+        },
+        {
+          "nome": "m37_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 160965,
+          "amostras": 11025
+        },
+        {
+          "nome": "m38_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 171990,
+          "amostras": 1764
+        },
+        {
+          "nome": "m38_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 173754,
+          "amostras": 4410
+        },
+        {
+          "nome": "m38_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 178164,
+          "amostras": 11025
+        },
+        {
+          "nome": "m39_n1764",
+          "forma": [
+            1764
+          ],
+          "inicio": 189189,
+          "amostras": 1764
+        },
+        {
+          "nome": "m39_n4410",
+          "forma": [
+            4410
+          ],
+          "inicio": 190953,
+          "amostras": 4410
+        },
+        {
+          "nome": "m39_n11025",
+          "forma": [
+            11025
+          ],
+          "inicio": 195363,
+          "amostras": 11025
+        }
+      ],
+      "taxa": 44100
+    },
+    "sintese/sintese.json": {
+      "sha256": "cbceead1fb8bbc160e9a743619275b1bbb9e172bd13f884cbf69da11c3080db2",
+      "bytes": 1540,
+      "origem": "captura/pcg_sintese.py",
+      "grupo": "pcg_sintese",
+      "tolerancia": {
+        "tipo": "sintese",
+        "comparacao": "erro absoluto máximo",
+        "meta": 1e-06
+      },
+      "versionado": true
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "taxa": 44100,
+  "notas_808": [
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39
+  ],
+  "duracoes_808": [
+    1764,
+    4410,
+    11025
+  ],
+  "duracao_baixo": 6615,
+  "duracao_tocar": 6615,
+  "afinacoes_do_rolo": [
+    0.0,
+    0.75,
+    1.5,
+    2.25,
+    3.0
+  ],
+  "impacto_n": 22050,
+  "sirene_n": 22050,
+  "dtypes": {
+    "house_kick": "float32",
+    "house_clap": "float32",
+    "house_hat": "float32",
+    "house_perc": "float32",
+    "funk_kick": "float32",
+    "funk_clap": "float32",
+    "funk_hat": "float32",
+    "funk_perc": "float32",
+    "caixa_de_rolo_0.0": "float32",
+    "caixa_de_rolo_0.75": "float32",
+    "caixa_de_rolo_1.5": "float32",
+    "caixa_de_rolo_2.25": "float32",
+    "caixa_de_rolo_3.0": "float32",
+    "impacto": "float32",
+    "sirene_118": "float32",
+    "sirene_124": "float32"
+  },
+  "formas": {
+    "house_kick": [
+      15434
+    ],
+    "house_clap": [
+      11025
+    ],
+    "house_hat": [
+      3528
+    ],
+    "house_perc": [
+      13230
+    ],
+    "funk_kick": [
+      9702
+    ],
+    "funk_clap": [
+      6174
+    ],
+    "funk_hat": [
+      1543
+    ],
+    "funk_perc": [
+      5292
+    ],
+    "caixa_de_rolo_0.0": [
+      5292
+    ],
+    "caixa_de_rolo_0.75": [
+      5292
+    ],
+    "caixa_de_rolo_1.5": [
+      5292
+    ],
+    "caixa_de_rolo_2.25": [
+      5292
+    ],
+    "caixa_de_rolo_3.0": [
+      5292
+    ],
+    "impacto": [
+      2,
+      22050
+    ],
+    "sirene_118": [
+      22050
+    ],
+    "sirene_124": [
+      22050
+    ]
+  }
+}

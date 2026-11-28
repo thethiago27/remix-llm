@@ -1,0 +1,137 @@
+{
+  "classes_do_pedalboard_usadas_no_codigo": [
+    "BrickwallLimiter",
+    "Compressor",
+    "Delay",
+    "Distortion",
+    "Gain",
+    "HighpassFilter",
+    "LadderFilter",
+    "LowpassFilter",
+    "Pedalboard",
+    "Reverb"
+  ],
+  "efeitos": [
+    "hp_150",
+    "hp_200",
+    "lp_2500",
+    "compressor_vocal",
+    "compressor_master_funk",
+    "compressor_master_house",
+    "compressor_chops",
+    "compressor_bateria_funk",
+    "reverb_vocal_house",
+    "reverb_vocal_funk",
+    "reverb_vocal_distante",
+    "reverb_sinte_supersaw",
+    "reverb_sinte_pluck",
+    "reverb_sinte_piano",
+    "reverb_sinte_orgao",
+    "reverb_chops",
+    "delay_chops",
+    "delay_sinte_pluck",
+    "distorcao_bateria_funk",
+    "distorcao_808_funk",
+    "ganho_menos_6",
+    "ganho_menos_4",
+    "cadeia_vocal_seco",
+    "cadeia_chops",
+    "cadeia_sinte_pluck",
+    "cadeia_bateria_funk",
+    "cadeia_808_funk"
+  ],
+  "descricao": {
+    "hp_150": [
+      "HighpassFilter(cutoff_frequency_hz=150.0, is_effect=True, is_instrument=False)"
+    ],
+    "hp_200": [
+      "HighpassFilter(cutoff_frequency_hz=200.0, is_effect=True, is_instrument=False)"
+    ],
+    "lp_2500": [
+      "LowpassFilter(cutoff_frequency_hz=2500.0, is_effect=True, is_instrument=False)"
+    ],
+    "compressor_vocal": [
+      "Compressor(attack_ms=5.0, is_effect=True, is_instrument=False, ratio=3.0, release_ms=120.0, threshold_db=-20.0)"
+    ],
+    "compressor_master_funk": [
+      "Compressor(attack_ms=30.0, is_effect=True, is_instrument=False, ratio=3.0, release_ms=80.0, threshold_db=-12.0)"
+    ],
+    "compressor_master_house": [
+      "Compressor(attack_ms=15.0, is_effect=True, is_instrument=False, ratio=2.0, release_ms=150.0, threshold_db=-14.0)"
+    ],
+    "compressor_chops": [
+      "Compressor(attack_ms=3.0, is_effect=True, is_instrument=False, ratio=3.0, release_ms=80.0, threshold_db=-18.0)"
+    ],
+    "compressor_bateria_funk": [
+      "Compressor(attack_ms=6.0, is_effect=True, is_instrument=False, ratio=4.0, release_ms=50.0, threshold_db=-16.0)"
+    ],
+    "reverb_vocal_house": [
+      "Reverb(damping=0.5, dry_level=0.949999988079071, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.4000000059604645, wet_level=0.11999999731779099, width=1.0)"
+    ],
+    "reverb_vocal_funk": [
+      "Reverb(damping=0.5, dry_level=0.949999988079071, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.4000000059604645, wet_level=0.03999999910593033, width=1.0)"
+    ],
+    "reverb_vocal_distante": [
+      "Reverb(damping=0.4000000059604645, dry_level=0.699999988079071, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.8999999761581421, wet_level=0.3499999940395355, width=1.0)"
+    ],
+    "reverb_sinte_supersaw": [
+      "Reverb(damping=0.5, dry_level=0.8999999761581421, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.75, wet_level=0.2199999988079071, width=1.0)"
+    ],
+    "reverb_sinte_pluck": [
+      "Reverb(damping=0.5, dry_level=0.8999999761581421, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.5, wet_level=0.15000000596046448, width=1.0)"
+    ],
+    "reverb_sinte_piano": [
+      "Reverb(damping=0.5, dry_level=0.8999999761581421, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.4000000059604645, wet_level=0.11999999731779099, width=1.0)"
+    ],
+    "reverb_sinte_orgao": [
+      "Reverb(damping=0.5, dry_level=0.8999999761581421, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.30000001192092896, wet_level=0.07999999821186066, width=1.0)"
+    ],
+    "reverb_chops": [
+      "Reverb(damping=0.5, dry_level=0.949999988079071, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.30000001192092896, wet_level=0.10000000149011612, width=1.0)"
+    ],
+    "delay_chops": [
+      "Delay(delay_seconds=0.3629032373428345, feedback=0.30000001192092896, is_effect=True, is_instrument=False, mix=0.2199999988079071)"
+    ],
+    "delay_sinte_pluck": [
+      "Delay(delay_seconds=0.3629032373428345, feedback=0.30000001192092896, is_effect=True, is_instrument=False, mix=0.25)"
+    ],
+    "distorcao_bateria_funk": [
+      "Distortion(drive_db=9.0, is_effect=True, is_instrument=False)"
+    ],
+    "distorcao_808_funk": [
+      "Distortion(drive_db=6.0, is_effect=True, is_instrument=False)"
+    ],
+    "ganho_menos_6": [
+      "Gain(gain_db=-6.0, is_effect=True, is_instrument=False)"
+    ],
+    "ganho_menos_4": [
+      "Gain(gain_db=-4.0, is_effect=True, is_instrument=False)"
+    ],
+    "cadeia_vocal_seco": [
+      "HighpassFilter(cutoff_frequency_hz=150.0, is_effect=True, is_instrument=False)",
+      "Compressor(attack_ms=5.0, is_effect=True, is_instrument=False, ratio=3.0, release_ms=120.0, threshold_db=-20.0)"
+    ],
+    "cadeia_chops": [
+      "HighpassFilter(cutoff_frequency_hz=200.0, is_effect=True, is_instrument=False)",
+      "Compressor(attack_ms=3.0, is_effect=True, is_instrument=False, ratio=3.0, release_ms=80.0, threshold_db=-18.0)",
+      "Delay(delay_seconds=0.3629032373428345, feedback=0.30000001192092896, is_effect=True, is_instrument=False, mix=0.2199999988079071)",
+      "Reverb(damping=0.5, dry_level=0.949999988079071, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.30000001192092896, wet_level=0.10000000149011612, width=1.0)"
+    ],
+    "cadeia_sinte_pluck": [
+      "HighpassFilter(cutoff_frequency_hz=150.0, is_effect=True, is_instrument=False)",
+      "Delay(delay_seconds=0.3629032373428345, feedback=0.30000001192092896, is_effect=True, is_instrument=False, mix=0.25)",
+      "Reverb(damping=0.5, dry_level=0.8999999761581421, freeze_mode=0.0, is_effect=True, is_instrument=False, room_size=0.5, wet_level=0.15000000596046448, width=1.0)"
+    ],
+    "cadeia_bateria_funk": [
+      "Compressor(attack_ms=6.0, is_effect=True, is_instrument=False, ratio=4.0, release_ms=50.0, threshold_db=-16.0)",
+      "Distortion(drive_db=9.0, is_effect=True, is_instrument=False)",
+      "Gain(gain_db=-6.0, is_effect=True, is_instrument=False)"
+    ],
+    "cadeia_808_funk": [
+      "Distortion(drive_db=6.0, is_effect=True, is_instrument=False)",
+      "LowpassFilter(cutoff_frequency_hz=2500.0, is_effect=True, is_instrument=False)",
+      "Gain(gain_db=-4.0, is_effect=True, is_instrument=False)"
+    ]
+  },
+  "pedalboard": "0.9.26"
+}

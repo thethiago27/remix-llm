@@ -1,0 +1,728 @@
+{
+  "sinal": {
+    "taxa": 22050,
+    "amostras": 2398592,
+    "dtype": "<f4",
+    "sha256": "2c1df151575b0a3b6bbb936bce2425d061c7796585a4cc01d594f11aca405172",
+    "duracao_s": 108.77968253968254,
+    "rms_db_por_compasso": "ver etapas.energia",
+    "arquivo_inicio": "etapas/sinal_22050_inicio_10s.npy"
+  },
+  "batidas": {
+    "tempo_do_tracker": 117.45383522727273,
+    "bpm_pelo_compasso": 118.02257974030807,
+    "chamadas_do_beat_track": [
+      {
+        "kwargs": {
+          "sr": 22050,
+          "units": "time"
+        },
+        "tempo": 117.45383522727273,
+        "n_batidas": 206
+      }
+    ],
+    "autocorrelacao_e_pico": {
+      "indice_do_pico": 175,
+      "valor_do_pico": 0.9003087282180786,
+      "delta_parabolico": 0.1518653929233551,
+      "atraso_s_bruto": 2.033509185514212,
+      "bpm_bruto": 118.02257974030807,
+      "fator_de_oitava_aplicado": null,
+      "atraso_s_final": 2.033509185514212,
+      "bpm": 118.02257974030807,
+      "n_picos_na_faixa": 28
+    },
+    "batidas_finais": "etapas/batidas_finais.npy",
+    "onset_strength": [
+      {
+        "k": 0,
+        "hop_length": 512,
+        "fmax": null,
+        "n_mels": null,
+        "forma": [
+          4685
+        ],
+        "dtype": "<f4",
+        "arquivo": "etapas/onset_strength_0_hop512.npy"
+      },
+      {
+        "k": 1,
+        "hop_length": 256,
+        "fmax": null,
+        "n_mels": null,
+        "forma": [
+          9370
+        ],
+        "dtype": "<f4",
+        "arquivo": "etapas/onset_strength_1_hop256.npy"
+      },
+      {
+        "k": 2,
+        "hop_length": 64,
+        "fmax": null,
+        "n_mels": null,
+        "forma": [
+          37479
+        ],
+        "dtype": "<f4",
+        "arquivo": "etapas/onset_strength_2_hop64.npy"
+      },
+      {
+        "k": 3,
+        "hop_length": 128,
+        "fmax": 200,
+        "n_mels": 32,
+        "forma": [
+          18740
+        ],
+        "dtype": "<f4",
+        "arquivo": "etapas/onset_strength_3_hop128.npy"
+      }
+    ]
+  },
+  "grade": {
+    "andamento_estavel": true,
+    "caminho": "rigido",
+    "bpm": 118.02257974030807,
+    "inicios_compasso": "etapas/inicios_compasso.npy",
+    "n_compassos": 53,
+    "periodo_s": 0.508377296378553,
+    "fase_s": 0.009376310707492333,
+    "n_semicolcheias": 855,
+    "n_ataques": 583,
+    "pontuacao_das_16_semicolcheias": {
+      "n_semicolcheias_usadas": 855,
+      "janela_frames": 10,
+      "largura_frames": 87,
+      "medias_das_16": [
+        -0.09135031961392417,
+        -1.3658030631875104,
+        -0.7845052999801696,
+        -0.6050844305409524,
+        -0.1439369500892094,
+        -0.5556454453103868,
+        0.6192874598239726,
+        1.027421552454774,
+        3.38672036242925,
+        0.35249296274638264,
+        0.45118709374550947,
+        -0.07329277440474728,
+        -0.2202905225174556,
+        -0.9234690018608382,
+        -0.4180957478547966,
+        -0.5495442610388179
+      ],
+      "fase_um": 8
+    }
+  },
+  "features": {
+    "forma": [
+      25,
+      53
+    ],
+    "dtype": "<f4",
+    "arquivo": "etapas/features_por_compasso.npy"
+  },
+  "energia": {
+    "arquivo": "etapas/energia_db.npy"
+  },
+  "vocal": {
+    "com_stem_de_voz": true,
+    "arquivo": "etapas/presenca_vocal.npy"
+  },
+  "segmentacao": {
+    "limites": [
+      0,
+      8,
+      24,
+      32,
+      40,
+      48
+    ],
+    "limiar": 0.5458529324104257,
+    "inicios_das_frases": [
+      0,
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      28,
+      32,
+      36,
+      40,
+      44,
+      48
+    ],
+    "por_deslocamento": [
+      {
+        "deslocamento": 0,
+        "n_frases": 13,
+        "inicios_das_frases": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32,
+          36,
+          40,
+          44,
+          48
+        ],
+        "novidade": [
+          0.3156627255702296,
+          14.769005672416084,
+          0.20402187549215284,
+          0.06766256273950647,
+          0.206698369039381,
+          1.7663167506446704,
+          0.07513535172927713,
+          1.7002426769974306,
+          0.16660316291601845,
+          1.750086681418767,
+          0.1554385024752343,
+          9.369269726072508
+        ],
+        "mediana": 0.26118054730480533,
+        "nitidez": 33.060900230724485,
+        "limiar": 0.5458529324104257
+      },
+      {
+        "deslocamento": 1,
+        "n_frases": 14,
+        "inicios_das_frases": [
+          0,
+          1,
+          5,
+          9,
+          13,
+          17,
+          21,
+          25,
+          29,
+          33,
+          37,
+          41,
+          45,
+          49
+        ],
+        "novidade": [
+          9.711020716140927,
+          3.407504692693135,
+          9.851384220663196,
+          0.06563611604439747,
+          0.20757714170738614,
+          0.7083557253487673,
+          1.0393676787359274,
+          0.7217599859311575,
+          0.9423770169113634,
+          0.646992095297002,
+          0.9316173689609302,
+          3.0712601347149437,
+          8.68618575597978
+        ],
+        "mediana": 0.9423770169113634,
+        "nitidez": 9.991963639419195,
+        "limiar": 2.0445768297173292
+      },
+      {
+        "deslocamento": 2,
+        "n_frases": 14,
+        "inicios_das_frases": [
+          0,
+          2,
+          6,
+          10,
+          14,
+          18,
+          22,
+          26,
+          30,
+          34,
+          38,
+          42,
+          46,
+          50
+        ],
+        "novidade": [
+          8.297399646311813,
+          6.975220107300141,
+          7.2963910925706195,
+          0.08208416584931653,
+          0.08371851948156468,
+          0.9326077441228032,
+          0.7779927416799641,
+          0.9325865635515045,
+          0.7855053636205447,
+          0.9337481128472678,
+          0.770916489300882,
+          6.254866240532248,
+          11.419966892310523
+        ],
+        "mediana": 0.9326077441228032,
+        "nitidez": 9.655276748616986,
+        "limiar": 2.205941581084661
+      },
+      {
+        "deslocamento": 3,
+        "n_frases": 14,
+        "inicios_das_frases": [
+          0,
+          3,
+          7,
+          11,
+          15,
+          19,
+          23,
+          27,
+          31,
+          35,
+          39,
+          43,
+          47,
+          51
+        ],
+        "novidade": [
+          5.812356633712234,
+          9.640386259588917,
+          4.340186951606201,
+          0.11460188587411055,
+          0.13422021847788168,
+          1.0370656594932504,
+          0.5220672898613814,
+          0.9984560382816341,
+          0.5439799052046054,
+          1.013671509876532,
+          0.5505858370283108,
+          7.3005213743530755,
+          14.658170320535222
+        ],
+        "mediana": 1.013671509876532,
+        "nitidez": 10.390965783104354,
+        "limiar": 2.3328484469745074
+      }
+    ],
+    "deslocamento_escolhido": 0,
+    "matriz_das_frases": "etapas/matriz_das_frases.npy"
+  },
+  "hpss_chamadas": 2,
+  "hpss_base": {
+    "margin": 3.0,
+    "sha256_da_entrada": "f2e30ceebf94dd5f20eeb655c4ba8dd4f98db8f8362470eebc063d9c9a016ac6",
+    "amostras": 2398592,
+    "rms_db_por_compasso": "etapas/rms_db_hpss_base.npy"
+  },
+  "hpss_acordes": {
+    "margin": 3.0,
+    "sha256_da_entrada": "49b3f86802032644133a04414fbd1dc1b3c3f5ed2546e2796f1b8b52d318b2cc",
+    "amostras": 2398592,
+    "rms_db_por_compasso": "etapas/rms_db_hpss_acordes.npy"
+  },
+  "notas_baixo": {
+    "notas": [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      9,
+      5,
+      0,
+      7,
+      -1
+    ],
+    "chroma_por_compasso": "etapas/chroma_por_compasso_notas_baixo.npy"
+  },
+  "acordes": {
+    "acordes": [
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        9,
+        "menor"
+      ],
+      [
+        5,
+        "maior"
+      ],
+      [
+        0,
+        "maior"
+      ],
+      [
+        7,
+        "maior"
+      ],
+      [
+        11,
+        "menor"
+      ]
+    ],
+    "margem_da_terca": 0.03,
+    "chroma_por_compasso": "etapas/chroma_por_compasso_acordes.npy"
+  },
+  "tuning_dos_chroma_cqt": [
+    {
+      "kwargs": {
+        "sr": 22050,
+        "hop_length": 128
+      },
+      "tuning_em_fracao_de_bin": -0.12,
+      "bins_por_oitava_do_estimador": 36
+    },
+    {
+      "kwargs": {
+        "sr": 22050
+      },
+      "tuning_em_fracao_de_bin": -0.12,
+      "bins_por_oitava_do_estimador": 36
+    },
+    {
+      "kwargs": {
+        "sr": 22050,
+        "fmin": 41.20344461410875,
+        "n_octaves": 3,
+        "bins_per_octave": 24,
+        "norm": null
+      },
+      "tuning_em_fracao_de_bin": -0.03999999999999998,
+      "bins_por_oitava_do_estimador": 24
+    },
+    {
+      "kwargs": {
+        "sr": 22050,
+        "fmin": 65.40639132514966,
+        "n_octaves": 5
+      },
+      "tuning_em_fracao_de_bin": 0.030000000000000027,
+      "bins_por_oitava_do_estimador": 36
+    },
+    {
+      "kwargs": {
+        "sr": 22050
+      },
+      "tuning_em_fracao_de_bin": -0.12,
+      "bins_por_oitava_do_estimador": 36
+    }
+  ],
+  "tonalidade": {
+    "sha256_do_sinal": "b26ecc8a47f079f558d9694c51b222f11901c7fc1b335e1bce0646bc3ddcd4c9",
+    "croma_medio": [
+      0.4346241354942322,
+      0.09044065326452255,
+      0.11564437299966812,
+      0.04028059169650078,
+      0.21137356758117676,
+      0.2868279814720154,
+      0.10899588465690613,
+      0.37766048312187195,
+      0.09637069702148438,
+      0.3692949712276459,
+      0.0659063383936882,
+      0.15153582394123077
+    ],
+    "melhor": {
+      "tonica": 0,
+      "modo": "maior",
+      "correlacao": 0.8950408851034714
+    },
+    "correlacoes": "etapas/correlacoes_das_24_tonalidades.npy",
+    "sinal_do_tom": "soma de harmonia e base"
+  },
+  "secoes": [
+    {
+      "id": "S1",
+      "rotulo": "A",
+      "compasso_inicio": 0,
+      "compassos": 8,
+      "energia": 0.08,
+      "vocal": 0.0
+    },
+    {
+      "id": "S2",
+      "rotulo": "B",
+      "compasso_inicio": 8,
+      "compassos": 16,
+      "energia": 0.92,
+      "vocal": 1.0
+    },
+    {
+      "id": "S3",
+      "rotulo": "C",
+      "compasso_inicio": 24,
+      "compassos": 8,
+      "energia": 1.0,
+      "vocal": 1.0
+    },
+    {
+      "id": "S4",
+      "rotulo": "B",
+      "compasso_inicio": 32,
+      "compassos": 8,
+      "energia": 0.92,
+      "vocal": 1.0
+    },
+    {
+      "id": "S5",
+      "rotulo": "C",
+      "compasso_inicio": 40,
+      "compassos": 8,
+      "energia": 1.0,
+      "vocal": 1.0
+    },
+    {
+      "id": "S6",
+      "rotulo": "D",
+      "compasso_inicio": 48,
+      "compassos": 5,
+      "energia": 0.0,
+      "vocal": 0.0
+    }
+  ],
+  "entrada": {
+    "mix": "musica_teste.wav",
+    "vocal": "vocals.wav",
+    "base": "bass.wav",
+    "harmonia": "other.wav",
+    "variante": "completa"
+  },
+  "confere_com_a_analise_sem_embrulho": true
+}

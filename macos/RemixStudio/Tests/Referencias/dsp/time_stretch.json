@@ -1,0 +1,564 @@
+{
+  "taxa": 44100,
+  "fatores": [
+    0.85,
+    0.95,
+    1.0,
+    1.05,
+    1.2
+  ],
+  "transposicoes": [
+    -2,
+    0,
+    3
+  ],
+  "formantes_semitons": [
+    -12.0,
+    -5.5,
+    0.0,
+    7.0
+  ],
+  "pedalboard": "0.9.26",
+  "chamadas": [
+    {
+      "stem": "vocal",
+      "fator": 0.85,
+      "transposicao": -2,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 0
+    },
+    {
+      "stem": "vocal",
+      "fator": 0.85,
+      "transposicao": 0,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 5188
+    },
+    {
+      "stem": "vocal",
+      "fator": 0.85,
+      "transposicao": 3,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 10376
+    },
+    {
+      "stem": "vocal",
+      "fator": 0.95,
+      "transposicao": -2,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 15564
+    },
+    {
+      "stem": "vocal",
+      "fator": 0.95,
+      "transposicao": 0,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 20206
+    },
+    {
+      "stem": "vocal",
+      "fator": 0.95,
+      "transposicao": 3,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 24848
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.0,
+      "transposicao": -2,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 29490
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.0,
+      "transposicao": 0,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 33900
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.0,
+      "transposicao": 3,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 38310
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.05,
+      "transposicao": -2,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 42720
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.05,
+      "transposicao": 0,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 46920
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.05,
+      "transposicao": 3,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 51120
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.2,
+      "transposicao": -2,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 55320
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.2,
+      "transposicao": 0,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 58995
+    },
+    {
+      "stem": "vocal",
+      "fator": 1.2,
+      "transposicao": 3,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": true,
+        "transient_mode": "smooth",
+        "transient_detector": "soft"
+      },
+      "inicio_no_arquivo": 62670
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.85,
+      "transposicao": -2,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 0
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.85,
+      "transposicao": 0,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 5188
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.85,
+      "transposicao": 3,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 10376
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.95,
+      "transposicao": -2,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 15564
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.95,
+      "transposicao": 0,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 20206
+    },
+    {
+      "stem": "bateria",
+      "fator": 0.95,
+      "transposicao": 3,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 24848
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.0,
+      "transposicao": -2,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 29490
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.0,
+      "transposicao": 0,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 33900
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.0,
+      "transposicao": 3,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 38310
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.05,
+      "transposicao": -2,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 42720
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.05,
+      "transposicao": 0,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 46920
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.05,
+      "transposicao": 3,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 51120
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.2,
+      "transposicao": -2,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 55320
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.2,
+      "transposicao": 0,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 58995
+    },
+    {
+      "stem": "bateria",
+      "fator": 1.2,
+      "transposicao": 3,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "crisp",
+        "transient_detector": "percussive"
+      },
+      "inicio_no_arquivo": 62670
+    },
+    {
+      "stem": "outros",
+      "fator": 0.85,
+      "transposicao": -2,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 0
+    },
+    {
+      "stem": "outros",
+      "fator": 0.85,
+      "transposicao": 0,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 5188
+    },
+    {
+      "stem": "outros",
+      "fator": 0.85,
+      "transposicao": 3,
+      "amostras_de_saida": 5188,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 10376
+    },
+    {
+      "stem": "outros",
+      "fator": 0.95,
+      "transposicao": -2,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 15564
+    },
+    {
+      "stem": "outros",
+      "fator": 0.95,
+      "transposicao": 0,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 20206
+    },
+    {
+      "stem": "outros",
+      "fator": 0.95,
+      "transposicao": 3,
+      "amostras_de_saida": 4642,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 24848
+    },
+    {
+      "stem": "outros",
+      "fator": 1.0,
+      "transposicao": -2,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 29490
+    },
+    {
+      "stem": "outros",
+      "fator": 1.0,
+      "transposicao": 0,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 33900
+    },
+    {
+      "stem": "outros",
+      "fator": 1.0,
+      "transposicao": 3,
+      "amostras_de_saida": 4410,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 38310
+    },
+    {
+      "stem": "outros",
+      "fator": 1.05,
+      "transposicao": -2,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 42720
+    },
+    {
+      "stem": "outros",
+      "fator": 1.05,
+      "transposicao": 0,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 46920
+    },
+    {
+      "stem": "outros",
+      "fator": 1.05,
+      "transposicao": 3,
+      "amostras_de_saida": 4200,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 51120
+    },
+    {
+      "stem": "outros",
+      "fator": 1.2,
+      "transposicao": -2,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 55320
+    },
+    {
+      "stem": "outros",
+      "fator": 1.2,
+      "transposicao": 0,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 58995
+    },
+    {
+      "stem": "outros",
+      "fator": 1.2,
+      "transposicao": 3,
+      "amostras_de_saida": 3675,
+      "opcoes": {
+        "preserve_formants": false,
+        "transient_mode": "mixed",
+        "use_long_fft_window": true
+      },
+      "inicio_no_arquivo": 62670
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "descricao": "Tempo e pico de memória do Python (uma execução de cada, informativo, sem asserção).",
+  "maquina": {
+    "plataforma": "macOS-27.2-arm64-arm-64bit",
+    "processador": "arm",
+    "python": "3.11.17"
+  },
+  "como_mede": "processo novo por medição sob /usr/bin/time -l: maximum resident set size e peak memory footprint, em bytes",
+  "pesos_do_htdemucs_no_cache": [
+    "/Users/thiagosouza/.cache/huggingface/hub/models--adefossez--HTDemucs/snapshots/cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/955717e8.safetensors"
+  ],
+  "medicoes": {
+    "analise_sintetica": {
+      "acao": "analise",
+      "bpm": 118.02257974030807,
+      "compassos": 53,
+      "inicio_s": 0.3574670419911854,
+      "total_s": 8.329584042017814,
+      "rss_max_bytes": 1457291264,
+      "phys_footprint_pico_bytes": 1384646360
+    },
+    "render_sintetica_completo_house_24_compassos": {
+      "acao": "render",
+      "amostras": 2158766,
+      "compassos": 24,
+      "carregar_stems_s": 0.7216382499900647,
+      "renderizar_s": 7.433058583992533,
+      "total_s": 8.15470162499696,
+      "rss_max_bytes": 1061781504,
+      "phys_footprint_pico_bytes": 984352352
+    },
+    "separacao_sintetica": {
+      "acao": "separar",
+      "stems": [
+        "bass",
+        "drums",
+        "other",
+        "vocals"
+      ],
+      "total_s": 9.745271374995355,
+      "rss_max_bytes": 1188397056,
+      "phys_footprint_pico_bytes": 23118376
+    },
+    "analise_real_guess": {
+      "acao": "analise",
+      "bpm": 130.0097559365686,
+      "compassos": 76,
+      "inicio_s": 0.4189133750041947,
+      "total_s": 12.07542441698024,
+      "rss_max_bytes": 1620115456,
+      "phys_footprint_pico_bytes": 1547093840
+    },
+    "render_real_guess_84_compassos": {
+      "acao": "render",
+      "amostras": 7519050,
+      "compassos": 84,
+      "carregar_stems_s": 0.7608002919587307,
+      "renderizar_s": 22.180178124981467,
+      "total_s": 22.940990207949653,
+      "rss_max_bytes": 2381348864,
+      "phys_footprint_pico_bytes": 2507787000
+    },
+    "separacao_real_guess": {
+      "acao": "separar",
+      "stems": [
+        "bass",
+        "drums",
+        "other",
+        "vocals"
+      ],
+      "total_s": 12.259105666016694,
+      "rss_max_bytes": 1417986048,
+      "phys_footprint_pico_bytes": 23249448
+    }
+  }
+}

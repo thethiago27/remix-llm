@@ -1,0 +1,45 @@
+{
+  "bloco": 128,
+  "casos": [
+    {
+      "nome": "lpf24_abrindo",
+      "modo": "Mode.LPF24",
+      "corte_inicial_hz": 250.0,
+      "ressonancia": 0.15,
+      "inicio_hz": 250.0,
+      "fim_hz": 18000.0,
+      "duracao_varredura": 13230,
+      "crossfade_fim": 0
+    },
+    {
+      "nome": "hpf24_fechando",
+      "modo": "Mode.HPF24",
+      "corte_inicial_hz": 30.0,
+      "ressonancia": 0.12,
+      "inicio_hz": 30.0,
+      "fim_hz": 1100.0,
+      "duracao_varredura": 13230,
+      "crossfade_fim": 0
+    },
+    {
+      "nome": "hpf12_riser",
+      "modo": "Mode.HPF12",
+      "corte_inicial_hz": 300.0,
+      "ressonancia": 0.2,
+      "inicio_hz": 300.0,
+      "fim_hz": 7000.0,
+      "duracao_varredura": 13230,
+      "crossfade_fim": 0
+    },
+    {
+      "nome": "lpf24_com_cauda_e_crossfade",
+      "modo": "Mode.LPF24",
+      "corte_inicial_hz": 250.0,
+      "ressonancia": 0.15,
+      "inicio_hz": 250.0,
+      "fim_hz": 18000.0,
+      "duracao_varredura": 9000,
+      "crossfade_fim": 661
+    }
+  ]
+}

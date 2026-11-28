@@ -24,62 +24,62 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 1: commit inicial e referências
 
 - [ ] 1. Fase 1 · Guardar a triagem e fazer o primeiro commit
-  - [ ] 1.1 Preservar os scripts e as saídas da triagem de 28/11 (`.stems/referencias/qualidade/triagem-2026-11-28/`)
+  - [x] 1.1 Preservar os scripts e as saídas da triagem de 28/11 (`.stems/referencias/qualidade/triagem-2026-11-28/`)
     - Copiar de `/tmp/kiro-triagem/` os scripts e as saídas de m1 a m7 (`.py`, `.json` e `.txt`), `analise_hot.json`, `notas.md` e os WAV dos renders curtos, sem `numba-cache/`, com um `manifesto.json` de SHA-256 por arquivo
     - Se a pasta já não existir, refazer a triagem pelo método da seção "Qualidade: triagem dos remixes atuais": scripts com a `.venv` atual, só leitura sobre o repositório e `.stems/`, renders curtos de 16 e 20 compassos em `/tmp`, sem Gemini, sem separação e sem ler o `.env`
     - Registrar no manifesto o caminho seguido e conferir os números contra a tabela "O que foi medido", anotando qualquer diferença
     - _Requirements: 35.7, 46.1, 50.2_
-  - [ ] 1.2 **Parada para o usuário:** primeiro commit do Python como está
+  - [x] 1.2 **Parada para o usuário:** primeiro commit do Python como está
     - O agente confere com `git check-ignore` que `.env`, `.claude/settings.local.json` e `.stems/` ficam de fora, mostra a lista do que entra (inclusive `.kiro/` e `docs/`) e para
     - O usuário faz o commit ou autoriza o agente a fazê-lo; sem essa resposta, nada é commitado
     - A tag `python-referencia` fica para a tarefa 2.12, quando as referências existirem
     - _Requirements: 50.1_
 
 - [ ] 2. Fase 1 · Capturar as referências do Python (`scripts/capturar_referencias.py`)
-  - [ ] 2.1 Esqueleto da captura e manifesto do ambiente
+  - [x] 2.1 Esqueleto da captura e manifesto do ambiente
     - Ponto de entrada `scripts/capturar_referencias.py` que roda os grupos de `scripts/captura/`, um módulo por grupo, para que as tarefas 2.2 a 2.9 não editem o mesmo arquivo
     - Roda com a `.venv` atual, não lê o `.env`, não chama `tem_chave_gemini()` e falha se algo tentar abrir conexão de rede
     - Escritores de `.npy`, `.json`, `.jsonl` e `.mid`; destino versionado `macos/RemixStudio/Tests/Referencias/` e destino local `.stems/referencias/<musica>/`
     - `manifesto.json` com as versões do grupo "Ambiente", o commit da tarefa 1.2 e, por arquivo, SHA-256, origem e a tolerância inicial da tabela "Tolerâncias"; interceptação das funções do librosa e do `scipy.signal.butter` no namespace onde são chamadas
     - _Requirements: 46.1, 46.2, 46.4_
-  - [ ] 2.2 Música sintética e decodificação dos MP3
+  - [x] 2.2 Música sintética e decodificação dos MP3
     - Música de `web._gerar_musica_demo` (D19): hash do mix e dos 4 stems em PCM_16, RMS por compasso e três trechos de 0,5 s por stem (versionado)
     - Para cada MP3 real das sessões: número de amostras e os 2 s iniciais decodificados pelo libsndfile (local)
     - _Requirements: 16.2, 46.2_
-  - [ ] 2.3 Análise etapa por etapa
+  - [x] 2.3 Análise etapa por etapa
     - Refazer a sequência de `analisar()` chamando as funções privadas na mesma ordem e gravar cada intermediário do grupo "Análise, etapa por etapa" do design, do sinal a 22.050 Hz às correlações das 24 tonalidades
     - Música sintética versionada; músicas reais em `.stems/referencias/<musica>/`, inclusive a análise refeita de "Hot & Sexy"
     - _Requirements: 7.3, 7.4, 46.2_
-  - [ ] 2.4 Chops
+  - [x] 2.4 Chops
     - Sinal da seção a 22.050 Hz, envelope, picos, ataques, `f0` e `voiced` do pYIN, candidatas, sílabas finais, decisões de `fundamental` e saídas de `tocar` para alguns ajustes
     - _Requirements: 13.1, 46.2_
-  - [ ] 2.5 DSP, efeitos, esticamento e loudness
+  - [x] 2.5 DSP, efeitos, esticamento e loudness
     - Impulso, ruído com semente 7, varredura logarítmica, senoide de 1 kHz a −20 dBFS e 2 s do vocal sintético passando por cada `butter` registrado durante um render e uma análise, com `sosfilt` e `sosfiltfilt`
     - Cada configuração de efeito do render: filtros de 1ª ordem, os cinco compressores, os reverbs, o delay pontuado, distorções, ganhos, LadderFilter com as varreduras de `_varrer_filtro_com_cauda` e BrickwallLimiter
     - `time_stretch` com as três opções por stem, fatores 0,85, 0,95, 1,0, 1,05 e 1,2 e transposições −2, 0 e +3; afinação com formantes de −12, −5,5, 0 e +7 semitons; pyloudnorm em senoides, ruído e estéreo assimétrico
     - _Requirements: 5.4, 6.3, 9.2, 10.2, 46.2_
-  - [ ] 2.6 PCG64 e síntese
+  - [x] 2.6 PCG64 e síntese
     - Primeiros 4.096 valores de `standard_normal` e `random()` para cada semente usada no código (lista do grupo "PCG64" do design)
     - Kits house e funk, `nota_808` (notas 28 a 39, seca ou não, três durações), `nota_de_baixo`, `nota_slap`, `tocar` de cada instrumento com notas soltas e acordes, `caixa_de_rolo` nas 5 afinações, `impacto` e `sirene`
     - _Requirements: 5.1, 11.2, 46.2_
-  - [ ] 2.7 Render, crítica e MIDI
+  - [x] 2.7 Render, crítica e MIDI
     - Música sintética com cada plano de teste (os 6 estilos das regras e variantes que exercitam todos os campos): comprimento, `fim_musical`, marcos, LUFS por bus e por seção, RMS por compasso do master, energia por oitava, `para_dict` da crítica e posições dos cortes do vocal (versionado)
     - As métricas brutas que `analisar_render` calcula antes de decidir, no formato `metricas` do `render.json` (Modelo 4), para testar a crítica do Swift sozinha
     - Músicas reais: os mesmos resumos e os WAV completos (local); bytes de `exportar_midi` para cada plano de teste e para os planos de `exemplos/` e da GUI com as análises reais compatíveis
     - _Requirements: 12.1, 14.1, 15.2, 46.2_
-  - [ ] 2.8 Planejamento e corpus de validação
+  - [x] 2.8 Planejamento e corpus de validação
     - Regras (6 estilos × análises de referência × BPM alvo de 90, 118, 124, 130 e 174), `schema_para_analise` e `resumo_para_llm` com várias combinações de stems, prompts de `planejar` e `revisar` capturados com uma fábrica de agente falsa, e casos de `_extrair_json_texto`, `montar_pedido`, `classe_da_nota`, `camelot` e `filtrar_secoes`
     - Corpus de cerca de 600 casos em `.jsonl` (plano base, mutações por caminho e valor, conjunto de stems) com `erros` e `avisos` do Python
     - _Requirements: 19.1, 20.5, 21.1, 22.1, 46.2_
-  - [ ] 2.9 Linhas de base de desempenho e de qualidade
+  - [x] 2.9 Linhas de base de desempenho e de qualidade
     - `linha-de-base-python.json` com tempo e pico de memória da separação, da análise e do render da música sintética e de uma música real (versionado)
     - Em `.stems/referencias/qualidade/`: as saídas dos scripts da triagem rodados de novo a partir da cópia de 1.1, e `remix.wav`, `plano.json` e `arranjo.mid` dos jobs `5be1a1ff214444f2` e `e1358f4eed6c4985`, com hash
     - _Requirements: 35.7, 50.2, 52.1_
-  - [ ] 2.10 Pesos ggml gerados localmente (`.stems/referencias/pesos/`)
+  - [x] 2.10 Pesos ggml gerados localmente (`.stems/referencias/pesos/`)
     - Rodar `scripts/convert-pth-to-ggml.py` de um clone temporário do demucs.cpp `4edae49`, fora do repositório, com a `.venv` atual; este passo usa a rede para o clone e por isso fica fora do script de captura
     - Comparar com o tamanho de 83.994.361 bytes e o SHA-256 `72b17c42…6df0064` do Hugging Face e gravar o hash obtido num `pesos.json` ao lado do arquivo, mesmo que seja outro
     - _Requirements: 46.6_
-  - [ ] 2.11 Rodar a captura duas vezes e conferir
+  - [x] 2.11 Rodar a captura duas vezes e conferir
     - Comparar as duas execuções; cada diferença vira um campo de não determinismo no manifesto, que deixa de ser comparado com tolerância zero
     - Conferir o orçamento das fixtures versionadas (até 2 MB por arquivo e 25 MB no total, nenhum WAV ou MP3), copiar o hash dos pesos de 2.10 para o manifesto e rodar os 67 testes pytest
     - _Requirements: 46.3, 46.5, 48.1_

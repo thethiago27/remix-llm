@@ -1,0 +1,96 @@
+{
+  "taxa": 44100,
+  "pyloudnorm": "0.2.0",
+  "bloco_s": 0.4,
+  "formulas": "seno(nivel, f) = 10**(nivel/20)*sin(2*pi*f*t), t = arange(3*sr)/sr; ruido = default_rng(7).standard_normal*0.1",
+  "filtros_k": {
+    "high_shelf": {
+      "b": [
+        1.5309095946396625,
+        -2.651169032402396,
+        1.1691668584809876
+      ],
+      "a": [
+        1.0,
+        -1.663750110244495,
+        0.7126575309627482
+      ]
+    },
+    "high_pass": {
+      "b": [
+        0.994607809439911,
+        -1.989215618879822,
+        0.994607809439911
+      ],
+      "a": [
+        1.0,
+        -1.9892010416922554,
+        0.9892301960673886
+      ]
+    }
+  },
+  "casos": {
+    "seno_1k_menos_20": {
+      "lufs": -23.045741483224443,
+      "valor_bruto": "-23.045741483224443",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "a9e784f55a7bbf2ebb9b6261796e5dc53fb6c9a825f5afde24b98a26c4d3ad5f"
+    },
+    "seno_1k_menos_10": {
+      "lufs": -13.045741483224448,
+      "valor_bruto": "-13.045741483224448",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "3880091689fa7af4aca8706749a246bc4ee419afe63777373ae9f7a083f474f9"
+    },
+    "seno_100_menos_6": {
+      "lufs": -10.873782246159804,
+      "valor_bruto": "-10.873782246159804",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "b5203f93039a4c7b38afd46daf756baa5683a306f928f810298b0f5ca4e72a2d"
+    },
+    "seno_8k_menos_6": {
+      "lufs": -5.704705856242084,
+      "valor_bruto": "-5.704705856242084",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "889b489ba584ff5ed8735cfcad702f7aea7e11da47f09e10dfeb1704c81ca5e1"
+    },
+    "ruido_semente_7": {
+      "lufs": -16.934901576766624,
+      "valor_bruto": "-16.934901576766624",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "092805f79cfab099aa40eace0c39510c7fabceaa4991a3ee4885605f5e6924c3"
+    },
+    "estereo_assimetrico": {
+      "lufs": -14.9815363686701,
+      "valor_bruto": "-14.9815363686701",
+      "amostras": 132300,
+      "canais": 2,
+      "sha256_da_entrada": "5636a08c1e64789ea363ef26ac1759a3b11369b2f55202a73ba3e1cef81f5317"
+    },
+    "gate_relativo": {
+      "lufs": -13.457480591655344,
+      "valor_bruto": "-13.457480591655344",
+      "amostras": 396900,
+      "canais": 1,
+      "sha256_da_entrada": "b5e6f61b8a3c31fe2993810c39fe571fa36a8eb166a004feae6ca0d1af25667e"
+    },
+    "silencio": {
+      "lufs": null,
+      "valor_bruto": "-inf",
+      "amostras": 132300,
+      "canais": 1,
+      "sha256_da_entrada": "71ebac89a14555e5c5bf256c4b969818fbbc88bb53bb1ab72e433fe4827a6f92"
+    },
+    "curto_0_3_s": {
+      "erro": "Audio must have length greater than the block size.",
+      "amostras": 13230,
+      "canais": 1,
+      "sha256_da_entrada": "50c1d81bf09d22d09fe9328558b6935ac352b6f418a44911142ff3bc0a237727"
+    }
+  }
+}

@@ -1,0 +1,654 @@
+{
+  "secao": {
+    "id": "T1",
+    "compasso_inicio": 24,
+    "compassos": 4
+  },
+  "tonalidade": {
+    "tonica": 0,
+    "modo": "maior"
+  },
+  "sinal": {
+    "taxa": 22050,
+    "amostras": 179356,
+    "dtype": "<f4",
+    "sha256": "43f5c56842e1a7308a499ce82429890b3051d8d8d192e755fed2672ee36aa824",
+    "arquivo": "sinal_22050.npy"
+  },
+  "envelope": "envelope.npy",
+  "picos": "picos.npy",
+  "ataques": "ataques.npy",
+  "referencia_p99": 0.08361012488603592,
+  "pyin": {
+    "kwargs": {
+      "fmin": 70,
+      "fmax": 900,
+      "sr": 22050,
+      "frame_length": 1024,
+      "hop_length": 128
+    },
+    "f0": "pyin_f0.npy",
+    "voiced": "pyin_voiced.npy",
+    "voiced_prob": "pyin_voiced_prob.npy"
+  },
+  "decisoes_de_fundamental": [
+    {
+      "medido_hz": 441.91232250963924,
+      "amostras_do_trecho": 5120,
+      "sha256_do_trecho": "3d9bce1876aa7eeec3be024e43e739dc58a5c9f203ca2cb89acc0b6d17c37e52",
+      "resultado_hz": 441.91232250963924,
+      "candidatos": [
+        {
+          "candidato_hz": 220.95616125481962,
+          "impares": 0.00043941664670320643,
+          "pares": 28.069597097218086,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 441.91232250963924,
+          "impares": 11.9097484990991,
+          "pares": 19.24896979590148,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 441.91232250963924
+    },
+    {
+      "medido_hz": 439.3670948221804,
+      "amostras_do_trecho": 5120,
+      "sha256_do_trecho": "77c46698a36a85da11fa93d35cd752df97f49e9fd2582693d6053bdd8b5ad855",
+      "resultado_hz": 439.3670948221804,
+      "candidatos": [
+        {
+          "candidato_hz": 219.6835474110902,
+          "impares": 0.002470983101178286,
+          "pares": 27.87177872289637,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 439.3670948221804,
+          "impares": 12.148408285485626,
+          "pares": 19.0930048379539,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 439.3670948221804
+    },
+    {
+      "medido_hz": 393.69912165425785,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "bfc4476bf154200f408ef39de89436227f1e0a09bab8d707b6ec5fa13b5aec89",
+      "resultado_hz": 393.69912165425785,
+      "candidatos": [
+        {
+          "candidato_hz": 196.84956082712893,
+          "impares": 0.0014448648052750926,
+          "pares": 38.85519692852268,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 393.69912165425785,
+          "impares": 12.44219041330827,
+          "pares": 30.364906806668735,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 393.69912165425785
+    },
+    {
+      "medido_hz": 331.06018008760145,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "7f0798bdb6f8cf116128bd8e553c7fe411e255eb5d765248bfd48a103d8f25a5",
+      "resultado_hz": 331.06018008760145,
+      "candidatos": [
+        {
+          "candidato_hz": 165.53009004380073,
+          "impares": 0.0013852366591702967,
+          "pares": 29.7304946157547,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 331.06018008760145,
+          "impares": 9.415538077337294,
+          "pares": 24.540678962642982,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 331.06018008760145
+    },
+    {
+      "medido_hz": 350.74604281475587,
+      "amostras_do_trecho": 5632,
+      "sha256_do_trecho": "2f42f536fdc37995c5306306a1c1ca8fa84b4fbe0404611baac02d74b114a02e",
+      "resultado_hz": 350.74604281475587,
+      "candidatos": [
+        {
+          "candidato_hz": 175.37302140737793,
+          "impares": 0.0055385609096340665,
+          "pares": 31.4851754754127,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 350.74604281475587,
+          "impares": 8.358563558026008,
+          "pares": 27.161311842555204,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 350.74604281475587
+    },
+    {
+      "medido_hz": 391.43158157012545,
+      "amostras_do_trecho": 4096,
+      "sha256_do_trecho": "e08315dfe5ce62c2310fda4023a51d837c89cb193772e77c9fdc70d9fc2097dd",
+      "resultado_hz": 391.43158157012545,
+      "candidatos": [
+        {
+          "candidato_hz": 195.71579078506272,
+          "impares": 0.0036312674224181054,
+          "pares": 25.400592132853454,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 391.43158157012545,
+          "impares": 8.224627687544274,
+          "pares": 19.508442917516238,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 391.43158157012545
+    },
+    {
+      "medido_hz": 441.91232250963924,
+      "amostras_do_trecho": 6144,
+      "sha256_do_trecho": "2ef6513d3c1d4af1ec05509e8c6bfd8e5766742321fba864a06a15d06cb30625",
+      "resultado_hz": 441.91232250963924,
+      "candidatos": [
+        {
+          "candidato_hz": 220.95616125481962,
+          "impares": 0.0012325235432566759,
+          "pares": 33.33584280041158,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 441.91232250963924,
+          "impares": 14.059612243243059,
+          "pares": 22.843449197882396,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 441.91232250963924
+    },
+    {
+      "medido_hz": 439.3670948221804,
+      "amostras_do_trecho": 3840,
+      "sha256_do_trecho": "782bc5a402427e5fcd0507f1553b50ce041d51a3d16613feae01ef9a9185d247",
+      "resultado_hz": 439.3670948221804,
+      "candidatos": [
+        {
+          "candidato_hz": 219.6835474110902,
+          "impares": 0.00046782487903023764,
+          "pares": 21.639503699068456,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 439.3670948221804,
+          "impares": 9.05597405289218,
+          "pares": 14.659699901010073,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 439.3670948221804
+    },
+    {
+      "medido_hz": 525.52527813584,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "970f2be86a5245d7f3575cf2189bc1811ce41d13d2f587f57894c8411cdd5b66",
+      "resultado_hz": 525.52527813584,
+      "candidatos": [
+        {
+          "candidato_hz": 262.76263906792,
+          "impares": 0.0006021302004100772,
+          "pares": 19.966553439787358,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 525.52527813584,
+          "impares": 13.32540286892435,
+          "pares": 9.236614867192863,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 525.52527813584
+    },
+    {
+      "medido_hz": 441.91232250963924,
+      "amostras_do_trecho": 6144,
+      "sha256_do_trecho": "17f2215592f82935b0b2474f59a396ab0f9a4eef5ea625495cc74e7beba050c6",
+      "resultado_hz": 441.91232250963924,
+      "candidatos": [
+        {
+          "candidato_hz": 220.95616125481962,
+          "impares": 0.0016092700108869319,
+          "pares": 33.32575384617366,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 441.91232250963924,
+          "impares": 14.066645941196018,
+          "pares": 22.826756600751153,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 441.91232250963924
+    },
+    {
+      "medido_hz": 439.3670948221804,
+      "amostras_do_trecho": 5120,
+      "sha256_do_trecho": "0e5e0edd5e7b83179c87cbebf2a63d0fbb88703478f1f3403d7a922d239b22df",
+      "resultado_hz": 439.3670948221804,
+      "candidatos": [
+        {
+          "candidato_hz": 219.6835474110902,
+          "impares": 0.002251180790371978,
+          "pares": 27.651683122151248,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 439.3670948221804,
+          "impares": 11.966938314715248,
+          "pares": 18.97370218482274,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 439.3670948221804
+    },
+    {
+      "medido_hz": 393.69912165425785,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "72133fae5e2f38dc652d3bc82d8c01a64b2c25f9687fb1d8094f39e37bd83511",
+      "resultado_hz": 393.69912165425785,
+      "candidatos": [
+        {
+          "candidato_hz": 196.84956082712893,
+          "impares": 0.0017553144825395292,
+          "pares": 39.103219830063466,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 393.69912165425785,
+          "impares": 12.585991347842869,
+          "pares": 30.504707547483896,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 393.69912165425785
+    },
+    {
+      "medido_hz": 331.06018008760145,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "b0a37bee2cf8b8514736ce7c524b42c61eabde377b319a42f9d0bd2287cca678",
+      "resultado_hz": 331.06018008760145,
+      "candidatos": [
+        {
+          "candidato_hz": 165.53009004380073,
+          "impares": 0.0016678431351725559,
+          "pares": 30.0080435357762,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 331.06018008760145,
+          "impares": 9.485192124474466,
+          "pares": 24.79474934920624,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 331.06018008760145
+    },
+    {
+      "medido_hz": 350.74604281475587,
+      "amostras_do_trecho": 5632,
+      "sha256_do_trecho": "6c4a31adb10858d65484db0f5586b1c7884b03cf01e98462fbfb6cae0c11b767",
+      "resultado_hz": 350.74604281475587,
+      "candidatos": [
+        {
+          "candidato_hz": 175.37302140737793,
+          "impares": 0.005397762336682893,
+          "pares": 31.635637674940256,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 350.74604281475587,
+          "impares": 8.432764554667978,
+          "pares": 27.305418211842962,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 350.74604281475587
+    },
+    {
+      "medido_hz": 393.69912165425785,
+      "amostras_do_trecho": 5632,
+      "sha256_do_trecho": "97280a75ebc3468bc77fdeab89e2a6cafdf54a58395a18e10571df0d0d53ea70",
+      "resultado_hz": 393.69912165425785,
+      "candidatos": [
+        {
+          "candidato_hz": 196.84956082712893,
+          "impares": 0.00519434806345522,
+          "pares": 35.0211378931749,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 393.69912165425785,
+          "impares": 11.666465115996122,
+          "pares": 27.275967347934785,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 393.69912165425785
+    },
+    {
+      "medido_hz": 441.91232250963924,
+      "amostras_do_trecho": 5888,
+      "sha256_do_trecho": "f82bdde3215faa0c23c54a26404b3f0173c21904f2ff58e9a2bbaa797eb8cbff",
+      "resultado_hz": 441.91232250963924,
+      "candidatos": [
+        {
+          "candidato_hz": 220.95616125481962,
+          "impares": 0.0008775942742076183,
+          "pares": 32.43630846603093,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 441.91232250963924,
+          "impares": 13.773190106667514,
+          "pares": 22.191933094813912,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 441.91232250963924
+    },
+    {
+      "medido_hz": 439.3670948221804,
+      "amostras_do_trecho": 3840,
+      "sha256_do_trecho": "6125d952dcb0bda24695e1cdf961038eb337bb58812f16cd005b1cf758004cad",
+      "resultado_hz": 439.3670948221804,
+      "candidatos": [
+        {
+          "candidato_hz": 219.6835474110902,
+          "impares": 0.00045658652024125484,
+          "pares": 21.66937665182458,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 439.3670948221804,
+          "impares": 9.09268772807392,
+          "pares": 14.692022858167661,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 439.3670948221804
+    },
+    {
+      "medido_hz": 525.52527813584,
+      "amostras_do_trecho": 6615,
+      "sha256_do_trecho": "59337a9f8b9a60a1641696469f684a20d618dee195b57e8953e21586306ff376",
+      "resultado_hz": 525.52527813584,
+      "candidatos": [
+        {
+          "candidato_hz": 262.76263906792,
+          "impares": 0.0006371253482379707,
+          "pares": 20.136096643411896,
+          "aceito": false
+        },
+        {
+          "candidato_hz": 525.52527813584,
+          "impares": 13.413291021330604,
+          "pares": 9.347787068807138,
+          "aceito": true
+        }
+      ],
+      "fundamental_hz": 525.52527813584
+    }
+  ],
+  "candidatas_em_ordem": [
+    {
+      "inicio": 2220046,
+      "fim": 2233276,
+      "midi": 67.07507964104367,
+      "instabilidade": 0.06960093862469802,
+      "nivel_db": -3.774777889251709
+    },
+    {
+      "inicio": 2399246,
+      "fim": 2412476,
+      "midi": 67.07507964104367,
+      "instabilidade": 0.09325585843602872,
+      "nivel_db": -3.842123508453369
+    },
+    {
+      "inicio": 2298382,
+      "fim": 2306574,
+      "midi": 66.97507964104368,
+      "instabilidade": 0.07905694150420499,
+      "nivel_db": -4.021492958068848
+    },
+    {
+      "inicio": 2501134,
+      "fim": 2508814,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.07272474743091306,
+      "nivel_db": -4.86660623550415
+    },
+    {
+      "inicio": 2321934,
+      "fim": 2329614,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.07371114795832835,
+      "nivel_db": -4.874194145202637
+    },
+    {
+      "inicio": 2199566,
+      "fim": 2209806,
+      "midi": 69.07507964104369,
+      "instabilidade": 0.07000000000000882,
+      "nivel_db": -4.9046125411987305
+    },
+    {
+      "inicio": 2489358,
+      "fim": 2501134,
+      "midi": 69.07507964104369,
+      "instabilidade": 0.07134277861488665,
+      "nivel_db": -5.129852294921875
+    },
+    {
+      "inicio": 2309646,
+      "fim": 2321934,
+      "midi": 69.07507964104369,
+      "instabilidade": 0.0762625217405209,
+      "nivel_db": -5.238442420959473
+    },
+    {
+      "inicio": 2376718,
+      "fim": 2389006,
+      "midi": 69.07507964104369,
+      "instabilidade": 0.07058780977541426,
+      "nivel_db": -5.3150787353515625
+    },
+    {
+      "inicio": 2389006,
+      "fim": 2399246,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.10677078252031771,
+      "nivel_db": -5.63711404800415
+    },
+    {
+      "inicio": 2287118,
+      "fim": 2298382,
+      "midi": 65.07507964104369,
+      "instabilidade": 0.15894473804459694,
+      "nivel_db": -5.71360969543457
+    },
+    {
+      "inicio": 2478094,
+      "fim": 2489358,
+      "midi": 67.07507964104367,
+      "instabilidade": 0.3304767405326086,
+      "nivel_db": -4.693851470947266
+    },
+    {
+      "inicio": 2209806,
+      "fim": 2220046,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.20722873835450725,
+      "nivel_db": -5.729267597198486
+    },
+    {
+      "inicio": 2242574,
+      "fim": 2255804,
+      "midi": 64.07507964104367,
+      "instabilidade": 0.06965615556208139,
+      "nivel_db": -6.97808837890625
+    },
+    {
+      "inicio": 2421774,
+      "fim": 2435004,
+      "midi": 64.07507964104367,
+      "instabilidade": 0.06997142273814023,
+      "nivel_db": -7.034516334533691
+    },
+    {
+      "inicio": 2466830,
+      "fim": 2478094,
+      "midi": 65.07507964104369,
+      "instabilidade": 0.34283546640450263,
+      "nivel_db": -5.711647987365723
+    },
+    {
+      "inicio": 2332174,
+      "fim": 2345404,
+      "midi": 72.07507964104366,
+      "instabilidade": 0.06696267617112901,
+      "nivel_db": -10.767169952392578
+    },
+    {
+      "inicio": 2511374,
+      "fim": 2524604,
+      "midi": 72.07507964104366,
+      "instabilidade": 0.06731601021416206,
+      "nivel_db": -10.835986137390137
+    }
+  ],
+  "silabas_finais": [
+    {
+      "inicio": 2220046,
+      "fim": 2233276,
+      "midi": 67.07507964104367,
+      "instabilidade": 0.06960093862469802,
+      "nivel_db": -3.774777889251709
+    },
+    {
+      "inicio": 2399246,
+      "fim": 2412476,
+      "midi": 67.07507964104367,
+      "instabilidade": 0.09325585843602872,
+      "nivel_db": -3.842123508453369
+    },
+    {
+      "inicio": 2298382,
+      "fim": 2306574,
+      "midi": 66.97507964104368,
+      "instabilidade": 0.07905694150420499,
+      "nivel_db": -4.021492958068848
+    },
+    {
+      "inicio": 2501134,
+      "fim": 2508814,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.07272474743091306,
+      "nivel_db": -4.86660623550415
+    },
+    {
+      "inicio": 2321934,
+      "fim": 2329614,
+      "midi": 68.97507964104366,
+      "instabilidade": 0.07371114795832835,
+      "nivel_db": -4.874194145202637
+    }
+  ],
+  "nota_base": 60,
+  "alvo_por_grau_1_a_14": [
+    60,
+    62,
+    64,
+    65,
+    67,
+    69,
+    71,
+    72,
+    74,
+    76,
+    77,
+    79,
+    81,
+    83
+  ],
+  "tocar": [
+    {
+      "silaba": 0,
+      "alvo_midi": 55,
+      "duracao": 8820,
+      "ajuste_semitons": -12.0,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo55.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 60,
+      "duracao": 8820,
+      "ajuste_semitons": -7.075079641043672,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo60.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 65,
+      "duracao": 8820,
+      "ajuste_semitons": -2.075079641043672,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo65.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 67,
+      "duracao": 8820,
+      "ajuste_semitons": -0.07507964104367204,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo67.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 70,
+      "duracao": 8820,
+      "ajuste_semitons": 2.924920358956328,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo70.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 76,
+      "duracao": 8820,
+      "ajuste_semitons": 8.924920358956328,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo76.npy"
+    },
+    {
+      "silaba": 0,
+      "alvo_midi": 81,
+      "duracao": 8820,
+      "ajuste_semitons": 12.0,
+      "corte_passa_alta_hz": 295.2743412406932,
+      "arquivo": "tocar/tocar_s0_alvo81.npy"
+    }
+  ]
+}
