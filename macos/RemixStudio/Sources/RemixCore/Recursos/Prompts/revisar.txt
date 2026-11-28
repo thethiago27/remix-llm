@@ -1,0 +1,18 @@
+Pedido original: {pedido}
+
+Análise da música original:
+```json
+{resumo}
+```
+
+Plano atual já renderizado:
+```json
+{plano}
+```
+
+Relatório pós-render (loop de crítica):
+```json
+{relatorio}
+```
+
+Corrija os problemas apontados nas medições mantendo a identidade do arranjo e chame `registrar_plano` com o plano revisado.

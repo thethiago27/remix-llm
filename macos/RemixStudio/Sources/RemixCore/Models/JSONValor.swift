@@ -60,3 +60,36 @@ public indirect enum JSONValor: Hashable, Sendable {
     case lista([JSONValor])
     case objeto(ObjetoJSON)
 }
+
+// Literais, para montar JSON em Swift sem escrever `.texto(...)` e `.inteiro(...)` em cada valor. O literal inteiro vira `.inteiro` e o de ponto
+// flutuante vira `.real`, como `8` e `8.0` no Python. Não há literal `nil`: `.nulo` é sempre escrito.
+extension JSONValor: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral,
+                     ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
+    public init(stringLiteral valor: String) { self = .texto(valor) }
+    public init(integerLiteral valor: Int64) { self = .inteiro(valor) }
+    public init(floatLiteral valor: Double) { self = .real(valor) }
+    public init(booleanLiteral valor: Bool) { self = .booleano(valor) }
+    public init(arrayLiteral elementos: JSONValor...) { self = .lista(elementos) }
+    /// A ordem do literal é a ordem das chaves; chave repetida vale a última, na posição da primeira.
+    public init(dictionaryLiteral elementos: (String, JSONValor)...) { self = .objeto(ObjetoJSON(elementos)) }
+}
+
+extension JSONValor {
+    /// Um texto de uma lista de strings (atalho para listas de enums).
+    public static func textos(_ itens: [String]) -> JSONValor { .lista(itens.map { .texto($0) }) }
+
+    /// Devolve uma cópia com o valor do `caminho` (chaves de objetos) transformado. Caminho que não existe deixa o valor como está.
+    public func atualizando(_ caminho: [String], _ transformar: (JSONValor) -> JSONValor) -> JSONValor {
+        guard let primeira = caminho.first else { return transformar(self) }
+        guard case .objeto(var o) = self, let filho = o[primeira] else { return self }
+        o[primeira] = filho.atualizando(Array(caminho.dropFirst()), transformar)
+        return .objeto(o)
+    }
+
+    /// Uma cópia do objeto com a chave atribuída (nova chave vai para o fim, existente mantém a posição).
+    public func comChave(_ chave: String, _ valor: JSONValor) -> JSONValor {
+        guard case .objeto(var o) = self else { return self }
+        o[chave] = valor
+        return .objeto(o)
+    }
+}

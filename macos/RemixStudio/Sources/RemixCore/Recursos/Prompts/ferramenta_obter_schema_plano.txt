@@ -1,0 +1,1 @@
+Retorna o JSON Schema exato aceito para o plano desta música (limites de BPM, seções e stems).

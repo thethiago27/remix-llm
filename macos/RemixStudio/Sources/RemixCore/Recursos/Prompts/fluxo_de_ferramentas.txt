@@ -1,0 +1,5 @@
+Fluxo obrigatório de ferramentas:
+1. Monte o plano de arranjo completo em JSON válido.
+2. Chame a ferramenta `registrar_plano(plano_json=...)` passando o JSON como string.
+3. Se `registrar_plano` devolver erros de validação, corrija todos os pontos e chame `registrar_plano` novamente até receber 'OK'.
+4. Se precisar conferir algum campo ou limite exato do formato, chame `obter_schema_plano()`.

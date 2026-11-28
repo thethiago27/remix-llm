@@ -24,3 +24,23 @@ extension Referencias {
         try JSONSerialization.jsonObject(with: Data(contentsOf: versionada("manifesto.json"))) as? [String: Any] ?? [:]
     }
 }
+
+extension Referencias {
+    /// A raiz do repositório: `Tests/Referencias` fica em `<repo>/macos/RemixStudio/Tests/Referencias`.
+    static let repositorio = versionadas.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    /// As referências locais (músicas reais), ignoradas pelo git: `.stems/referencias/<musica>/`, ou onde `REMIX_REFERENCIAS_LOCAIS` apontar.
+    static let locais: URL = {
+        if let ambiente = ProcessInfo.processInfo.environment["REMIX_REFERENCIAS_LOCAIS"], !ambiente.isEmpty { return URL(fileURLWithPath: ambiente, isDirectory: true) }
+        return repositorio.appendingPathComponent(".stems/referencias", isDirectory: true)
+    }()
+
+    static let locaisDisponiveis: Bool = FileManager.default.fileExists(atPath: locais.appendingPathComponent("manifesto-local.json").path)
+
+    /// As músicas reais que têm análise: o nome da pasta e o caminho dela.
+    static func musicasLocais() -> [String] {
+        guard locaisDisponiveis else { return [] }
+        let nomes = (try? FileManager.default.contentsOfDirectory(atPath: locais.path)) ?? []
+        return nomes.sorted().filter { FileManager.default.fileExists(atPath: locais.appendingPathComponent("\($0)/analise/analise.json").path) }
+    }
+}

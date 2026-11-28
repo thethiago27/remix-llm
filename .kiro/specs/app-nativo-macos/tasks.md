@@ -236,211 +236,212 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Abrir já no A/B: `swift run RemixStudio --abrir-ab`; `REMIX_AB_RAIZ=<pasta>` troca a pasta das sessões
     - _Requirements: 44.1, 44.5_
 
-- [ ] 10. Fase 5 (parte 1) · Modelos, validação, schema, regras e crítica
-  - [ ] 10.1 `Analise` e `Plano` no Swift (`Sources/RemixCore/Models/`)
+- [x] 10. Fase 5 (parte 1) · Modelos, validação, schema, regras e crítica
+  - [x] 10.1 `Analise` e `Plano` no Swift (`Sources/RemixCore/Models/`)
     - Modelos 1 e 2 lidos e escritos por `JSONValor` no formato de `Analise.para_dict()`, com `Tonalidade.camelot`, `classeDaNota` ("Dó#", "Réb", "Do#", "C#") e a semântica do `or` do `Plano.de_dict`; `bpm` inteiro ou real e chaves desconhecidas ignoradas
     - Teste: os planos de `exemplos/` e os 9 `plano.json` da GUI decodificam
     - _Requirements: 2.1, 2.5, 23.2_
-  - [ ] 10.2 `validarPlano` (`Sources/RemixCore/Planejamento/Validacao.swift`)
+  - [x] 10.2 `validarPlano` (`Sources/RemixCore/Planejamento/Validacao.swift`)
     - Porta de `validacao.py` sobre o `JSONValor` cru, total e sem efeitos colaterais, com as faixas de `validacao.py` e as mensagens com `reprPython` e `formatarComoPython`; `total` acumulado só com os `compassos` válidos das seções anteriores
     - _Requirements: 19.2, 19.3, 19.4, 19.5, 19.6_
-  - [ ] 10.3 Teste de propriedade da validação (`Tests/RemixCoreTests/ValidacaoTests.swift`)
+  - [x] 10.3 Teste de propriedade da validação (`Tests/RemixCoreTests/ValidacaoTests.swift`)
     - **Property 4: Paridade da validação**
     - Corpus de 2.8 e `JSONValor` gerado por `GeradoresDePlano`
     - **Validates: Requirements 19.1, 19.2, 19.3**
-  - [ ] 10.4 Teste de propriedade dos planos existentes (`Tests/RemixCoreTests/PlanosExistentesTests.swift`)
+  - [x] 10.4 Teste de propriedade dos planos existentes (`Tests/RemixCoreTests/PlanosExistentesTests.swift`)
     - **Property 3: Decodificação dos planos existentes**
     - **Validates: Requirements 23.1, 23.2**
-  - [ ] 10.5 Preview parcial (`Sources/RemixCore/Models/Plano+Filtro.swift`)
+  - [x] 10.5 Preview parcial (`Sources/RemixCore/Models/Plano+Filtro.swift`)
     - `filtrarSecoes` da Função 9, com o erro "Nenhuma seção corresponde a '…'. Disponíveis: 1:intro, 2:build, …"
     - _Requirements: 23.3, 23.4_
-  - [ ] 10.6 Teste de propriedade do preview parcial (`Tests/RemixCoreTests/PreviewParcialTests.swift`)
+  - [x] 10.6 Teste de propriedade do preview parcial (`Tests/RemixCoreTests/PreviewParcialTests.swift`)
     - **Property 10: Preview parcial**
     - **Validates: Requirements 23.3, 23.4**
-  - [ ] 10.7 Schema por música (`Sources/RemixCore/Planejamento/Schema.swift`)
+  - [x] 10.7 Schema por música (`Sources/RemixCore/Planejamento/Schema.swift`)
     - Função 5: limites de BPM com o `round` do Python, `enum` de `fonte`, restrições de `bateria_original` e `harmonia_original` pelos stems e serialização igual às fixtures de 2.8
     - _Requirements: 20.1, 20.2, 20.3, 20.5_
-  - [ ] 10.8 Resumo da análise, pedido e prompts (`Sources/RemixCore/Planejamento/Resumo.swift`, `Recursos/Prompts/`)
+  - [x] 10.8 Resumo da análise, pedido e prompts (`Sources/RemixCore/Planejamento/Resumo.swift`, `Recursos/Prompts/`)
     - `resumoParaLLM` com a ordem de chaves do Python e o `round(x, 1)` por formatação e nova leitura; `montarPedido`; `PROMPT_SISTEMA`, instruções das ferramentas e modelos de prompt de `planejar` e `revisar` copiados sem alteração de `remixer/planejamento/`
     - Teste: bytes iguais às fixtures de 2.8
     - _Requirements: 21.1, 21.2_
-  - [ ] 10.9 Planejador por regras (`Sources/RemixCore/Planejamento/Regras.swift`)
+  - [x] 10.9 Planejador por regras (`Sources/RemixCore/Planejamento/Regras.swift`)
     - Porta de `regras.py` com os 6 estilos e o `_bpm_ajustado`; teste byte a byte contra as saídas de 2.8
     - _Requirements: 22.1, 22.2_
-  - [ ] 10.10 Teste de propriedade das regras (`Tests/RemixCoreTests/RegrasTests.swift`)
+  - [x] 10.10 Teste de propriedade das regras (`Tests/RemixCoreTests/RegrasTests.swift`)
     - **Property 5: O planejador por regras sempre gera um plano válido**
     - **Validates: Requirements 22.1, 22.2**
-  - [ ] 10.11 Teste de propriedade do schema (`Tests/RemixCoreTests/SchemaTests.swift`)
+  - [x] 10.11 Teste de propriedade do schema (`Tests/RemixCoreTests/SchemaTests.swift`)
     - **Property 11: Schema e stems**
     - Inclui um validador mínimo de JSON Schema, só nos testes
     - **Validates: Requirements 20.3, 20.4**
-  - [ ] 10.12 Crítica (`Sources/RemixCore/Planejamento/Critica.swift`)
+  - [x] 10.12 Crítica (`Sources/RemixCore/Planejamento/Critica.swift`)
     - `julgarCritica` a partir das métricas do `render.json`, com os limiares de `critica.py`, e `paraDict()` e `resumoTexto()` iguais aos do Python
     - O design lista a crítica na Fase 5, e o critério da Fase 3 compara os problemas dela; por isso esta parte da Fase 5 vem antes da Fase 3
     - _Requirements: 2.3, 14.1, 14.2, 14.3, 14.4, 14.5_
-  - [ ] 10.13 Teste de propriedade da crítica (`Tests/RemixCoreTests/CriticaTests.swift`)
+  - [x] 10.13 Teste de propriedade da crítica (`Tests/RemixCoreTests/CriticaTests.swift`)
     - **Property 24: Crítica**
     - Usa as métricas brutas do Python capturadas em 2.7; o render nativo entra na tarefa 16.2
     - **Validates: Requirements 14.1, 14.4**
 
-- [ ] 11. Fase 5 (parte 1) · Cliente Gemini, Keychain e persistência
-  - [ ] 11.1 Transporte pela Interactions API (`Sources/RemixCore/API/`)
+- [x] 11. Fase 5 (parte 1) · Cliente Gemini, Keychain e persistência
+  - [x] 11.1 Transporte pela Interactions API (`Sources/RemixCore/API/`)
     - `TransporteGemini`, `RequisicaoAoModelo`, `TurnoDoModelo` com os passos brutos preservados e `TransporteInteractions` (`POST v1beta/interactions`, `URLSession` efêmera, timeout de 300 s, chave só no `x-goog-api-key`); `tools`, `system_instruction` e `generation_config` em toda requisição; `store=false` por padrão e `previous_interaction_id` com `store=true`; sem Vertex AI
     - Conferir na referência da Interactions API o formato de `system_instruction`, o equivalente ao modo `AUTO` e o de `MALFORMED_FUNCTION_CALL`, citando a fonte no código
     - Até 3 novas tentativas em 429, 500, 503, 504 e falha de rede (1 s, 2 s, 4 s ou `retryDelay`); 400 sem nova tentativa e com a mensagem no log; "Chave do Gemini inválida ou sem permissão." em 401 e 403; cancelamento da `Task` cancela a requisição; filtro que tira a chave de toda mensagem
     - _Requirements: 24.1, 24.2, 24.3, 24.5, 24.6, 24.7, 29.7, 53.1, 53.2_
-  - [ ] 11.2 Catálogo de modelos e níveis (`Sources/RemixCore/API/ModelosGemini.swift`)
+  - [x] 11.2 Catálogo de modelos e níveis (`Sources/RemixCore/API/ModelosGemini.swift`)
     - Tabela do Componente 5 com as descrições de `MODELOS_GEMINI`, níveis aceitos, nível padrão e transporte por modelo; `gemini-4-hydrogen` como padrão; ID fora do catálogo começando com `gemini-` aceito com todos os níveis; nível validado antes de enviar
     - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5_
-  - [ ] 11.3 Teste de propriedade do catálogo (`Tests/RemixCoreTests/CatalogoGeminiTests.swift`)
+  - [x] 11.3 Teste de propriedade do catálogo (`Tests/RemixCoreTests/CatalogoGeminiTests.swift`)
     - **Property 22: Catálogo e níveis**
     - **Validates: Requirements 26.2, 26.3**
-  - [ ] 11.4 Cofre de chaves (`Sources/RemixCore/Platform/CofreDeChaves.swift`)
+  - [x] 11.4 Cofre de chaves (`Sources/RemixCore/Platform/CofreDeChaves.swift`)
     - Item `kSecClassGenericPassword` com serviço `RemixStudio.Gemini` e conta `GEMINI_API_KEY`; fallback para `GEMINI_API_KEY` e `GOOGLE_API_KEY` do ambiente; importação de `.env` só dessas chaves, sem exibir o valor; erro "Não foi possível ler a chave do Gemini no Keychain (<código>)."
     - Testes com um cofre em memória; nenhum teste automático lê o Keychain real nem o `.env` do repositório
     - _Requirements: 33.1, 33.2, 33.3, 33.4_
-  - [ ] 11.5 Planejador Gemini clássico (`Sources/RemixCore/Planejamento/PlanejadorGemini.swift`)
+  - [x] 11.5 Planejador Gemini clássico (`Sources/RemixCore/Planejamento/PlanejadorGemini.swift`)
     - Algoritmo 5 com `HistoricoDaSessao`, 8 chamadas de modelo e 12 de ferramenta, `obter_schema_plano` e `registrar_plano` com os textos de `antigravity.py`, lembrete para chamada malformada, extração do JSON do texto final e `PlanoInvalido`; prompts de `planejar` e `revisar` iguais aos do Python
     - Eventos de log com as chamadas, os erros de cada tentativa e o uso de tokens, sem a chave
     - _Requirements: 21.3, 21.4, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8_
-  - [ ] 11.6 Teste de propriedade do loop do Gemini (`Tests/RemixCoreTests/LoopGeminiTests.swift`)
+  - [x] 11.6 Teste de propriedade do loop do Gemini (`Tests/RemixCoreTests/LoopGeminiTests.swift`)
     - **Property 21: Loop do Gemini**
     - Transporte simulado com `GeradoresDeRespostaGemini`, nos modos `store=false` e `store=true`
     - **Validates: Requirements 25.1, 25.2, 25.4, 25.5**
-  - [ ] 11.7 Repositório de projetos (`Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift`)
+  - [x] 11.7 Repositório de projetos (`Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift`)
     - Modelo 5 em `~/Library/Application Support/RemixStudio/Projetos/<uuid>/projeto.json`, temporário e rename, caminhos com `..` ou absolutos rejeitados (exceto `original`), versões do plano por arquivo com origem, planejador, transporte e modelo, e plano gravado como `json.dumps(ensure_ascii=False, indent=2)`
     - Erro "Não foi possível gravar '<arquivo>': <motivo>."
     - _Requirements: 32.1, 32.2, 32.3, 32.7, 32.8_
-  - [ ] 11.8 Chave da música e caches de stems (`Sources/RemixCore/Persistencia/Caches.swift`)
+  - [x] 11.8 Chave da música e caches de stems (`Sources/RemixCore/Persistencia/Caches.swift`)
     - `chaveDaMusica` igual à `_chave_cache`; stems procurados no projeto, em `htdemucs-cpp/<chave>` e em `htdemucs/<chave>` de `~/Library/Caches/RemixStudio/stems/`; tamanho e limpeza dos caches
     - _Requirements: 32.3, 32.4, 32.5_
-  - [ ] 11.9 Teste de propriedade da chave de cache (`Tests/RemixCoreTests/ChaveDeCacheTests.swift`)
+  - [x] 11.9 Teste de propriedade da chave de cache (`Tests/RemixCoreTests/ChaveDeCacheTests.swift`)
     - **Property 20: Chave de cache**
     - **Validates: Requirements 32.5, 32.6**
-  - [ ] 11.10 Teste de propriedade da persistência (`Tests/RemixCoreTests/PersistenciaTests.swift`)
+  - [x] 11.10 Teste de propriedade da persistência (`Tests/RemixCoreTests/PersistenciaTests.swift`)
     - **Property 25: Persistência**
     - **Validates: Requirements 32.1, 32.2**
 
-- [ ] 12. Checkpoint da Fase 5, parte 1
+- [x] 12. Checkpoint da Fase 5, parte 1
   - A tela A/B prepara, sorteia, grava e resume uma sessão ABX com dois WAV de teste; as Propriedades 3, 4, 5, 10, 11, 20, 21, 22, 24, 25 e 34 passam
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Verificado: `swift build` limpo e `swift test` passam com 203 testes em 45 suítes (85 do motor e 118 do núcleo), com Properties 3, 4, 5, 10, 11, 20, 21, 22, 24, 25 e 34
   - _Requirements: 48.5, 48.7_
 
 ### Fase 3: render nativo com a análise do Python
 
-- [ ] 13. Fase 3 · Contrato, grade e efeitos
-  - [ ] 13.1 Espelho do domínio no C++ (`Sources/RemixMotor/ponte/dominio.*`)
+- [x] 13. Fase 3 · Contrato, grade e efeitos
+  - [x] 13.1 Espelho do domínio no C++ (`Sources/RemixMotor/ponte/dominio.*`)
     - Modelo 6 lido do mesmo JSON com as regras de padrão do `Plano.de_dict`; entradas `eco_plano` e `eco_analise` no `rm_diagnostico`
     - _Requirements: 1.5, 2.2_
-  - [ ] 13.2 Teste de propriedade do contrato (`Tests/RemixMotorTests/ContratoTests.swift`)
+  - [x] 13.2 Teste de propriedade do contrato (`Tests/RemixMotorTests/ContratoTests.swift`)
     - **Property 2: Contrato Swift↔C++**
     - **Validates: Requirements 1.5**
-  - [ ] 13.3 Grade e padrões (`Sources/RemixMotor/render/grade.*`)
+  - [x] 13.3 Grade e padrões (`Sources/RemixMotor/render/grade.*`)
     - Algoritmo 1 (`amostra` com `std::nearbyint` e `passo` com swing nas semicolcheias ímpares) e `padraoDoCompasso` para padrões de 16 e 32 passos; entradas no `rm_diagnostico`
     - _Requirements: 8.1, 8.2, 8.3, 12.5_
-  - [ ] 13.4 Teste de propriedade da grade (`Tests/RemixMotorTests/GradeTests.swift`)
+  - [x] 13.4 Teste de propriedade da grade (`Tests/RemixMotorTests/GradeTests.swift`)
     - **Property 6: Grade**
     - **Validates: Requirements 8.1, 8.2**
-  - [ ] 13.5 Teste de propriedade dos padrões de 32 passos (`Tests/RemixMotorTests/PadroesTests.swift`)
+  - [~] 13.5 Teste de propriedade dos padrões de 32 passos (`Tests/RemixMotorTests/PadroesTests.swift`)
     - **Property 7: Padrões de 32 passos**
     - **Validates: Requirements 12.5**
-  - [ ] 13.6 Efeitos simples e cadeia offline (`Sources/RemixMotor/efeitos/`)
+  - [-] 13.6 Efeitos simples e cadeia offline (`Sources/RemixMotor/efeitos/`)
     - IIR de 1ª ordem, Gain, Distortion (Gain e WaveShaper tanh), Delay (`DelayLine` sem interpolação) e `CadeiaOffline` do `process.h` (blocos de 8.192, reset a cada chamada e compensação de latência)
     - Teste de fidelidade com SNR de 60 dB contra as fixtures de 2.5
     - _Requirements: 10.1, 10.2_
-  - [ ] 13.7 Compressor e Reverb (`Sources/RemixMotor/efeitos/compressor.*`, `efeitos/reverb.*`)
+  - [~] 13.7 Compressor e Reverb (`Sources/RemixMotor/efeitos/compressor.*`, `efeitos/reverb.*`)
     - `juce::dsp::Compressor` e `juce::Reverb` do JUCE `ddaa091`, nas cinco configurações de compressor e nos reverbs do vocal, dos sintes e dos chops; teste com SNR de 60 dB
     - _Requirements: 10.1, 10.2_
-  - [ ] 13.8 LadderFilter (`Sources/RemixMotor/efeitos/ladder.*`)
+  - [~] 13.8 LadderFilter (`Sources/RemixMotor/efeitos/ladder.*`)
     - Tabela de 128 pontos do tanh, suavização de corte e ressonância, modos LPF24, HPF24 e HPF12 e as varreduras de `_varrer_filtro_com_cauda`; teste com SNR de 60 dB
     - _Requirements: 10.1, 10.2_
-  - [ ] 13.9 BrickwallLimiter e Oversampling 4× (`Sources/RemixMotor/efeitos/limiter.*`)
+  - [~] 13.9 BrickwallLimiter e Oversampling 4× (`Sources/RemixMotor/efeitos/limiter.*`)
     - Código do pedalboard com o `Oversampling` 4× por FIR equiripple de meia banda do JUCE; no perfil v1, o true peak só existe aqui
     - _Requirements: 6.5, 10.1, 10.3_
-  - [ ] 13.10 Teste de propriedade dos efeitos (`Tests/RemixMotorTests/EfeitosTests.swift`)
+  - [~] 13.10 Teste de propriedade dos efeitos (`Tests/RemixMotorTests/EfeitosTests.swift`)
     - **Property 18: Efeitos**
     - **Validates: Requirements 10.2, 10.3**
 
 - [ ] 14. Fase 3 · Esticamento, instrumentos e chops
-  - [ ] 14.1 Wrapper do Rubber Band (`Sources/RemixMotor/render/time_stretch.*`)
+  - [-] 14.1 Wrapper do Rubber Band (`Sources/RemixMotor/render/time_stretch.*`)
     - Mapeamento de `pedalboard/TimeStretch.h` (opções, R3 quando `altaQualidade`, transientes, detector, janela, suavização e formantes), `study()` em blocos de 2.048, `setExpectedInputDuration`, `setMaxProcessSize(getProcessSizeLimit())` e o laço `process`/`retrieve`; entrada `time_stretch` no `rm_diagnostico`
     - Teste contra as fixtures de `time_stretch` e de afinação; medir se é bit a bit e, se não for, usar a meta de SNR de 90 dB
     - _Requirements: 9.1_
-  - [ ] 14.2 Compassos esticados com cache (`Sources/RemixMotor/render/esticamento.*`)
+  - [~] 14.2 Compassos esticados com cache (`Sources/RemixMotor/render/esticamento.*`)
     - Algoritmo 2: chaves ordenadas e únicas, esticamento em paralelo no pool, `fatiarComoNumPy`, `ajustarTamanho`, rampas de 6 ms e ponto de cancelamento por compasso
     - `CacheDeCompassos` no `RMMotor`, com orçamento em MB e despejo LRU, compartilhado entre renders
     - _Requirements: 9.2, 9.3, 9.4, 28.4, 52.3_
-  - [ ] 14.3 Teste de propriedade do esticamento (`Tests/RemixMotorTests/EsticamentoTests.swift`)
+  - [~] 14.3 Teste de propriedade do esticamento (`Tests/RemixMotorTests/EsticamentoTests.swift`)
     - **Property 17: Time-stretch**
     - **Validates: Requirements 9.2, 9.3**
-  - [ ] 14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)
+  - [-] 14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)
     - `tocar` com supersaw (PolyBLEP e fase pelo PCG64), pluck, piano e órgão, mais `nota_slap`, `caixa_de_rolo` e `impacto`; teste com erro absoluto de até 1e-6
     - _Requirements: 11.1, 11.2, 11.3_
-  - [ ] 14.5 Mel, onset e pYIN do librosa (`Sources/RemixMotor/librosa/`)
+  - [-] 14.5 Mel, onset e pYIN do librosa (`Sources/RemixMotor/librosa/`)
     - Filtros mel e `melspectrogram`, `power_to_db`, `onset_strength` (lag 1 e preenchimento de centragem), `onset_detect`/`peak_pick`, `onset_backtrack`, `pyin` (YIN, beta, Boltzmann, HMM e Viterbi) e as conversões de frames, amostras, notas e Hz
     - Teste de fidelidade: 1e-4 por quadro no mel e no onset; 1e-3 ou 1 cent no pYIN, nos quadros sonoros
     - _Requirements: 13.1_
-  - [ ] 14.6 Banco de sílabas (`Sources/RemixMotor/chops/`)
+  - [~] 14.6 Banco de sílabas (`Sources/RemixMotor/chops/`)
     - `BancoDeSilabas` com pYIN numa passagem, `fundamental` contra erro de oitava, passa-alta de 4ª ordem, afinação com Rubber Band e formantes, e `tocar`; teste contra as fixtures de 2.4
     - _Requirements: 13.1, 13.2_
-  - [ ] 14.7 Teste de propriedade dos chops (`Tests/RemixMotorTests/ChopsTests.swift`)
+  - [~] 14.7 Teste de propriedade dos chops (`Tests/RemixMotorTests/ChopsTests.swift`)
     - **Property 23: Chops**
     - **Validates: Requirements 13.2**
 
 - [ ] 15. Fase 3 · Render e MIDI
-  - [ ] 15.1 Estrutura do render, vocal, bateria original e harmonia (`Sources/RemixMotor/render/renderizador.*`)
+  - [~] 15.1 Estrutura do render, vocal, bateria original e harmonia (`Sources/RemixMotor/render/renderizador.*`)
     - Algoritmo 3 até o fim do laço de seções: kit, buses, marcos, `prepararEsticamentos`, `DetectorDePausas`, trechos de vocal (normal, loop, stutter e nenhum), `resolverSobreposicoes`, bateria original, harmonia e ponto de cancelamento por seção
     - _Requirements: 12.1, 12.4, 28.4_
-  - [ ] 15.2 Bateria programada, baixo, sintes e chops (`Sources/RemixMotor/render/programacao.*`)
+  - [~] 15.2 Bateria programada, baixo, sintes e chops (`Sources/RemixMotor/render/programacao.*`)
     - Bateria programada e rolo de caixa; `resolver_nota_baixo` (808, sintetizado, slap e `seguir_original` com recuo de até 3 compassos); `resolver_notas_camada` com condução de vozes e as camadas de sinte em ordem de inserção; chops com o banco de 14.6
     - _Requirements: 12.1, 12.6, 12.7_
-  - [ ] 15.3 Teste de propriedade das notas (`Tests/RemixMotorTests/NotasTests.swift`)
+  - [~] 15.3 Teste de propriedade das notas (`Tests/RemixMotorTests/NotasTests.swift`)
     - **Property 8: Notas**
     - **Validates: Requirements 12.6, 12.7**
-  - [ ] 15.4 Mixagem e master (`Sources/RemixMotor/render/mix.*`, `render/master.*`)
+  - [~] 15.4 Mixagem e master (`Sources/RemixMotor/render/mix.*`, `render/master.*`)
     - Na ordem de `render.py`: sidechain do baixo, pegada de funk ou sidechain do 808, base, harmonia (passa-alta de 4ª ordem em 180 Hz, sidechain e −6 ou −9 LU), chops (−1 LU), sintes (−2 LU), efeitos de seção, fx (−6 LU, entre 0,35 e 2) e vocal tratado (+1 ou 0 LU)
     - Master: passa-alta de 28 Hz, compressor, fade da cauda, normalização para −10 ou −8 LUFS, BrickwallLimiter com teto de −1 dB, compensação de até +4 dB e clip em ±0,99
     - _Requirements: 12.1, 12.3_
-  - [ ] 15.5 Métricas v1 e `rm_renderizar` (`Sources/RemixMotor/metricas/`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Render.swift`)
+  - [~] 15.5 Métricas v1 e `rm_renderizar` (`Sources/RemixMotor/metricas/`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Render.swift`)
     - LUFS por seção (mix, vocal e base), pico em dBFS e fração de vocal exposto; `render.json` do Modelo 4, com `null` onde o Python usa `None`
     - `rm_renderizar`, `rm_render_json`, `rm_render_master`, `rm_render_bus`, `rm_render_destruir`, `buses` do `opcoes_render.json` e `MotorNativo.renderizar`; invariantes mínimas reconferidas na entrada (`RM_ERRO_ENTRADA`)
     - Estimativa do pico de memória antes do render, cada bus de trabalho liberado assim que somado e `RM_ERRO_MEMORIA` com "Memória insuficiente para <etapa>."
     - _Requirements: 2.3, 12.3, 51.1, 51.2, 51.4, 53.6_
-  - [ ] 15.6 Teste de propriedade do determinismo (`Tests/RemixMotorTests/DeterminismoTests.swift`)
+  - [~] 15.6 Teste de propriedade do determinismo (`Tests/RemixMotorTests/DeterminismoTests.swift`)
     - **Property 13: Determinismo do render**
     - **Validates: Requirements 12.2**
-  - [ ] 15.7 Teste de propriedade dos limites do render (`Tests/RemixMotorTests/LimitesDoRenderTests.swift`)
+  - [~] 15.7 Teste de propriedade dos limites do render (`Tests/RemixMotorTests/LimitesDoRenderTests.swift`)
     - **Property 14: Limites do render**
     - **Validates: Requirements 12.3, 12.4**
-  - [ ] 15.8 Exportação MIDI (`Sources/RemixMotor/midi/`, `ponte/midi.cpp`)
+  - [~] 15.8 Exportação MIDI (`Sources/RemixMotor/midi/`, `ponte/midi.cpp`)
     - SMF formato 1, TPQN 480, mesma ordem de eventos e de faixas e bateria no canal 10; `rm_exportar_midi` e `MotorNativo.exportarMIDI`, gravando em temporário e renomeando
     - _Requirements: 15.1, 15.2, 17.4_
-  - [ ] 15.9 Teste de propriedade do MIDI (`Tests/RemixMotorTests/MIDITests.swift`)
+  - [~] 15.9 Teste de propriedade do MIDI (`Tests/RemixMotorTests/MIDITests.swift`)
     - **Property 9: MIDI**
     - **Validates: Requirements 15.1, 15.2**
 
 - [ ] 16. Fase 3 · Paridade, cancelamento, audição e ABX
-  - [ ] 16.1 Teste de propriedade do cancelamento (`Tests/RemixMotorTests/CancelamentoTests.swift`)
+  - [~] 16.1 Teste de propriedade do cancelamento (`Tests/RemixMotorTests/CancelamentoTests.swift`)
     - **Property 26: Cancelamento**
     - Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a análise e a separação à mesma suíte
     - **Validates: Requirements 28.4, 28.5**
-  - [ ] 16.2 Testes de paridade do render (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`)
+  - [~] 16.2 Testes de paridade do render (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`)
     - Música sintética, todos os planos de teste e a análise do Python: comprimentos e marcos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais e MIDI com bytes iguais
     - Músicas reais com `.enabled(if:)` sobre `.stems/referencias/`; tolerâncias fixadas no manifesto; defeitos herdados do Python, como as quedas nas emendas e o 808 sem sidechain no funk, continuam iguais
     - _Requirements: 12.1, 14.1, 15.2, 47.1, 47.2, 47.6_
-  - [ ] 16.3 Renders de audição e medição (`Tests/RemixMotorTests/AudicaoTests.swift`, `MedicaoTests.swift`)
+  - [~] 16.3 Renders de audição e medição (`Tests/RemixMotorTests/AudicaoTests.swift`, `MedicaoTests.swift`)
     - `REMIX_AUDICAO=1` grava em `~/Library/Caches/RemixStudio/audicao/` o render nativo `v1` e o do Python, lado a lado, dos planos dos jobs `5be1a1ff214444f2` ("Guess") e `e1358f4eed6c4985` ("Hot & Sexy"), com as análises e os stems do Python
     - `REMIX_MEDIR=1` registra tempo e pico de memória (`phys_footprint`) do render completo, do preview e do re-render com cache quente, ao lado da linha de base do Python e sem asserção
     - _Requirements: 48.3, 52.1, 52.2_
-  - [ ] 16.4 Preparar as sessões ABX da Fase 3
+  - [~] 16.4 Preparar as sessões ABX da Fase 3
     - Uma sessão ABX por música na tela A/B com os pares de 16.3, nos trechos do último build e dos 8 primeiros compassos do drop seguinte, calculados pelos marcos
     - _Requirements: 44.1, 48.3_
-  - [ ] 16.5 **Parada para o usuário:** sessões ABX da Fase 3
+  - [~] 16.5 **Parada para o usuário:** sessões ABX da Fase 3
     - O agente pede ao usuário que faça as sessões de 16.4 e espera; não responde ensaios nem simula resultado
     - Com o resumo trazido pelo usuário, anotar no checkpoint o id de cada sessão, os acertos, o número de ensaios e o p; se o ouvinte distinguir, tratar como defeito da porta e investigar, mesmo que o nativo pareça melhor
     - _Requirements: 44.1, 48.3_
 
-- [ ] 17. Checkpoint da Fase 3
+- [~] 17. Checkpoint da Fase 3
   - Critério de saída: na música sintética e em todos os planos de teste, MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU e problemas da crítica iguais; Propriedades 13, 14, 17 e 18 passam; ABX sem distinção nas duas músicas reais, incluindo os planos de 27/11
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.3_
@@ -448,54 +449,54 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 4: análise nativa
 
 - [ ] 18. Fase 4 · Portas do librosa restantes
-  - [ ] 18.1 Batidas e andamento (`Sources/RemixMotor/librosa/beat.*`)
+  - [~] 18.1 Batidas e andamento (`Sources/RemixMotor/librosa/beat.*`)
     - `beat_track` (tempo por tempograma com prior log-normal, programação dinâmica e aparo) e `autocorrelate`; teste com BPM a até 0,1% e batidas iguais às da referência
     - _Requirements: 7.1_
-  - [ ] 18.2 CQT, croma e afinação (`Sources/RemixMotor/librosa/cqt.*`)
+  - [~] 18.2 CQT, croma e afinação (`Sources/RemixMotor/librosa/cqt.*`)
     - `vqt`, `cqt` e `chroma_cqt` (filtros, `sparsify_rows` com quantil 0,01 e decimação por oitava com soxr), `estimate_tuning`, `piptrack` e `pitch_tuning`; teste com erro relativo de até 1e-3 por quadro
     - _Requirements: 7.1_
-  - [ ] 18.3 MFCC e HPSS (`Sources/RemixMotor/librosa/espectral.*`)
+  - [~] 18.3 MFCC e HPSS (`Sources/RemixMotor/librosa/espectral.*`)
     - `mfcc` (DCT-II ortonormal sobre o mel de 14.5) e `effects.harmonic` (HPSS com máscara suave e mediana de 31 pontos); teste com 1e-4 por quadro no MFCC e 1e-3 no HPSS
     - _Requirements: 7.1_
 
 - [ ] 19. Fase 4 · Análise nativa
-  - [ ] 19.1 Grade de compassos (`Sources/RemixMotor/analise/grade.*`)
+  - [~] 19.1 Grade de compassos (`Sources/RemixMotor/analise/grade.*`)
     - Etapas "batidas" e "grade" do Algoritmo 7: BPM pelo compasso (75 a 185), teste de andamento estável, ataques, pente de semicolcheias e o "1", com o `Rastro` de diagnóstico
     - _Requirements: 7.1_
-  - [ ] 19.2 Features, energia, vocal e seções (`Sources/RemixMotor/analise/secoes.*`)
+  - [~] 19.2 Features, energia, vocal e seções (`Sources/RemixMotor/analise/secoes.*`)
     - Croma e MFCC por compasso, energia em dB, presença vocal, segmentação por novidade (nitidez, limiar e deslocamentos) e rótulos A, B, …, Z, AA, AB
     - _Requirements: 7.1_
-  - [ ] 19.3 Baixo, acordes e tom (`Sources/RemixMotor/analise/harmonia.*`)
+  - [~] 19.3 Baixo, acordes e tom (`Sources/RemixMotor/analise/harmonia.*`)
     - HPSS da base e dos acordes reaproveitado quando são o mesmo arquivo, notas do baixo (croma a partir de Mi1), acordes com `MARGEM_DA_TERCA` de 0,03 e tom por Krumhansl-Kessler; mensagens de `AnaliseError` iguais às do Python
     - _Requirements: 7.1, 7.5_
-  - [ ] 19.4 `rm_analisar` e `rm_harmonia_do_instrumental` (`Sources/RemixMotor/ponte/analise.cpp`, `Sources/RemixCore/Motor/MotorNativo+Analise.swift`)
+  - [~] 19.4 `rm_analisar` e `rm_harmonia_do_instrumental` (`Sources/RemixMotor/ponte/analise.cpp`, `Sources/RemixCore/Motor/MotorNativo+Analise.swift`)
     - Entrada convertida para 22.050 Hz mono, JSON do Modelo 1 igual byte a byte para a mesma entrada, ponto de cancelamento por etapa e HPSS do instrumental com margem 4 por canal; `MotorNativo.analisar` e `harmoniaDoInstrumental`
     - Acrescentar a análise à suíte da Propriedade 26 (tarefa 16.1)
     - _Requirements: 7.2, 7.5, 7.6, 28.4, 28.5_
-  - [ ] 19.5 Comparação em cascata (`Tests/RemixMotorTests/CascataDaAnaliseTests.swift`)
+  - [~] 19.5 Comparação em cascata (`Tests/RemixMotorTests/CascataDaAnaliseTests.swift`)
     - Compara o `Rastro` com as referências etapa por etapa e aponta a primeira que sai da tolerância; `empates.json` com música, compasso, etapa, valores e limiar, aceitando os dois resultados só nos casos registrados
     - Se uma divergência pedir mudança de limiar, parar e seguir o critério 47.5: entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior e aprovação do usuário por audição
     - _Requirements: 7.3, 7.4, 47.3, 47.4, 47.5_
-  - [ ] 19.6 Teste de propriedade da análise (`Tests/RemixMotorTests/AnaliseTests.swift`)
+  - [~] 19.6 Teste de propriedade da análise (`Tests/RemixMotorTests/AnaliseTests.swift`)
     - **Property 19: Análise**
     - **Validates: Requirements 7.2, 7.3, 7.5**
-  - [ ]* 19.7 Verificação cruzada opcional com o MusicUnderstanding (`Tests/RemixMotorTests/VerificacaoCruzadaTests.swift`)
+  - [~] 19.7 Verificação cruzada opcional com o MusicUnderstanding (`Tests/RemixMotorTests/VerificacaoCruzadaTests.swift`)
     - Comparar BPM e inícios de compasso das músicas reais com o framework MusicUnderstanding do macOS 27, só como informação (D14)
     - _Requirements: 7.4_
-  - [ ] 19.8 Cache da análise (`Sources/RemixCore/Persistencia/CacheDeAnalise.swift`)
+  - [~] 19.8 Cache da análise (`Sources/RemixCore/Persistencia/CacheDeAnalise.swift`)
     - `assinaturaDaAnalise` ("nativo-v1" mais nome, tamanho, 64 KiB iniciais e 64 KiB finais de mix, vocal, base e harmonia) e `~/Library/Caches/RemixStudio/analises/<stem>_<assinatura>.json`, gravado em temporário e renomeado; análises do Python nunca reaproveitadas
     - _Requirements: 32.3, 34.6_
-  - [ ] 19.9 Render com a análise nativa e medição (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`, `MedicaoTests.swift`)
+  - [~] 19.9 Render com a análise nativa e medição (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`, `MedicaoTests.swift`)
     - Rodar os testes de paridade de 16.2 com a análise nativa no lugar da do Python e estender `REMIX_AUDICAO` e `REMIX_MEDIR` à análise
     - _Requirements: 48.4, 52.1_
-  - [ ] 19.10 Preparar as sessões ABX da Fase 4
+  - [~] 19.10 Preparar as sessões ABX da Fase 4
     - Render do Python contra o render nativo `v1` com análise nativa, nas duas músicas reais da Fase 3 e nos mesmos trechos
     - _Requirements: 44.1, 48.4_
-  - [ ] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
+  - [~] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
     - Mesmo procedimento de 16.5: o agente espera o usuário fazer as sessões, não simula resultado e anota o resumo trazido por ele
     - _Requirements: 44.1, 48.4_
 
-- [ ] 20. Checkpoint da Fase 4
+- [~] 20. Checkpoint da Fase 4
   - Critério de saída: saídas discretas iguais na música sintética (Propriedade 19), metas de concordância nas músicas reais atingidas ou empates registrados, nenhum limiar mudado sem entrada em `docs/decisoes-limiares.md` e render com a análise nativa passando nos critérios da Fase 3, inclusive o ABX
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.4_
@@ -503,62 +504,62 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 5, parte 2: pipeline, telas e sessões reais
 
 - [ ] 21. Fase 5 (parte 2) · Jobs, pipeline e importação
-  - [ ] 21.1 Fila de jobs (`Sources/RemixCore/State/FilaDeJobs.swift`)
+  - [~] 21.1 Fila de jobs (`Sources/RemixCore/State/FilaDeJobs.swift`)
     - `AcaoDoJob`, `EstadoDoJob` (`naFila`, `executando`, `concluido`, `erro`, `cancelado`), `OpcoesDoJob` com os campos da paridade e `FilaDeJobs` no MainActor, com um job do motor por vez e as faixas de progresso do Componente 6
     - _Requirements: 28.1, 28.2, 28.3_
-  - [ ] 21.2 Pipeline (`Sources/RemixCore/State/Pipeline.swift`)
+  - [~] 21.2 Pipeline (`Sources/RemixCore/State/Pipeline.swift`)
     - Ações `completo`, `analisar`, `planejar`, `renderizar`, `separar` e `musicaDeTeste` com as regras de `_rodar_pipeline`: planejador automático, plano do editor, revisão só com LLM no mesmo job e relatório não ok, "Revisão automática ignorada (<erro>); mantido render inicial.", "O LLM não conseguiu gerar um plano válido:", carga condicional da harmonia e base e harmonia da análise
     - Samples convertidos para 44.100 Hz, plano validado antes do motor e sugestão de preview parcial quando a estimativa de memória passa do limite; até a Fase 6, `separar` só aceita stems prontos e stems importados do Python
     - Teste de integração com a música sintética: regras nos 6 estilos, render, crítica e MIDI contra as referências
     - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 51.1, 53.6_
-  - [ ] 21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)
+  - [~] 21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)
     - Copiar `.stems/htdemucs/*`, criar um projeto por sessão de `.stems/gui/sessoes` com música, trazer os `plano.json` como versões "importado" e os `remix.wav` como renders "Python (linha de base)"; `5be1a1ff214444f2` no projeto de "Guess" e `e1358f4eed6c4985` no de "Hot & Sexy"
     - Para job sem música, comparar um trecho do render salvo com um render curto do plano em cada candidata e pedir confirmação; listar o que foi pulado, com o motivo
     - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
 
 - [ ] 22. Fase 5 (parte 2) · Telas do app
-  - [ ] 22.1 Janela principal e store (`Sources/RemixStudio/Views/Shell/`, `Sources/RemixStudio/State/EstudioStore.swift`)
+  - [~] 22.1 Janela principal e store (`Sources/RemixStudio/Views/Shell/`, `Sources/RemixStudio/State/EstudioStore.swift`)
     - `NavigationSplitView` com a lista de projetos, "Novo projeto", "Música de teste" (projeto com mix e 4 stems) e menu de contexto (renomear, revelar no Finder e apagar com confirmação)
     - `EstudioStore` `@Observable` como único caminho entre as views e o `Pipeline`, a `FilaDeJobs`, o player e a persistência
     - _Requirements: 3.6, 16.1, 29.1_
-  - [ ] 22.2 Coluna de configuração (`Sources/RemixStudio/Views/Fonte/`, `Views/Direcao/`)
+  - [~] 22.2 Coluna de configuração (`Sources/RemixStudio/Views/Fonte/`, `Views/Direcao/`)
     - Fonte: música por arrastar ou Arquivo ▸ Abrir música… (⌘O), copiada para o projeto; stems prontos com `vocals.wav` obrigatório e "Falta …/vocals.wav (drums.wav é opcional)"; kit de bateria; separação; "Recalcular análise"
     - Direção (6 chips com os textos da GUI, pedido e prompt extra), Planejador (Automático, Gemini ou Regras; estilo e BPM; modelo e só os níveis aceitos) e Saída (preview parcial, loop de crítica, exportar MIDI ligado por padrão e exportar stems)
     - _Requirements: 18.8, 26.2, 29.1, 29.2, 29.3, 29.4, 29.6_
-  - [ ] 22.3 Progresso e player (`Sources/RemixStudio/Views/Player/`, `Sources/RemixCore/Audio/Player.swift`)
+  - [~] 22.3 Progresso e player (`Sources/RemixStudio/Views/Player/`, `Sources/RemixCore/Audio/Player.swift`)
     - Painel de progresso com etapa, porcentagem, log e Cancelar; dois `AVAudioPlayer` (remix e original) que trocam mantendo a posição; forma de onda por vDSP sobre o buffer do motor, com os marcos do render; justificativa do plano
     - _Requirements: 28.2, 30.1, 30.2, 51.3_
-  - [ ] 22.4 Painéis de análise e crítica (`Sources/RemixStudio/Views/Analise/`, `Views/Critica/`)
+  - [~] 22.4 Painéis de análise e crítica (`Sources/RemixStudio/Views/Analise/`, `Views/Critica/`)
     - BPM, tom com Camelot, compassos, duração, stems disponíveis e timeline de seções; situação, LUFS integrado e alvo, pico, problemas, tabela por seção e "Copiar relatório como texto"
     - _Requirements: 14.5, 29.6_
-  - [ ] 22.5 Painel do plano (`Sources/RemixStudio/Views/Plano/`)
+  - [~] 22.5 Painel do plano (`Sources/RemixStudio/Views/Plano/`)
     - Timeline clicável que monta o preview parcial, editor JSON com Formatar, Validar e "Aplicar e renderizar" ("JSON do plano inválido: <motivo> (linha L, coluna C)" com o cursor posicionado e os erros de validação em lista), avisos, histórico de versões e Importar plano JSON validado e salvo como "importado"
     - _Requirements: 23.3, 29.5_
-  - [ ] 22.6 Barra de ferramentas, menu Remix e exportação (`Sources/RemixStudio/Views/Shell/Comandos.swift`)
+  - [~] 22.6 Barra de ferramentas, menu Remix e exportação (`Sources/RemixStudio/Views/Shell/Comandos.swift`)
     - Gerar remix completo (⌘R), Só analisar, Só planejar, Renderizar (⌘⇧R), Cancelar (⌘.) e Exportar (remix WAV, MIDI, plano JSON e stems do remix numa pasta) por `NSSavePanel`
     - _Requirements: 27.1, 29.6_
-  - [ ] 22.7 Ajustes de Gemini e de armazenamento (`Sources/RemixStudio/Views/Ajustes/`)
+  - [~] 22.7 Ajustes de Gemini e de armazenamento (`Sources/RemixStudio/Views/Ajustes/`)
     - Gemini: definir, substituir, remover, importar de `.env` (e sugerir apagar o `.env` depois), testar com `GET /v1beta/models`, modelo e raciocínio padrão, e "Configure a chave do Gemini em Ajustes ▸ Gemini (crie em https://aistudio.google.com/app/api-keys)" quando faltar a chave
     - Armazenamento: pastas, tamanho dos caches, limpar caches e importar os dados do remix-llm em Python, com confirmação
     - _Requirements: 31.1, 31.3, 33.3, 33.5, 50.4_
 
 - [ ] 23. Fase 5 (parte 2) · Sessões reais com o Gemini
-  - [ ] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
+  - [~] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
     - Atrás de `REMIX_TESTE_GEMINI=1`, desligado por padrão: uma sessão de `planejar` e uma de `revisar` em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e uma chamada ao `gemini-3.7-flash`, conferindo só que o plano final é válido
     - _Requirements: 24.1, 25.2, 48.5_
-  - [ ] 23.2 **Parada para o usuário:** chave do Gemini no Keychain
+  - [~] 23.2 **Parada para o usuário:** chave do Gemini no Keychain
     - O usuário define a chave em Ajustes ▸ Gemini ou importa do `.env`; o agente não lê, não copia e não exibe o valor
     - _Requirements: 33.1, 33.3_
-  - [ ] 23.3 **Parada para o usuário:** sessões reais com o Gemini
+  - [~] 23.3 **Parada para o usuário:** sessões reais com o Gemini
     - O agente avisa que a execução custa dinheiro e só roda `REMIX_TESTE_GEMINI=1 swift test --filter GeminiRealTests` com autorização explícita; o usuário também pode rodar e trazer a saída
     - Registrar no checkpoint os modelos que geraram plano válido, se a revisão funcionou e se o `gemini-3.7-flash` respondeu pela Interactions API
     - _Requirements: 25.2, 48.5_
-  - [ ] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
+  - [~] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
     - Se o modelo respondeu em 23.3, registrar isso no catálogo
     - Se não respondeu, perguntar ao usuário entre implementar o `TransporteGenerateContent` só para ele (corpo do Componente 5, mesmas regras, Propriedade 21 rodando também nesse transporte) e tirá-lo do catálogo; executar a escolha e registrá-la no catálogo
     - _Requirements: 24.4, 25.8_
 
-- [ ] 24. Checkpoint da Fase 5
+- [~] 24. Checkpoint da Fase 5
   - Critério de saída: toda linha do inventário de capacidades implementada (a separação nativa fica disponível na Fase 6); paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24); plano válido numa sessão real em `gemini-4-hydrogen` e em `gemini-3.8-flash`, revisão funcionando, decisão do `gemini-3.7-flash` registrada e estatística do ABX passando (Propriedade 34)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.5_
@@ -566,40 +567,40 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 6: separação com demucs.cpp
 
 - [ ] 25. Fase 6 · Separação com demucs.cpp
-  - [ ] 25.1 Patches locais no demucs.cpp (`Vendor/demucs.cpp-4edae49/`, `Vendor/VENDOR.md`)
+  - [~] 25.1 Patches locais no demucs.cpp (`Vendor/demucs.cpp-4edae49/`, `Vendor/VENDOR.md`)
     - Semente fixa para o deslocamento `rand() % max_shift` do `shift_inference` e cancelamento por exceção lançada do callback de progresso, os dois registrados no `VENDOR.md`
     - _Requirements: 18.2_
-  - [ ] 25.2 Separação no motor (`Sources/RemixMotor/separacao/`, `ponte/separacao.cpp`, `Sources/RemixCore/Motor/MotorNativo+Separacao.swift`)
+  - [~] 25.2 Separação no motor (`Sources/RemixMotor/separacao/`, `ponte/separacao.cpp`, `Sources/RemixCore/Motor/MotorNativo+Separacao.swift`)
     - Pesos carregados e validados, inferência segmentada em paralelo como o `threaded_inference.hpp`, junção sobreposta em ordem fixa, progresso por segmento e cancelamento; `rm_separar` com drums, bass, other e vocals no tamanho e na taxa do mix
     - Acrescentar a separação à suíte da Propriedade 26 (tarefa 16.1)
     - _Requirements: 18.3, 18.7, 28.4, 28.5_
-  - [ ] 25.3 Gerenciador de pesos (`Sources/RemixCore/Audio/GerenciadorDePesos.swift`)
+  - [~] 25.3 Gerenciador de pesos (`Sources/RemixCore/Audio/GerenciadorDePesos.swift`)
     - `PesoDoModelo` com tamanho e SHA-256 fixados, situação (ausente, verificado ou corrompido), download por `URLSession` para um temporário, SHA-256 por CryptoKit em blocos de 1 MiB e mudança para `Modelos/` só depois de verificado; temporário apagado em qualquer falha
     - Mensagens do Error Scenario 4; arquivo local aceito se tiver o hash fixado ou um hash registrado no `VENDOR.md`
     - _Requirements: 18.5, 18.6_
-  - [ ] 25.4 Separadores e stems (`Sources/RemixCore/Audio/Separador.swift`, `Sources/RemixCore/State/Pipeline.swift`)
+  - [~] 25.4 Separadores e stems (`Sources/RemixCore/Audio/Separador.swift`, `Sources/RemixCore/State/Pipeline.swift`)
     - Protocolo `Separador`, separador nativo (conversão para 44.100 Hz estéreo e stems em float32 em `htdemucs-cpp/<chave>/`), `PastaDeStems`, `Stems` e "Separar de novo"; stems prontos com `instrumental.wav` e harmonia por HPSS cobrem o caso do UVR
     - Ação `separar` nativa no pipeline, com a confirmação "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?" antes do primeiro download
     - _Requirements: 17.1, 18.1, 18.4, 18.7, 18.9, 32.4_
-  - [ ] 25.5 Ajustes ▸ Separação (`Sources/RemixStudio/Views/Ajustes/Separacao.swift`)
+  - [~] 25.5 Ajustes ▸ Separação (`Sources/RemixStudio/Views/Ajustes/Separacao.swift`)
     - Situação dos pesos, baixar, verificar, apagar, apontar um arquivo local e número de threads
     - _Requirements: 31.2_
-  - [ ] 25.6 Testes de separação (`Tests/RemixMotorTests/SeparacaoTests.swift`)
+  - [~] 25.6 Testes de separação (`Tests/RemixMotorTests/SeparacaoTests.swift`)
     - Atrás de `REMIX_TESTES_LENTOS=1` e com os pesos presentes (os de 2.10, se o hash conferir): música sintética e duas músicas reais com SNR contra os stems do Python acima da meta calibrada e registrada no manifesto, e os mesmos stems em duas execuções
     - _Requirements: 18.3, 48.6_
-  - [ ] 25.7 Medição e funcionamento offline (`Tests/RemixMotorTests/MedicaoTests.swift`)
+  - [~] 25.7 Medição e funcionamento offline (`Tests/RemixMotorTests/MedicaoTests.swift`)
     - Tempo e memória da separação com 1, 2, 4 e 8 segmentos e com as threads do BLAS ajustadas (R5), registrados sem asserção
     - Pipeline completo sem rede depois que os pesos existem
     - _Requirements: 48.6, 52.1, 53.2_
-  - [ ] 25.8 Preparar as sessões ABX da Fase 6
+  - [~] 25.8 Preparar as sessões ABX da Fase 6
     - Mesmo plano, render nativo com stems do Python contra render nativo com stems nativos
     - Remix do Python (`remix.wav` dos jobs de 27/11) contra o `v1` inteiramente nativo (separação, análise e render) no mesmo plano, que é o item 6 do critério para apagar o Python
     - _Requirements: 44.1, 48.6, 50.2_
-  - [ ] 25.9 **Parada para o usuário:** sessões ABX da Fase 6
+  - [~] 25.9 **Parada para o usuário:** sessões ABX da Fase 6
     - O agente espera o usuário fazer as sessões de 25.8, não simula resultado e anota o resumo trazido por ele
     - _Requirements: 48.6, 50.2_
 
-- [ ] 26. Checkpoint da Fase 6
+- [~] 26. Checkpoint da Fase 6
   - Critério de saída: a música sintética e duas músicas reais separadas com SNR acima da meta calibrada, pipeline completo offline depois do download dos pesos, tempo e memória medidos e registrados, ABX sem distinção nas duas comparações de 25.8
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.6_
@@ -607,38 +608,38 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 7: remoção do Python
 
 - [ ] 27. Fase 7 · Preparar a remoção
-  - [ ] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
+  - [~] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
     - Para cada teste de `tests/test_*.py`, o teste Swift equivalente ou a justificativa escrita para não ter; escrever os testes Swift que faltarem
     - _Requirements: 50.2_
-  - [ ] 27.2 Conferência do critério para apagar o Python
+  - [~] 27.2 Conferência do critério para apagar o Python
     - Conferir os checkpoints 3, 8, 12, 17, 20, 24 e 26, a tabela de 27.1, as referências locais em `.stems/referencias/` e os pesos com hash, a tag `python-referencia` no commit com o Python e as fixtures, as sessões ABX aprovadas (16.5, 19.11 e 25.9) e a linha de base de qualidade em `.stems/referencias/qualidade/`
     - Relatar ao usuário o que falta; nenhuma remoção começa com item pendente
     - _Requirements: 50.2_
-  - [ ] 27.3 **Parada para o usuário:** conferência do inventário de capacidades
+  - [~] 27.3 **Parada para o usuário:** conferência do inventário de capacidades
     - O usuário confere no app cada linha do inventário do Componente 7 e diz quais funcionam; o agente registra a resposta e trata o que falhar antes da remoção
     - _Requirements: 50.2_
-  - [ ] 27.4 **Parada para o usuário:** cópia de segurança
+  - [~] 27.4 **Parada para o usuário:** cópia de segurança
     - O usuário confirma que `.stems/referencias/` e os pesos ggml (baixados e gerados) têm cópia de segurança, por exemplo no Time Machine
     - _Requirements: 50.2_
 
 - [ ] 28. Fase 7 · Remover o Python
-  - [ ] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
+  - [~] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
     - O agente lista o que será apagado, pede confirmação de cada pasta e só apaga depois do sim
     - _Requirements: 50.3_
-  - [ ] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
+  - [~] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
     - Mesma regra: lista, confirmação de cada item e só então a remoção
     - _Requirements: 50.3_
-  - [ ] 28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`
+  - [~] 28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`
     - Mesma regra; `.stems/`, `exemplos/` e `.env` ficam fora da remoção
     - _Requirements: 50.3, 50.4_
-  - [ ] 28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`
+  - [~] 28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`
     - O agente mostra o diff, mantém as regras de `.stems/`, de áudio, de segredos e do SwiftPM e só grava depois da confirmação
     - _Requirements: 50.3_
-  - [ ] 28.5 README reescrito em pt-BR (`README.md`)
+  - [~] 28.5 README reescrito em pt-BR (`README.md`)
     - O app, como construir e rodar (`swift build`, `swift test` e `swift run RemixStudio` em `macos/RemixStudio`), onde ficam projetos, caches e pesos, a tag `python-referencia` para recriar o ambiente antigo pelo `uv.lock`, as licenças (Rubber Band GPL, código portado do pedalboard GPL-3.0 e do JUCE AGPLv3, resultado GPL) e o uso pessoal sem App Sandbox nem hardened runtime
     - _Requirements: 50.3, 54.1, 54.2_
 
-- [ ] 29. Checkpoint da Fase 7
+- [~] 29. Checkpoint da Fase 7
   - `swift build` e `swift test` passam num clone limpo sem Python; nenhum arquivo do repositório depende de `remixer/` nem da `.venv`; `.stems/`, `exemplos/` e `.env` continuam intactos
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 50.3, 50.4_
@@ -646,49 +647,49 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q1: métricas v2 e linha de base A/B
 
 - [ ] 30. Q1 · Métricas v2 e detalhes da análise
-  - [ ] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
+  - [~] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
     - Momentary de 0,4 s e Short-term de 3 s, sem gate e com o filtro K da porta do pyloudnorm; true peak sobreamostrado só nas métricas v2 (o perfil v1 continua com o true peak só no limiter); LRA pela EBU Tech 3342, `null` com menos de 1 minuto; PLR
     - _Requirements: 35.1, 35.3_
-  - [ ] 30.2 Métricas v2 de render (`Sources/RemixMotor/metricas/v2/render.*`, `efeitos/limiter.*`)
+  - [~] 30.2 Métricas v2 de render (`Sources/RemixMotor/metricas/v2/render.*`, `efeitos/limiter.*`)
     - Redução de ganho do limiter por uma instrumentação que não muda a saída do v1; dono do grave (kick e 808 juntos por janela de 10 ms, soma menos 808 abaixo de 120 Hz e parcela do grave no pico); voz contra o resto em 1,6–4 kHz por compasso; queda nas emendas a ±6 ms; ataques da voz contra a grade; choque por compasso; impacto do drop (Δ Momentary, Δ grave e Δ fluxo espectral)
     - Os testes de paridade de 16.2 continuam passando sem mudança
     - _Requirements: 35.1, 35.5_
-  - [ ] 30.3 `rm_medir_audio` completo e métricas v2 no render (`Sources/RemixMotor/ponte/medicao.cpp`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Medicao.swift`)
+  - [~] 30.3 `rm_medir_audio` completo e métricas v2 no render (`Sources/RemixMotor/ponte/medicao.cpp`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Medicao.swift`)
     - Opções `secoes`, `grade` e lista de métricas; `"metricas": "v2"` no `opcoes_render.json` gera o `metricas-v2.json` do Modelo 8 sem tocar nas métricas v1 do `render.json`; `MotorNativo.medir` com `OpcoesDeMedicao` e `MetricasV2`
     - _Requirements: 35.1, 35.5_
-  - [ ] 30.4 Teste de propriedade das métricas v2 (`Tests/RemixMotorTests/MetricasV2Tests.swift`)
+  - [~] 30.4 Teste de propriedade das métricas v2 (`Tests/RemixMotorTests/MetricasV2Tests.swift`)
     - **Property 35: Métricas v2 coerentes**
     - A parte da triagem roda com `.enabled(if:)` sobre `.stems/referencias/qualidade/`; as diferenças de implementação (filtros e janelas) são medidas antes de fixar e registrar as tolerâncias da Q1
     - **Validates: Requirements 35.2, 35.7**
-  - [ ] 30.5 Detalhes da análise (`Sources/RemixMotor/analise/detalhes.*`, `ponte/detalhes.cpp`, `Sources/RemixCore/Motor/MotorNativo+Detalhes.swift`)
+  - [~] 30.5 Detalhes da análise (`Sources/RemixMotor/analise/detalhes.*`, `ponte/detalhes.cpp`, `Sources/RemixCore/Motor/MotorNativo+Detalhes.swift`)
     - `rm_detalhar_analise` com o Modelo 8: tom com 3 candidatos, margem e classes fortes da harmonia e da voz; afinação de referência; blocos de grade de 8 compassos com atraso e contraste; força do grave por tempo; frases e pausas da voz de pelo menos 120 ms em `[compasso, tempo]`; baixo por compasso com segundo estimador e confiança
     - Cache em `~/Library/Caches/RemixStudio/detalhes/` com a assinatura da análise; o JSON e o cache da análise v1 não mudam
     - Teste com "Guess" e "Hot & Sexy" contra os números da triagem (margem do tom de 0,006 em "Guess" e trava perdida nos compassos 80–97 de "Hot & Sexy")
     - _Requirements: 35.4_
-  - [ ] 30.6 Limiares iniciais (`Sources/RemixCore/Recursos/Skills/limiares.json`, `Sources/RemixCore/Qualidade/Limiares.swift`)
+  - [~] 30.6 Limiares iniciais (`Sources/RemixCore/Recursos/Skills/limiares.json`, `Sources/RemixCore/Qualidade/Limiares.swift`)
     - Cada número calibrável com origem e data; os portões suaves começam pela distribuição medida nos renders da linha de base; leitor `Limiares` no Swift
     - _Requirements: 45.1, 49.2_
 
 - [ ] 31. Q1 · Diagnóstico e linha de base A/B
-  - [ ] 31.1 Painel Diagnóstico (`Sources/RemixStudio/Views/Diagnostico/`)
+  - [~] 31.1 Painel Diagnóstico (`Sources/RemixStudio/Views/Diagnostico/`)
     - Métricas v2 por seção e por compasso sobre a forma de onda; as áreas de lint, verificador, skills e orçamento ficam vazias até a Q2 e a Q4
     - _Requirements: 35.6_
-  - [ ] 31.2 Preparo do A/B como job (`Sources/RemixCore/State/FilaDeJobs.swift`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
+  - [~] 31.2 Preparo do A/B como job (`Sources/RemixCore/State/FilaDeJobs.swift`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
     - `AcaoDoJob.prepararAB` e `PedidoDeSessaoAB`: renderiza pelo `MotorNativo`, um por vez, as versões que faltam (perfil, flags e versão do plano), mede e iguala; com planos diferentes, trechos do mesmo papel (último build e começo do drop, break) e da mesma duração
     - _Requirements: 28.1, 44.2_
-  - [ ] 31.3 Planos de linha de base das quatro músicas
+  - [~] 31.3 Planos de linha de base das quatro músicas
     - "Guess" e "Hot & Sexy" usam os planos de 27/11; "Danceteria" e "I'm your girl right" ainda não têm plano
     - Perguntar ao usuário se esses dois planos saem das regras ou do Gemini clássico; com Gemini, a sessão só roda com a autorização dele, porque custa dinheiro; fixar cada plano como versão do projeto
     - _Requirements: 44.7_
-  - [ ] 31.4 Preparar as sessões da linha de base
+  - [~] 31.4 Preparar as sessões da linha de base
     - ABX dos dois remixes de 27/11 contra o `v1` nativo dos mesmos planos; se a sessão de 25.8 já fez essa comparação com o `v1` inteiramente nativo, reaproveitá-la
     - Primeira sessão de preferência com notas por sintoma sobre os renders atuais; o design não define contra o que eles são comparados, então perguntar ao usuário o par antes de preparar
     - _Requirements: 44.1, 49.2_
-  - [ ] 31.5 **Parada para o usuário:** sessões da linha de base
+  - [~] 31.5 **Parada para o usuário:** sessões da linha de base
     - O usuário faz as sessões de 31.4 e revisa o ranking de sintomas da linha de base; o agente não simula respostas e registra o resumo trazido por ele
     - _Requirements: 49.2_
 
-- [ ] 32. Checkpoint da Q1
+- [~] 32. Checkpoint da Q1
   - Critério de saída: métricas nativas reproduzindo a triagem dentro das tolerâncias registradas (Propriedade 35), ABX da linha de base aprovado, limiares iniciais dos portões suaves registrados com a distribuição medida e ranking de sintomas revisado pelo usuário; as fases Q seguintes só começam com a etapa correspondente em paridade
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.1, 49.2_
@@ -696,82 +697,82 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q2: motor v2 de grave, mix e master
 
 - [ ] 33. Q2 · Perfis, flags, formato 2 e verificador
-  - [ ] 33.1 Perfis e flags no motor (`Sources/RemixMotor/render/flags/`, `ponte/render.cpp`)
+  - [~] 33.1 Perfis e flags no motor (`Sources/RemixMotor/render/flags/`, `ponte/render.cpp`)
     - `perfil`, `flags` e `metricas` no `opcoes_json`; com `perfil: "v1"`, a lista de flags é ignorada; flag desconhecida devolve `RM_ERRO_ENTRADA`; `render.json` com o perfil e as `flags_efetivas`
     - Desvios em funções separadas, chamadas só no v2; catálogo de flags com registro por arquivo; flag sem pré-requisito desligada com o aviso "Flag <id> ignorada: <motivo>."
     - _Requirements: 36.1, 36.2, 36.5, 36.6_
-  - [ ] 33.2 Perfis e flags no Swift e na interface (`Sources/RemixCore/Qualidade/Perfis.swift`, `Sources/RemixStudio/Views/`)
+  - [~] 33.2 Perfis e flags no Swift e na interface (`Sources/RemixCore/Qualidade/Perfis.swift`, `Sources/RemixStudio/Views/`)
     - `PerfilDoMotor`, `FlagDoMotor` (id, sintomas, buses alterados, `alteraAnalise` e estado), `perfil` e `flags` no `OpcoesDoJob`; Saída com o perfil e a lista de flags com sintoma-alvo e estado; Ajustes ▸ Qualidade com o perfil padrão, que fica `v1` até a Q5
     - A versão do plano e o render registram o perfil e as flags efetivas
     - _Requirements: 31.4, 36.4_
-  - [ ] 33.3 Teste de propriedade do perfil v1 (`Tests/RemixMotorTests/PerfilV1Tests.swift`)
+  - [~] 33.3 Teste de propriedade do perfil v1 (`Tests/RemixMotorTests/PerfilV1Tests.swift`)
     - **Property 27: O perfil v1 é a paridade**
     - **Validates: Requirements 36.1, 36.2**
-  - [ ] 33.4 Teste de propriedade do isolamento das flags (`Tests/RemixMotorTests/IsolamentoDasFlagsTests.swift`)
+  - [~] 33.4 Teste de propriedade do isolamento das flags (`Tests/RemixMotorTests/IsolamentoDasFlagsTests.swift`)
     - **Property 28: Cada flag só altera o que declara**
     - Parametrizado pelo catálogo: cada flag nova entra na suíte sem editar o teste
     - **Validates: Requirements 36.3**
-  - [ ] 33.5 Formato 2 do plano (`Sources/RemixCore/Planejamento/Validacao.swift`, `Sources/RemixCore/Models/Plano.swift`, `Sources/RemixMotor/ponte/dominio.*`)
+  - [~] 33.5 Formato 2 do plano (`Sources/RemixCore/Planejamento/Validacao.swift`, `Sources/RemixCore/Models/Plano.swift`, `Sources/RemixMotor/ponte/dominio.*`)
     - `formato` só aceita o inteiro 2; sem `formato`, a validação é a v1 sem nenhuma mudança; o escritor grava `"formato": 2` só quando aparece um campo v2
     - Perfil v1 ignora os campos v2 com o aviso "Campos do formato 2 ignorados no perfil v1: …"; no v2, cada campo só vale com a flag correspondente; os campos `grave` e `breque` entram em 34.1 e 34.12
     - _Requirements: 37.1, 37.2, 37.5_
-  - [ ] 33.6 Verificador: portões (`Sources/RemixCore/Qualidade/Verificador/Verificador.swift`)
+  - [~] 33.6 Verificador: portões (`Sources/RemixCore/Qualidade/Verificador/Verificador.swift`)
     - Portões duros e suaves do Componente 12 com limiares de `limiares.json`, dívida normalizada pelos limiares, `aprovado` verdadeiro se e somente se nenhum portão reprovou e relatório do Modelo 11; função pura sobre as métricas v2
     - _Requirements: 2.4, 42.1, 42.2_
-  - [ ] 33.7 Reparos e laço de verificação (`Sources/RemixCore/Qualidade/Verificador/Reparos.swift`, `Sources/RemixCore/State/Pipeline.swift`)
+  - [~] 33.7 Reparos e laço de verificação (`Sources/RemixCore/Qualidade/Verificador/Reparos.swift`, `Sources/RemixCore/State/Pipeline.swift`)
     - Reparos determinísticos da tabela do Componente 12, cada um validado e salvo como versão "reparo" com as edições em caminho JSON; nenhum reparo cria seção nem muda `bpm`, `fonte` ou o total de compassos
     - Algoritmo 10 com até 2 rodadas, aceitando só a rodada que reduz a dívida; "O render reprovou num portão duro (<portão>, seção <n>)." vira erro do job e guarda plano e opções; portões suaves entregam o render com o relatório no Diagnóstico; opção `verificar` no `OpcoesDoJob`
     - _Requirements: 35.6, 42.3, 42.4, 42.5_
-  - [ ] 33.8 Teste de propriedade do verificador (`Tests/RemixCoreTests/VerificadorTests.swift`)
+  - [~] 33.8 Teste de propriedade do verificador (`Tests/RemixCoreTests/VerificadorTests.swift`)
     - **Property 33: O verificador termina e não piora o plano**
     - **Validates: Requirements 42.2, 42.3, 42.5**
 
 - [ ] 34. Q2 · Flags de grave, mix e master
-  - [ ] 34.1 `F-GRAVE-DUCK` e o campo `secoes[].grave` (`Sources/RemixMotor/render/flags/grave_duck.*`)
+  - [~] 34.1 `F-GRAVE-DUCK` e o campo `secoes[].grave` (`Sources/RemixMotor/render/flags/grave_duck.*`)
     - Abaixa o 808 sob o kick também no kit funk, com profundidade e recuperação calibráveis, ou segue `grave.dono`; buses `baixo` e master
     - `grave.dono` (`kick`, `808`, `baixo` ou `compartilhado`) e `grave.ducking` em [0, 1] só com dono definido; o reparo de grave somado passa a definir `grave.dono` no formato 2
     - Teste com kick e 808 juntos mostrando a redução do sub somado; limiares novos em `limiares.json`
     - _Requirements: 36.3, 37.3, 49.3_
-  - [ ] 34.2 Teste de propriedade da compatibilidade do formato (`Tests/RemixCoreTests/FormatoDoPlanoTests.swift`)
+  - [~] 34.2 Teste de propriedade da compatibilidade do formato (`Tests/RemixCoreTests/FormatoDoPlanoTests.swift`)
     - **Property 29: Compatibilidade do formato do plano**
     - **Validates: Requirements 37.1, 37.4**
-  - [ ] 34.3 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-DUCK`
+  - [~] 34.3 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-DUCK`
     - O agente prepara a sessão de preferência (`v1` contra `v1` + flag, 4 músicas, 3 repetições) e para; o usuário faz a sessão
     - Com o resumo, o agente propõe aprovar ou manter `experimental` ou remover, pela regra de decisão, e grava o estado no catálogo depois da confirmação do usuário
     - _Requirements: 44.7, 49.3_
-  - [ ] 34.4 `F-GRAVE-SAT-MULTIBANDA` (`Sources/RemixMotor/render/flags/grave_sat.*`)
+  - [~] 34.4 `F-GRAVE-SAT-MULTIBANDA` (`Sources/RemixMotor/render/flags/grave_sat.*`)
     - Saturação da bateria e do 808 só acima de um crossover calibrável, em paralelo e com o sub limpo; buses `bateria`, `baixo` e master; teste de intermodulação com sinais de teste no grave
     - _Requirements: 36.3, 49.3_
-  - [ ] 34.5 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-SAT-MULTIBANDA`
+  - [~] 34.5 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-SAT-MULTIBANDA`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 34.6 `F-MASTER-DINAMICO` (`Sources/RemixMotor/render/flags/master_dinamico.*`)
+  - [~] 34.6 `F-MASTER-DINAMICO` (`Sources/RemixMotor/render/flags/master_dinamico.*`)
     - Limita a redução de ganho do limiter, tira a segunda passada de compensação e deixa o alvo de LUFS do funk calibrável; bus master; teste com a redução de ganho medida antes e depois
     - _Requirements: 36.3, 49.3_
-  - [ ] 34.7 **Parada para o usuário:** A/B de aprovação do `F-MASTER-DINAMICO`
+  - [~] 34.7 **Parada para o usuário:** A/B de aprovação do `F-MASTER-DINAMICO`
     - Mesmo procedimento de 34.3, que também decide o alvo de LUFS do funk
     - _Requirements: 44.7, 49.3_
-  - [ ] 34.8 `F-VOZ-POR-SECAO` (`Sources/RemixMotor/render/flags/voz_por_secao.*`)
+  - [~] 34.8 `F-VOZ-POR-SECAO` (`Sources/RemixMotor/render/flags/voz_por_secao.*`)
     - Ganho da voz por seção em Short-term contra a música da seção e desmascaramento dinâmico das camadas novas em 1,6–4 kHz quando a voz está ativa; buses `vocal`, `sintes`, `harmonia`, `chops`, `fx` e master; teste com o SMR por compasso
     - _Requirements: 36.3, 49.3_
-  - [ ] 34.9 **Parada para o usuário:** A/B de aprovação do `F-VOZ-POR-SECAO`
+  - [~] 34.9 **Parada para o usuário:** A/B de aprovação do `F-VOZ-POR-SECAO`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 34.10 `F-FX-SEM-SUB` (`Sources/RemixMotor/render/flags/fx_sem_sub.*`)
+  - [~] 34.10 `F-FX-SEM-SUB` (`Sources/RemixMotor/render/flags/fx_sem_sub.*`)
     - Passa-alta calibrável no riser, na sirene, nos reverbs e nos delays; buses `fx`, `sintes`, `chops` e master; teste com a energia abaixo do crossover
     - _Requirements: 36.3, 49.3_
-  - [ ] 34.11 **Parada para o usuário:** A/B de aprovação do `F-FX-SEM-SUB`
+  - [~] 34.11 **Parada para o usuário:** A/B de aprovação do `F-FX-SEM-SUB`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 34.12 `F-BREQUE-COM-CAUDA` e o campo `secoes[].breque` (`Sources/RemixMotor/render/flags/breque_com_cauda.*`)
+  - [~] 34.12 `F-BREQUE-COM-CAUDA` e o campo `secoes[].breque` (`Sources/RemixMotor/render/flags/breque_com_cauda.*`)
     - No breque, mantém a cauda de eco ou reverb em médios e agudos, ou segue `breque`; buses `fx`, `vocal` e master
     - `breque.tempos` em 1, 2 ou 4 e `breque.cauda` booleano; `breque` com `pausa_antes_do_drop` na mesma seção é erro; equivalente v1 `{"tempos": 1, "cauda": false}`; a suíte da Propriedade 29 passa a cobrir o `breque`
     - _Requirements: 36.3, 37.3, 49.3_
-  - [ ] 34.13 **Parada para o usuário:** A/B de aprovação do `F-BREQUE-COM-CAUDA`
+  - [~] 34.13 **Parada para o usuário:** A/B de aprovação do `F-BREQUE-COM-CAUDA`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
 
-- [ ] 35. Checkpoint da Q2
+- [~] 35. Checkpoint da Q2
   - Critério de saída: cada flag passa sozinha nas Propriedades 27 e 28 e tem decisão de A/B registrada; a que não melhorou ficou `experimental` ou saiu, com o resumo guardado; a Propriedade 33 passa
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.3_
@@ -779,58 +780,58 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q3: motor v2 de voz e análise
 
 - [ ] 36. Q3 · Flags de voz e análise
-  - [ ] 36.1 `F-ESTICAR-CONTINUO` (`Sources/RemixMotor/render/flags/esticar_continuo.*`)
+  - [~] 36.1 `F-ESTICAR-CONTINUO` (`Sources/RemixMotor/render/flags/esticar_continuo.*`)
     - Uma passada do Rubber Band por região contínua, com mapa de quadros-chave nos inícios de compasso, e emenda de potência complementar ajustada à correlação onde houver corte; buses `vocal`, `bateria`, `harmonia`, `chops` e master; teste com a queda do envelope nas emendas
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.2 **Parada para o usuário:** A/B de aprovação do `F-ESTICAR-CONTINUO`
+  - [~] 36.2 **Parada para o usuário:** A/B de aprovação do `F-ESTICAR-CONTINUO`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.3 `F-ESTICAR-OPCOES` (`Sources/RemixMotor/render/flags/esticar_opcoes.*`)
+  - [~] 36.3 `F-ESTICAR-OPCOES` (`Sources/RemixMotor/render/flags/esticar_opcoes.*`)
     - Motor R2 ou R3 e opções do Rubber Band por stem, configuráveis para o A/B escolher; mesmos buses de `F-ESTICAR-CONTINUO`; teste mostrando que as opções mudam a saída no R2
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.4 **Parada para o usuário:** A/B das opções de esticamento
+  - [~] 36.4 **Parada para o usuário:** A/B das opções de esticamento
     - O agente prepara uma sessão por combinação candidata e para; com os resumos trazidos pelo usuário, grava as opções escolhidas e o estado da flag
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.5 `F-CHOPS-LIMITE` (`Sources/RemixMotor/render/flags/chops_limite.*`)
+  - [~] 36.5 `F-CHOPS-LIMITE` (`Sources/RemixMotor/render/flags/chops_limite.*`)
     - Limite calibrável de transposição por sílaba e preferência pelas sílabas mais próximas; buses `chops` e master; teste com a transposição de cada chop
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.6 **Parada para o usuário:** A/B de aprovação do `F-CHOPS-LIMITE`
+  - [~] 36.6 **Parada para o usuário:** A/B de aprovação do `F-CHOPS-LIMITE`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.7 `F-SWING-VOCAL` (`Sources/RemixMotor/render/flags/swing_vocal.*`)
+  - [~] 36.7 `F-SWING-VOCAL` (`Sources/RemixMotor/render/flags/swing_vocal.*`)
     - Limita o swing quando a voz é reta ou aplica o mesmo atraso às semicolcheias da voz; buses `vocal` e master; teste com os ataques da voz contra a grade nova
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.8 **Parada para o usuário:** A/B de aprovação do `F-SWING-VOCAL`
+  - [~] 36.8 **Parada para o usuário:** A/B de aprovação do `F-SWING-VOCAL`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.9 `F-GRADE-LOCAL` (`Sources/RemixMotor/render/flags/grade_local.*`)
+  - [~] 36.9 `F-GRADE-LOCAL` (`Sources/RemixMotor/render/flags/grade_local.*`)
     - Fase da grade refinada por bloco onde a trava cai, a partir dos detalhes da análise; `alteraAnalise` verdadeiro, então fica fora da Propriedade 28; sem detalhes, a flag é desligada com o aviso de 33.1; teste com os compassos 80–97 de "Hot & Sexy"
     - _Requirements: 36.6, 49.3, 49.4_
-  - [ ] 36.10 **Parada para o usuário:** A/B do `F-GRADE-LOCAL` sozinha
+  - [~] 36.10 **Parada para o usuário:** A/B do `F-GRADE-LOCAL` sozinha
     - Mesmo procedimento de 34.3, com a flag sozinha; ela só entra em combinações depois de aprovada assim
     - _Requirements: 44.7, 49.4_
-  - [ ] 36.11 `F-BAIXO-ROBUSTO` (`Sources/RemixMotor/render/flags/baixo_robusto.*`)
+  - [~] 36.11 `F-BAIXO-ROBUSTO` (`Sources/RemixMotor/render/flags/baixo_robusto.*`)
     - Nota do baixo por compasso com o segundo estimador e a confiança dos detalhes; o 808 recua para tônica ou quinta quando a confiança é baixa; buses `baixo`, MIDI e master; teste com os compassos de S7 de "Guess"
     - O design não diz como o `rm_exportar_midi` recebe perfil e flags; resolver o contrato com o usuário antes de implementar o efeito no MIDI
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.12 **Parada para o usuário:** A/B de aprovação do `F-BAIXO-ROBUSTO`
+  - [~] 36.12 **Parada para o usuário:** A/B de aprovação do `F-BAIXO-ROBUSTO`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.13 `F-TOM-CONFIANCA` (`Sources/RemixMotor/render/flags/tom_confianca.*`)
+  - [~] 36.13 `F-TOM-CONFIANCA` (`Sources/RemixMotor/render/flags/tom_confianca.*`)
     - Graus, chops e melodias usam as classes presentes na voz e na harmonia quando a margem do tom é baixa; buses `chops`, `sintes`, `baixo`, MIDI e master; teste com o tom empatado de "Guess"; mesmo contrato de MIDI de 36.11
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.14 **Parada para o usuário:** A/B de aprovação do `F-TOM-CONFIANCA`
+  - [~] 36.14 **Parada para o usuário:** A/B de aprovação do `F-TOM-CONFIANCA`
     - Mesmo procedimento de 34.3
     - _Requirements: 44.7, 49.3_
-  - [ ] 36.15 `F-AFINACAO-REFERENCIA`, se alguma música precisar (`Sources/RemixMotor/render/flags/afinacao_referencia.*`)
+  - [~] 36.15 `F-AFINACAO-REFERENCIA`, se alguma música precisar (`Sources/RemixMotor/render/flags/afinacao_referencia.*`)
     - Conferir nos detalhes a afinação de referência das quatro músicas; se nenhuma passar do limiar calibrável, registrar "não necessária" e não implementar
     - Se alguma passar, afinar a síntese pela referência medida, em todos os buses sintetizados e no master
     - _Requirements: 36.3, 49.3_
-  - [ ] 36.16 **Parada para o usuário:** A/B do `F-AFINACAO-REFERENCIA`, se implementada
+  - [~] 36.16 **Parada para o usuário:** A/B do `F-AFINACAO-REFERENCIA`, se implementada
     - Mesmo procedimento de 34.3; sem implementação em 36.15, só registrar que não houve sessão
     - _Requirements: 44.7, 49.3_
 
-- [ ] 37. Checkpoint da Q3
+- [~] 37. Checkpoint da Q3
   - Critério de saída: o mesmo da Q2 para os sintomas 1, 2 e 4, com o `F-GRADE-LOCAL` aprovado sozinho antes de qualquer combinação
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.3, 49.4_
@@ -838,96 +839,96 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q4: LLM v2 com skills e ferramentas
 
 - [ ] 38. Q4 · Fontes e skills de produção
-  - [ ] 38.1 Conferência das fontes (`Sources/RemixCore/Recursos/Skills/FONTES.md`)
+  - [~] 38.1 Conferência das fontes (`Sources/RemixCore/Recursos/Skills/FONTES.md`)
     - Partir das Seções 3, 4 e 5 e da matriz de evidência de #[[file:docs/2026-11-23-transicoes-criativas-ciencia-manuais.md]]; as Seções 2 e 6 tratam do automix e ficam de fora
     - Uma entrada por fonte no formato do Modelo 10 (citação, o que conferir, situação, data e onde é usada); abrir cada fonte primária e anotar página, tabela ou figura; o que não puder ser aberto fica `a conferir` ou `só resumo`, e preprints de 2026 ficam `só preprint`
     - Conferir o "F(1,55, 1,47)" atribuído a Solberg & Dibben, que D28 aponta como incompatível com N = 24
     - _Requirements: 45.2, 45.3, 45.4_
-  - [ ] 38.2 Catálogo de skills (`Sources/RemixCore/Qualidade/Skills/`)
+  - [~] 38.2 Catálogo de skills (`Sources/RemixCore/Qualidade/Skills/`)
     - `CatalogoDeSkills.carregarDoBundle`: frontmatter com `name` de até 64 caracteres igual ao diretório, `description` de até 1.024, `metadata` só com textos, referências a um nível do `SKILL.md`, SHA-256 contra o `manifesto.json` (hash novo com versão velha reprova) e orçamento de tokens estimado por caracteres
     - Marcas de evidência verificadas contra `FONTES.md` e `limiares.json`; skill inválida fica fora do catálogo e aparece no Diagnóstico; `resumoParaInstrucao` em ordem fixa; `corpo(_:referencia:)` com `ErroDeSkill` que lista o que existe
     - _Requirements: 38.1, 38.3, 38.4, 38.5, 38.6, 38.7_
-  - [ ] 38.3 Teste de propriedade do catálogo de skills (`Tests/RemixCoreTests/SkillsTests.swift`)
+  - [~] 38.3 Teste de propriedade do catálogo de skills (`Tests/RemixCoreTests/SkillsTests.swift`)
     - **Property 31: Catálogo de skills íntegro**
     - Roda sobre o bundle real e sobre skills de teste; cobre as skills que as tarefas 38.4 a 38.8 acrescentam
     - **Validates: Requirements 38.1, 38.4, 38.5**
-  - [ ] 38.4 Skills `fluxo-do-produtor`, `forma-e-fraseado` e `tensao-e-drop` (`Sources/RemixCore/Recursos/Skills/`)
+  - [~] 38.4 Skills `fluxo-do-produtor`, `forma-e-fraseado` e `tensao-e-drop` (`Sources/RemixCore/Recursos/Skills/`)
     - Rascunho a partir do material no roteiro de 6 seções do Componente 10, no vocabulário do plano, com marcas de evidência, limiares novos em `limiares.json` e exemplos bons e ruins em `exemplos/`, inclusive os planos de 27/11; `fluxo-do-produtor` cabe em 1.000 tokens
     - _Requirements: 38.1, 38.2, 45.2, 45.3_
-  - [ ] 38.5 Skills `grave-808-e-kick`, `espaco-da-voz` e `harmonia-e-afinacao` (`Sources/RemixCore/Recursos/Skills/`)
+  - [~] 38.5 Skills `grave-808-e-kick`, `espaco-da-voz` e `harmonia-e-afinacao` (`Sources/RemixCore/Recursos/Skills/`)
     - Mesmo roteiro e mesmas regras de evidência de 38.4
     - _Requirements: 38.1, 45.2, 45.3_
-  - [ ] 38.6 Skills `tempo-e-groove`, `loudness-e-dinamica`, `voz-esticada-e-artefatos` e `efeitos-e-transicoes` (`Sources/RemixCore/Recursos/Skills/`)
+  - [~] 38.6 Skills `tempo-e-groove`, `loudness-e-dinamica`, `voz-esticada-e-artefatos` e `efeitos-e-transicoes` (`Sources/RemixCore/Recursos/Skills/`)
     - Mesmo roteiro e mesmas regras de evidência de 38.4
     - _Requirements: 38.1, 45.2, 45.3_
-  - [ ] 38.7 Skill `funk-de-baile` com pesquisa própria (`Sources/RemixCore/Recursos/Skills/funk-de-baile/`)
+  - [~] 38.7 Skill `funk-de-baile` com pesquisa própria (`Sources/RemixCore/Recursos/Skills/funk-de-baile/`)
     - O material não cobre o gênero: pesquisar BPM, tamborzão, 808, breque, sirene e voz no funk, registrar cada fonte nova em `FONTES.md` com a situação e marcar como `heurística` o que não tiver fonte conferida
     - _Requirements: 45.2, 45.3, 45.4_
-  - [ ] 38.8 Skill `house-e-vertentes` com pesquisa própria (`Sources/RemixCore/Recursos/Skills/house-e-vertentes/`)
+  - [~] 38.8 Skill `house-e-vertentes` com pesquisa própria (`Sources/RemixCore/Recursos/Skills/house-e-vertentes/`)
     - O material não cobre gêneros: rever as receitas de brazilian bass, piano house, big room e garage do `PROMPT_SISTEMA` com fontes próprias, registradas em `FONTES.md`
     - _Requirements: 45.2, 45.3, 45.4_
 
 - [ ] 39. Q4 · Lint e ferramentas do v2
-  - [ ] 39.1 Lint musical (`Sources/RemixCore/Qualidade/Lint/`)
+  - [~] 39.1 Lint musical (`Sources/RemixCore/Qualidade/Lint/`)
     - Algoritmo 9 com as 13 regras iniciais, achados do Modelo 11 ordenados por severidade, primeira seção e regra, cada um com skill, título e limiar existentes; plano inválido devolve lista vazia; sem detalhes, `L-808-CONFIANCA`, `L-TOM-SEM-MARGEM` e `L-FONTE-SEM-TRAVA` não disparam
     - _Requirements: 41.1, 41.2, 41.3, 41.4_
-  - [ ] 39.2 Teste de propriedade do lint (`Tests/RemixCoreTests/LintTests.swift`)
+  - [~] 39.2 Teste de propriedade do lint (`Tests/RemixCoreTests/LintTests.swift`)
     - **Property 30: Lint determinístico e referenciado**
     - Os planos de 27/11 são casos dourados
     - **Validates: Requirements 41.1, 41.2, 41.5**
-  - [ ] 39.3 Ferramentas locais (`Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`)
+  - [~] 39.3 Ferramentas locais (`Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`)
     - `obter_schema_plano` (v1 ou v2 pelo perfil), `carregar_skill` (orçamento de skills e aviso de skill já carregada), `inspecionar_analise` com os 5 aspectos, `lint_musical` e `registrar_plano` (validação e resumo do lint)
     - Argumentos validados contra enum ou formato fechado; recusa com o formato esperado, sem lançar erro; saídas em JSON pt-BR com unidades no nome do campo e identificadores no lugar de caminhos
     - _Requirements: 39.1, 39.2, 39.4, 53.4, 53.5_
-  - [ ] 39.4 Ferramentas do motor, orçamento e registro (`Sources/RemixCore/Qualidade/Ferramentas/`)
+  - [~] 39.4 Ferramentas do motor, orçamento e registro (`Sources/RemixCore/Qualidade/Ferramentas/`)
     - `previa_secoes` (até 32 compassos, métricas v2 e `id_previa`, com o cache de compassos compartilhado), `verificar_plano` (render inteiro e verificador) e `ouvir_previa` (só com o áudio experimental ligado: trecho mono de até 15 s com o contexto)
     - `OrcamentoV2.padrao` e `ConsumoDoOrcamento`, recusa sem orçamento contada como execução e `sessao-llm.jsonl` com chamada, argumento e resultado resumidos, consumo e tempo, sem a chave
     - _Requirements: 39.1, 39.3, 39.5, 43.2_
 
 - [ ] 40. Q4 · Planejador v2 e integração
-  - [ ] 40.1 Instrução de sistema do v2 (`Sources/RemixCore/Recursos/Prompts/PROMPT_SISTEMA_V2.txt`)
+  - [~] 40.1 Instrução de sistema do v2 (`Sources/RemixCore/Recursos/Prompts/PROMPT_SISTEMA_V2.txt`)
     - Descrição do formato do plano do `PROMPT_SISTEMA` sem as receitas de estilo, regras de uso das ferramentas e do orçamento; o corpo de `fluxo-do-produtor` e o resumo do catálogo entram em tempo de execução, em bytes estáveis
     - _Requirements: 38.2, 40.6_
-  - [ ] 40.2 `PlanejadorGeminiV2` (`Sources/RemixCore/Planejamento/PlanejadorGeminiV2.swift`)
+  - [~] 40.2 `PlanejadorGeminiV2` (`Sources/RemixCore/Planejamento/PlanejadorGeminiV2.swift`)
     - Algoritmo 8 com o critério de parada na ordem do Componente 11, o melhor plano da sessão, `revisar` com o relatório do verificador e registro das skills usadas (nome, versão e hash)
     - `ouvir_previa` fora das declarações com o áudio experimental desligado; áudio em `function_result` só no modo experimental; um 400 que cita o bloco de áudio desliga `ouvir_previa` na sessão e devolve o resultado só em texto
     - _Requirements: 40.1, 40.2, 40.3, 40.4, 40.5, 40.6, 43.4_
-  - [ ] 40.3 Teste de propriedade do loop v2 (`Tests/RemixCoreTests/LoopV2Tests.swift`)
+  - [~] 40.3 Teste de propriedade do loop v2 (`Tests/RemixCoreTests/LoopV2Tests.swift`)
     - **Property 32: O loop v2 respeita orçamento e parada**
     - Transporte e motor simulados com `GeradoresDeSessaoV2`
     - **Validates: Requirements 40.1, 40.2, 40.4**
-  - [ ] 40.4 Teste de propriedade do áudio que não decide (`Tests/RemixCoreTests/AudioNaoDecideTests.swift`)
+  - [~] 40.4 Teste de propriedade do áudio que não decide (`Tests/RemixCoreTests/AudioNaoDecideTests.swift`)
     - **Property 36: O áudio do LLM nunca decide**
     - **Validates: Requirements 43.3**
-  - [ ] 40.5 Pipeline com o planejador v2 (`Sources/RemixCore/State/Pipeline.swift`, `Tests/RemixCoreTests/GeminiV2RealTests.swift`)
+  - [~] 40.5 Pipeline com o planejador v2 (`Sources/RemixCore/State/Pipeline.swift`, `Tests/RemixCoreTests/GeminiV2RealTests.swift`)
     - `.geminiV2` calcula os detalhes da análise em cache antes de planejar, roda o verificador com reparo e, com orçamento, a revisão pelo v2; o resultado do job traz lint, relatório do verificador e registro da sessão; o modo Automático continua no clássico até a Q5
     - Teste de integração atrás de `REMIX_TESTE_GEMINI=1`: plano final válido, orçamento respeitado, registro completo e contagem de tokens do catálogo pela API
     - _Requirements: 39.5, 40.2, 42.3, 42.5_
-  - [ ] 40.6 Interface do v2 e Ajustes ▸ Qualidade (`Sources/RemixStudio/Views/`)
+  - [~] 40.6 Interface do v2 e Ajustes ▸ Qualidade (`Sources/RemixStudio/Views/`)
     - Planejador ▸ "Gemini v2 (skills e ferramentas)"; Diagnóstico com lint, verificador, skills carregadas e consumo do orçamento; visualizador de skills só de leitura em Ajuda ▸ Skills, com marcas de evidência e situação das fontes
     - Ajustes ▸ Qualidade: transporte e `store` com o prazo de retenção explicado, apagar as interações guardadas pelo `id`, orçamento do v2 e áudio experimental desligado por padrão, com o aviso de privacidade e confirmação antes do primeiro envio
     - _Requirements: 24.2, 31.4, 35.6, 43.1, 50.5, 53.3_
 
 - [ ] 41. Q4 · Sessões reais e A/B do planejador
-  - [ ] 41.1 **Parada para o usuário:** sessão real do planejador v2
+  - [~] 41.1 **Parada para o usuário:** sessão real do planejador v2
     - O agente avisa que custa dinheiro e só roda o teste de 40.5 com autorização explícita; o usuário também pode rodar e trazer a saída
     - _Requirements: 38.3, 40.1_
-  - [ ] 41.2 **Parada para o usuário:** áudio experimental
+  - [~] 41.2 **Parada para o usuário:** áudio experimental
     - Só o usuário decide ligar o envio de trechos ao Google, em Ajustes ▸ Qualidade, depois do aviso; o agente nunca liga a opção
     - Sem o áudio ligado, a concordância dos vereditos de áudio (M6) fica registrada como não medida
     - _Requirements: 43.1, 50.5_
-  - [ ] 41.3 Medições M4, M5 e M6 (`Tests/RemixCoreTests/MedicaoV2Tests.swift`)
+  - [~] 41.3 Medições M4, M5 e M6 (`Tests/RemixCoreTests/MedicaoV2Tests.swift`)
     - Tempo de uma prévia de até 32 compassos e do verificador com cache quente; tokens por sessão com e sem `store` e com e sem áudio, lidos dos registros das sessões que o usuário rodou; concordância dos vereditos de áudio com o ouvinte, se houver; revisar o orçamento inicial com esses números
     - _Requirements: 52.1, 52.4_
-  - [ ] 41.4 **Parada para o usuário:** A/B entre o planejador clássico e o v2
+  - [~] 41.4 **Parada para o usuário:** A/B entre o planejador clássico e o v2
     - Os planos das quatro músicas pelos dois planejadores, com o mesmo perfil de motor, exigem sessões reais com o Gemini; o agente prepara depois da autorização do usuário e para
     - O usuário faz a sessão de preferência; o agente registra o resumo trazido por ele
     - _Requirements: 44.7, 49.5_
-  - [ ] 41.5 Revisão das skills pelo A/B (`Sources/RemixCore/Recursos/Skills/`)
+  - [~] 41.5 Revisão das skills pelo A/B (`Sources/RemixCore/Recursos/Skills/`)
     - Regras que não ajudaram saem ou viram `heurística` com aviso; versões e `manifesto.json` atualizados
     - _Requirements: 45.2, 49.5_
 
-- [ ] 42. Checkpoint da Q4
+- [~] 42. Checkpoint da Q4
   - Critério de saída: toda regra das skills passa na política de evidência (Propriedade 31); Propriedades 30, 32 e 36 passam; o v2 melhora o sintoma 5 no A/B sem piora nos outros; a concordância dos vereditos de áudio aparece no resumo, se o modo experimental foi usado
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.5_
@@ -935,21 +936,21 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q5: consolidação do v2
 
 - [ ] 43. Q5 · Consolidação
-  - [ ] 43.1 Teste das flags aprovadas juntas (`Tests/RemixMotorTests/CombinacaoDeFlagsTests.swift`)
+  - [~] 43.1 Teste das flags aprovadas juntas (`Tests/RemixMotorTests/CombinacaoDeFlagsTests.swift`)
     - Com todas as flags aprovadas ligadas, os buses fora da união dos `busesAlterados` ficam iguais aos do `v1`, e a Propriedade 27 continua passando
     - _Requirements: 36.1, 49.6_
-  - [ ] 43.2 **Parada para o usuário:** A/B do conjunto
+  - [~] 43.2 **Parada para o usuário:** A/B do conjunto
     - O agente prepara duas sessões: `v2` com todas as flags aprovadas contra `v1`, e `v2` com o planejador v2 contra `v1` com o clássico (a segunda pode reaproveitar os planos de 41.4, ou pedir novas sessões reais com autorização)
     - O usuário faz as sessões; o agente registra os resumos trazidos por ele
     - _Requirements: 44.7, 49.6_
-  - [ ] 43.3 Revisão dos limiares (`Sources/RemixCore/Recursos/Skills/limiares.json`)
+  - [~] 43.3 Revisão dos limiares (`Sources/RemixCore/Recursos/Skills/limiares.json`)
     - Atualizar os limiares calibráveis com os resultados das sessões, com origem e data novas
     - _Requirements: 45.1_
-  - [ ] 43.4 Promoção do v2 (`Sources/RemixCore/Qualidade/`, `Sources/RemixCore/State/Pipeline.swift`)
+  - [~] 43.4 Promoção do v2 (`Sources/RemixCore/Qualidade/`, `Sources/RemixCore/State/Pipeline.swift`)
     - Só se 43.2 aprovou: flags aprovadas viram `padraoDoV2`, o `v2` vira o perfil padrão e o modo Automático passa a usar o planejador v2; o `v1` e o planejador clássico continuam selecionáveis para A/B
     - _Requirements: 49.6_
 
-- [ ] 44. Checkpoint da Q5
+- [~] 44. Checkpoint da Q5
   - Critério de saída: o conjunto melhora em A/B cada sintoma tratado pelas flags aprovadas, sem piora nos outros, antes de o `v2` virar padrão
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.6_

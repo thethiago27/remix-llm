@@ -234,7 +234,9 @@ def _caminhos(plano: dict) -> list[list[Any]]:
 
 
 def _aplicar(plano: dict, mutacoes: list[dict]) -> dict:
-    novo = copy.deepcopy(plano)
+    # Os planos das regras reaproveitam o mesmo dict em várias seções (`sem_baixo`, `chops`...), e `deepcopy` preserva esse compartilhamento:
+    # uma mutação mudaria todas as seções de uma vez, e o JSON salvo não guarda isso. Ida e volta pelo JSON desfaz o compartilhamento.
+    novo = json.loads(json.dumps(plano))
     for m in mutacoes:
         alvo = novo
         for passo in m["caminho"][:-1]:
@@ -302,6 +304,129 @@ def _corpus(ctx: base.Contexto, analises: dict[str, Analise], bases: dict[str, d
              origem="captura/planejamento.py", tolerancia="informativo", indentar=True)
 
 
+# --------------------------------------------------------------------------------------------------
+# Planos externos (exemplos/ e GUI): validação contra cada análise e forma normalizada
+# --------------------------------------------------------------------------------------------------
+
+def _planos_externos() -> dict[str, tuple[str, dict]]:
+    """`exemplos/*.json` (versionados no repositório) e os `plano.json` dos jobs da GUI (locais): nome -> (arquivo relativo, plano cru)."""
+    achados: dict[str, tuple[str, dict]] = {}
+    for p in sorted((base.RAIZ / "exemplos").glob("*.json")):
+        achados[f"exemplos_{p.stem}"] = (f"exemplos/{p.name}", json.loads(p.read_text(encoding="utf-8")))
+    for job in sorted((base.RAIZ / ".stems" / "gui" / "jobs").glob("*/plano.json")) if (base.RAIZ / ".stems" / "gui" / "jobs").is_dir() else []:
+        achados[f"gui_{job.parent.name}"] = (f"gui/jobs/{job.parent.name}/plano.json", json.loads(job.read_text(encoding="utf-8")))
+    return achados
+
+
+def _normalizar(plano: dict) -> Any:
+    try:
+        return Plano.de_dict(plano).para_dict()
+    except Exception as erro:  # noqa: BLE001 - o plano pode não ser decodificável; fica registrado
+        return {"excecao": f"{type(erro).__name__}: {erro}"}
+
+
+def _validar_externos(ctx: base.Contexto, planos: dict[str, tuple[str, dict]], analises: dict[str, tuple[Analise, dict[str, set | None]]], *,
+                      pasta: str, versionado: bool, musica: str | None) -> None:
+    """`validar_plano` de cada plano externo contra cada análise e cada combinação de stems, e `Plano.de_dict(...).para_dict()` de cada plano."""
+    saida: dict[str, Any] = {}
+    for nome, (arquivo, plano) in planos.items():
+        validacoes: dict[str, Any] = {}
+        for nome_analise, (analise, combinacoes) in analises.items():
+            for comb, stems in combinacoes.items():
+                r = validar_plano(plano, analise, stems_disponiveis=stems)
+                validacoes[f"{nome_analise}|{comb}"] = {"stems": None if stems is None else sorted(stems), "erros": list(r.erros), "avisos": list(r.avisos)}
+        saida[nome] = {"arquivo": arquivo, "normalizado": _normalizar(plano), "validacoes": validacoes}
+    ctx.json(f"{pasta}/planos_externos.json", saida, versionado=versionado, musica=musica, indentar=True, tolerancia="bytes",
+             origem="validar_plano e Plano.de_dict(...).para_dict() dos planos de exemplos/ e dos jobs da GUI, contra cada análise")
+
+
+# --------------------------------------------------------------------------------------------------
+# Crítica com métricas controladas
+# --------------------------------------------------------------------------------------------------
+
+CASOS_DE_CRITICA = 150
+SEMENTE_DA_CRITICA = 20261129
+SR_DA_CRITICA = 8000  # só a grade de tempo usa o sr; as medições são substituídas
+
+
+def _critica_casos(ctx: base.Contexto, analises: dict[str, Analise], bases: dict[str, dict]) -> None:
+    """`analisar_render` com `_medir_lufs` e `_fracao_vocal_exposto` substituídos por valores sorteados: a lógica de julgamento do Python
+    (limiares, choque harmônico, dinâmica, texto) roda de verdade sobre métricas que o Swift recebe cruas, e o relatório sai como o Python o escreve."""
+    from remixer import critica as C
+    from remixer.render import ResultadoRender, _Grade
+
+    rng = random.Random(SEMENTE_DA_CRITICA)
+    nomes_de_secao = ["intro", "build", "drop", "drop 2", "break", "respiro", "ponte", "outro", "verso", "Drop final"]
+    casos: list[dict] = []
+    original_lufs, original_exposto = C._medir_lufs, C._fracao_vocal_exposto
+    try:
+        while len(casos) < CASOS_DE_CRITICA:
+            nome_analise = rng.choice(list(analises))
+            analise = analises[nome_analise]
+            base_nome = rng.choice(["regras_house", "regras_funk", "regras_garage", "completo_house", "completo_funk"])
+            plano_dict = json.loads(json.dumps(bases[nome_analise][base_nome]))
+            ids = [x.id for x in analise.secoes]
+            for sec in plano_dict["secoes"]:
+                sec["nome"] = rng.choice(nomes_de_secao)
+                if rng.random() < 0.2:
+                    sec["vocal"] = rng.choice(["normal", "loop", "stutter", "nenhum"])
+                if rng.random() < 0.25:
+                    sec["fx"] = rng.sample(["reverb_no_vocal", "riser", "impacto"], rng.randint(0, 3))
+                if rng.random() < 0.5:
+                    sec["chops"] = {"padrao": "x...x...x...x...", "graus": [rng.randint(1, 14) for _ in range(rng.randint(1, 8))],
+                                    "fonte": rng.choice([*ids, ""]), "volume": 1.0}
+                if rng.random() < 0.3:
+                    sec["sintes"] = [{"instrumento": "pluck", "papel": "melodia", "padrao": "x...x...x...x...",
+                                      "graus": [rng.randint(1, 14) for _ in range(rng.randint(1, 6))], "oitava": 0, "voicing": "triade",
+                                      "seguir_original": False, "volume": 1.0}]
+            if rng.random() < 0.4:
+                plano_dict["tom"] = {"tonica": rng.choice(NOMES_NOTAS), "modo": rng.choice(["maior", "menor"])}
+            plano = Plano.de_dict(plano_dict)
+            grade = _Grade(plano.bpm, SR_DA_CRITICA, plano.swing)
+            n = grade.amostra(plano.total_compassos) + 500
+            audio = np.zeros((2, n), np.float32)
+            audio[0, 10] = rng.uniform(0.001, 1.3)
+            buses = {"vocal": np.zeros((2, n), np.float32), "baixo": np.zeros((2, n), np.float32)}
+            alvo = rng.choice([-10.0, -14.0, -9.5, -11.3])
+
+            def sorteio_lufs(base_lufs: float | None = None) -> float | None:
+                if rng.random() < 0.08:
+                    return None
+                return rng.uniform(-40, -3) if base_lufs is None else base_lufs + rng.uniform(-9, 9)
+
+            fila_lufs: list[float | None] = [sorteio_lufs() if rng.random() < 0.7 else alvo + rng.uniform(-4, 4)]
+            fila_exposto: list[float] = []
+            for sec in plano.secoes:
+                mix = sorteio_lufs()
+                base_s = sorteio_lufs()
+                fila_lufs.append(mix)
+                if sec.vocal != "nenhum":
+                    fila_lufs.append(sorteio_lufs(base_s if base_s is not None else -15.0))
+                    fila_exposto.append(rng.uniform(0, 0.7) if rng.random() < 0.5 else 0.0)
+                fila_lufs.append(base_s)
+            C._medir_lufs = lambda medidor, audio_, sr: fila_lufs.pop(0)
+            C._fracao_vocal_exposto = lambda vocal, base_, sr: fila_exposto.pop(0)
+            resultado = ResultadoRender(audio=audio, marcos=[], buses=buses, fim_musical=n - 400, lufs_alvo=alvo)
+            r = C.analisar_render(resultado, plano, analise, sr=SR_DA_CRITICA)
+            assert not fila_lufs and not fila_exposto, "a ordem das chamadas mudou"
+            casos.append({
+                "analise": nome_analise, "plano": plano_dict, "lufs_alvo": alvo,
+                "metricas": {
+                    "lufs_integrado": r.lufs_integrado, "pico_dbfs": r.pico_dbfs,
+                    "secoes": [{"nome": m.nome, "compassos": m.compassos, "inicio_s": m.inicio_s, "fim_s": m.fim_s, "lufs_mix": m.lufs_mix,
+                                "lufs_vocal": m.lufs_vocal, "lufs_base": m.lufs_base, "vocal_exposto_frac": m.vocal_exposto_frac}
+                               for m in r.secoes],
+                },
+                "critica": r.para_dict(), "resumo_texto": r.resumo_texto(),
+            })
+    finally:
+        C._medir_lufs, C._fracao_vocal_exposto = original_lufs, original_exposto
+    com_problemas = sum(1 for c in casos if c["critica"]["problemas"])
+    print(f"  crítica: {len(casos)} casos, {com_problemas} com problemas")
+    ctx.json("planejamento/critica_casos.json", casos, origem="remixer.critica.analisar_render com as medições de LUFS e de vocal exposto substituídas por valores sorteados",
+             tolerancia="bytes", extra={"semente": SEMENTE_DA_CRITICA, "sr": SR_DA_CRITICA})
+
+
 def rodar(ctx: base.Contexto) -> None:
     pasta = ctx.musica_sintetica()
     arquivo = ctx.versionado / "analise/sintetica-completa/analise.json"
@@ -315,6 +440,11 @@ def rodar(ctx: base.Contexto) -> None:
     _prompts(ctx, sintetica, "sintetica")
     _helpers(ctx, sintetica, bases["sintetica"]["completo_house"])
     _corpus(ctx, analises, {"sintetica": bases["sintetica"], "demo": bases["demo"]})
+    externos = _planos_externos()
+    so_exemplos = {n: v for n, v in externos.items() if n.startswith("exemplos_")}
+    _critica_casos(ctx, analises, bases)
+    _validar_externos(ctx, so_exemplos, {n: (a, {c: _stems(c) for c in STEMS_COMBINACOES}) for n, a in analises.items()},
+                      pasta="planejamento", versionado=True, musica=None)
     # Músicas reais (local): as mesmas regras, schema e resumo sobre a análise real.
     for musica in ctx.musicas_reais():
         arq = ctx.local / musica.chave / "analise" / "analise.json"
@@ -323,6 +453,10 @@ def rodar(ctx: base.Contexto) -> None:
         real = {musica.chave: Analise.de_dict(json.loads(arq.read_text(encoding="utf-8")))}
         _regras(ctx, real, pasta="planejamento", versionado=False, musica=musica.chave, combinacoes=("todos", "voz_e_other"))
         _schema_e_resumo(ctx, real, pasta="planejamento", versionado=False, musica=musica.chave)
+        stems_reais = None if musica.pasta_stems is None else set(separacao.Stems(musica.pasta_stems).disponiveis())
+        combinacoes_reais = {"nenhum_informado": None, **({"stems_reais": stems_reais} if stems_reais is not None else {})}
+        _validar_externos(ctx, externos, {musica.chave: (real[musica.chave], combinacoes_reais)}, pasta="planejamento", versionado=False,
+                          musica=musica.chave)
         chave_real = separacao._chave_cache(musica.mp3)
         ctx.json("planejamento/chave_cache.json", {"mp3": musica.mp3.name, "chave_cache": chave_real,
                                                    "pasta_htdemucs_existente": musica.pasta_stems.name if musica.pasta_stems else None,

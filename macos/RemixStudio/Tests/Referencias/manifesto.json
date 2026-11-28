@@ -150,7 +150,7 @@
     }
   },
   "commit_tarefa_1_2": "fee6cd8979ceddf2b62684effa4ed20c75b16c02",
-  "head_na_captura": "456e01b394434a4a7e2ec920ebd668755ca3e7e1",
+  "head_na_captura": "0f0e49613e19650cdff58ccc93d84becfd55020c",
   "grupos_rodados": [
     "musica",
     "analise",
@@ -169,7 +169,7 @@
     "arquivos": {}
   },
   "orcamento": {
-    "total_bytes": 22165116,
+    "total_bytes": 23280208,
     "maior_arquivo": "efeitos_saidas.npy",
     "maior_bytes": 1428968,
     "limite_arquivo": 2097152,
@@ -2998,10 +2998,36 @@
       },
       "versionado": true
     },
+    "planejamento/critica_casos.json": {
+      "sha256": "25f0d5c392327eef95190735cecc3fd124db16d0d7fc71029c8dbb205099c298",
+      "bytes": 1017957,
+      "origem": "remixer.critica.analisar_render com as medições de LUFS e de vocal exposto substituídas por valores sorteados",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true,
+      "semente": 20261129,
+      "sr": 8000
+    },
     "planejamento/helpers.json": {
       "sha256": "2f0132729dfef85b955ab90519d6bc49790fc261269111a26ee9efaafb56f14f",
       "bytes": 21392,
       "origem": "remixer.planejamento.antigravity._extrair_json_texto, web.montar_pedido, dominio.classe_da_nota/camelot/filtrar_secoes, separacao._chave_cache",
+      "grupo": "planejamento",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "planejamento/planos_externos.json": {
+      "sha256": "fa41763856f0e32af7c1b044e8a7797803b729b6cdd1d2db4d507886113e297d",
+      "bytes": 113018,
+      "origem": "validar_plano e Plano.de_dict(...).para_dict() dos planos de exemplos/ e dos jobs da GUI, contra cada análise",
       "grupo": "planejamento",
       "tolerancia": {
         "tipo": "bytes",
@@ -3061,8 +3087,8 @@
       "versionado": true
     },
     "planejamento/validacao_corpus.jsonl": {
-      "sha256": "ddcc3b9d0414fe4d17e6237f5bbedd65cc09e2cc09b0af486a2cb0736c640c69",
-      "bytes": 232421,
+      "sha256": "13e5a76ca5eff4af89ed342041461f7ce9f601c1808d64876c5fb7fbea1ad560",
+      "bytes": 214393,
       "origem": "remixer.validacao.validar_plano(plano_base + mutações, analise, stems)",
       "grupo": "planejamento",
       "tolerancia": {

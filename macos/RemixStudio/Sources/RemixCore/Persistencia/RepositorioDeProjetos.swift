@@ -1,0 +1,303 @@
+import Darwin
+import Foundation
+
+// Componente 8: persistência atômica de projetos em `~/Library/Application Support/RemixStudio/Projetos/<uuid>/`.
+
+/// Contrato de persistência de projetos (Componente 8).
+public protocol RepositorioDeProjetos: Sendable {
+    func listar() async throws -> [Projeto]
+    func criar(nome: String) async throws -> Projeto
+    func carregar(_ id: Projeto.ID) async throws -> Projeto
+    func salvar(_ projeto: Projeto) async throws
+    func apagar(_ id: Projeto.ID) async throws
+    func importarMusica(_ url: URL, em id: Projeto.ID) async throws -> Projeto
+    func salvarVersaoDoPlano(
+        _ plano: JSONValor,
+        origem: OrigemDoPlano,
+        planejador: String?,
+        transporte: String?,
+        modelo: String?,
+        skills: [SkillRegistrada],
+        em id: Projeto.ID
+    ) async throws -> VersaoDoPlano
+}
+
+public extension RepositorioDeProjetos {
+    /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills).
+    func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
+        try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [], em: id)
+    }
+}
+
+/// Repositório de projetos em disco. Cada gravação escreve num arquivo temporário na mesma pasta e faz
+/// `rename` atômico, removendo o temporário em caso de erro para nunca deixar arquivos pela metade.
+public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
+    public nonisolated let raiz: URL
+    private let aoGravarTemporario: (@Sendable (URL) throws -> Void)?
+
+    public static var raizPadrao: URL {
+        URL.applicationSupportDirectory.appending(path: "RemixStudio/Projetos", directoryHint: .isDirectory)
+    }
+
+    /// `aoGravarTemporario` existe para testes simularem uma falha entre a escrita do temporário e o `rename`.
+    public init(
+        raiz: URL = RepositorioDeProjetosEmDisco.raizPadrao,
+        aoGravarTemporario: (@Sendable (URL) throws -> Void)? = nil
+    ) {
+        self.raiz = raiz
+        self.aoGravarTemporario = aoGravarTemporario
+    }
+
+    // MARK: Caminhos
+
+    public nonisolated func pasta(de id: Projeto.ID) -> URL {
+        raiz.appending(path: id.uuidString, directoryHint: .isDirectory)
+    }
+
+    public nonisolated func arquivoDoProjeto(_ id: Projeto.ID) -> URL {
+        pasta(de: id).appending(path: "projeto.json")
+    }
+
+    public nonisolated func pastaDeFonte(_ id: Projeto.ID) -> URL {
+        pasta(de: id).appending(path: "fonte", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDeStems(_ id: Projeto.ID) -> URL {
+        pasta(de: id).appending(path: "stems", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDePlanos(_ id: Projeto.ID) -> URL {
+        pasta(de: id).appending(path: "planos", directoryHint: .isDirectory)
+    }
+
+    /// Resolve um caminho relativo dentro da pasta do projeto depois de validá-lo contra travessia.
+    public nonisolated func resolverCaminho(_ relativo: String, campo: String = "caminho", em id: Projeto.ID) throws -> URL {
+        try Projeto.validarCaminhoRelativo(relativo, campo: campo)
+        return pasta(de: id).appendingPathComponent(relativo)
+    }
+
+    // MARK: JSON
+
+    private static func codificador() -> JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+
+    private static func decodificador() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+
+    private static func agoraEmSegundos() -> Date {
+        Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+    }
+
+    // MARK: Operações
+
+    public func listar() throws -> [Projeto] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: raiz.path(percentEncoded: false)) else { return [] }
+        let entradas = try fm.contentsOfDirectory(at: raiz, includingPropertiesForKeys: [.isDirectoryKey])
+        var projetos: [Projeto] = []
+        for entrada in entradas {
+            guard let id = UUID(uuidString: entrada.lastPathComponent) else { continue }
+            let arquivo = arquivoDoProjeto(id)
+            guard fm.fileExists(atPath: arquivo.path(percentEncoded: false)) else { continue }
+            projetos.append(try carregar(id))
+        }
+        return projetos.sorted {
+            if $0.atualizadoEm != $1.atualizadoEm { return $0.atualizadoEm > $1.atualizadoEm }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+    }
+
+    public func criar(nome: String) throws -> Projeto {
+        let agora = Self.agoraEmSegundos()
+        let projeto = Projeto(nome: nome, criadoEm: agora, atualizadoEm: agora)
+        try salvar(projeto)
+        return projeto
+    }
+
+    public func carregar(_ id: Projeto.ID) throws -> Projeto {
+        let url = arquivoDoProjeto(id)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            throw ErroDePersistencia.naoEncontrado(id)
+        }
+        let dados: Data
+        do {
+            dados = try Data(contentsOf: url)
+        } catch {
+            throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: error.localizedDescription)
+        }
+        do {
+            return try Self.decodificador().decode(Projeto.self, from: dados)
+        } catch let erro as ErroDePersistencia {
+            throw erro
+        } catch {
+            throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: error.localizedDescription)
+        }
+    }
+
+    public func salvar(_ projeto: Projeto) throws {
+        guard projeto.versaoFormato == Projeto.versaoFormatoAtual else {
+            throw ErroDePersistencia.versaoDeFormatoNaoSuportada(projeto.versaoFormato)
+        }
+        try projeto.validarCaminhos()
+        let destino = arquivoDoProjeto(projeto.id)
+        let dados: Data
+        do {
+            dados = try Self.codificador().encode(projeto)
+        } catch {
+            throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)
+        }
+        try gravarAtomicamente(dados, em: destino)
+    }
+
+    public func apagar(_ id: Projeto.ID) throws {
+        let url = pasta(de: id)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            throw ErroDePersistencia.naoEncontrado(id)
+        }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    public func importarMusica(_ url: URL, em id: Projeto.ID) throws -> Projeto {
+        var projeto = try carregar(id)
+        let nomeArquivo = url.lastPathComponent
+        let caminhoRelativo = "fonte/\(nomeArquivo)"
+        try Projeto.validarCaminhoRelativo(caminhoRelativo, campo: "musica.arquivo")
+
+        let chave = try chaveDaMusica(url)
+        let destino = pastaDeFonte(id).appending(path: nomeArquivo)
+        try copiarAtomicamente(de: url, para: destino)
+
+        projeto.musica = MusicaDoProjeto(
+            arquivo: caminhoRelativo,
+            original: url.path(percentEncoded: false),
+            chave: chave
+        )
+        projeto.atualizadoEm = Self.agoraEmSegundos()
+        try salvar(projeto)
+        return projeto
+    }
+
+    public func salvarVersaoDoPlano(
+        _ plano: JSONValor,
+        origem: OrigemDoPlano,
+        planejador: String? = nil,
+        transporte: String? = nil,
+        modelo: String? = nil,
+        skills: [SkillRegistrada] = [],
+        em id: Projeto.ID
+    ) throws -> VersaoDoPlano {
+        var projeto = try carregar(id)
+        let numero = (projeto.versoesDoPlano.map(\.numero).max() ?? 0) + 1
+        let prefixo = String(numero)
+        let numeroFormatado = prefixo.count < 4 ? String(repeating: "0", count: 4 - prefixo.count) + prefixo : prefixo
+        let nomeArquivo = "\(numeroFormatado)-\(origem.rawValue).json"
+        let caminhoRelativo = "planos/\(nomeArquivo)"
+        try Projeto.validarCaminhoRelativo(caminhoRelativo, campo: "versoes_do_plano.arquivo")
+
+        let texto = EscritorJSON.escrever(plano, indentacao: 2)
+        let destinoPlano = pastaDePlanos(id).appending(path: nomeArquivo)
+        try gravarAtomicamente(Data(texto.utf8), em: destinoPlano)
+
+        let agora = Self.agoraEmSegundos()
+        let versao = VersaoDoPlano(
+            numero: numero,
+            arquivo: caminhoRelativo,
+            origem: origem,
+            planejador: planejador,
+            transporte: transporte,
+            modelo: modelo,
+            skills: skills,
+            criadoEm: agora
+        )
+        projeto.versoesDoPlano.append(versao)
+        projeto.versaoAtual = numero
+        projeto.atualizadoEm = agora
+        do {
+            try salvar(projeto)
+        } catch {
+            try? FileManager.default.removeItem(at: destinoPlano)
+            throw error
+        }
+        return versao
+    }
+
+    /// Lê o JSON de uma versão salva do plano usando `LeitorJSON`, validando o caminho relativo antes de abrir.
+    public func carregarPlano(versao numero: Int, em id: Projeto.ID) throws -> JSONValor {
+        let projeto = try carregar(id)
+        guard let versao = projeto.versoesDoPlano.first(where: { $0.numero == numero }) else {
+            throw ErroDePersistencia.leitura(arquivo: "versão \(numero)", motivo: "versão não encontrada no projeto")
+        }
+        let url = try resolverCaminho(versao.arquivo, campo: "versoes_do_plano.arquivo", em: id)
+        do {
+            let texto = try String(contentsOf: url, encoding: .utf8)
+            return try LeitorJSON.ler(texto)
+        } catch {
+            throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: error.localizedDescription)
+        }
+    }
+
+    // MARK: Gravação atômica
+
+    private func gravarAtomicamente(_ dados: Data, em destino: URL) throws {
+        let pastaDestino = destino.deletingLastPathComponent()
+        let nome = destino.lastPathComponent
+        do {
+            try FileManager.default.createDirectory(at: pastaDestino, withIntermediateDirectories: true)
+        } catch {
+            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
+        }
+
+        let temporario = pastaDestino.appending(path: ".\(nome).\(UUID().uuidString).tmp")
+        do {
+            try dados.write(to: temporario)
+            try aoGravarTemporario?(destino)
+            try renomearAtomicamente(origem: temporario, destino: destino)
+        } catch let erro as ErroDePersistencia {
+            try? FileManager.default.removeItem(at: temporario)
+            throw erro
+        } catch {
+            try? FileManager.default.removeItem(at: temporario)
+            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
+        }
+    }
+
+    private func copiarAtomicamente(de origem: URL, para destino: URL) throws {
+        let pastaDestino = destino.deletingLastPathComponent()
+        let nome = destino.lastPathComponent
+        do {
+            try FileManager.default.createDirectory(at: pastaDestino, withIntermediateDirectories: true)
+        } catch {
+            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
+        }
+
+        let temporario = pastaDestino.appending(path: ".\(nome).\(UUID().uuidString).tmp")
+        do {
+            try FileManager.default.copyItem(at: origem, to: temporario)
+            try aoGravarTemporario?(destino)
+            try renomearAtomicamente(origem: temporario, destino: destino)
+        } catch let erro as ErroDePersistencia {
+            try? FileManager.default.removeItem(at: temporario)
+            throw erro
+        } catch {
+            try? FileManager.default.removeItem(at: temporario)
+            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
+        }
+    }
+
+    private func renomearAtomicamente(origem: URL, destino: URL) throws {
+        let origemPath = origem.path(percentEncoded: false)
+        let destinoPath = destino.path(percentEncoded: false)
+        if Darwin.rename(origemPath, destinoPath) != 0 {
+            let codigo = errno
+            let motivo = String(cString: strerror(codigo))
+            throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: motivo)
+        }
+    }
+}

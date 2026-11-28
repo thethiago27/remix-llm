@@ -1,0 +1,314 @@
+import Foundation
+
+// Porta de `remixer/validacao.py`. Opera sobre o JSON cru (do LLM ou de um arquivo editado à mão), nunca sobre o `Plano` decodificado, para que um
+// plano malformado vire uma lista de erros legíveis em vez de uma exceção. É total (nenhum JSON a derruba), não tem efeitos colaterais e reproduz as
+// mensagens do Python, inclusive as que embutem `repr()` (`(recebi 'oito')`, `None`, `True`, `8.0`) e os formatos `:.1f`, `:.0f` e `:.0%`.
+
+public struct ResultadoValidacao: Sendable, Equatable {
+    public var erros: [String] = []
+    public var avisos: [String] = []
+    public var ok: Bool { erros.isEmpty }
+    public init(erros: [String] = [], avisos: [String] = []) {
+        self.erros = erros
+        self.avisos = avisos
+    }
+}
+
+/// Os limites e as listas de `validacao.py`.
+public enum LimitesDoPlano {
+    public static let modosDeVocal = ["normal", "loop", "stutter", "nenhum"]
+    public static let efeitos = ["filtro_abrindo", "filtro_fechando", "riser", "virada", "pausa_antes_do_drop", "reverb_no_vocal", "sirene", "rolo_de_caixa", "impacto"]
+    public static let timbresDoBaixo = ["sintetizado", "808", "slap"]
+    public static let instrumentos = ["supersaw", "pluck", "piano", "orgao"]
+    public static let papeis = ["acordes", "arpejo", "melodia"]
+    public static let voicings = ["triade", "5", "7"]
+    public static let kits = ["house", "funk"]
+    public static let faixaDoVolume = (minimo: 0.2, maximo: 1.5)
+    /// Além disso o vocal esticado soa artificial.
+    public static let razaoDoBPM = (minimo: 0.8, maximo: 1.25)
+    public static let razaoConfortavelDoBPM = (minimo: 0.9, maximo: 1.12)
+    public static let maximoDeCompassos = 160
+    public static let transposicaoMaxima = 3
+    public static let stemsDeHarmonia: Set<String> = ["harmonia", "other", "instrumental"]
+}
+
+public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?) -> ResultadoValidacao {
+    var v = Validador(analise: analise, stems: stems)
+    v.validar(dados)
+    return v.resultado
+}
+
+private struct Validador {
+    let analise: Analise
+    let stems: Set<String>?
+    var resultado = ResultadoValidacao()
+
+    init(analise: Analise, stems: Set<String>?) {
+        self.analise = analise
+        self.stems = stems
+    }
+
+    mutating func erro(_ mensagem: String) { resultado.erros.append(mensagem) }
+    mutating func aviso(_ mensagem: String) { resultado.avisos.append(mensagem) }
+
+    // MARK: Plano
+
+    mutating func validar(_ dados: JSONValor) {
+        guard case .objeto(let plano) = dados else {
+            erro("O plano precisa ser um objeto JSON.")
+            return
+        }
+        validarBPM(plano["bpm"])
+
+        let kit = plano["kit"] ?? .texto("house")
+        if !Self.pertence(kit, LimitesDoPlano.kits) { erro("kit deve ser um de \(LimitesDoPlano.kits.joined(separator: ", ")).") }
+        if let tom = plano["tom"], tom != .nulo {
+            var valido = false
+            if case .objeto(let t) = tom, classeDaNota(t["tonica"]) != nil, Self.pertence(t["modo"], ["maior", "menor"]) { valido = true }
+            if !valido { erro(#"tom deve ser {"tonica": "Dó" | "Dó#" | "Réb" | ..., "modo": "maior" | "menor"}."#) }
+        }
+        let swing = plano["swing"] ?? .real(0)
+        if !(swing.ehNumeroFinitoPython && Self.dentro(swing, 0, 0.4)) { erro("swing deve ser um número entre 0 (reto) e 0.4.") }
+
+        let transpor = plano["transpor_semitons"] ?? .inteiro(0)
+        if !Self.inteiroEntre(transpor, -LimitesDoPlano.transposicaoMaxima, LimitesDoPlano.transposicaoMaxima) {
+            erro("transpor_semitons deve ser inteiro entre -\(LimitesDoPlano.transposicaoMaxima) e \(LimitesDoPlano.transposicaoMaxima).")
+        }
+
+        guard case .lista(let secoes)? = plano["secoes"], !secoes.isEmpty else {
+            erro("O plano precisa de uma lista 'secoes' não vazia.")
+            return
+        }
+        var total = 0
+        for (i, secao) in secoes.enumerated() { total += validarSecao(i + 1, secao) }
+        if total > LimitesDoPlano.maximoDeCompassos { erro("O remix tem \(total) compassos; o máximo é \(LimitesDoPlano.maximoDeCompassos).") }
+        let algumaUsaVocal = secoes.contains { s in
+            guard case .objeto(let o) = s else { return false }
+            return (o["vocal"] ?? .texto("nenhum")) != .texto("nenhum")
+        }
+        if !algumaUsaVocal { aviso("Nenhuma seção usa o vocal original; o remix não vai lembrar a música.") }
+    }
+
+    mutating func validarBPM(_ bpm: JSONValor?) {
+        guard let bpm, bpm.ehNumeroFinitoPython, let valor = bpm.comoDoublePython else {
+            erro("bpm precisa ser um número.")
+            return
+        }
+        let original = analise.bpm
+        let minimo = original * LimitesDoPlano.razaoDoBPM.minimo, maximo = original * LimitesDoPlano.razaoDoBPM.maximo
+        if !(minimo <= valor && valor <= maximo) {
+            erro("bpm \(bpm.strPython) está longe demais do original (\(formatarComoPython(original, casas: 1))); use entre \(formatarComoPython(minimo, casas: 0)) e \(formatarComoPython(maximo, casas: 0)).")
+        } else {
+            let razao = valor / original
+            if !(LimitesDoPlano.razaoConfortavelDoBPM.minimo <= razao && razao <= LimitesDoPlano.razaoConfortavelDoBPM.maximo) {
+                aviso("Esticar de \(formatarComoPython(original, casas: 1)) para \(bpm.strPython) BPM pode deixar o vocal com artefatos.")
+            }
+        }
+    }
+
+    // MARK: Seção
+
+    /// Devolve os compassos da seção (0 se o campo for inválido), para o total.
+    mutating func validarSecao(_ i: Int, _ item: JSONValor) -> Int {
+        var prefixo = "Seção \(i)"
+        guard case .objeto(let s) = item else {
+            erro("\(prefixo) precisa ser um objeto.")
+            return 0
+        }
+        if case .texto(let nome)? = s["nome"], !nome.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            prefixo = "Seção \(i) (\(nome))"
+        } else {
+            erro("\(prefixo): 'nome' deve ser uma string não vazia.")
+            prefixo = "Seção \(i) (sem nome)"
+        }
+
+        var compassos = 0
+        let bruto = s["compassos"]
+        if case .inteiro(let c)? = bruto, (4...32).contains(c), c % 4 == 0 {
+            compassos = Int(c)
+        } else {
+            erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(bruto.map(reprPython) ?? "None")).")
+        }
+
+        let vocal = s["vocal"] ?? .texto("nenhum")
+        if !Self.pertence(vocal, LimitesDoPlano.modosDeVocal) {
+            erro("\(prefixo): vocal '\(vocal.strPython)' inválido; use um de \(LimitesDoPlano.modosDeVocal.joined(separator: ", ")).")
+        }
+        let vocalPresente = vocal != .texto("nenhum")
+
+        let usaBateriaOriginal = s["bateria_original"]?.ehVerdadeiro ?? false
+        let usaHarmoniaOriginal = s["harmonia_original"]?.ehVerdadeiro ?? false
+        if let stems {
+            if usaBateriaOriginal && !stems.contains("drums") {
+                erro("\(prefixo): usa bateria_original, mas não há drums.wav disponível (o separador UVR não separa bateria).")
+            }
+            if usaHarmoniaOriginal && LimitesDoPlano.stemsDeHarmonia.isDisjoint(with: stems) {
+                erro("\(prefixo): usa harmonia_original, mas não há other.wav, harmonia.wav nem instrumental.wav disponível.")
+            }
+        }
+
+        let fonteBruta = s["fonte"].flatMap { $0.ehVerdadeiro ? $0 : nil }  // `s.get("fonte") or ""`
+        var fonte: Secao?
+        if case .texto(let id)? = fonteBruta { fonte = analise.secao(id) }
+        let precisaFonte = vocalPresente || usaBateriaOriginal || usaHarmoniaOriginal
+        if let fonteBruta, fonte == nil {
+            erro("\(prefixo): fonte '\(fonteBruta.strPython)' não existe; as seções da original são \(analise.secoes.map(\.id).joined(separator: ", ")).")
+        } else if precisaFonte && fonte == nil {
+            erro("\(prefixo): usa vocal, bateria ou harmonia da original, então precisa de uma 'fonte'.")
+        } else if let fonte, vocalPresente, fonte.vocal < 0.3 {
+            aviso("\(prefixo): a fonte \(fonte.id) quase não tem vocal (\(formatarPercentualComoPython(fonte.vocal)) dos compassos).")
+        }
+
+        if vocal == .texto("loop") {
+            let loop = s["loop_compassos"] ?? .inteiro(2)
+            var cabe = false
+            if case .inteiro(let l) = loop, [1, 2, 4].contains(l) { cabe = fonte == nil || l <= Int64(fonte!.compassos) }
+            if !cabe { erro("\(prefixo): loop_compassos deve ser 1, 2 ou 4 e caber na fonte.") }
+        }
+
+        for nome in ["kick", "clap", "hat", "perc"] { validarPadrao(prefixo, nome, s[nome] ?? .texto("")) }
+
+        // baixo
+        var temBaixo = false
+        let baixoBruto = s["baixo"] ?? .nulo
+        let baixo: ObjetoJSON? = if case .objeto(let o) = baixoBruto { o } else if baixoBruto == .nulo { ObjetoJSON() } else { nil }
+        if let baixo {
+            validarPadrao(prefixo, "baixo.padrao", baixo["padrao"] ?? .texto(""))
+            if baixo["seguir_original"]?.ehVerdadeiro == true && fonte == nil {
+                erro("\(prefixo): baixo.seguir_original precisa de uma 'fonte' para saber quais compassos seguir.")
+            }
+            if !Self.pertence(baixo["timbre"] ?? .texto("sintetizado"), LimitesDoPlano.timbresDoBaixo) {
+                erro("\(prefixo): baixo.timbre deve ser um de \(LimitesDoPlano.timbresDoBaixo.joined(separator: ", ")).")
+            }
+            validarVolume(prefixo, "baixo.volume", baixo["volume"] ?? .real(1))
+            if !Self.listaDeInteiros(baixo["graus"] ?? .lista([.inteiro(1)]), tamanho: 1...8, valores: 1...7) {
+                erro("\(prefixo): baixo.graus deve ser uma lista de 1 a 8 inteiros entre 1 e 7.")
+            }
+            temBaixo = baixo["padrao"]?.ehVerdadeiro ?? false
+        } else {
+            erro("\(prefixo): 'baixo' deve ser um objeto com 'padrao' e 'graus'.")
+        }
+
+        // chops
+        var temChops = false
+        if let chopsBruto = s["chops"], chopsBruto != .nulo {
+            if case .objeto(let chops) = chopsBruto {
+                let padraoDoChop = chops["padrao"] ?? .texto("")
+                validarPadrao(prefixo, "chops.padrao", padraoDoChop)
+                validarVolume(prefixo, "chops.volume", chops["volume"] ?? .real(1))
+                if case .texto(let t) = padraoDoChop { temChops = !t.isEmpty }
+                if !Self.listaDeInteiros(chops["graus"] ?? .lista([.inteiro(1)]), tamanho: 1...32, valores: 1...14) {
+                    erro("\(prefixo): chops.graus deve ser uma lista de 1 a 32 inteiros entre 1 e 14.")
+                }
+                // `chops.get("fonte") or (fonte_id if isinstance(fonte_id, str) else "")`
+                var idDaFonteDoChop: JSONValor? = chops["fonte"].flatMap { $0.ehVerdadeiro ? $0 : nil }
+                if idDaFonteDoChop == nil, case .texto? = fonteBruta { idDaFonteDoChop = fonteBruta }
+                var fonteDoChop: Secao?
+                if case .texto(let id)? = idDaFonteDoChop { fonteDoChop = analise.secao(id) }
+                if let fonteDoChop {
+                    if temChops && fonteDoChop.vocal < 0.3 {
+                        aviso("\(prefixo): a fonte \(fonteDoChop.id) dos chops quase não tem vocal (\(formatarPercentualComoPython(fonteDoChop.vocal)) dos compassos).")
+                    }
+                } else {
+                    erro("\(prefixo): chops precisam de uma seção com vocal para tirar as sílabas ('fonte').")
+                }
+            } else {
+                erro("\(prefixo): 'chops' deve ser um objeto com 'padrao' e 'graus'.")
+            }
+        }
+
+        // sintes
+        var sintes: [JSONValor] = []
+        if case .lista(let l) = s["sintes"] ?? .lista([]) { sintes = l } else { erro("\(prefixo): 'sintes' deve ser uma lista de camadas.") }
+        for (j, camada) in sintes.enumerated() { validarSinte("\(prefixo), sinte \(j + 1)", camada, fonte: fonte) }
+
+        // fx
+        var fxValido: [JSONValor] = []
+        if case .lista(let l) = s["fx"] ?? .lista([]), l.allSatisfy({ Self.pertence($0, LimitesDoPlano.efeitos) }) {
+            fxValido = l
+        } else {
+            erro("\(prefixo): fx deve ser uma lista com itens de \(LimitesDoPlano.efeitos.joined(separator: ", ")).")
+        }
+
+        let algumPadrao = ["kick", "clap", "hat", "perc"].contains { s[$0]?.ehVerdadeiro ?? false }
+        let temBase = algumPadrao || usaBateriaOriginal || temChops || !sintes.isEmpty || usaHarmoniaOriginal || temBaixo
+        if vocalPresente && !temBase && !fxValido.contains(.texto("reverb_no_vocal")) {
+            aviso("\(prefixo): vocal separado sem nada por baixo deixa os artefatos da separação expostos.")
+        }
+        return compassos
+    }
+
+    mutating func validarSinte(_ prefixo: String, _ item: JSONValor, fonte: Secao?) {
+        guard case .objeto(let camada) = item else {
+            erro("\(prefixo): cada camada de sinte é um objeto.")
+            return
+        }
+        if !Self.pertence(camada["instrumento"], LimitesDoPlano.instrumentos) {
+            erro("\(prefixo): instrumento deve ser um de \(LimitesDoPlano.instrumentos.joined(separator: ", ")).")
+        }
+        let papel = camada["papel"] ?? .texto("acordes")
+        if !Self.pertence(papel, LimitesDoPlano.papeis) { erro("\(prefixo): papel deve ser um de \(LimitesDoPlano.papeis.joined(separator: ", ")).") }
+        validarPadrao(prefixo, "padrao", camada["padrao"] ?? .texto(""))
+        if !(camada["padrao"]?.ehVerdadeiro ?? false) { erro("\(prefixo): precisa de um 'padrao' dizendo quando tocar.") }
+        if !Self.pertence(camada["voicing"] ?? .texto("triade"), LimitesDoPlano.voicings) {
+            erro("\(prefixo): voicing deve ser um de \(LimitesDoPlano.voicings.joined(separator: ", ")).")
+        }
+        validarVolume(prefixo, "volume", camada["volume"] ?? .real(1))
+        if !Self.inteiroEntre(camada["oitava"] ?? .inteiro(0), -2, 2) { erro("\(prefixo): oitava deve ser um inteiro entre -2 e 2.") }
+        let graus = camada["graus"] ?? .lista([])
+        var grausValidos = false
+        if case .lista(let l) = graus, l.count <= 32, l.allSatisfy({ Self.inteiroEntre($0, 1, 14) }) { grausValidos = true }
+        if !grausValidos { erro("\(prefixo): graus deve ser uma lista de até 32 inteiros entre 1 e 14.") }
+        let segue = (camada["seguir_original"] ?? .booleano(true)).ehVerdadeiro && fonte != nil
+        let semGraus = !graus.ehVerdadeiro
+        if papel == .texto("melodia") && semGraus { erro("\(prefixo): uma melodia precisa de 'graus' (a nota de cada batida).") }
+        if (papel == .texto("acordes") || papel == .texto("arpejo")) && !segue && semGraus {
+            erro("\(prefixo): sem fonte para seguir os acordes da original, diga os acordes em 'graus' (um por compasso).")
+        }
+    }
+
+    mutating func validarPadrao(_ prefixo: String, _ nome: String, _ padrao: JSONValor) {
+        if !Self.padraoValido(padrao) { erro("\(prefixo): '\(nome)' deve ter 16 ou 32 caracteres entre x, o e . (ou ser \"\").") }
+    }
+
+    mutating func validarVolume(_ prefixo: String, _ nome: String, _ volume: JSONValor) {
+        let faixa = LimitesDoPlano.faixaDoVolume
+        if !(volume.ehNumeroFinitoPython && Self.dentro(volume, faixa.minimo, faixa.maximo)) {
+            erro("\(prefixo): '\(nome)' deve ser um número entre \(reprPython(faixa.minimo)) e \(reprPython(faixa.maximo)).")
+        }
+    }
+
+    // MARK: Predicados com a semântica do Python
+
+    /// `valor in (a, b, c)` para uma tupla de strings: só um texto igual pertence.
+    static func pertence(_ valor: JSONValor?, _ opcoes: [String]) -> Bool {
+        if case .texto(let t)? = valor { return opcoes.contains(t) }
+        return false
+    }
+
+    static func dentro(_ valor: JSONValor, _ minimo: Double, _ maximo: Double) -> Bool {
+        guard let x = valor.comoDoublePython else { return false }
+        return minimo <= x && x <= maximo
+    }
+
+    /// `_eh_int(v) and minimo <= v <= maximo`.
+    static func inteiroEntre(_ valor: JSONValor, _ minimo: Int, _ maximo: Int) -> Bool {
+        if case .inteiro(let i) = valor { return Int64(minimo) <= i && i <= Int64(maximo) }
+        return false
+    }
+
+    /// `isinstance(v, list) and tamanho.contains(len(v)) and all(_eh_int(g) and valores.contains(g))`.
+    static func listaDeInteiros(_ valor: JSONValor, tamanho: ClosedRange<Int>, valores: ClosedRange<Int>) -> Bool {
+        guard case .lista(let l) = valor, tamanho.contains(l.count) else { return false }
+        return l.allSatisfy { inteiroEntre($0, valores.lowerBound, valores.upperBound) }
+    }
+
+    /// `re.match(r"^([xo.]{16}|[xo.]{32})?$", padrao)`: 16 ou 32 caracteres de `x`, `o` e `.`, ou vazio. O `$` do Python também casa antes de um `\n` final.
+    static func padraoValido(_ valor: JSONValor) -> Bool {
+        guard case .texto(let t) = valor else { return false }
+        var escalares = Array(t.unicodeScalars)
+        if escalares.last == "\n" { escalares.removeLast() }
+        guard escalares.isEmpty || escalares.count == 16 || escalares.count == 32 else { return false }
+        return escalares.allSatisfy { $0 == "x" || $0 == "o" || $0 == "." }
+    }
+}

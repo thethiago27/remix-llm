@@ -2,6 +2,13 @@
 
 namespace remix::diagnostico {
 
+__attribute__((weak)) void registrar_dominio(Registro &) {}
+__attribute__((weak)) void registrar_efeitos(Registro &) {}
+__attribute__((weak)) void registrar_render(Registro &) {}
+__attribute__((weak)) void registrar_instrumentos(Registro &) {}
+__attribute__((weak)) void registrar_librosa(Registro &) {}
+__attribute__((weak)) void registrar_chops(Registro &) {}
+
 const Registro &registro() {
     static const Registro tabela = [] {
         Registro r;
@@ -11,7 +18,12 @@ const Registro &registro() {
         registrar_lufs(r);
         registrar_sintese(r);
         registrar_fft(r);
-        // cada tarefa que traz um módulo novo acrescenta aqui a sua linha: registrar_dsp(r), registrar_lufs(r), ...
+        registrar_dominio(r);
+        registrar_efeitos(r);
+        registrar_render(r);
+        registrar_instrumentos(r);
+        registrar_librosa(r);
+        registrar_chops(r);
         return r;
     }();
     return tabela;

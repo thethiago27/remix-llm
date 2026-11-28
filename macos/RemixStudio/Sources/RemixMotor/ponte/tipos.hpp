@@ -9,12 +9,13 @@
 #include "comum/pool.hpp"
 #include "comum/progresso.hpp"
 #include "remix_motor.h"
+#include "render/esticamento.hpp"
 
 struct RMMotor {
-    explicit RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
-        : pool(threads), cache_compassos_mb(cache_compassos_mb) {}
+    explicit RMMotor(std::size_t threads, std::size_t cache_compassos_mb);
     remix::PoolDeThreads pool;
-    std::size_t cache_compassos_mb;  // o CacheDeCompassos entra na tarefa 14.2
+    std::size_t cache_compassos_mb;
+    remix::CacheDeCompassos cache_compassos;
 };
 
 struct RMJob {
@@ -27,8 +28,11 @@ struct RMJob {
 };
 
 struct RMAudio {
-    RMAudio(int32_t canais, int64_t amostras, double taxa) : audio(canais, amostras, taxa) {}
-    explicit RMAudio(remix::Audio &&a) : audio(std::move(a)) {}
+    RMAudio(int32_t canais, int64_t amostras, double taxa)
+        : id(remix::proximoIdDoAudio()), audio(canais, amostras, taxa) {}
+    explicit RMAudio(remix::Audio &&a)
+        : id(remix::proximoIdDoAudio()), audio(std::move(a)) {}
+    remix::IdDoAudio id;
     remix::Audio audio;
     bool selado = false;
 };

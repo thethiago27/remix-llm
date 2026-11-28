@@ -1,0 +1,8 @@
+Pedido do usuário: {pedido}
+
+Análise da música original:
+```json
+{resumo}
+```
+
+Chame `registrar_plano` com o JSON completo do arranjo.

@@ -1,0 +1,242 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+// Função 8 e Componente 8: chave de cache da música (porta exata de `remixer/separacao.py:_chave_cache`)
+// e gerenciamento de caches em `~/Library/Caches/RemixStudio/`.
+
+/// Reproduz `pathlib.PurePosixPath(nome).stem` do Python 3.11.
+func stemEstiloPython(_ nome: String) -> String {
+    guard let ponto = nome.lastIndex(of: ".") else { return nome }
+    if ponto > nome.startIndex && nome.index(after: ponto) < nome.endIndex {
+        return String(nome[..<ponto])
+    }
+    return nome
+}
+
+/// Porta exata de `separacao._chave_cache` (Função 8):
+/// `"\(stem)_\(hex8)"`, em que `hex8` são os 8 primeiros dígitos hexadecimais minúsculos de
+/// `SHA256(String(tamanho) + 64 KiB iniciais + (64 KiB finais se tamanho > 65536))`.
+public func chaveDaMusica(_ url: URL) throws -> String {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+
+    var st = stat()
+    guard Darwin.fstat(handle.fileDescriptor, &st) == 0 else {
+        let motivo = String(cString: strerror(errno))
+        throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: motivo)
+    }
+    guard (st.st_mode & S_IFMT) != S_IFDIR else {
+        throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: "o caminho é uma pasta")
+    }
+
+    let tamanho = UInt64(max(0, st.st_size))
+    let bloco = 65_536
+
+    var hasher = SHA256()
+    hasher.update(data: Data(String(tamanho).utf8))
+
+    let inicio = try handle.read(upToCount: bloco) ?? Data()
+    hasher.update(data: inicio)
+
+    if tamanho > UInt64(bloco) {
+        try handle.seek(toOffset: tamanho - UInt64(bloco))
+        let fim = try handle.read(upToCount: bloco) ?? Data()
+        hasher.update(data: fim)
+    }
+
+    let digest = hasher.finalize()
+    let hex8 = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+    return "\(stemEstiloPython(url.lastPathComponent))_\(hex8)"
+}
+
+/// De onde vieram os stems localizados pelo `GerenciadorDeCaches`.
+public enum OrigemDeStems: String, Sendable, Equatable, Codable {
+    case projeto
+    case htdemucsCpp = "htdemucs-cpp"
+    case htdemucs
+}
+
+/// Resultado da busca de stems no projeto e nos caches.
+public struct StemsEncontrados: Sendable, Equatable {
+    public let pasta: URL
+    public let origem: OrigemDeStems
+    public let disponiveis: Set<String>
+
+    public init(pasta: URL, origem: OrigemDeStems, disponiveis: Set<String>) {
+        self.pasta = pasta
+        self.origem = origem
+        self.disponiveis = disponiveis
+    }
+}
+
+/// Categorias de cache em `~/Library/Caches/RemixStudio/`.
+public enum CategoriaDeCache: String, Sendable, CaseIterable, Hashable {
+    case stems
+    case analises
+    case detalhes
+}
+
+/// Gerencia os caches de stems e análises em `~/Library/Caches/RemixStudio/` (D15, Componente 8).
+public struct GerenciadorDeCaches: Sendable {
+    public static let nomesStemsDemucs = ["vocals", "drums", "bass", "other"]
+    public static let todosOsStems = ["vocals", "drums", "bass", "other", "instrumental", "harmonia"]
+
+    public let raiz: URL
+
+    public static var raizPadrao: URL {
+        URL.cachesDirectory.appending(path: "RemixStudio", directoryHint: .isDirectory)
+    }
+
+    public init(raiz: URL = GerenciadorDeCaches.raizPadrao) {
+        self.raiz = raiz
+    }
+
+    // MARK: Pastas
+
+    public var pastaDeStems: URL {
+        raiz.appending(path: "stems", directoryHint: .isDirectory)
+    }
+
+    public var pastaDeAnalises: URL {
+        raiz.appending(path: "analises", directoryHint: .isDirectory)
+    }
+
+    public var pastaDeDetalhes: URL {
+        raiz.appending(path: "detalhes", directoryHint: .isDirectory)
+    }
+
+    public func pastaStemsNativos(chave: String) -> URL {
+        pastaDeStems.appending(path: "htdemucs-cpp/\(chave)", directoryHint: .isDirectory)
+    }
+
+    public func pastaStemsImportados(chave: String) -> URL {
+        pastaDeStems.appending(path: "htdemucs/\(chave)", directoryHint: .isDirectory)
+    }
+
+    // MARK: Busca de stems
+
+    /// Busca stems na ordem do Componente 8:
+    /// 1. `stems/` do projeto (stems prontos, basta existir `vocals.wav`);
+    /// 2. `stems/htdemucs-cpp/<chave>/` (separação nativa, 4 stems do Demucs);
+    /// 3. `stems/htdemucs/<chave>/` (stems importados do Python, 4 stems do Demucs).
+    /// Quando `forcarSeparacaoNativa` é `true` ("Separar de novo"), ignora os caches e devolve `nil`.
+    public func buscarStems(
+        chave: String,
+        pastaDoProjeto: URL? = nil,
+        forcarSeparacaoNativa: Bool = false
+    ) -> StemsEncontrados? {
+        guard !forcarSeparacaoNativa else { return nil }
+
+        if let pastaDoProjeto {
+            let stemsDoProjeto = pastaDoProjeto.appending(path: "stems", directoryHint: .isDirectory)
+            let disponiveis = stemsDisponiveis(em: stemsDoProjeto)
+            if disponiveis.contains("vocals") {
+                return StemsEncontrados(pasta: stemsDoProjeto, origem: .projeto, disponiveis: disponiveis)
+            }
+        }
+
+        guard Self.chaveSegura(chave) else { return nil }
+
+        let nativo = pastaStemsNativos(chave: chave)
+        let disponiveisNativos = stemsDisponiveis(em: nativo)
+        if Self.temTodosOsStemsDemucs(disponiveisNativos) {
+            return StemsEncontrados(pasta: nativo, origem: .htdemucsCpp, disponiveis: disponiveisNativos)
+        }
+
+        let importado = pastaStemsImportados(chave: chave)
+        let disponiveisImportados = stemsDisponiveis(em: importado)
+        if Self.temTodosOsStemsDemucs(disponiveisImportados) {
+            return StemsEncontrados(pasta: importado, origem: .htdemucs, disponiveis: disponiveisImportados)
+        }
+
+        return nil
+    }
+
+    private static func chaveSegura(_ chave: String) -> Bool {
+        guard !chave.isEmpty,
+              !chave.contains("/"),
+              !chave.contains("\\"),
+              !chave.contains("\0"),
+              chave != ".",
+              chave != ".."
+        else { return false }
+        return true
+    }
+
+    private func stemsDisponiveis(em pasta: URL) -> Set<String> {
+        let fm = FileManager.default
+        var achados: Set<String> = []
+        for nome in Self.todosOsStems {
+            let arquivo = pasta.appending(path: "\(nome).wav")
+            if fm.fileExists(atPath: arquivo.path(percentEncoded: false)) {
+                achados.insert(nome)
+            }
+        }
+        return achados
+    }
+
+    private static func temTodosOsStemsDemucs(_ disponiveis: Set<String>) -> Bool {
+        nomesStemsDemucs.allSatisfy { disponiveis.contains($0) }
+    }
+
+    // MARK: Tamanho e limpeza
+
+    public func tamanhoTotal() -> UInt64 {
+        Self.tamanhoRecursivo(de: raiz)
+    }
+
+    public func tamanhoPorCategoria() -> [CategoriaDeCache: UInt64] {
+        [
+            .stems: Self.tamanhoRecursivo(de: pastaDeStems),
+            .analises: Self.tamanhoRecursivo(de: pastaDeAnalises),
+            .detalhes: Self.tamanhoRecursivo(de: pastaDeDetalhes),
+        ]
+    }
+
+    public func limparStems() throws {
+        try Self.removerSeExistir(pastaDeStems)
+    }
+
+    public func limparAnalises() throws {
+        try Self.removerSeExistir(pastaDeAnalises)
+        try Self.removerSeExistir(pastaDeDetalhes)
+    }
+
+    public func limparTudo() throws {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: raiz.path(percentEncoded: false)) else { return }
+        let itens = try fm.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)
+        for item in itens {
+            try fm.removeItem(at: item)
+        }
+    }
+
+    private static func removerSeExistir(_ url: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path(percentEncoded: false)) {
+            try fm.removeItem(at: url)
+        }
+    }
+
+    private static func tamanhoRecursivo(de pasta: URL) -> UInt64 {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: pasta.path(percentEncoded: false)) else { return 0 }
+        guard let enumerador = fm.enumerator(
+            at: pasta,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsPackageDescendants]
+        ) else { return 0 }
+
+        var total: UInt64 = 0
+        for case let item as URL in enumerador {
+            guard let valores = try? item.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  valores.isRegularFile == true,
+                  let bytes = valores.fileSize,
+                  bytes > 0
+            else { continue }
+            total += UInt64(bytes)
+        }
+        return total
+    }
+}

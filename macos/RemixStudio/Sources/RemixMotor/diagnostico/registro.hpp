@@ -33,5 +33,11 @@ void registrar_dsp(Registro &);
 void registrar_lufs(Registro &);
 void registrar_sintese(Registro &);
 void registrar_fft(Registro &);
+void registrar_dominio(Registro &);
+void registrar_efeitos(Registro &);
+void registrar_render(Registro &);
+void registrar_instrumentos(Registro &);
+void registrar_librosa(Registro &);
+void registrar_chops(Registro &);
 
 }  // namespace remix::diagnostico

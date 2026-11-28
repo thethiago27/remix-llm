@@ -1,0 +1,5 @@
+Valida e registra o plano de arranjo do remix em formato JSON.
+
+            Args:
+                plano_json: String JSON representando o objeto completo do plano de remix.
+            
