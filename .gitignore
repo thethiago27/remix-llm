@@ -1,0 +1,60 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+pip-wheel-metadata/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Ferramentas de teste / lint / tipos
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.ipynb_checkpoints/
+
+# --- Projeto: cache de stems, análises, sessões/jobs da GUI e modelos ---
+.stems/
+teste/
+
+# Saídas de áudio e modelos de separação (Demucs / UVR)
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aif
+*.aiff
+*.onnx
+*.ckpt
+*.pth
+*.th
+
+# MIDI gerado na raiz pelo CLI (exemplos em subpastas continuam versionáveis)
+/*.mid
+/*.midi
+
+# --- Segredos / configuração local ---
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# --- Editores e SO ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+._*
+Thumbs.db

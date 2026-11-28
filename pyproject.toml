@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "remix-llm"
+version = "0.2.0"
+description = "Remix automático em que o LLM faz o papel de produtor e o Python renderiza de forma determinística."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "librosa>=0.10",
+    "soundfile>=0.12",
+    "pedalboard>=0.9",
+    "pyloudnorm>=0.1.1",
+    "google-antigravity>=0.1",
+    "demucs>=4.0",
+]
+
+[project.optional-dependencies]
+demucs = ["demucs>=4.0"]
+uvr = ["audio-separator[cpu]"]
+dev = [
+    "pytest>=8",
+    "jsonschema>=4",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+remixer = "remixer.cli:main"
+remixer-gui = "remixer.web:main"
+
+[tool.setuptools.packages.find]
+include = ["remixer*"]
+
+[tool.setuptools.package-data]
+remixer = ["*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

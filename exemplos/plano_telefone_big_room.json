@@ -1,0 +1,252 @@
+{
+  "justificativa": "Big room / future rave a 130 (original a 144): piano na intro e no break, build com rufar de caixa acelerando, riser e filtro, e um drop com impacto, kick reto pesado e stabs de supersaw em voicing 5 bombeando no sidechain. No segundo drop entra um lead de supersaw novo, na pentatônica de Dó menor: a análise diz Dó maior, mas os acordes (Dóm, Solm, Láb, Réb) mostram Dó menor, então o plano corrige o tom.",
+  "bpm": 130,
+  "kit": "house",
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "",
+      "clap": "",
+      "hat": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": []
+    },
+    {
+      "nome": "verso",
+      "compassos": 16,
+      "fonte": "S2",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "x...............",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "build",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "",
+      "hat": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "rolo_de_caixa",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "supersaw",
+          "papel": "acordes",
+          "padrao": "x..x..x...x..x..",
+          "voicing": "5"
+        }
+      ],
+      "baixo": {
+        "padrao": "x..x..x...x..x..",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": [
+        "impacto"
+      ]
+    },
+    {
+      "nome": "break",
+      "compassos": 8,
+      "fonte": "S4",
+      "vocal": "normal",
+      "kick": "",
+      "clap": "",
+      "hat": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        },
+        {
+          "instrumento": "supersaw",
+          "papel": "acordes",
+          "padrao": "x...............",
+          "voicing": "5",
+          "oitava": -1
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "reverb_no_vocal"
+      ]
+    },
+    {
+      "nome": "build",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "",
+      "hat": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "rolo_de_caixa",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "supersaw",
+          "papel": "acordes",
+          "padrao": "x..x..x...x..x..",
+          "voicing": "5"
+        },
+        {
+          "instrumento": "supersaw",
+          "papel": "melodia",
+          "padrao": "x..x..x.x...x...x..x..x.x.x.x...",
+          "graus": [
+            8,
+            7,
+            5,
+            7,
+            8,
+            10,
+            8,
+            7,
+            5,
+            4,
+            5,
+            3
+          ],
+          "oitava": 0
+        }
+      ],
+      "baixo": {
+        "padrao": "x..x..x...x..x..",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": [
+        "impacto"
+      ]
+    },
+    {
+      "nome": "outro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando"
+      ]
+    }
+  ],
+  "tom": {
+    "tonica": "Dó",
+    "modo": "menor"
+  }
+}

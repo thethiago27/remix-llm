@@ -1,0 +1,259 @@
+{
+  "justificativa": "Country levado para UK garage 2-step a 130 BPM (a original está a 122, ajuste de 6,5%), com swing de 60%. O gancho é novo: uma melodia de chops tocada com sílabas sustentadas do refrão (S3), só nas notas da pentatônica de Fá menor (Fá, Láb, Sib, Dó, Mib), que também servem para Réb maior: o baixo mostra Solb, então os dois tons são possíveis. Os drops são só batida, sub e esse gancho; a voz cantada aparece no verso, no refrão e na ponte. Sub e harmonia seguem os acordes do refrão (S3).",
+  "bpm": 130,
+  "swing": 0.2,
+  "kit": "house",
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "harmonia_original": true,
+      "kick": "",
+      "clap": "",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          5,
+          4,
+          5,
+          8,
+          7,
+          5,
+          4,
+          3,
+          1,
+          3
+        ],
+        "fonte": "S3"
+      },
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_abrindo"
+      ]
+    },
+    {
+      "nome": "verso",
+      "compassos": 16,
+      "fonte": "S2",
+      "vocal": "normal",
+      "harmonia_original": true,
+      "kick": "x.........x.....x.......x.x.....",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "baixo": {
+        "padrao": "x.....x...x.....",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "build",
+      "compassos": 4,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "xxxxxxxxxxxxxxxx",
+      "perc": "",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "harmonia_original": true,
+      "kick": "x.........x.....x.......x.x.....",
+      "clap": "....x.......x.......x.......x..o",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "......x.......x.",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          5,
+          4,
+          5,
+          8,
+          7,
+          5,
+          4,
+          3,
+          1,
+          3
+        ],
+        "fonte": "S3"
+      },
+      "baixo": {
+        "padrao": "x.....x...x.....",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "refrao",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "harmonia_original": true,
+      "kick": "x.........x.....x.......x.x.....",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "......x.......x.",
+      "baixo": {
+        "padrao": "x.....x...x.....",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "ponte",
+      "compassos": 4,
+      "fonte": "S4",
+      "vocal": "normal",
+      "harmonia_original": true,
+      "kick": "",
+      "clap": "",
+      "hat": "..o...o...o...o.",
+      "perc": "",
+      "baixo": {
+        "padrao": "x...............",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": [
+        "reverb_no_vocal"
+      ]
+    },
+    {
+      "nome": "build",
+      "compassos": 4,
+      "fonte": "S5",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "xxxxxxxxxxxxxxxx",
+      "perc": "",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "harmonia_original": true,
+      "kick": "x.........x.....x.......x.x.....",
+      "clap": "....x.......x.......x.......x..o",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "......x.......x.",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          8,
+          7,
+          8,
+          10,
+          8,
+          7,
+          5,
+          4,
+          3,
+          4
+        ],
+        "fonte": "S3"
+      },
+      "baixo": {
+        "padrao": "x.....x...x.....",
+        "graus": [
+          1
+        ],
+        "timbre": "808",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "outro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "harmonia_original": true,
+      "kick": "x.........x.....",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          5,
+          4,
+          5,
+          8,
+          7,
+          5,
+          4,
+          3,
+          1,
+          3
+        ],
+        "fonte": "S3"
+      },
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando"
+      ]
+    }
+  ]
+}

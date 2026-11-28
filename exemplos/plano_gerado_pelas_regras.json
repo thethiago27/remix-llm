@@ -1,0 +1,142 @@
+{
+  "justificativa": "Template de pista: o refrão (S3) vira os drops, o verso (S2) aparece no break com reverb e os builds picotam o refrão.",
+  "bpm": 124.0,
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro",
+      "compassos": 16,
+      "fonte": "",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_abrindo"
+      ]
+    },
+    {
+      "nome": "build",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "baixo": {
+        "padrao": "..x...x...x...x.",
+        "graus": [
+          1,
+          5,
+          6,
+          4
+        ]
+      },
+      "fx": []
+    },
+    {
+      "nome": "break",
+      "compassos": 8,
+      "fonte": "S2",
+      "vocal": "normal",
+      "kick": "",
+      "clap": "",
+      "hat": "..o...o...o...o.",
+      "baixo": {
+        "padrao": "o...............",
+        "graus": [
+          1,
+          5,
+          6,
+          4
+        ]
+      },
+      "fx": [
+        "reverb_no_vocal"
+      ]
+    },
+    {
+      "nome": "build",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "baixo": {
+        "padrao": "..x...x...x...x.",
+        "graus": [
+          1,
+          5,
+          6,
+          4
+        ]
+      },
+      "fx": []
+    },
+    {
+      "nome": "outro",
+      "compassos": 8,
+      "fonte": "",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": []
+    }
+  ]
+}

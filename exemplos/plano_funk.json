@@ -1,0 +1,59 @@
+{
+  "justificativa": "Funk de baile a 120 BPM com kit seco e saturado. A harmonia da original entra por baixo em quase tudo e o 808 segue o baixo dela compasso a compasso, então a base acompanha os acordes do vocal. O hook S8 abre em loop sobre tambor e harmonia, volta picotado nos breques com sirene e segura os dois drops. Batida em padrões de 2 compassos para não ficar quadrada.",
+  "bpm": 120,
+  "kit": "funk",
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro", "compassos": 8, "fonte": "S8", "vocal": "loop", "loop_compassos": 2,
+      "harmonia_original": true,
+      "kick": "", "clap": "", "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_abrindo"]
+    },
+    {
+      "nome": "verso", "compassos": 16, "fonte": "S3", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..", "clap": "....x.......x...", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x..x..x...x..x..", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "breque", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "xxxxxxxxxxxxxxxx", "perc": "x..x..x.x..x..x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["riser", "sirene", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..x..x..x...x.x.x.", "clap": "....x.......x.......x.......x..x",
+      "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.x.x.", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "respiro", "compassos": 8, "fonte": "S4", "vocal": "normal", "harmonia_original": true,
+      "kick": "", "clap": "", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x.......x.......", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": ["reverb_no_vocal"]
+    },
+    {
+      "nome": "breque", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "xxxxxxxxxxxxxxxx", "perc": "x..x..x.x..x..x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_fechando", "riser", "sirene", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..x..x..x...x.x.x.", "clap": "....x.......x.......x.......x..x",
+      "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.x.x.", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "outro", "compassos": 8, "fonte": "S8", "vocal": "nenhum", "harmonia_original": true,
+      "kick": "x..x..x...x..x..", "clap": "....x.......x...", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x..x..x...x..x..", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": ["filtro_fechando"]
+    }
+  ]
+}

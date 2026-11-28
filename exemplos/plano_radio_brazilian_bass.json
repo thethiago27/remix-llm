@@ -1,0 +1,258 @@
+{
+  "justificativa": "Brazilian bass / slap house a 124 (original a 122): kick reto, baixo slap estalado no contratempo seguindo o baixo da original, pluck em arpejo e um pad de supersaw grave nos drops. O gancho dos drops é o vocal chop feito de sílabas do refrão, na pentatônica. Acordes em voicing 5 porque a terça da original é ambígua. O gancho evita Fá nos compassos em que a original pode ser Dó#m.",
+  "bpm": 124,
+  "kit": "house",
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_abrindo"
+      ]
+    },
+    {
+      "nome": "verso",
+      "compassos": 16,
+      "fonte": "S2",
+      "vocal": "normal",
+      "harmonia_original": true,
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "baixo": {
+        "padrao": "..x...x...x.x.x...x...x...x..x.x",
+        "graus": [
+          1
+        ],
+        "timbre": "slap",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "build",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "rolo_de_caixa",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          5,
+          4,
+          5,
+          7,
+          5,
+          5,
+          4,
+          3,
+          1,
+          3
+        ],
+        "fonte": "S3"
+      },
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        },
+        {
+          "instrumento": "supersaw",
+          "papel": "acordes",
+          "padrao": "x...............",
+          "voicing": "5",
+          "oitava": -1
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x.x.x...x...x...x..x.x",
+        "graus": [
+          1
+        ],
+        "timbre": "slap",
+        "seguir_original": true
+      },
+      "fx": [
+        "impacto"
+      ]
+    },
+    {
+      "nome": "refrao",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "harmonia_original": true,
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x.x.x...x...x...x..x.x",
+        "graus": [
+          1
+        ],
+        "timbre": "slap",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "build",
+      "compassos": 4,
+      "fonte": "S5",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "rolo_de_caixa",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "chops": {
+        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
+        "graus": [
+          7,
+          5,
+          7,
+          10,
+          7,
+          8,
+          7,
+          5,
+          4,
+          5
+        ],
+        "fonte": "S3"
+      },
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        },
+        {
+          "instrumento": "supersaw",
+          "papel": "acordes",
+          "padrao": "x...............",
+          "voicing": "5",
+          "oitava": -1
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x.x.x...x...x...x..x.x",
+        "graus": [
+          1
+        ],
+        "timbre": "slap",
+        "seguir_original": true
+      },
+      "fx": [
+        "impacto"
+      ]
+    },
+    {
+      "nome": "outro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "pluck",
+          "papel": "arpejo",
+          "padrao": "x.x.x.x.x.x.x.x.",
+          "voicing": "5"
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando"
+      ]
+    }
+  ]
+}

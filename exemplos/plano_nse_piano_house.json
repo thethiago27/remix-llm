@@ -1,0 +1,274 @@
+{
+  "justificativa": "Piano house a 124 (original a 127): stabs de piano em 3+3+2 seguindo os acordes da original (Ré#m Lá#m Dó# Sol#, bem definidos), órgão de house no contratempo, baixo sintetizado no contratempo seguindo o baixo, chimbal disco e um leve swing. A melodia de pluck é nova, na pentatônica de Dó# maior.",
+  "bpm": 124,
+  "kit": "house",
+  "swing": 0.08,
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro",
+      "compassos": 8,
+      "fonte": "S3",
+      "vocal": "nenhum",
+      "kick": "",
+      "clap": "",
+      "hat": "..x...x...x...x.",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_abrindo"
+      ]
+    },
+    {
+      "nome": "verso",
+      "compassos": 16,
+      "fonte": "S3",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x...x.",
+        "graus": [
+          1
+        ],
+        "timbre": "sintetizado",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "build",
+      "compassos": 4,
+      "fonte": "S8",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S8",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        },
+        {
+          "instrumento": "orgao",
+          "papel": "acordes",
+          "padrao": "..x...x...x...x.",
+          "oitava": 1
+        },
+        {
+          "instrumento": "pluck",
+          "papel": "melodia",
+          "padrao": "x.x...x...x.x...x.x...x.x.x.....",
+          "graus": [
+            5,
+            6,
+            8,
+            6,
+            5,
+            3,
+            5,
+            6,
+            5,
+            3,
+            2,
+            1
+          ],
+          "oitava": 0
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x...x.",
+        "graus": [
+          1
+        ],
+        "timbre": "sintetizado",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "break",
+      "compassos": 8,
+      "fonte": "S4",
+      "vocal": "normal",
+      "kick": "",
+      "clap": "",
+      "hat": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x.......x......."
+        }
+      ],
+      "baixo": {
+        "padrao": "x...............",
+        "graus": [
+          1
+        ],
+        "timbre": "sintetizado",
+        "seguir_original": true
+      },
+      "fx": [
+        "reverb_no_vocal"
+      ]
+    },
+    {
+      "nome": "build",
+      "compassos": 4,
+      "fonte": "S8",
+      "vocal": "stutter",
+      "kick": "",
+      "clap": "....x.......x...",
+      "hat": "x.x.x.x.x.x.x.x.",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando",
+        "riser",
+        "virada",
+        "pausa_antes_do_drop"
+      ]
+    },
+    {
+      "nome": "drop",
+      "compassos": 16,
+      "fonte": "S8",
+      "vocal": "normal",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "piano",
+          "papel": "acordes",
+          "padrao": "x..x..x...x.x...x..x..x...x..x.."
+        },
+        {
+          "instrumento": "orgao",
+          "papel": "acordes",
+          "padrao": "..x...x...x...x.",
+          "oitava": 1
+        },
+        {
+          "instrumento": "pluck",
+          "papel": "melodia",
+          "padrao": "x.x...x...x.x...x.x...x.x.x.....",
+          "graus": [
+            5,
+            6,
+            8,
+            6,
+            5,
+            3,
+            5,
+            6,
+            5,
+            3,
+            2,
+            1
+          ],
+          "oitava": 0
+        }
+      ],
+      "baixo": {
+        "padrao": "..x...x...x...x.",
+        "graus": [
+          1
+        ],
+        "timbre": "sintetizado",
+        "seguir_original": true
+      },
+      "fx": []
+    },
+    {
+      "nome": "outro",
+      "compassos": 8,
+      "fonte": "S8",
+      "vocal": "nenhum",
+      "kick": "x...x...x...x...",
+      "clap": "....x.......x...",
+      "hat": "o.x.o.x.o.x.o.x.",
+      "perc": "",
+      "sintes": [
+        {
+          "instrumento": "orgao",
+          "papel": "acordes",
+          "padrao": "..x...x...x...x.",
+          "oitava": 1
+        }
+      ],
+      "baixo": {
+        "padrao": "",
+        "graus": [
+          1
+        ]
+      },
+      "fx": [
+        "filtro_fechando"
+      ]
+    }
+  ]
+}

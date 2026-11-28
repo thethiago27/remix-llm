@@ -1,0 +1,55 @@
+{
+  "justificativa": "A original está a 144 BPM; desci para 130 (tech house), o menor andamento de house que ainda deixa o vocal dentro da faixa confortável (0,9x). O refrão S3 é o hook: aparece picotado nos builds e inteiro nos dois drops. O verso S2 entra cedo sobre uma base leve, e S4 vira o break com reverb. Sem ouvir os acordes, o baixo fica em Dó e Sol, as notas mais seguras do tom.",
+  "bpm": 130,
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro", "compassos": 8, "fonte": "", "vocal": "nenhum",
+      "kick": "x...x...x...x...", "clap": "", "hat": "..x...x...x...x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_abrindo"]
+    },
+    {
+      "nome": "verso", "compassos": 16, "fonte": "S2", "vocal": "normal",
+      "kick": "x...x...x...x...", "clap": "....o.......o...", "hat": "..x...x...x...x.",
+      "baixo": {"padrao": "..o...o...o...o.", "graus": [1, 1, 1, 5]},
+      "fx": []
+    },
+    {
+      "nome": "build", "compassos": 8, "fonte": "S3", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+      "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x.x.x.",
+      "baixo": {"padrao": "..x...x...x...x.", "graus": [1, 1, 1, 5]},
+      "fx": []
+    },
+    {
+      "nome": "break", "compassos": 8, "fonte": "S4", "vocal": "normal",
+      "kick": "", "clap": "", "hat": "..o...o...o...o.",
+      "baixo": {"padrao": "o...............", "graus": [1]},
+      "fx": ["reverb_no_vocal"]
+    },
+    {
+      "nome": "build", "compassos": 8, "fonte": "S5", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+      "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x.x.x.",
+      "baixo": {"padrao": "..x...x...x...x.", "graus": [1, 1, 1, 5]},
+      "fx": []
+    },
+    {
+      "nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum",
+      "kick": "x...x...x...x...", "clap": "", "hat": "..x...x...x...x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": []
+    }
+  ]
+}
