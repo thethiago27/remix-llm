@@ -199,7 +199,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - [x] 8. Checkpoint da Fase 2
   - Critério de saída: `swift build` e `swift test` passam num clone limpo, sem rede além da resolução do PropertyBased; as fixtures de PCG64, filtros, LUFS e síntese passam nas tolerâncias; R3, R10 e o efeito do `-O2` no debug estão respondidos; a leitura de MP3 pelo AVFoundation foi comparada com o libsndfile (R2)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
-  - Verificado numa cópia dos arquivos que o git rastrearia (`git ls-files -co --exclude-standard`): 82 testes do motor e 14 do núcleo passam. Falta repetir num `git clone` real depois do commit da Fase 2
+  - Verificado num `git clone` do commit `c79729d`: `swift build` (15 s) e `swift test` passam, com 82 testes do motor e 14 do núcleo
   - _Requirements: 48.2_
 
 ### Fase 5, parte 1: o que depende só da Fase 2
