@@ -1,0 +1,119 @@
+// remix_motor.h: fronteira C entre o RemixCore (Swift) e o RemixMotor (C++20).
+// Nenhuma exceção atravessa esta fronteira. Todo handle tem uma função *_destruir.
+// Dados estruturados trafegam como JSON UTF-8 nos formatos da seção "Data Models" do design.
+#ifndef REMIX_MOTOR_H
+#define REMIX_MOTOR_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#define RM_NOEXCEPT noexcept  // toda função da ABI é noexcept no lado C++; o Swift importa o cabeçalho como C
+#else
+#define RM_NOEXCEPT
+#endif
+
+typedef struct RMMotor RMMotor;    // pool de threads e cache de compassos esticados
+typedef struct RMJob RMJob;        // progresso e cancelamento de uma operação
+typedef struct RMAudio RMAudio;    // áudio float32 planar, imutável depois de selado
+typedef struct RMTexto RMTexto;    // string UTF-8 alocada pelo motor
+typedef struct RMRender RMRender;  // master, buses e render.json
+
+typedef enum RMStatus {
+    RM_OK = 0,
+    RM_CANCELADO = 1,
+    RM_ERRO_ENTRADA = 2,   // argumento ou JSON inválido (não deveria passar pela validação do Swift)
+    RM_ERRO_ANALISE = 3,   // equivale ao AnaliseError do Python
+    RM_ERRO_ARQUIVO = 4,   // pesos, WAV ou MIDI
+    RM_ERRO_MEMORIA = 5,   // std::bad_alloc
+    RM_ERRO_INTERNO = 6    // qualquer outra exceção
+} RMStatus;
+
+typedef void (*RMProgresso)(void *contexto, double fracao, const char *etapa_utf8);
+
+/// Versão da ABI (inteiro crescente). Mudou o formato de uma função ou de um JSON: sobe.
+int rm_versao_abi(void) RM_NOEXCEPT;
+
+// Motor e jobs
+RMMotor *rm_motor_criar(const char *config_json) RM_NOEXCEPT;  // {"threads": 7, "cache_compassos_mb": 1024}; NULL se o JSON for inválido
+void rm_motor_destruir(RMMotor *motor) RM_NOEXCEPT;
+RMJob *rm_job_criar(RMProgresso progresso, void *contexto) RM_NOEXCEPT;
+void rm_job_cancelar(RMJob *job) RM_NOEXCEPT;                  // qualquer thread, idempotente
+void rm_job_destruir(RMJob *job) RM_NOEXCEPT;
+
+// Texto
+const char *rm_texto_utf8(const RMTexto *texto) RM_NOEXCEPT;
+void rm_texto_destruir(RMTexto *texto) RM_NOEXCEPT;
+
+// Áudio: o motor é dono da memória
+RMAudio *rm_audio_criar(int32_t canais, int64_t amostras, double taxa) RM_NOEXCEPT;  // zerado
+float *rm_audio_canal_mutavel(RMAudio *audio, int32_t canal) RM_NOEXCEPT;           // só antes de selar; NULL depois
+void rm_audio_selar(RMAudio *audio) RM_NOEXCEPT;
+int32_t rm_audio_canais(const RMAudio *audio) RM_NOEXCEPT;
+int64_t rm_audio_amostras(const RMAudio *audio) RM_NOEXCEPT;
+double rm_audio_taxa(const RMAudio *audio) RM_NOEXCEPT;
+const float *rm_audio_canal(const RMAudio *audio, int32_t canal) RM_NOEXCEPT;
+void rm_audio_destruir(RMAudio *audio) RM_NOEXCEPT;
+// soxr HQ como o soxr_hq do librosa. canais = 1: média dos canais (to_mono);
+// canais = 2: estéreo (mono duplicado, acima de 2 fica com os dois primeiros), como Stems.carregar.
+RMStatus rm_audio_converter(RMJob *job, const RMAudio *entrada, double taxa, int32_t canais,
+                            RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_audio_gravar_wav(const RMAudio *audio, const char *caminho, int32_t bits,  // 16, 24 ou 32 (float)
+                             RMTexto **erro) RM_NOEXCEPT;
+
+// Análise e harmonia
+typedef struct RMEntradaAnalise {
+    const RMAudio *mix;       // obrigatório, qualquer taxa
+    const RMAudio *vocal;     // opcional
+    const RMAudio *base;      // opcional: bass ou instrumental
+    const RMAudio *harmonia;  // opcional: other ou instrumental
+} RMEntradaAnalise;
+RMStatus rm_analisar(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
+                     RMTexto **analise_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_harmonia_do_instrumental(RMMotor *motor, RMJob *job, const RMAudio *instrumental,
+                                     RMAudio **harmonia, RMTexto **erro) RM_NOEXCEPT;  // HPSS com margem 4 por canal
+
+// Render, métricas e MIDI
+typedef struct RMStemsDoRender {
+    const RMAudio *vocal;       // obrigatório, 44.100 Hz, estéreo
+    const RMAudio *bateria;     // opcional
+    const RMAudio *harmonia;    // opcional
+    const RMAudio *samples[4];  // kick, clap, hat, perc (opcionais, já a 44.100 Hz)
+} RMStemsDoRender;
+RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, const char *plano_json,
+                       const RMStemsDoRender *stems, const char *opcoes_json,
+                       RMRender **render, RMTexto **erro) RM_NOEXCEPT;
+const char *rm_render_json(const RMRender *render) RM_NOEXCEPT;                     // render.json
+const RMAudio *rm_render_master(const RMRender *render) RM_NOEXCEPT;
+const RMAudio *rm_render_bus(const RMRender *render, const char *nome) RM_NOEXCEPT;  // NULL se ausente
+void rm_render_destruir(RMRender *render) RM_NOEXCEPT;
+RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, const char *caminho,
+                          RMTexto **erro) RM_NOEXCEPT;
+
+// Separação e música de teste. Ordem dos stems: drums, bass, other, vocals.
+RMStatus rm_separar(RMMotor *motor, RMJob *job, const char *caminho_pesos, const RMAudio *mix,
+                    RMAudio *stems[4], RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_gerar_musica_teste(RMJob *job, RMAudio **mix, RMAudio *stems[4], RMTexto **erro) RM_NOEXCEPT;
+
+// Diagnóstico: chama uma primitiva interna pelo nome (só os testes de fidelidade usam)
+RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *parametros_json,
+                        const RMAudio *entrada, RMTexto **saida_json, RMAudio **saida_audio,
+                        RMTexto **erro) RM_NOEXCEPT;
+
+// Fases de qualidade (D22). Não alteram o JSON da análise v1 nem o render do perfil v1.
+// Detalhes da análise (Modelo 8): frases e pausas da voz, margem do tom, trava da grade,
+// força do grave por tempo, afinação de referência e baixo com segundo estimador.
+RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
+                             const char *analise_json, RMTexto **detalhes_json, RMTexto **erro) RM_NOEXCEPT;
+// Métricas v2 de qualquer áudio (por exemplo, um remix.wav do Python numa sessão A/B):
+// {"secoes": [...], "grade": {"bpm": 120, "inicio_s": 0}, "metricas": ["momentary", "short_term", ...]}
+RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
+                        RMTexto **metricas_json, RMTexto **erro) RM_NOEXCEPT;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // REMIX_MOTOR_H

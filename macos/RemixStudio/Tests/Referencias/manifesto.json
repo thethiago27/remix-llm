@@ -103,8 +103,54 @@
       "A tarefa 1.2 foi tratada como satisfeita pelo commit que o usuário já tinha feito (fee6cd8), que não contém .env, .claude/settings.local.json nem .stems/."
     ]
   },
+  "tolerancias_definitivas": {
+    "descricao": "Tolerância definitiva de cada primitiva: o maior entre 4 vezes o erro observado na primeira porta e o piso da tabela 'Tolerâncias' do design (critério 47.2). Entra no manifesto.json pelo script de captura. Cada tarefa de porta acrescenta a sua entrada.",
+    "primitivas": {
+      "filtros": {
+        "tarefa": "6.2",
+        "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor| da referência), float64",
+        "piso": 1e-09,
+        "erro_observado": 2.088385457607947e-12,
+        "definitiva": 1e-09,
+        "cobertura": "27 configurações de butter x 5 sinais x sosfilt e sosfiltfilt (dsp/butter.json)"
+      },
+      "lufs": {
+        "tarefa": "6.5",
+        "comparacao": "diferença absoluta em LU contra o pyloudnorm 0.2.0",
+        "piso": 0.01,
+        "erro_observado": 2.4016376443114495e-08,
+        "definitiva": 0.01,
+        "cobertura": "8 sinais de dsp/loudness.json (senoides, ruído, estéreo assimétrico, porta relativa, silêncio)"
+      },
+      "soxr": {
+        "tarefa": "6.4",
+        "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor| da referência), float32",
+        "piso": 0.0,
+        "erro_observado": 0.0,
+        "definitiva": 0.0,
+        "cobertura": "10 casos de reamostragem/ (taxas 22.050 a 96.000 Hz, 1 a 3 canais)",
+        "observacao": "bit a bit igual ao python-soxr 1.1.0 (mesma libsoxr 0.1.3-14-ga66f3ee, núcleo cr32s com NEON): a tolerância é a igualdade exata"
+      },
+      "sintese": {
+        "tarefa": "6.9",
+        "comparacao": "erro absoluto máximo, float32",
+        "piso": 1e-06,
+        "erro_observado": 0.0,
+        "definitiva": 1e-06,
+        "cobertura": "kits house e funk, nota_808 (28-39, 3 durações, longa e seca), nota_de_baixo, sirene"
+      },
+      "stft": {
+        "tarefa": "6.1",
+        "comparacao": "erro relativo por quadro (norma do quadro de diferença sobre a norma do quadro de referência), float32",
+        "piso": 0.0001,
+        "erro_observado": 2.1071119597479668e-07,
+        "definitiva": 0.0001,
+        "cobertura": "librosa.stft de 2 sinais com n_fft 512, 1024, 2048 e 4096"
+      }
+    }
+  },
   "commit_tarefa_1_2": "fee6cd8979ceddf2b62684effa4ed20c75b16c02",
-  "head_na_captura": "fee6cd8979ceddf2b62684effa4ed20c75b16c02",
+  "head_na_captura": "456e01b394434a4a7e2ec920ebd668755ca3e7e1",
   "grupos_rodados": [
     "musica",
     "analise",
@@ -113,14 +159,17 @@
     "pcg_sintese",
     "render",
     "planejamento",
-    "linha_de_base"
+    "linha_de_base",
+    "reamostragem",
+    "stft",
+    "json_python"
   ],
   "nao_determinismo": {
     "descricao": "Arquivos que mudaram entre duas execuções do script no mesmo ambiente. Deixam de ser comparados com tolerância zero.",
     "arquivos": {}
   },
   "orcamento": {
-    "total_bytes": 19407663,
+    "total_bytes": 22165116,
     "maior_arquivo": "efeitos_saidas.npy",
     "maior_bytes": 1428968,
     "limite_arquivo": 2097152,
@@ -1955,6 +2004,42 @@
       ],
       "layout": "canais x amostras concatenadas na ordem de time_stretch.json"
     },
+    "json/invalidos.json": {
+      "sha256": "2ced041a70e45ed20bdafc2253a03b88fa5dbb3540b071c70ad9db79f72a9819",
+      "bytes": 6209,
+      "origem": "json.loads(texto) -> JSONDecodeError(msg, pos, lineno, colno), Python 3.11",
+      "grupo": "json_python",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "json/reprs.json": {
+      "sha256": "8ea959788e65582709cc65fe46129bda55f861d02aadb83ed5c0f4517313b8f2",
+      "bytes": 5284,
+      "origem": "repr() e formatos :.1f e :.0% do Python",
+      "grupo": "json_python",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "json/validos.json": {
+      "sha256": "279ef52dda6299997d6dd9651feafb62504c77b180c53ab05d9b8edb1f539cbf",
+      "bytes": 33495,
+      "origem": "json.loads + json.dumps(ensure_ascii=False, indent=2) e compacto (indent=None)",
+      "grupo": "json_python",
+      "tolerancia": {
+        "tipo": "bytes",
+        "comparacao": "bytes iguais",
+        "meta": 0
+      },
+      "versionado": true
+    },
     "linha-de-base-python.json": {
       "sha256": "61d1a576a779ac2398792be826f2f0bf85efda5ff848df0d1d15cb6729cbea8a",
       "bytes": 2308,
@@ -3001,6 +3086,444 @@
         "meta": null
       },
       "versionado": true
+    },
+    "reamostragem/entrada_0.npy": {
+      "sha256": "3ce5e792887ba81d4a441bbce8e39719bc84d52b4a25b883fa9ae3961933cea0",
+      "bytes": 32128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/entrada_1.npy": {
+      "sha256": "087bceed8a89c42287fe221aa1b2fa8fa48864ea05ed48191ae4c874b9253d33",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/entrada_2.npy": {
+      "sha256": "50d8381cc873aba625f51267820c85254d4c1fa9c6d2915379da5c87c8e71cbf",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 22050
+    },
+    "reamostragem/entrada_3.npy": {
+      "sha256": "e2a33210b568e511dcdeabf16ed9ce88b710abaf9a1a9ff9ba9c3a3502d0fb3b",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 48000
+    },
+    "reamostragem/entrada_4.npy": {
+      "sha256": "a6b744886f00d6f35a4bf7bb19bc25fed884912792724a99d3656a5efd9b61d6",
+      "bytes": 32128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/entrada_5.npy": {
+      "sha256": "7d507210ca3f6a82306071fb5eef7f2c762c47cce764c1fece74df2f2e12b602",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 96000
+    },
+    "reamostragem/entrada_6.npy": {
+      "sha256": "a86c322af9cf1e1688fb23450687195deb55afc537711a1bdd5e5577f5578772",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 32000
+    },
+    "reamostragem/entrada_7.npy": {
+      "sha256": "a9f2787268568def9a2d540d5cb8cf18b74f6eabd8ddc243cb4ff05aed45f621",
+      "bytes": 64128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/entrada_8.npy": {
+      "sha256": "fd0dd6b524cab5b7f0b2e7a59ae069cf4d6691e23b0c4e4e346150acd2aa84b4",
+      "bytes": 32128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        8000
+      ],
+      "taxa": 88200
+    },
+    "reamostragem/entrada_9.npy": {
+      "sha256": "3a1742dab64374c36f740455682e1daedc02e404860a227d5fa81e7f49f09e3a",
+      "bytes": 96128,
+      "origem": "float32 (canais x 8000): senoide + ruído com semente 100 + i",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        3,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/mono_entrada_2.npy": {
+      "sha256": "b42e4bf3c87e6ad5a11ad4dbd54205036a52d82d063fbfe6d92005904d922642",
+      "bytes": 8128,
+      "origem": "float32 aleatório",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        1000
+      ]
+    },
+    "reamostragem/mono_entrada_3.npy": {
+      "sha256": "dfe56f9ea7bee3c79cbb89fcc9e8edd18f580a0a0b2e5826e64c068d24ad4686",
+      "bytes": 12128,
+      "origem": "float32 aleatório",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        3,
+        1000
+      ]
+    },
+    "reamostragem/mono_saida_2.npy": {
+      "sha256": "a9fe96ee73a35decc573a672c7d3fa06abc429a5ef4a7f8b3d905af41d91ab5d",
+      "bytes": 4128,
+      "origem": "librosa.to_mono(y) = np.mean(y, axis=0), float32",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1000
+      ]
+    },
+    "reamostragem/mono_saida_3.npy": {
+      "sha256": "8dd309c2de0f97a1dfe602c766cfbdfb843fafbd891e5b1177ef472ed8120413",
+      "bytes": 4128,
+      "origem": "librosa.to_mono(y) = np.mean(y, axis=0), float32",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1000
+      ]
+    },
+    "reamostragem/reamostragem.json": {
+      "sha256": "139d846b45875b950e37d03bb61fbf75ccc13d1a426768fb934b7fa94879dcec",
+      "bytes": 2326,
+      "origem": "captura/reamostragem.py",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "reamostragem/saida_0.npy": {
+      "sha256": "862337ec099c0a04c6d9eb02ae971ca3fe70e299a7ace9a3bd3e086fc4934fe4",
+      "bytes": 16128,
+      "origem": "librosa.resample(canal, orig_sr=44100, target_sr=22050, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        4000
+      ],
+      "taxa": 22050
+    },
+    "reamostragem/saida_1.npy": {
+      "sha256": "271fc71047f641d70269874c6942c215d83a4040c663a80f5f9425541e730781",
+      "bytes": 32128,
+      "origem": "librosa.resample(canal, orig_sr=44100, target_sr=22050, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        4000
+      ],
+      "taxa": 22050
+    },
+    "reamostragem/saida_2.npy": {
+      "sha256": "868e65ef8dd08fa41dc3fdd2441765786a45c839c918ae9f4d07dcf97bf096ec",
+      "bytes": 128128,
+      "origem": "librosa.resample(canal, orig_sr=22050, target_sr=44100, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        16000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/saida_3.npy": {
+      "sha256": "714df185854828c5bfbef465b6aa7ff96d3705b1c7cd012bfeaa5c8434170d71",
+      "bytes": 58928,
+      "origem": "librosa.resample(canal, orig_sr=48000, target_sr=44100, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        7350
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/saida_4.npy": {
+      "sha256": "243df9e6622c29330cb51db6a216ad3c7bf39bcdc261013f9fafb3b3294462dc",
+      "bytes": 34960,
+      "origem": "librosa.resample(canal, orig_sr=44100, target_sr=48000, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        8708
+      ],
+      "taxa": 48000
+    },
+    "reamostragem/saida_5.npy": {
+      "sha256": "9a508f266666f6fb0e59a178b8f797f3685721468347c4305ad6237a2559e7d3",
+      "bytes": 14832,
+      "origem": "librosa.resample(canal, orig_sr=96000, target_sr=22050, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        1838
+      ],
+      "taxa": 22050
+    },
+    "reamostragem/saida_6.npy": {
+      "sha256": "98c1ebf3a318fdeeed38497d1b0bb85382b980eff16eb18e4340a813d31fab01",
+      "bytes": 88328,
+      "origem": "librosa.resample(canal, orig_sr=32000, target_sr=44100, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        11025
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/saida_7.npy": {
+      "sha256": "a9f2787268568def9a2d540d5cb8cf18b74f6eabd8ddc243cb4ff05aed45f621",
+      "bytes": 64128,
+      "origem": "librosa.resample(canal, orig_sr=44100, target_sr=44100, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2,
+        8000
+      ],
+      "taxa": 44100
+    },
+    "reamostragem/saida_8.npy": {
+      "sha256": "04873c54b7355191241dbe52b45b01962f8f120f42231b4d5afb79fff752289f",
+      "bytes": 8128,
+      "origem": "librosa.resample(canal, orig_sr=88200, target_sr=22050, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        2000
+      ],
+      "taxa": 22050
+    },
+    "reamostragem/saida_9.npy": {
+      "sha256": "96a5b86d2c8ee4287e36905387dd14fbcc16c9a7f9677861caee4e0cf971e57d",
+      "bytes": 48128,
+      "origem": "librosa.resample(canal, orig_sr=44100, target_sr=22050, res_type='soxr_hq') por canal",
+      "grupo": "reamostragem",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        3,
+        4000
+      ],
+      "taxa": 22050
     },
     "render/sintetica/completo_funk.json": {
       "sha256": "bde7adde5746fac145014c645a044c7ea4807a052a616994119e47eefd8c2435",
@@ -4325,6 +4848,334 @@
         "meta": 1e-06
       },
       "versionado": true
+    },
+    "stft/janelas.json": {
+      "sha256": "3d421e2b3fc42f3a47a021b7bef6283ffc78558a919f006c317cde98ba86282a",
+      "bytes": 141861,
+      "origem": "np.hanning(M) e scipy.signal.get_window('hann', M, fftbins=True), float64",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "filtros",
+        "comparacao": "erro relativo máximo, float64",
+        "meta": 1e-09
+      },
+      "versionado": true
+    },
+    "stft/ruido.npy": {
+      "sha256": "abe0e8e9b527eda1b29c8b38ee7b0d88dca88d56660625161ce4ed094256c2de",
+      "bytes": 32896,
+      "origem": "float32, 8192 amostras",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/ruido_istft_1024.npy": {
+      "sha256": "fcbc95f07b0ec239d1a206a30c90d9eaa3a574f7649b1e41728e5fc8f4e138cc",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=256, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/ruido_istft_2048.npy": {
+      "sha256": "cf9155b7e6a2cedabc2e99653ff0acf8e10af07ae7182bfb46b0cd2b3fc6a3f6",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=512, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/ruido_istft_4096.npy": {
+      "sha256": "e8a010fc9ae9a2e024c52f6b2c42efa7c6b677436af9a4d0e66cdf5fff50e7e4",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=1024, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/ruido_istft_512.npy": {
+      "sha256": "61bcd610c09ef05218dcb0aa812df2bb044585cf8af9ae0a880b0f92d2364fb4",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=128, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/ruido_stft_1024.npy": {
+      "sha256": "9d7fea7e7d93eb1220e8a5bba1ae558a4dfa30fb5d9b17a88b263b52d3ac8dc9",
+      "bytes": 135560,
+      "origem": "librosa.stft(ruido, n_fft=1024, hop_length=256, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        513,
+        33,
+        2
+      ]
+    },
+    "stft/ruido_stft_2048.npy": {
+      "sha256": "88c41acc74117720c67b7a30665e2e9c70167ed70a49ee742263dbe248662213",
+      "bytes": 139528,
+      "origem": "librosa.stft(ruido, n_fft=2048, hop_length=512, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1025,
+        17,
+        2
+      ]
+    },
+    "stft/ruido_stft_4096.npy": {
+      "sha256": "bf067c2e15939bef865026730a9d90a94a8c025b8991e27983fbbc7e7bfb5d86",
+      "bytes": 147656,
+      "origem": "librosa.stft(ruido, n_fft=4096, hop_length=1024, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2049,
+        9,
+        2
+      ]
+    },
+    "stft/ruido_stft_512.npy": {
+      "sha256": "cd21cd38ea8c1b454bc34146070ed966e3b53ed6ad7ff2670fdafdfaa650ec0a",
+      "bytes": 133768,
+      "origem": "librosa.stft(ruido, n_fft=512, hop_length=128, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        257,
+        65,
+        2
+      ]
+    },
+    "stft/stft.json": {
+      "sha256": "200f4c82bad4ccb899182f4cfcee5ed433bf8554f408744d0e03377e8ecc322d",
+      "bytes": 1122,
+      "origem": "captura/stft.py",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true
+    },
+    "stft/tons_e_impulso.npy": {
+      "sha256": "efa3313c6e5bc9409398eb4bbb19138f8d5061d522063ca78e1462bf0539b5ea",
+      "bytes": 32896,
+      "origem": "float32, 8192 amostras",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/tons_e_impulso_istft_1024.npy": {
+      "sha256": "0185bdc1e92882319d7acab9a2ab15e7595d269763438923608160224e539454",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=256, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/tons_e_impulso_istft_2048.npy": {
+      "sha256": "dd712bd1ba0fb332e0713a6c17d45d273fdeb1fa1cf3ac7de4ea1309a62bc08e",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=512, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/tons_e_impulso_istft_4096.npy": {
+      "sha256": "8838bea0f1242810c4da2fcf015cdab079563ae3783ba1d587c114f8f0037c52",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=1024, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/tons_e_impulso_istft_512.npy": {
+      "sha256": "76a040e2e73274769d85060583708c91b2422c4eba994a765034301114ab26d5",
+      "bytes": 32896,
+      "origem": "librosa.istft(stft, hop_length=128, window='hann', center=True, length=8192)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        8192
+      ]
+    },
+    "stft/tons_e_impulso_stft_1024.npy": {
+      "sha256": "58f8e6294dbed8d03cb52dfa1cd31e3391ca1fddb6f2ec60f834d029c938d8a9",
+      "bytes": 135560,
+      "origem": "librosa.stft(tons_e_impulso, n_fft=1024, hop_length=256, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        513,
+        33,
+        2
+      ]
+    },
+    "stft/tons_e_impulso_stft_2048.npy": {
+      "sha256": "7ee3bfd5d944dee5e64a7234a0a361ba351d965dc99d1abb4ba6e4a8b0a2e714",
+      "bytes": 139528,
+      "origem": "librosa.stft(tons_e_impulso, n_fft=2048, hop_length=512, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1025,
+        17,
+        2
+      ]
+    },
+    "stft/tons_e_impulso_stft_4096.npy": {
+      "sha256": "a4767441ffe9dec1feb0bdca1ade05de982c3e31eefbbe965823b07e79a066ef",
+      "bytes": 147656,
+      "origem": "librosa.stft(tons_e_impulso, n_fft=4096, hop_length=1024, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        2049,
+        9,
+        2
+      ]
+    },
+    "stft/tons_e_impulso_stft_512.npy": {
+      "sha256": "3edd4b29ea5641740de96252dc3be5c41740ca9666286fa2bad585360a1fc459",
+      "bytes": 133768,
+      "origem": "librosa.stft(tons_e_impulso, n_fft=512, hop_length=128, window='hann', center=True, pad_mode='constant'), (freq, quadros, 2)",
+      "grupo": "stft",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        257,
+        65,
+        2
+      ]
     }
   }
 }

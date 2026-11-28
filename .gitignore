@@ -26,7 +26,7 @@ htmlcov/
 
 # --- Projeto: cache de stems, análises, sessões/jobs da GUI e modelos ---
 .stems/
-teste/
+/teste/
 
 # Saídas de áudio e modelos de separação (Demucs / UVR)
 *.wav
@@ -58,3 +58,7 @@ teste/
 .DS_Store
 ._*
 Thumbs.db
+
+# --- SwiftPM ---
+.build/
+.swiftpm/

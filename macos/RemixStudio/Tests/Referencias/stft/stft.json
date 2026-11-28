@@ -1,0 +1,64 @@
+{
+  "casos": [
+    {
+      "sinal": "ruido",
+      "n_fft": 512,
+      "hop": 128,
+      "quadros": 65,
+      "frequencias": 257
+    },
+    {
+      "sinal": "ruido",
+      "n_fft": 1024,
+      "hop": 256,
+      "quadros": 33,
+      "frequencias": 513
+    },
+    {
+      "sinal": "ruido",
+      "n_fft": 2048,
+      "hop": 512,
+      "quadros": 17,
+      "frequencias": 1025
+    },
+    {
+      "sinal": "ruido",
+      "n_fft": 4096,
+      "hop": 1024,
+      "quadros": 9,
+      "frequencias": 2049
+    },
+    {
+      "sinal": "tons_e_impulso",
+      "n_fft": 512,
+      "hop": 128,
+      "quadros": 65,
+      "frequencias": 257
+    },
+    {
+      "sinal": "tons_e_impulso",
+      "n_fft": 1024,
+      "hop": 256,
+      "quadros": 33,
+      "frequencias": 513
+    },
+    {
+      "sinal": "tons_e_impulso",
+      "n_fft": 2048,
+      "hop": 512,
+      "quadros": 17,
+      "frequencias": 1025
+    },
+    {
+      "sinal": "tons_e_impulso",
+      "n_fft": 4096,
+      "hop": 1024,
+      "quadros": 9,
+      "frequencias": 2049
+    }
+  ],
+  "n": 8192,
+  "janela": "hann periódica",
+  "center": true,
+  "pad_mode": "constant"
+}

@@ -510,6 +510,12 @@ def commits_do_repositorio() -> dict[str, str]:
     return {"commit_tarefa_1_2": raiz[0] if raiz else "", "head_na_captura": _git("rev-parse", "HEAD")}
 
 
+def _tolerancias_definitivas() -> dict[str, Any]:
+    """Fixadas pelas tarefas de porta (maior entre 4x o erro observado e o piso); ver tolerancias_definitivas.json."""
+    arquivo = Path(__file__).with_name("tolerancias_definitivas.json")
+    return json.loads(arquivo.read_text(encoding="utf-8")) if arquivo.is_file() else {}
+
+
 def escrever_manifesto(ctx: Contexto, *, nao_determinismo: dict[str, Any] | None = None,
                        grupos_rodados: list[str] | None = None) -> None:
     ambiente = versoes_do_ambiente()
@@ -527,6 +533,7 @@ def escrever_manifesto(ctx: Contexto, *, nao_determinismo: dict[str, Any] | None
         "ambiente": ambiente,
         "pesos_ggml": pesos,
         "desvios_e_observacoes": DESVIOS_E_OBSERVACOES,
+        "tolerancias_definitivas": _tolerancias_definitivas(),
         **commits,
         "grupos_rodados": grupos_rodados or [],
         "nao_determinismo": nao_determinismo or {},

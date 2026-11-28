@@ -1,0 +1,25 @@
+#include <algorithm>
+#include <thread>
+
+#include "ponte/tipos.hpp"
+#include "terceiros/nlohmann/json.hpp"
+
+extern "C" int rm_versao_abi(void) noexcept { return 1; }
+
+extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
+    try {
+        std::size_t threads = std::max(1u, std::thread::hardware_concurrency());
+        std::size_t cache_mb = 1024;
+        if (config_json && *config_json) {
+            const auto j = nlohmann::json::parse(config_json);
+            if (!j.is_object()) return nullptr;
+            if (j.contains("threads")) threads = static_cast<std::size_t>(std::max<long long>(1, j.at("threads").get<long long>()));
+            if (j.contains("cache_compassos_mb")) cache_mb = static_cast<std::size_t>(std::max<long long>(0, j.at("cache_compassos_mb").get<long long>()));
+        }
+        return new RMMotor(threads, cache_mb);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+extern "C" void rm_motor_destruir(RMMotor *motor) noexcept { delete motor; }

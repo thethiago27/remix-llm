@@ -83,122 +83,123 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Comparar as duas execuções; cada diferença vira um campo de não determinismo no manifesto, que deixa de ser comparado com tolerância zero
     - Conferir o orçamento das fixtures versionadas (até 2 MB por arquivo e 25 MB no total, nenhum WAV ou MP3), copiar o hash dos pesos de 2.10 para o manifesto e rodar os 67 testes pytest
     - _Requirements: 46.3, 46.5, 48.1_
-  - [ ] 2.12 **Parada para o usuário:** commit das referências e tag `python-referencia`
+  - [x] 2.12 **Parada para o usuário:** commit das referências e tag `python-referencia`
     - O agente mostra o que entra (o script, `scripts/captura/` e `macos/RemixStudio/Tests/Referencias/`), confere de novo as exclusões de 1.2 e para
     - O usuário faz o commit e cria nele a tag `python-referencia`, ou autoriza o agente a fazê-lo; a tag precisa apontar para o commit que tem o Python e as fixtures
     - _Requirements: 50.1, 50.2_
 
-- [ ] 3. Checkpoint da Fase 1
+- [x] 3. Checkpoint da Fase 1
   - Critério de saída: os 67 testes pytest passam, a captura rodou duas vezes com resultado igual ou com as diferenças registradas, o manifesto lista versões e hashes, o orçamento das fixtures é respeitado e o usuário confirmou os commits sem `.env`, `.claude/settings.local.json` nem `.stems/`
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.1_
 
 ### Fase 2: pacote, C++ e base de DSP
 
-- [ ] 4. Fase 2 · Pacote SwiftPM e código vendorizado
-  - [ ] 4.1 Criar o pacote `macos/RemixStudio` (`Package.swift`)
+- [x] 4. Fase 2 · Pacote SwiftPM e código vendorizado
+  - [x] 4.1 Criar o pacote `macos/RemixStudio` (`Package.swift`)
     - Manifesto do esboço "Alvos do SwiftPM": swift-tools-version 6.2, `.macOS("27.0")`, modo Swift 6, C++20, `-O2 -ffp-contract=off` no `RemixMotor`, `.defaultIsolation(MainActor.self)` no executável e PropertyBased 2.1.0 `exact`, com `Package.resolved` versionado
     - Alvos `RemixMotor`, `RemixCore` (com as pastas `Recursos/Prompts` e `Recursos/Skills` já criadas), `RemixStudio` com um `@main` mínimo, `RemixMotorTests` e `RemixCoreTests`; os alvos vendorizados entram em 4.2 a 4.4
     - Acrescentar `.build/` e `.swiftpm/` ao `.gitignore`
     - _Requirements: 3.1, 3.2, 3.3, 3.4_
-  - [ ] 4.2 Rubber Band v3.3.0 (`Vendor/rubberband-3.3.0`, alvo `CRubberBand`)
+  - [x] 4.2 Rubber Band v3.3.0 (`Vendor/rubberband-3.3.0`, alvo `CRubberBand`)
     - Build de arquivo único `single/RubberBandSingle.cpp` com as defines do `setup.py` do pedalboard 0.9.26 e o Accelerate
     - Criar `Vendor/VENDOR.md` com versão, commit `2be46b0`, licença GPL-2.0-or-later e patches (nenhum)
     - _Requirements: 3.3, 9.1_
-  - [ ] 4.3 libsoxr `0.1.3-14-ga66f3ee` (`Vendor/soxr-a66f3ee`, alvo `CSoxr`) e o spike do R3
+  - [x] 4.3 libsoxr `0.1.3-14-ga66f3ee` (`Vendor/soxr-a66f3ee`, alvo `CSoxr`) e o spike do R3
     - `soxr-config.h` escrito à mão, variantes SIMD `cr32s` e `cr64s` e pffft; entrada no `VENDOR.md` (LGPL-2.1)
     - Se o build sem CMake não fechar, registrar a decisão no `VENDOR.md` e seguir com um sinc próprio na tarefa 6.4
     - _Requirements: 3.3, 5.6_
-  - [ ] 4.4 demucs.cpp `4edae49` com Eigen `dd8c71e` (`Vendor/demucs.cpp-4edae49`, alvo `CDemucs`) e o spike do R10
+  - [x] 4.4 demucs.cpp `4edae49` com Eigen `dd8c71e` (`Vendor/demucs.cpp-4edae49`, alvo `CDemucs`) e o spike do R10
     - Sem os patches, que entram na Fase 6; `EIGEN_USE_BLAS`, `NDEBUG`, `-O3` e o BLAS do Accelerate; entrada no `VENDOR.md` (MIT e MPL-2.0)
     - Conferir se o scanner do SwiftPM tenta montar módulos Clang dos alvos C++ ao compilar o Swift; se tentar, trocar `publicHeadersPath` por um module map próprio
     - Registrar no `VENDOR.md` as respostas do spike: R3, R10 e o efeito do `-O2` no tempo de build do debug
     - _Requirements: 3.3, 3.4_
 
-- [ ] 5. Fase 2 · Base do motor, ABI C e ponte Swift
-  - [ ] 5.1 Base `comum/` do motor (`Sources/RemixMotor/comum/`)
+- [x] 5. Fase 2 · Base do motor, ABI C e ponte Swift
+  - [x] 5.1 Base `comum/` do motor (`Sources/RemixMotor/comum/`)
     - `Audio` planar com alocação alinhada em 64 bytes, soma pareada igual à do `np.sum`, `linspace`, `percentile` linear, mediana, `round` meio-para-par por `std::nearbyint` e truncamento do `int()`
     - Pool de `std::jthread` com junção em ordem fixa, `Cancelamento` e `Progresso` com limite de frequência
     - Testes com casos em que a soma ingênua e a pareada diferem, e com valores no meio do caminho do arredondamento
     - _Requirements: 5.3, 28.4_
-  - [ ] 5.2 ABI C (`Sources/RemixMotor/include/remix_motor.h`, `ponte/`, `diagnostico/`)
+  - [x] 5.2 ABI C (`Sources/RemixMotor/include/remix_motor.h`, `ponte/`, `diagnostico/`)
     - Cabeçalho completo do Componente 1; motor, job, texto e áudio implementados agora; as funções das fases seguintes devolvem `RM_ERRO_INTERNO` com "não implementado" até a tarefa de cada uma trocar o stub em `ponte/<modulo>.cpp`
     - Toda função `noexcept`, com exceções convertidas em `RMStatus` e mensagem em `RMTexto`; `rm_job_cancelar` idempotente em qualquer thread; `RMAudio` mutável só antes de `rm_audio_selar`
     - `rm_diagnostico` com registro por módulo (`diagnostico/<modulo>.cpp`) e nlohmann/json 3.12.0 em `terceiros/`
     - Testes em `Tests/RemixMotorTests/ABITests.swift`: ciclo de vida dos handles, selagem, cancelamento repetido e erro com mensagem
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 1.7_
-  - [ ] 5.3 Ponte Swift (`Sources/RemixCore/Motor/`)
+  - [x] 5.3 Ponte Swift (`Sources/RemixCore/Motor/`)
     - `AudioNativo`, `Progresso`, `ErroDoMotor` e `actor MotorNativo` com `unownedExecutor` numa `DispatchSerialQueue` própria; `noMotor` do Algoritmo 6 com `withTaskCancellationHandler`, `withExtendedLifetime` e progresso por `AsyncStream` limitado a cerca de 20 atualizações por segundo
     - `RMStatus` convertido em `ErroDoMotor` ou `CancellationError`; um job do motor por vez; as tarefas seguintes acrescentam métodos em arquivos `MotorNativo+<Modulo>.swift`
     - _Requirements: 1.8, 3.5, 28.2_
-  - [ ] 5.4 Leitor de `.npy` e acesso às referências (`Tests/RemixMotorTests/Suporte/`)
+  - [x] 5.4 Leitor de `.npy` e acesso às referências (`Tests/RemixMotorTests/Suporte/`)
     - Cabeçalho, `<f4`, `<f8`, `<i4`, `<i8` e `|b1` em ordem C; referências achadas pelo `#filePath` ou por `REMIX_REFERENCIAS_LOCAIS`; suítes locais com `.enabled(if:)`
     - Teste de orçamento: nenhum arquivo de `Tests/Referencias/` acima de 2 MB e total até 25 MB
     - _Requirements: 46.4, 46.5_
-  - [ ] 5.5 PCG64 do NumPy (`Sources/RemixMotor/comum/pcg64.*`)
+  - [x] 5.5 PCG64 do NumPy (`Sources/RemixMotor/comum/pcg64.*`)
     - `SeedSequence`, PCG64 (LCG de 128 bits com saída XSL-RR), `random()` e `standard_normal` pelo zigurate de 256 camadas com as tabelas `ki/wi/fi_double` do NumPy 2.4.6 (BSD-3, com atribuição); entradas `pcg64_*` no `rm_diagnostico`
     - _Requirements: 5.1, 5.2_
-  - [ ] 5.6 Teste de propriedade do PCG64 (`Tests/RemixMotorTests/PCG64Tests.swift`)
+  - [x] 5.6 Teste de propriedade do PCG64 (`Tests/RemixMotorTests/PCG64Tests.swift`)
     - **Property 12: PCG64**
     - Igualdade bit a bit com as fixtures de 2.6 e estatística de 10⁵ normais para sementes geradas
     - **Validates: Requirements 5.1, 5.2**
 
-- [ ] 6. Fase 2 · DSP, loudness, WAV e síntese básica
-  - [ ] 6.1 FFT e STFT com vDSP (`Sources/RemixMotor/dsp/fft.*`, `dsp/stft.*`)
+- [x] 6. Fase 2 · DSP, loudness, WAV e síntese básica
+  - [x] 6.1 FFT e STFT com vDSP (`Sources/RemixMotor/dsp/fft.*`, `dsp/stft.*`)
     - FFT real e complexa, STFT e ISTFT (Hann periódica, `center=True`, `pad_mode="constant"`), `np.hanning` simétrica e janelas
     - Teste de fidelidade com erro relativo de até 1e-4 por quadro, com a tolerância fixada no manifesto
     - _Requirements: 5.4, 47.2_
-  - [ ] 6.2 Filtros do SciPy (`Sources/RemixMotor/dsp/filtros.*`)
+  - [x] 6.2 Filtros do SciPy (`Sources/RemixMotor/dsp/filtros.*`)
     - `butter` (pré-distorção, bilinear e `zpk2sos`), `sosfilt`, `sosfiltfilt` (`padtype="odd"` e `sosfilt_zi`), `lfilter`, mediana com `mode="reflect"`, `find_peaks` e `np.convolve` (`same` e `valid`)
     - Teste de fidelidade com cada `butter` registrado em 2.5, com erro relativo de até 1e-9 em float64
     - _Requirements: 5.4_
-  - [ ] 6.3 Teste de propriedade dos filtros (`Tests/RemixMotorTests/FiltrosTests.swift`)
+  - [x] 6.3 Teste de propriedade dos filtros (`Tests/RemixMotorTests/FiltrosTests.swift`)
     - **Property 16: Filtros**
     - **Validates: Requirements 5.4, 5.5**
-  - [ ] 6.4 Reamostragem e `rm_audio_converter` (`Sources/RemixMotor/dsp/reamostragem.*`, `ponte/conversao.cpp`)
+  - [x] 6.4 Reamostragem e `rm_audio_converter` (`Sources/RemixMotor/dsp/reamostragem.*`, `ponte/conversao.cpp`)
     - soxr HQ como o `soxr_hq` do librosa, ou o sinc próprio se 4.3 o escolheu, com o efeito nos intermediários medido e registrado; `canais = 1` faz a média dos canais e `canais = 2` duplica o mono ou fica com os dois primeiros; `MotorNativo.converter`
     - Teste contra o sinal a 22.050 Hz capturado em 2.3
     - _Requirements: 5.6_
-  - [ ] 6.5 Loudness integrado, porta do pyloudnorm 0.2.0 (`Sources/RemixMotor/metricas/lufs.*`)
+  - [x] 6.5 Loudness integrado, porta do pyloudnorm 0.2.0 (`Sources/RemixMotor/metricas/lufs.*`)
     - Algoritmo 4: filtro K por `lfilter` em float64, blocos de 400 ms com 75% de sobreposição, gates de −70 LUFS e −10 LU, `nullopt` no silêncio e o erro "Audio must have length greater than the block size." abaixo de 0,4 s; entrada `lufs` no `rm_diagnostico`
     - Teste contra as fixtures do pyloudnorm, com diferença de até 0,01 LU
     - _Requirements: 6.1, 6.3, 6.4_
-  - [ ] 6.6 Teste de propriedade do loudness (`Tests/RemixMotorTests/LoudnessTests.swift`)
+  - [x] 6.6 Teste de propriedade do loudness (`Tests/RemixMotorTests/LoudnessTests.swift`)
     - **Property 15: Loudness**
     - **Validates: Requirements 6.2, 6.3**
-  - [ ] 6.7 Gravação de WAV (`Sources/RemixMotor/ponte/wav.cpp`)
+  - [x] 6.7 Gravação de WAV (`Sources/RemixMotor/ponte/wav.cpp`)
     - `rm_audio_gravar_wav` com PCM de 16 e 24 bits e float32, conversão float→int como o libsndfile (0x7FFF e `lrint`), temporário e rename; `MotorNativo.gravarWAV`
     - Teste de ida e volta numa pasta temporária: o motor grava e o `AVAudioFile` lê
     - _Requirements: 17.1, 17.2, 17.4_
-  - [ ] 6.8 Decodificação com AVFoundation (`Sources/RemixCore/Audio/Decodificador.swift`)
+  - [x] 6.8 Decodificação com AVFoundation (`Sources/RemixCore/Audio/Decodificador.swift`)
     - `MotorNativo.decodificar` com `AVAudioFile` em float32 não intercalado, em blocos de 1 s, direto no buffer de `rm_audio_criar`, sem cópia intermediária; erro "Não foi possível ler '<arquivo>' (<motivo do sistema>). Converta para WAV, FLAC, AIFF, M4A ou MP3."
     - Teste local do R2: número de amostras e correlação cruzada contra os 2 s do libsndfile capturados em 2.2, com o deslocamento registrado
     - _Requirements: 17.3, 51.3_
-  - [ ] 6.9 Síntese de `sintese.py` (`Sources/RemixMotor/sintese/`)
+  - [x] 6.9 Síntese de `sintese.py` (`Sources/RemixMotor/sintese/`)
     - Kits house e funk (com os samples de `kick`, `clap`, `hat` e `perc` já a 44.100 Hz), `nota_808`, `nota_de_baixo`, `sirene` e `ruido_branco`, com o ruído do PCG64 portado
     - Teste de fidelidade contra as fixtures de 2.6, com erro absoluto de até 1e-6
     - _Requirements: 11.1, 11.2, 11.3_
-  - [ ] 6.10 Música de teste (`Sources/RemixMotor/teste/`, `ponte/teste.cpp`)
+  - [x] 6.10 Música de teste (`Sources/RemixMotor/teste/`, `ponte/teste.cpp`)
     - Porta de `web._gerar_musica_demo` (118 BPM, Lá menor, anacruse, um único som de cada instrumento e `default_rng(3)`), com `rm_gerar_musica_teste` e `MotorNativo.gerarMusicaDeTeste`
     - Teste: hash do mix e dos 4 stems em PCM_16 igual ao da fixture de 2.2; se não bater, achar a primeira diferença pelos trechos de 0,5 s e pelo RMS por compasso
     - _Requirements: 16.1, 16.2, 17.1_
 
-- [ ] 7. Fase 2 · JSON compatível com o Python
-  - [ ] 7.1 `JSONValor` e `LeitorJSON` (`Sources/RemixCore/Models/JSONValor.swift`, `Sources/RemixCore/Utils/LeitorJSON.swift`)
+- [x] 7. Fase 2 · JSON compatível com o Python
+  - [x] 7.1 `JSONValor` e `LeitorJSON` (`Sources/RemixCore/Models/JSONValor.swift`, `Sources/RemixCore/Utils/LeitorJSON.swift`)
     - Inteiro e real distintos, `inteiroGrande` com o lexema, `NaN`, `Infinity` e `-Infinity`, chave duplicada com a última vencendo na posição da primeira e `ObjetoJSON` em ordem de inserção, com `Hashable` por pares
     - Erros no formato do `json.JSONDecodeError` (motivo, linha e coluna base 1)
     - _Requirements: 4.2, 4.3, 4.5_
-  - [ ] 7.2 `EscritorJSON`, `reprPython` e `formatarComoPython` (`Sources/RemixCore/Utils/`)
+  - [x] 7.2 `EscritorJSON`, `reprPython` e `formatarComoPython` (`Sources/RemixCore/Utils/`)
     - `json.dumps(ensure_ascii=False, indent=2)` com a ordem das chaves e o `repr` de float do Python; `repr()` de textos, `None`, `True` e `8.0`; formatos `:.1f` e `:.0%`
     - _Requirements: 4.4, 4.6_
-  - [ ] 7.3 Teste de propriedade do JSON (`Tests/RemixCoreTests/JSONTests.swift`)
+  - [x] 7.3 Teste de propriedade do JSON (`Tests/RemixCoreTests/JSONTests.swift`)
     - **Property 1: Ida e volta do JSON**
     - Cria o acesso às fixtures `.json` e `.jsonl` em `Tests/RemixCoreTests/Suporte/` e compara bytes com os payloads de 2.8
     - **Validates: Requirements 4.1, 4.6**
 
-- [ ] 8. Checkpoint da Fase 2
+- [x] 8. Checkpoint da Fase 2
   - Critério de saída: `swift build` e `swift test` passam num clone limpo, sem rede além da resolução do PropertyBased; as fixtures de PCG64, filtros, LUFS e síntese passam nas tolerâncias; R3, R10 e o efeito do `-O2` no debug estão respondidos; a leitura de MP3 pelo AVFoundation foi comparada com o libsndfile (R2)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Verificado numa cópia dos arquivos que o git rastrearia (`git ls-files -co --exclude-standard`): 82 testes do motor e 14 do núcleo passam. Falta repetir num `git clone` real depois do commit da Fase 2
   - _Requirements: 48.2_
 
 ### Fase 5, parte 1: o que depende só da Fase 2

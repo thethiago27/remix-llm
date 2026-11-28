@@ -1,0 +1,46 @@
+{
+  "descricao": "Tolerância definitiva de cada primitiva: o maior entre 4 vezes o erro observado na primeira porta e o piso da tabela 'Tolerâncias' do design (critério 47.2). Entra no manifesto.json pelo script de captura. Cada tarefa de porta acrescenta a sua entrada.",
+  "primitivas": {
+    "filtros": {
+      "tarefa": "6.2",
+      "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor| da referência), float64",
+      "piso": 1e-09,
+      "erro_observado": 2.088385457607947e-12,
+      "definitiva": 1e-09,
+      "cobertura": "27 configurações de butter x 5 sinais x sosfilt e sosfiltfilt (dsp/butter.json)"
+    },
+    "lufs": {
+      "tarefa": "6.5",
+      "comparacao": "diferença absoluta em LU contra o pyloudnorm 0.2.0",
+      "piso": 0.01,
+      "erro_observado": 2.4016376443114495e-08,
+      "definitiva": 0.01,
+      "cobertura": "8 sinais de dsp/loudness.json (senoides, ruído, estéreo assimétrico, porta relativa, silêncio)"
+    },
+    "soxr": {
+      "tarefa": "6.4",
+      "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor| da referência), float32",
+      "piso": 0.0,
+      "erro_observado": 0.0,
+      "definitiva": 0.0,
+      "cobertura": "10 casos de reamostragem/ (taxas 22.050 a 96.000 Hz, 1 a 3 canais)",
+      "observacao": "bit a bit igual ao python-soxr 1.1.0 (mesma libsoxr 0.1.3-14-ga66f3ee, núcleo cr32s com NEON): a tolerância é a igualdade exata"
+    },
+    "sintese": {
+      "tarefa": "6.9",
+      "comparacao": "erro absoluto máximo, float32",
+      "piso": 1e-06,
+      "erro_observado": 0.0,
+      "definitiva": 1e-06,
+      "cobertura": "kits house e funk, nota_808 (28-39, 3 durações, longa e seca), nota_de_baixo, sirene"
+    },
+    "stft": {
+      "tarefa": "6.1",
+      "comparacao": "erro relativo por quadro (norma do quadro de diferença sobre a norma do quadro de referência), float32",
+      "piso": 0.0001,
+      "erro_observado": 2.1071119597479668e-07,
+      "definitiva": 0.0001,
+      "cobertura": "librosa.stft de 2 sinais com n_fft 512, 1024, 2048 e 4096"
+    }
+  }
+}

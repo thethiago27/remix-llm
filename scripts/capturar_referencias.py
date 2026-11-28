@@ -25,7 +25,7 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 sys.path.insert(0, str(RAIZ))
 
 # Ordem de execução. A tarefa que cria cada módulo está na spec (2.2 a 2.9).
-GRUPOS = ("musica", "analise", "chops", "dsp", "pcg_sintese", "render", "planejamento", "linha_de_base")
+GRUPOS = ("musica", "analise", "chops", "dsp", "pcg_sintese", "render", "planejamento", "linha_de_base", "reamostragem", "stft", "json_python")
 
 
 def _argumentos(argv: list[str] | None) -> argparse.Namespace:
