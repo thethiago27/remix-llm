@@ -204,34 +204,36 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ### Fase 5, parte 1: o que depende só da Fase 2
 
-- [ ] 9. Fase 5 (parte 1) · Tela A/B com ABX
-  - [ ] 9.1 Casca do app (`Sources/RemixStudio/RemixStudioApp.swift`, `Theme/`)
+- [x] 9. Fase 5 (parte 1) · Tela A/B com ABX
+  - [x] 9.1 Casca do app (`Sources/RemixStudio/RemixStudioApp.swift`, `Theme/`)
     - `@main`, `AppDelegate` com `setActivationPolicy(.regular)` e as cenas `WindowGroup`, `Settings` e a janela própria do A/B, ainda com conteúdo mínimo; nenhuma view chama o motor direto
     - _Requirements: 3.2, 3.6_
-  - [ ] 9.2 PCG64 em Swift para o sorteio (`Sources/RemixCore/Qualidade/AB/Pcg64.swift`)
+  - [x] 9.2 PCG64 em Swift para o sorteio (`Sources/RemixCore/Qualidade/AB/Pcg64.swift`)
     - `SeedSequence`, PCG64, `random()` e embaralhamento determinístico, conferidos contra as fixtures de 2.6
     - O Algoritmo 11 usa `Pcg64(semente:)` no Swift e a ABI não expõe o gerador do motor; por isso a porta mora no `RemixCore`
     - _Requirements: 44.3, 44.4_
-  - [ ] 9.3 Sessão A/B em disco (`Sources/RemixCore/Qualidade/AB/SessaoAB.swift`)
+  - [x] 9.3 Sessão A/B em disco (`Sources/RemixCore/Qualidade/AB/SessaoAB.swift`)
     - Modelo 12 em `~/Library/Application Support/RemixStudio/AB/<sessao>/sessao.json`, fora do git
     - Cada resposta gravada assim que dada (temporário e rename), sessão reaberta no próximo ensaio sem resposta, nenhuma resposta aceita depois de `revelada` e estímulo ausente invalidando só os ensaios que o usam
     - _Requirements: 44.5, 53.7_
-  - [ ] 9.4 Medição de loudness e preparo por arquivos (`Sources/RemixMotor/ponte/medicao.cpp`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
+  - [x] 9.4 Medição de loudness e preparo por arquivos (`Sources/RemixMotor/ponte/medicao.cpp`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
     - `rm_medir_audio` só com a métrica `lufs_integrado` e `MotorNativo.medir`; as métricas v2 entram na Q1
     - `PreparoAB.preparar` do Algoritmo 11 com estímulos em WAV: recorte, rejeição de trechos abaixo de 0,45 s ("O trecho <id> tem menos de 0,45 s; escolha outro."), igualação só com atenuação até o trecho mais baixo e sem limiter, resíduo de até 0,1 LU e trechos igualados gravados
     - Ordem, lados e X sorteados pela semente da sessão, R repetições com metade de cada lado e dois controles com o mesmo estímulo dos dois lados
     - _Requirements: 44.2, 44.3_
-  - [ ] 9.5 Resumo estatístico (`Sources/RemixCore/Qualidade/AB/Resumo.swift`)
+  - [x] 9.5 Resumo estatístico (`Sources/RemixCore/Qualidade/AB/Resumo.swift`)
     - `resumir` só depois de `revelada`: vitórias e derrotas sem empates, proporção, Clopper-Pearson a 95%, caudas exatas da binomial com p = 0,5, consistência entre repetições e viés de lado nos controles
     - Decisão do ABX (acertos não significativos com α = 0,05) e regra de aprovação de uma correção (sintoma-alvo com p ≤ 0,05, nenhum outro piorando com p ≤ 0,05, confirmação do ouvinte)
     - Teste com a tabela do design: 7 de 8 (p ≈ 0,035), 10 de 12 (p ≈ 0,019) e 12 de 16 (p ≈ 0,038)
     - _Requirements: 44.1, 44.6, 44.7_
-  - [ ] 9.6 Teste de propriedade do A/B (`Tests/RemixCoreTests/ABTests.swift`)
+  - [x] 9.6 Teste de propriedade do A/B (`Tests/RemixCoreTests/ABTests.swift`)
     - **Property 34: A/B cego e reproduzível**
     - **Validates: Requirements 44.3, 44.4, 44.6**
-  - [ ] 9.7 Tela A/B (`Sources/RemixStudio/Views/AB/`)
+  - [x] 9.7 Tela A/B (`Sources/RemixStudio/Views/AB/`)
     - Escolha dos arquivos e do tipo (ABX ou preferência), preparo, ensaios só com "X" e "Y", troca sincronizada com dois `AVAudioPlayer` quando os trechos têm a mesma duração e o mesmo começo musical, e reprodução em sequência nos outros casos
     - Preferência geral, nota por sintoma de −2 a +2 e comentário; revelar os rótulos e mostrar o resumo
+    - Decisão: na preferência a tela mostra só "X" e "Y"; no ABX mostra "A", "B" e "X" (referências anônimas e o desconhecido), porque a pergunta "X é A ou B?" precisa dos três. A origem de cada um continua escondida até revelar. O estado da tela mora em `ControladorAB` (`RemixCore`), testado sem SwiftUI
+    - Abrir já no A/B: `swift run RemixStudio --abrir-ab`; `REMIX_AB_RAIZ=<pasta>` troca a pasta das sessões
     - _Requirements: 44.1, 44.5_
 
 - [ ] 10. Fase 5 (parte 1) · Modelos, validação, schema, regras e crítica

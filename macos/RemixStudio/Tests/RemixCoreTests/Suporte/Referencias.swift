@@ -18,3 +18,9 @@ enum Referencias {
         try texto(relativo).split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
     }
 }
+
+extension Referencias {
+    static func manifesto() throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: versionada("manifesto.json"))) as? [String: Any] ?? [:]
+    }
+}
