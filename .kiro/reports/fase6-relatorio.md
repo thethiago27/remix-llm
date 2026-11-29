@@ -175,6 +175,6 @@ No `main`, sem push, com `git add` por caminho (sem `.kiro/settings/`, sem pesos
 
 | Commit | Mensagem |
 |---|---|
-| (este relatório entra nele) | feat: separação nativa com o demucs.cpp, pesos verificados e sessões ABX da Fase 6 (tasks 25.1-25.8) |
+| `0291e92` | feat: separação nativa com o demucs.cpp, pesos verificados e sessões ABX da Fase 6 (tasks 25.1-25.8) |
 
-O hash vem num commit `docs:` logo depois, como nas fases anteriores.
+Este relatório entrou no `0291e92`. O hash acima vem num commit `docs:` logo depois, como nas fases anteriores.
