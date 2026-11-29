@@ -119,7 +119,7 @@ std::vector<Acorde> acordes(const std::vector<float> &fonte, const std::vector<d
     return resultado;
 }
 
-Tonalidade estimar_tonalidade(const std::vector<float> &sinal, Rastro *rastro) {
+std::array<double, 12> croma_medio(const std::vector<float> &sinal) {
     const auto croma = librosa::chroma_cqt(sinal.data(), sinal.size());
     std::array<double, 12> m{};
     for (std::size_t r = 0; r < 12; ++r) {
@@ -127,6 +127,35 @@ Tonalidade estimar_tonalidade(const std::vector<float> &sinal, Rastro *rastro) {
         for (std::size_t t = 0; t < croma.colunas; ++t) s += croma.em(r, t);
         m[r] = static_cast<double>(static_cast<float>(s / static_cast<double>(croma.colunas)));
     }
+    return m;
+}
+
+std::array<double, 24> correlacoes_do_tom(const std::array<double, 12> &m) {
+    std::array<double, 24> todas{};
+    std::size_t i = 0;
+    for (const auto &perfil : {PERFIL_MAIOR, PERFIL_MENOR}) {
+        for (int t = 0; t < 12; ++t) {
+            std::array<double, 12> p{};
+            for (int k = 0; k < 12; ++k) p[static_cast<std::size_t>(k)] = perfil[static_cast<std::size_t>(((k - t) % 12 + 12) % 12)];  // np.roll(perfil, t)
+            double ma = 0, mp = 0;
+            for (int k = 0; k < 12; ++k) { ma += m[static_cast<std::size_t>(k)]; mp += p[static_cast<std::size_t>(k)]; }
+            ma /= 12;
+            mp /= 12;
+            double sab = 0, saa = 0, sbb = 0;
+            for (int k = 0; k < 12; ++k) {
+                const double a = m[static_cast<std::size_t>(k)] - ma, b = p[static_cast<std::size_t>(k)] - mp;
+                sab += a * b;
+                saa += a * a;
+                sbb += b * b;
+            }
+            todas[i++] = sab / std::sqrt(saa * sbb);
+        }
+    }
+    return todas;
+}
+
+Tonalidade estimar_tonalidade(const std::vector<float> &sinal, Rastro *rastro) {
+    const auto m = croma_medio(sinal);
     auto correlacao = [&](const std::array<double, 12> &perfil, int t) {
         std::array<double, 12> p{};
         for (int i = 0; i < 12; ++i) p[static_cast<std::size_t>(i)] = perfil[static_cast<std::size_t>(((i - t) % 12 + 12) % 12)];  // np.roll(perfil, t)

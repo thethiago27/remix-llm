@@ -6,7 +6,7 @@ import Testing
 // acabado, com o resultado completo), sem arquivos parciais, e os caches ficam no estado anterior ou com entradas completas: o render seguinte sai igual
 // ao de um motor que nunca foi cancelado. Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; a tarefa 19.4 acrescentou a análise e a 25.2
 // a separação (`rm_separar`, com os pesos locais da tarefa 2.10: sem eles, o teste fica desligado). A 30.3 acrescentou o `rm_medir_audio` e o render com
-// `"metricas": "v2"`, os dois com uma música real inteira, para o cancelamento pegar o meio.
+// `"metricas": "v2"`, e a 30.5 o `rm_detalhar_analise` e o cache de detalhes, todos com uma música real inteira, para o cancelamento pegar o meio.
 
 private func bits(_ audio: AudioNativo) -> [[UInt32]] { (0..<audio.canais).map { audio.copiarCanal($0).map(\.bitPattern) } }
 
@@ -130,6 +130,53 @@ struct CancelamentoTests {
         #expect(cancelados >= 3, "o cancelamento quase nunca pegou o render no meio (\(cancelados) de 6)")
         let depois = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
         #expect(bits(depois.master) == esperado.0 && depois.metricasV2?.texto == esperado.1, "o render depois dos cancelamentos difere")
+    }
+
+    @Test("os detalhes da análise (tarefa 30.5) de uma música real cancelados em vários instantes terminam como cancelados ou completos, e o cache de detalhes/ fica como estava ou com a entrada completa",
+          .enabled(if: MetricasDaTriagem.disponivel && MusicaReal.todas.allSatisfy(\.disponivel)))
+    func detalharAnalise() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let job = try #require(MetricasDaTriagem.jobs.first)
+        let musica = try #require(MusicaReal.todas.first { $0.chave == job.chave })
+        let pasta = try job.pastaDosStems
+        let mix = try #require(try musica.mp3DoMix())
+        let stems = (vocal: pasta.appendingPathComponent("vocals.wav"), base: pasta.appendingPathComponent("bass.wav"),
+                     harmonia: pasta.appendingPathComponent("other.wav"), bateria: pasta.appendingPathComponent("drums.wav"))
+        let analise = try job.analise()
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("cancelamento-detalhes-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let cache = CacheDeDetalhes(pasta: raiz.appendingPathComponent("detalhes", isDirectory: true))
+        let esperado = try await motor.detalharAnalise(
+            EntradaDaAnalise(mix: try await motor.decodificar(mix), vocal: try await motor.decodificar(stems.vocal), base: try await motor.decodificar(stems.base),
+                             harmonia: try await motor.decodificar(stems.harmonia), bateria: try await motor.decodificar(stems.bateria)),
+            analise: analise).texto
+        let destino = cache.arquivo(mix: mix, assinatura: try CacheDeDetalhes.assinatura(mix: mix, vocal: stems.vocal, base: stems.base, harmonia: stems.harmonia,
+                                                                                          bateria: stems.bateria))
+        var cancelados = 0
+        for atrasoMs in [0, 5, 100, 800, 2500, 6000] {
+            let tarefa = Task {
+                try await cache.detalharComCache(motor: motor, mix: mix, vocal: stems.vocal, base: stems.base, harmonia: stems.harmonia, bateria: stems.bateria,
+                                                 analise: analise).detalhes.texto
+            }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                #expect(try await tarefa.value == esperado, "os detalhes que acabaram antes do cancelamento estão incompletos")
+            } catch is CancellationError {
+                cancelados += 1
+            }
+            // o cache: nada (como estava) ou a entrada completa, e nenhum temporário
+            let arquivos = (try? FileManager.default.contentsOfDirectory(atPath: cache.pasta.path)) ?? []
+            #expect(arquivos.allSatisfy { !$0.hasSuffix(".tmp") }, "sobrou um temporário: \(arquivos)")
+            #expect(arquivos.isEmpty || arquivos == [destino.lastPathComponent], "arquivos no cache: \(arquivos)")
+            if !arquivos.isEmpty {
+                #expect(try String(contentsOf: destino, encoding: .utf8) == esperado, "a entrada do cache está incompleta")
+                try FileManager.default.removeItem(at: destino)  // a próxima tentativa calcula de novo, em vez de ler o cache
+            }
+        }
+        #expect(cancelados >= 3, "o cancelamento quase nunca pegou os detalhes no meio (\(cancelados) de 6)")
+        #expect(try await cache.detalharComCache(motor: motor, mix: mix, vocal: stems.vocal, base: stems.base, harmonia: stems.harmonia, bateria: stems.bateria,
+                                                 analise: analise).detalhes.texto == esperado, "os detalhes depois dos cancelamentos diferem")
     }
 
     @Test("um job já cancelado nem começa: nada é calculado nem entra no cache")

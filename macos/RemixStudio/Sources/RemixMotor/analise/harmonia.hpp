@@ -1,6 +1,7 @@
 // Baixo, acordes e tom (remixer/analise.py: _notas_do_baixo, _acordes e _estimar_tonalidade).
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "analise/rastro.hpp"
@@ -19,5 +20,10 @@ std::vector<Acorde> acordes(const std::vector<float> &fonte_harmonica, const std
 
 // Krumhansl-Kessler sobre o croma médio.
 Tonalidade estimar_tonalidade(const std::vector<float> &sinal_harmonico, Rastro *rastro = nullptr);
+
+// As partes do `_estimar_tonalidade` que os detalhes da análise (tarefa 30.5) também usam: o croma médio do chroma_cqt padrão (arredondado a
+// float32, como o NumPy) e as 24 correlações de Pearson com os perfis, maior de Dó a Si e depois menor de Dó a Si.
+std::array<double, 12> croma_medio(const std::vector<float> &sinal);
+std::array<double, 24> correlacoes_do_tom(const std::array<double, 12> &croma);
 
 }  // namespace remix::analise
