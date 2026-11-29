@@ -575,9 +575,10 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Feito em 2026-11-29: o modelo respondeu na 23.3 pela Interactions API com plano válido (commit `8dc1496`, `.kiro/reports/gemini-real-23-3.md`). A entrada dele no catálogo (`Sources/RemixCore/API/ModelosGemini.swift`) já tinha `transporte: .interactions` e ganhou o registro com a data, o commit e o relatório. O `TransporteGenerateContent` não entra. Sem lógica nova, sem teste novo: o `CatalogoGeminiTests.tabelaDoCatalogo` já confere `.interactions` em toda linha
     - _Requirements: 24.4, 25.8_
 
-- [~] 24. Checkpoint da Fase 5
+- [x] 24. Checkpoint da Fase 5
   - Critério de saída: toda linha do inventário de capacidades implementada (a separação nativa fica disponível na Fase 6); paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24); plano válido numa sessão real em `gemini-4-hydrogen` e em `gemini-3.8-flash`, revisão funcionando, decisão do `gemini-3.7-flash` registrada e estatística do ABX passando (Propriedade 34)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Fechado em 2026-11-29. Inventário: as 30 linhas do Componente 7 têm código, e a tabela com o código e o teste de cada uma está em `.kiro/reports/fase5-fecho-e-q1-motor.md` ("funciona" é da 27.3). Sessões reais (23.3, `.kiro/reports/gemini-real-23-3.md`): plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, no `planejar` e no `revisar`, com a revisão funcionando nos dois; o `gemini-3.7-flash` respondeu pela Interactions API com plano válido e fica no catálogo com ela (23.4); 15 chamadas e 147.943 tokens. Suíte inteira verde no commit `c13f459`, rodada sozinha antes de qualquer código da Q1 (`swift test --disable-sandbox`, das 17:33 às 17:45, log em `.build/tmp/r5a_suite24.log`): 190 testes em 48 suítes no motor (536,7 s) e 162 em 33 no núcleo (169,2 s), nenhum `✘`, com as Propriedades 3, 4, 5, 11, 24 e 34; pulados por variável de ambiente: 12 testes em 5 suítes (`REMIX_AUDICAO`, `REMIX_TESTE_GEMINI`, `REMIX_MEDIR` e duas de `REMIX_TESTES_LENTOS`)
   - _Requirements: 48.5_
 
 ### Fase 6: separação com demucs.cpp
