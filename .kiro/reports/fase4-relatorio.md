@@ -1,6 +1,7 @@
 # Fase 4: análise nativa (tasks 18 a 19.10)
 
-Data: 2026-11-29. Pacote: `macos/RemixStudio`. A Fase 4 não foi commitada nem enviada (push).
+Data: 2026-11-29. Pacote: `macos/RemixStudio`. A Fase 4 foi commitada no `main` como **`e2a8cd4`** "feat: análise nativa, portas do
+librosa e cache de análise (Fase 4, tasks 18-19.10)", a pedido do usuário. Sem push.
 
 ## Commit da Fase 3
 
