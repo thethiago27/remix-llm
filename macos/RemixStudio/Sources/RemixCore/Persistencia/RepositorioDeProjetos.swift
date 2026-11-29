@@ -156,6 +156,17 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         try gravarAtomicamente(dados, em: destino)
     }
 
+    /// Lê, muda e grava o projeto sem suspender no meio: a fila de jobs e as telas mexem no mesmo `projeto.json` e um `carregar` seguido
+    /// de `salvar` em duas chamadas perderia a gravação que entrasse entre elas.
+    @discardableResult
+    public func atualizar(_ id: Projeto.ID, _ mudar: @Sendable (inout Projeto) throws -> Void) throws -> Projeto {
+        var projeto = try carregar(id)
+        try mudar(&projeto)
+        projeto.atualizadoEm = Self.agoraEmSegundos()
+        try salvar(projeto)
+        return projeto
+    }
+
     public func apagar(_ id: Projeto.ID) throws {
         let url = pasta(de: id)
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {

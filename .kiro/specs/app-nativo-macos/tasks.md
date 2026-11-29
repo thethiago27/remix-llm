@@ -463,7 +463,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - `mfcc` (DCT-II ortonormal sobre o mel de 14.5) e `effects.harmonic` (HPSS com máscara suave e mediana de 31 pontos); teste com 1e-4 por quadro no MFCC e 1e-3 no HPSS
     - _Requirements: 7.1_
 
-- [ ] 19. Fase 4 · Análise nativa
+- [x] 19. Fase 4 · Análise nativa
   - [x] 19.1 Grade de compassos (`Sources/RemixMotor/analise/grade.*`)
     - Etapas "batidas" e "grade" do Algoritmo 7: BPM pelo compasso (75 a 185), teste de andamento estável, ataques, pente de semicolcheias e o "1", com o `Rastro` de diagnóstico
     - _Requirements: 7.1_
@@ -497,59 +497,64 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Render do Python contra o render nativo `v1` com análise nativa, nas duas músicas reais da Fase 3 e nos mesmos trechos
     - Preparadas em 2026-11-29 (`REMIX_AUDICAO=1 swift test --filter AudicaoTests/prepararAudicaoDaFase4`), resumo em `~/Library/Caches/RemixStudio/audicao/sessoes-fase4.json`: Guess `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, build 80–88 s, drop 88–104 s) e Hot & Sexy `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, build 16–32 s, drop 32–48 s); 8 ensaios cada, nenhum respondido
     - _Requirements: 44.1, 48.4_
-  - [~] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
+  - [x] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
     - Mesmo procedimento de 16.5: o agente espera o usuário fazer as sessões, não simula resultado e anota o resumo trazido por ele
+    - Resultado anotado em 2026-11-29 (resumo trazido pelo usuário; ids, sementes, linhas de base e acertos conferidos nos `sessao.json` de `~/Library/Application Support/RemixStudio/AB/`, 8 de 8 ensaios respondidos em cada; o agente não respondeu nenhum ensaio):
+      - Guess, sessão `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, linha de base Python `5be1a1ff214444f2`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência entre repetições 0%, viés de lado nos controles 0%. Não distinguiu (α = 0,05).
+      - Hot & Sexy, sessão `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, linha de base Python `e1358f4eed6c4985`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência 50%, viés de lado 50%. Não distinguiu, mas ficou perto do limite (5/6), como Guess na Fase 3.
     - _Requirements: 44.1, 48.4_
 
-- [~] 20. Checkpoint da Fase 4
+- [x] 20. Checkpoint da Fase 4
   - Critério de saída: saídas discretas iguais na música sintética (Propriedade 19), metas de concordância nas músicas reais atingidas ou empates registrados, nenhum limiar mudado sem entrada em `docs/decisoes-limiares.md` e render com a análise nativa passando nos critérios da Fase 3, inclusive o ABX
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Fechado em 2026-11-29: Propriedade 19 passa nas três variantes sintéticas; metas de concordância atingidas em Guess e Hot & Sexy, com os empates em `Tests/Referencias/analise/empates.json`; nenhum limiar mudou; render com a análise nativa nos 8 planos sintéticos a até 2,6e-6 LU e, no pipeline, MIDI com os bytes do Python nos 6 estilos das regras; ABX sem distinção nas duas músicas (19.11: Guess 3/6, p = 0,6562; Hot & Sexy 5/6, p = 0,1094, perto do limite); suíte inteira verde (`.kiro/reports/fase5p2-relatorio.md`)
   - _Requirements: 48.4_
 
 ### Fase 5, parte 2: pipeline, telas e sessões reais
 
-- [ ] 21. Fase 5 (parte 2) · Jobs, pipeline e importação
-  - [~] 21.1 Fila de jobs (`Sources/RemixCore/State/FilaDeJobs.swift`)
+- [x] 21. Fase 5 (parte 2) · Jobs, pipeline e importação
+  - [x] 21.1 Fila de jobs (`Sources/RemixCore/State/FilaDeJobs.swift`)
     - `AcaoDoJob`, `EstadoDoJob` (`naFila`, `executando`, `concluido`, `erro`, `cancelado`), `OpcoesDoJob` com os campos da paridade e `FilaDeJobs` no MainActor, com um job do motor por vez e as faixas de progresso do Componente 6
     - _Requirements: 28.1, 28.2, 28.3_
-  - [~] 21.2 Pipeline (`Sources/RemixCore/State/Pipeline.swift`)
+  - [x] 21.2 Pipeline (`Sources/RemixCore/State/Pipeline.swift`)
     - Ações `completo`, `analisar`, `planejar`, `renderizar`, `separar` e `musicaDeTeste` com as regras de `_rodar_pipeline`: planejador automático, plano do editor, revisão só com LLM no mesmo job e relatório não ok, "Revisão automática ignorada (<erro>); mantido render inicial.", "O LLM não conseguiu gerar um plano válido:", carga condicional da harmonia e base e harmonia da análise
     - Samples convertidos para 44.100 Hz, plano validado antes do motor e sugestão de preview parcial quando a estimativa de memória passa do limite; até a Fase 6, `separar` só aceita stems prontos e stems importados do Python
     - Teste de integração com a música sintética: regras nos 6 estilos, render, crítica e MIDI contra as referências
     - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 51.1, 53.6_
-  - [~] 21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)
+  - [x] 21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)
     - Copiar `.stems/htdemucs/*`, criar um projeto por sessão de `.stems/gui/sessoes` com música, trazer os `plano.json` como versões "importado" e os `remix.wav` como renders "Python (linha de base)"; `5be1a1ff214444f2` no projeto de "Guess" e `e1358f4eed6c4985` no de "Hot & Sexy"
     - Para job sem música, comparar um trecho do render salvo com um render curto do plano em cada candidata e pedir confirmação; listar o que foi pulado, com o motivo
+    - Feito em 2026-11-29: a mesma música em duas sessões (mesma chave de cache) vira um projeto só, porque a sessão `c62c221ec34e48c2` tem "Guess" e "Hot & Sexy" e as duas músicas também têm sessões próprias; a importação real não foi rodada (é do usuário, em Ajustes ▸ Armazenamento)
     - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
 
-- [ ] 22. Fase 5 (parte 2) · Telas do app
-  - [~] 22.1 Janela principal e store (`Sources/RemixStudio/Views/Shell/`, `Sources/RemixStudio/State/EstudioStore.swift`)
+- [x] 22. Fase 5 (parte 2) · Telas do app
+  - [x] 22.1 Janela principal e store (`Sources/RemixStudio/Views/Shell/`, `Sources/RemixStudio/State/EstudioStore.swift`)
     - `NavigationSplitView` com a lista de projetos, "Novo projeto", "Música de teste" (projeto com mix e 4 stems) e menu de contexto (renomear, revelar no Finder e apagar com confirmação)
     - `EstudioStore` `@Observable` como único caminho entre as views e o `Pipeline`, a `FilaDeJobs`, o player e a persistência
     - _Requirements: 3.6, 16.1, 29.1_
-  - [~] 22.2 Coluna de configuração (`Sources/RemixStudio/Views/Fonte/`, `Views/Direcao/`)
+  - [x] 22.2 Coluna de configuração (`Sources/RemixStudio/Views/Fonte/`, `Views/Direcao/`)
     - Fonte: música por arrastar ou Arquivo ▸ Abrir música… (⌘O), copiada para o projeto; stems prontos com `vocals.wav` obrigatório e "Falta …/vocals.wav (drums.wav é opcional)"; kit de bateria; separação; "Recalcular análise"
     - Direção (6 chips com os textos da GUI, pedido e prompt extra), Planejador (Automático, Gemini ou Regras; estilo e BPM; modelo e só os níveis aceitos) e Saída (preview parcial, loop de crítica, exportar MIDI ligado por padrão e exportar stems)
     - _Requirements: 18.8, 26.2, 29.1, 29.2, 29.3, 29.4, 29.6_
-  - [~] 22.3 Progresso e player (`Sources/RemixStudio/Views/Player/`, `Sources/RemixCore/Audio/Player.swift`)
+  - [x] 22.3 Progresso e player (`Sources/RemixStudio/Views/Player/`, `Sources/RemixCore/Audio/Player.swift`)
     - Painel de progresso com etapa, porcentagem, log e Cancelar; dois `AVAudioPlayer` (remix e original) que trocam mantendo a posição; forma de onda por vDSP sobre o buffer do motor, com os marcos do render; justificativa do plano
     - _Requirements: 28.2, 30.1, 30.2, 51.3_
-  - [~] 22.4 Painéis de análise e crítica (`Sources/RemixStudio/Views/Analise/`, `Views/Critica/`)
+  - [x] 22.4 Painéis de análise e crítica (`Sources/RemixStudio/Views/Analise/`, `Views/Critica/`)
     - BPM, tom com Camelot, compassos, duração, stems disponíveis e timeline de seções; situação, LUFS integrado e alvo, pico, problemas, tabela por seção e "Copiar relatório como texto"
     - _Requirements: 14.5, 29.6_
-  - [~] 22.5 Painel do plano (`Sources/RemixStudio/Views/Plano/`)
+  - [x] 22.5 Painel do plano (`Sources/RemixStudio/Views/Plano/`)
     - Timeline clicável que monta o preview parcial, editor JSON com Formatar, Validar e "Aplicar e renderizar" ("JSON do plano inválido: <motivo> (linha L, coluna C)" com o cursor posicionado e os erros de validação em lista), avisos, histórico de versões e Importar plano JSON validado e salvo como "importado"
     - _Requirements: 23.3, 29.5_
-  - [~] 22.6 Barra de ferramentas, menu Remix e exportação (`Sources/RemixStudio/Views/Shell/Comandos.swift`)
+  - [x] 22.6 Barra de ferramentas, menu Remix e exportação (`Sources/RemixStudio/Views/Shell/Comandos.swift`)
     - Gerar remix completo (⌘R), Só analisar, Só planejar, Renderizar (⌘⇧R), Cancelar (⌘.) e Exportar (remix WAV, MIDI, plano JSON e stems do remix numa pasta) por `NSSavePanel`
     - _Requirements: 27.1, 29.6_
-  - [~] 22.7 Ajustes de Gemini e de armazenamento (`Sources/RemixStudio/Views/Ajustes/`)
+  - [x] 22.7 Ajustes de Gemini e de armazenamento (`Sources/RemixStudio/Views/Ajustes/`)
     - Gemini: definir, substituir, remover, importar de `.env` (e sugerir apagar o `.env` depois), testar com `GET /v1beta/models`, modelo e raciocínio padrão, e "Configure a chave do Gemini em Ajustes ▸ Gemini (crie em https://aistudio.google.com/app/api-keys)" quando faltar a chave
     - Armazenamento: pastas, tamanho dos caches, limpar caches e importar os dados do remix-llm em Python, com confirmação
     - _Requirements: 31.1, 31.3, 33.3, 33.5, 50.4_
 
 - [ ] 23. Fase 5 (parte 2) · Sessões reais com o Gemini
-  - [~] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
+  - [x] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
     - Atrás de `REMIX_TESTE_GEMINI=1`, desligado por padrão: uma sessão de `planejar` e uma de `revisar` em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e uma chamada ao `gemini-3.7-flash`, conferindo só que o plano final é válido
     - _Requirements: 24.1, 25.2, 48.5_
   - [~] 23.2 **Parada para o usuário:** chave do Gemini no Keychain
@@ -562,6 +567,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
     - Se o modelo respondeu em 23.3, registrar isso no catálogo
     - Se não respondeu, perguntar ao usuário entre implementar o `TransporteGenerateContent` só para ele (corpo do Componente 5, mesmas regras, Propriedade 21 rodando também nesse transporte) e tirá-lo do catálogo; executar a escolha e registrá-la no catálogo
+    - Em espera (2026-11-29): depende do resultado de 23.3. O teste `GeminiRealTests.gemini37Flash` já imprime "GEMINI REAL gemini-3.7-flash …" com a resposta ou o erro da Interactions API
     - _Requirements: 24.4, 25.8_
 
 - [~] 24. Checkpoint da Fase 5

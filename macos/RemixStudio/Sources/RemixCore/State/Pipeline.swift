@@ -1,0 +1,393 @@
+import Foundation
+
+// Componente 6: o pipeline do estúdio, com as regras de `_rodar_pipeline` da GUI web (remixer/web.py) e as faixas de progresso dela.
+
+public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
+    case semMusica
+    case separacaoIndisponivel
+    case planoEditadoInvalido([String])
+    case memoria(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .semMusica:
+            "Abra primeiro a música do projeto (Arquivo ▸ Abrir música…) ou gere a música de teste."
+        case .separacaoIndisponivel:
+            "Os stems desta música não estão no projeto nem nos caches. A separação nativa chega na Fase 6: use stems prontos (com vocals.wav) "
+                + "ou importe os stems do remix-llm em Python (Ajustes ▸ Armazenamento)."
+        case .planoEditadoInvalido(let erros):
+            "O plano editado não passou na validação:\n- " + erros.joined(separator: "\n- ")
+        case .memoria(let mensagem):
+            "\(mensagem) Use o preview parcial (Saída ▸ Preview parcial) ou desligue “Exportar stems”."
+        }
+    }
+}
+
+/// `PastaDeStems.separar` do Python: a pasta de stems prontos precisa de `vocals.wav`.
+public struct ErroDeStemsProntos: Error, Equatable, Sendable, LocalizedError {
+    public let pasta: URL
+    public init(pasta: URL) { self.pasta = pasta }
+    public var errorDescription: String? { "Falta \(pasta.appendingPathComponent("vocals.wav").path) (drums.wav é opcional)" }
+}
+
+/// O planejador LLM de um job e como ele aparece no log e na versão do plano.
+public struct PlanejadorLLM: Sendable {
+    public let planejador: any PlanejadorRevisor
+    public let rotulo: String
+    public let modelo: String
+
+    public init(planejador: any PlanejadorRevisor, rotulo: String, modelo: String) {
+        self.planejador = planejador
+        self.rotulo = rotulo
+        self.modelo = modelo
+    }
+}
+
+public struct Pipeline: Sendable {
+    public typealias FabricaDoGemini = @Sendable (OpcoesDoJob, _ log: @escaping @Sendable (String) -> Void) throws -> PlanejadorLLM
+
+    /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
+    public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
+    static let samplesDoKit = ["kick", "clap", "hat", "perc"]
+
+    public let motor: MotorNativo
+    public let repositorio: RepositorioDeProjetosEmDisco
+    public let caches: GerenciadorDeCaches
+    public let cacheDeAnalise: CacheDeAnalise
+    public let cofre: any CofreDeChaves
+    /// Teto de memória do render (MB); `nil` deixa o motor usar 80% da RAM.
+    public let limiteDeMemoriaMB: Int?
+    let fabricaDoGemini: FabricaDoGemini
+
+    public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
+                cofre: any CofreDeChaves = CofreDeChavesKeychain(), limiteDeMemoriaMB: Int? = nil, fabricaDoGemini: FabricaDoGemini? = nil) {
+        self.motor = motor
+        self.repositorio = repositorio
+        self.caches = caches
+        self.cacheDeAnalise = CacheDeAnalise(caches: caches)
+        self.cofre = cofre
+        self.limiteDeMemoriaMB = limiteDeMemoriaMB
+        self.fabricaDoGemini = fabricaDoGemini ?? { opcoes, log in
+            let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
+            return PlanejadorLLM(planejador: gemini, rotulo: gemini.rotuloDoModelo, modelo: gemini.modelo.id)
+        }
+    }
+
+    // MARK: Escolhas de stems (Requisito 27.5 e 27.6)
+
+    /// Base da análise: `bass`, senão `instrumental`.
+    static func baseDaAnalise(_ disponiveis: Set<String>) -> String? { ["bass", "instrumental"].first { disponiveis.contains($0) } }
+    /// Harmonia da análise: `other`, senão `instrumental`.
+    static func harmoniaDaAnalise(_ disponiveis: Set<String>) -> String? { ["other", "instrumental"].first { disponiveis.contains($0) } }
+
+    enum FonteDaHarmonia: Equatable { case arquivo(String), hpssDoInstrumental }
+
+    /// `Stems.carregar_harmonia`: `harmonia.wav`, senão `other.wav`, senão o HPSS do instrumental (gravado como `harmonia.wav`).
+    static func fonteDaHarmonia(_ disponiveis: Set<String>) -> FonteDaHarmonia? {
+        if disponiveis.contains("harmonia") { return .arquivo("harmonia") }
+        if disponiveis.contains("other") { return .arquivo("other") }
+        return disponiveis.contains("instrumental") ? .hpssDoInstrumental : nil
+    }
+
+    /// A harmonia só é carregada se alguma seção usa `harmonia_original` ou se há revisão com LLM.
+    static func precisaDaHarmonia(_ plano: Plano, revisaoComLLM: Bool) -> Bool {
+        revisaoComLLM || plano.secoes.contains { $0.harmoniaOriginal }
+    }
+
+    /// A análise já guardada no cache para a música e os stems do projeto, sem rodar o motor (para reabrir o projeto com os painéis cheios).
+    public func analiseEmCache(de projeto: Projeto) -> (analise: Analise, stems: Set<String>)? {
+        guard let musica = projeto.musica, let mix = try? repositorio.resolverCaminho(musica.arquivo, campo: "musica.arquivo", em: projeto.id),
+              let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id)) else { return nil }
+        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
+        guard let analise = try? cacheDeAnalise.ler(mix: mix, vocal: stems.pasta.appendingPathComponent("vocals.wav"),
+                                                    base: caminho(Self.baseDaAnalise(stems.disponiveis)),
+                                                    harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis))) else { return nil }
+        return (analise, stems.disponiveis)
+    }
+
+    // MARK: Execução
+
+    public func executar(_ acao: AcaoDoJob, projeto id: Projeto.ID, opcoes: OpcoesDoJob,
+                         eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
+        var projeto = try await repositorio.carregar(id)
+        if acao == .musicaDeTeste { return try await gerarMusicaDeTeste(&projeto, eventos) }
+
+        let pastaDoProjeto = repositorio.pasta(de: id)
+        guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
+        let musica = try repositorio.resolverCaminho(musicaDoProjeto.arquivo, campo: "musica.arquivo", em: id)
+        guard FileManager.default.fileExists(atPath: musica.path) else { throw ErroDoPipeline.semMusica }
+        var resultado = ResultadoDoJob()
+
+        // 1. Stems e análise
+        let stems = try localizarStems(musicaDoProjeto.chave, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes)
+        eventos.yield(.etapa(stems.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(stems.origem.rawValue))...",
+                             fracao: 0.15))
+        resultado.stems = stems.disponiveis
+        if acao == .separar {
+            eventos.yield(.etapa("Stems prontos: \(stems.disponiveis.sorted().joined(separator: ", ")).", fracao: 1.0))
+            return resultado
+        }
+
+        eventos.yield(.etapa("Analisando BPM, tom, seções, baixo e acordes...", faixa: .analise))
+        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
+        let vocal = stems.pasta.appendingPathComponent("vocals.wav")
+        let base = caminho(Self.baseDaAnalise(stems.disponiveis))
+        let harmoniaDaAnalise = caminho(Self.harmoniaDaAnalise(stems.disponiveis))
+        let analise: Analise
+        if opcoes.recalcularAnalise {
+            let entrada = EntradaDaAnalise(mix: try await motor.decodificar(musica), vocal: try await motor.decodificar(vocal),
+                                           base: try await base.asyncMap { try await motor.decodificar($0) },
+                                           harmonia: try await harmoniaDaAnalise.asyncMap { try await motor.decodificar($0) })
+            analise = try await motor.analisar(entrada, progresso: publicador(.analise, eventos))
+            try cacheDeAnalise.gravar(analise, mix: musica, vocal: vocal, base: base, harmonia: harmoniaDaAnalise)
+        } else {
+            let (lida, doCache) = try await cacheDeAnalise.analisarComCache(motor: motor, mix: musica, vocal: vocal, base: base,
+                                                                            harmonia: harmoniaDaAnalise, progresso: publicador(.analise, eventos))
+            if doCache { eventos.yield(.log("Análise reaproveitada do cache em disco.")) }
+            analise = lida
+        }
+        resultado.analise = analise
+        if acao == .analisar {
+            eventos.yield(.etapa("Análise concluída!", fracao: 1.0))
+            return resultado
+        }
+
+        // 2. Planejamento (ou o plano editado à mão)
+        let disponiveis = stems.disponiveis
+        let pedidoFinal = montarPedido(opcoes.pedido, extra: opcoes.promptExtra)
+        var dados: JSONValor
+        var origem: OrigemDoPlano?
+        var llm: PlanejadorLLM?
+        var numeroDaVersao: Int?
+        if acao == .renderizar, let manual = opcoes.planoManual {
+            eventos.yield(.etapa("Validando plano editado...", faixa: .planejamento))
+            dados = manual
+            origem = .edicao
+        } else if acao == .renderizar, let atual = projeto.versaoAtual {
+            eventos.yield(.etapa("Usando plano atual do projeto...", faixa: .planejamento))
+            dados = try await repositorio.carregarPlano(versao: atual, em: id)
+            numeroDaVersao = atual
+        } else {
+            var tipo = opcoes.planejador
+            if tipo == .automatico { tipo = cofre.temChaveGemini() ? .gemini : .regras }
+            if tipo == .regras {
+                let regras = try PlanejadorPorRegras(bpmAlvo: opcoes.bpmAlvo, estilo: opcoes.estilo)
+                eventos.yield(.etapa("Montando plano determinístico (preset '\(opcoes.estilo)', \(String(format: "%g", opcoes.bpmAlvo)) BPM)...",
+                                     faixa: .planejamento))
+                dados = regras.planejar(analise, stems: disponiveis)
+                origem = .regras
+            } else {
+                let escolhido = try fabricaDoGemini(opcoes) { eventos.yield(.log($0)) }
+                eventos.yield(.etapa("Pedindo arranjo ao Gemini (\(escolhido.rotulo))...", faixa: .planejamento))
+                dados = try await escolhido.planejador.planejar(analise, pedido: pedidoFinal, stems: disponiveis)
+                origem = .gemini
+                llm = escolhido
+            }
+        }
+
+        let validacao = validarPlano(dados, analise: analise, stems: disponiveis)
+        guard validacao.ok else {
+            if origem == .edicao { throw ErroDoPipeline.planoEditadoInvalido(validacao.erros) }
+            throw PlanoInvalido(erros: validacao.erros)
+        }
+        for aviso in validacao.avisos { eventos.yield(.log("Aviso: \(aviso)")) }
+        resultado.avisos = validacao.avisos
+        if let origem {
+            let versao = try await repositorio.salvarVersaoDoPlano(dados, origem: origem, planejador: llm == nil ? origem.rawValue : "gemini",
+                                                                   transporte: llm == nil ? nil : TipoDeTransporte.interactions.rawValue,
+                                                                   modelo: llm?.modelo, skills: [], em: id)
+            numeroDaVersao = versao.numero
+        }
+        resultado.plano = dados
+        resultado.versaoDoPlano = numeroDaVersao
+        if acao == .planejar {
+            eventos.yield(.etapa("Plano pronto! Você pode revisá-lo/editá-lo ou clicar em Renderizar.", fracao: 1.0))
+            resultado.projeto = try await repositorio.carregar(id)
+            return resultado
+        }
+
+        // 3. Render, com preview parcial opcional
+        let filtro = opcoes.secoes.trimmingCharacters(in: .whitespacesAndNewlines)
+        func filtrar(_ dados: JSONValor) throws -> (completo: Plano, render: Plano) {
+            let completo = try Plano(json: dados)
+            return (completo, filtro.isEmpty ? completo : try completo.filtrarSecoes(filtro))
+        }
+        let (planoCompleto, planoInicial) = try filtrar(dados)
+        var plano = planoInicial
+        if !filtro.isEmpty {
+            eventos.yield(.log("Preview parcial: \(plano.secoes.count)/\(planoCompleto.secoes.count) seções (\(plano.secoes.map(\.nome).joined(separator: ", ")))."))
+        }
+
+        eventos.yield(.etapa("Carregando stems e renderizando áudio...", faixa: .render))
+        let revisaoComLLM = opcoes.revisar && llm != nil
+        let bateria = disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
+        let harmonia = Self.precisaDaHarmonia(plano, revisaoComLLM: revisaoComLLM) ? try await carregarHarmonia(stems) : nil
+        let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
+                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
+        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricas: true, limiteDeMemoriaMB: limiteDeMemoriaMB)
+        func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
+            let render: ResultadoDoRender
+            do {
+                render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsDoRender, opcoes: opcoesDeRender,
+                                                    progresso: publicador(faixa, eventos))
+            } catch ErroDoMotor.memoria(let mensagem) {
+                throw ErroDoPipeline.memoria(mensagem)
+            }
+            guard let metricas = render.metricas else { throw ErroDoMotor.interno("O render não trouxe as métricas da crítica.") }
+            if faixa == .render { eventos.yield(.etapa("Avaliando loudness, balanço voz/base e harmonia...", faixa: .critica)) }
+            return (render, julgarCritica(metricas, plano: plano, analise: analise))
+        }
+        var (render, relatorio) = try await renderizar(plano, faixa: .render)
+
+        // Loop de crítica opcional, só com o LLM do próprio job e com o relatório não ok
+        if opcoes.revisar, !relatorio.ok, let llm {
+            eventos.yield(.etapa("Revisando plano com \(llm.rotulo) a partir da crítica...", faixa: .revisao))
+            do {
+                let revisado = try await llm.planejador.revisar(analise, pedido: pedidoFinal, planoAtual: dados,
+                                                                relatorio: relatorio.paraDict(), stems: disponiveis)
+                let validacaoDaRevisao = validarPlano(revisado, analise: analise, stems: disponiveis)
+                guard validacaoDaRevisao.ok else { throw PlanoInvalido(erros: validacaoDaRevisao.erros) }
+                plano = try filtrar(revisado).render
+                eventos.yield(.etapa("Re-renderizando plano revisado...", fracao: 0.92))
+                (render, relatorio) = try await renderizar(plano, faixa: .revisao)
+                dados = revisado
+                numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisado, origem: .revisao, planejador: "gemini",
+                                                                           transporte: TipoDeTransporte.interactions.rawValue,
+                                                                           modelo: llm.modelo, skills: [], em: id).numero
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                eventos.yield(.log("Revisão automática ignorada (\(Self.descrever(error))); mantido render inicial."))
+            }
+        }
+
+        // 4. Gravação de WAV, MIDI, stems, plano e relatório
+        eventos.yield(.etapa("Salvando arquivos finais...", faixa: .gravacao))
+        let job = String(UUID().uuidString.lowercased().filter { $0 != "-" }.prefix(16))
+        let pastaRelativa = "renders/\(job)"
+        let pasta = try repositorio.resolverCaminho(pastaRelativa, campo: "renders.pasta", em: id)
+        try criarPasta(pasta)
+        var arquivos = ["remix.wav"]
+        try await motor.gravarWAV(render.master, em: pasta.appendingPathComponent("remix.wav"), bits: 24)
+        if opcoes.exportarMIDI {
+            try await motor.exportarMIDI(analise: analise, plano: plano, destino: pasta.appendingPathComponent("arranjo.mid"))
+            arquivos.append("arranjo.mid")
+        }
+        if opcoes.exportarStems, !render.buses.isEmpty {
+            try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))
+            for (nome, bus) in render.buses.sorted(by: { $0.key < $1.key }) {
+                try await motor.gravarWAV(bus, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 24)
+                arquivos.append("stems/\(nome).wav")
+            }
+        }
+        try gravarTexto(EscritorJSON.escrever(dados, indentacao: 2), em: pasta.appendingPathComponent("plano.json"))
+        try gravarTexto(EscritorJSON.escrever(relatorio.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("relatorio.json"))
+        try gravarTexto(render.json, em: pasta.appendingPathComponent("render.json"))
+        arquivos += ["plano.json", "relatorio.json", "render.json"]
+
+        let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
+                                       perfil: "v1", flagsEfetivas: [], criadoEm: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
+        projeto = try await repositorio.atualizar(id) { $0.renders.append(registro) }
+
+        resultado.plano = dados
+        resultado.versaoDoPlano = numeroDaVersao
+        resultado.marcos = render.marcos
+        resultado.duracaoS = (Double(render.master.amostras) / 44100 * 10).rounded() / 10
+        resultado.relatorio = relatorio
+        resultado.render = registro
+        resultado.projeto = projeto
+        eventos.yield(.etapa("Remix pronto!", fracao: 1.0))
+        return resultado
+    }
+
+    // MARK: Etapas
+
+    private func gerarMusicaDeTeste(_ projeto: inout Projeto, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
+        eventos.yield(.etapa("Gerando música de teste (118 BPM, Lá menor)...", fracao: 0.30))
+        let (mix, stems) = try await motor.gerarMusicaDeTeste()
+        let pasta = repositorio.pasta(de: projeto.id)
+        try criarPasta(pasta.appendingPathComponent("fonte", isDirectory: true))
+        try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))
+        let fonte = pasta.appendingPathComponent("fonte/musica_teste.wav")
+        try await motor.gravarWAV(mix, em: fonte, bits: 16)  // os stems já vêm quantizados em PCM_16, como o Python os grava
+        for (nome, audio) in [("drums", stems.drums), ("bass", stems.bass), ("other", stems.other), ("vocals", stems.vocals)] {
+            try await motor.gravarWAV(audio, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 16)
+        }
+        let chave = try chaveDaMusica(fonte)
+        projeto = try await repositorio.atualizar(projeto.id) {
+            $0.musica = MusicaDoProjeto(arquivo: "fonte/musica_teste.wav", chave: chave)
+            $0.stemsProntos = ["stems/drums.wav", "stems/bass.wav", "stems/other.wav", "stems/vocals.wav"]
+        }
+        eventos.yield(.etapa("Música de teste pronta (com 4 stems separados)!", fracao: 1.0))
+        var resultado = ResultadoDoJob()
+        resultado.stems = ["vocals", "drums", "bass", "other"]
+        resultado.projeto = projeto
+        return resultado
+    }
+
+    /// Projeto (stems prontos), depois `htdemucs-cpp/<chave>`, depois `htdemucs/<chave>`. A separação nativa chega na Fase 6.
+    private func localizarStems(_ chave: String, pastaDoProjeto: URL, opcoes: OpcoesDoJob) throws -> StemsEncontrados {
+        if opcoes.separador == .stemsProntos {
+            let pasta = pastaDoProjeto.appendingPathComponent("stems", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: pasta.appendingPathComponent("vocals.wav").path) else { throw ErroDeStemsProntos(pasta: pasta) }
+        }
+        guard let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto) else { throw ErroDoPipeline.separacaoIndisponivel }
+        return achados
+    }
+
+    /// `Stems.carregar(nome, SR)`: estéreo a 44.100 Hz.
+    private func carregarEstereo(_ url: URL) async throws -> AudioNativo {
+        try await motor.converter(try await motor.decodificar(url), taxa: 44100, canais: 2)
+    }
+
+    private func carregarHarmonia(_ stems: StemsEncontrados) async throws -> AudioNativo? {
+        switch Self.fonteDaHarmonia(stems.disponiveis) {
+        case .arquivo(let nome): return try await carregarEstereo(stems.pasta.appendingPathComponent("\(nome).wav"))
+        case .hpssDoInstrumental:
+            let instrumental = try await carregarEstereo(stems.pasta.appendingPathComponent("instrumental.wav"))
+            let harmonia = try await motor.harmoniaDoInstrumental(instrumental)
+            try await motor.gravarWAV(harmonia, em: stems.pasta.appendingPathComponent("harmonia.wav"), bits: 16)  // em cache, PCM_16 como o sf.write do Python
+            return harmonia
+        case nil: return nil
+        }
+    }
+
+    /// `KitDeBateria.carregar`: cada sample presente vai para 44.100 Hz, mantendo os canais (até 2); o que falta fica com o kit sintetizado.
+    func carregarSamples(em pasta: URL) async throws -> [AudioNativo?] {
+        var samples: [AudioNativo?] = []
+        for nome in Self.samplesDoKit {
+            let arquivo = pasta.appendingPathComponent("\(nome).wav")
+            guard FileManager.default.fileExists(atPath: arquivo.path) else { samples.append(nil); continue }
+            let audio = try await motor.decodificar(arquivo)
+            samples.append(try await motor.converter(audio, taxa: 44100, canais: min(2, audio.canais)))
+        }
+        return samples
+    }
+
+    /// O progresso fino do motor dentro da faixa, no máximo ~20 atualizações por segundo.
+    private func publicador(_ faixa: FaixaDeProgresso, _ eventos: AsyncStream<EventoDoJob>.Continuation) -> @Sendable (Progresso) -> Void {
+        let limite = UltimaPublicacao(intervalo: .milliseconds(50))
+        return { p in if limite.devePublicar(final: p.fracao >= 1.0) { eventos.yield(.progresso(faixa.fracaoGlobal(p.fracao))) } }
+    }
+
+    public static func descrever(_ erro: any Error) -> String { (erro as? LocalizedError)?.errorDescription ?? String(describing: erro) }
+
+    private func criarPasta(_ url: URL) throws {
+        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        catch { throw ErroDePersistencia.gravacao(arquivo: url.lastPathComponent, motivo: error.localizedDescription) }
+    }
+
+    private func gravarTexto(_ texto: String, em url: URL) throws {
+        do { try Data(texto.utf8).write(to: url, options: .atomic) }
+        catch { throw ErroDePersistencia.gravacao(arquivo: url.lastPathComponent, motivo: error.localizedDescription) }
+    }
+}
+
+private extension Optional {
+    func asyncMap<T>(_ transformar: (Wrapped) async throws -> T) async rethrows -> T? {
+        switch self {
+        case .some(let valor): try await transformar(valor)
+        case .none: nil
+        }
+    }
+}

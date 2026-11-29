@@ -1,0 +1,218 @@
+import Foundation
+import Observation
+
+// Componente 6: jobs, estados, opções e a fila com um job do motor por vez (D4, Requisito 28).
+
+public enum AcaoDoJob: String, Codable, Sendable, CaseIterable {
+    case completo, analisar, planejar, renderizar, separar, musicaDeTeste
+}
+
+public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
+    case naFila, executando, concluido, erro, cancelado
+
+    public var terminal: Bool { self == .concluido || self == .erro || self == .cancelado }
+}
+
+/// O planejador da GUI web: automático (Gemini se houver chave, senão regras), Gemini clássico ou regras.
+public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
+    case automatico, gemini, regras
+}
+
+/// De onde vêm os stems: separação nativa (Fase 6; até lá, só caches) ou a pasta de stems prontos do projeto.
+public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
+    case demucsNativo, stemsProntos
+}
+
+/// As opções de um job, com os campos da paridade com a CLI e a GUI (os do perfil v2 entram nas fases Q).
+public struct OpcoesDoJob: Sendable, Equatable {
+    public var planejador: TipoDePlanejador = .automatico
+    public var modelo: String?
+    public var nivel: NivelDeRaciocinio?
+    public var estilo = "house"
+    public var bpmAlvo = 124.0
+    public var pedido = "remix house, 124 BPM, drop forte no refrão"
+    public var promptExtra = ""
+    /// Preview parcial: "build,drop" ou "2,3"; vazio renderiza tudo.
+    public var secoes = ""
+    public var revisar = false
+    public var exportarMIDI = true
+    public var exportarStems = false
+    public var recalcularAnalise = false
+    public var separador: TipoDeSeparador = .demucsNativo
+    /// "Aplicar e renderizar" com o editor: o plano editado, ainda não validado.
+    public var planoManual: JSONValor?
+
+    public init() {}
+}
+
+/// As faixas de progresso da GUI web; o progresso fino do motor anda dentro da faixa da etapa.
+public enum FaixaDeProgresso: Sendable, CaseIterable {
+    case separacao, analise, planejamento, render, critica, revisao, gravacao
+
+    public var inicio: Double {
+        switch self {
+        case .separacao: 0.05
+        case .analise: 0.35
+        case .planejamento: 0.55
+        case .render: 0.72
+        case .critica: 0.84
+        case .revisao: 0.88
+        case .gravacao: 0.95
+        }
+    }
+
+    public var fim: Double {
+        switch self {
+        case .separacao: 0.35
+        case .analise: 0.55
+        case .planejamento: 0.72
+        case .render: 0.84
+        case .critica: 0.88
+        case .revisao: 0.95
+        case .gravacao: 1.0
+        }
+    }
+
+    public func fracaoGlobal(_ local: Double) -> Double { inicio + (fim - inicio) * min(1, max(0, local)) }
+}
+
+/// O que o pipeline conta à fila durante um job.
+public enum EventoDoJob: Sendable, Equatable {
+    /// Uma etapa nova (o `job.registrar` do Python): o texto vai para o log e o progresso salta para `fracao`.
+    case etapa(String, fracao: Double)
+    /// Progresso fino, já na escala do job inteiro.
+    case progresso(Double)
+    case log(String)
+
+    public static func etapa(_ texto: String, faixa: FaixaDeProgresso) -> EventoDoJob { .etapa(texto, fracao: faixa.inicio) }
+}
+
+/// O que um job deixa: a análise, o plano, a crítica e o render gravado no projeto, conforme a ação.
+public struct ResultadoDoJob: Sendable {
+    public var analise: Analise?
+    public var stems: Set<String>?
+    public var plano: JSONValor?
+    public var versaoDoPlano: Int?
+    public var avisos: [String] = []
+    public var marcos: [MarcoDoRemix] = []
+    public var duracaoS: Double?
+    public var relatorio: RelatorioCritica?
+    public var render: RenderDoProjeto?
+    public var projeto: Projeto?
+
+    public init() {}
+}
+
+public struct Job: Identifiable, Sendable {
+    public let id: UUID
+    public let acao: AcaoDoJob
+    public let projeto: UUID
+    public let opcoes: OpcoesDoJob
+    public internal(set) var estado: EstadoDoJob = .naFila
+    public internal(set) var progresso = 0.0
+    public internal(set) var etapa = ""
+    public internal(set) var logs: [String] = []
+    public internal(set) var erro: String?
+    public internal(set) var resultado: ResultadoDoJob?
+}
+
+/// A fila do estúdio: aceita jobs de qualquer projeto e roda um de cada vez (um job do motor por vez), na ordem de chegada.
+/// O executor roda fora do MainActor; cancelar o job em execução cancela a `Task`, e o `MotorNativo.noMotor` liga a flag do motor.
+@MainActor @Observable
+public final class FilaDeJobs {
+    public typealias Executor = @Sendable (Job, AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob
+
+    public private(set) var jobs: [Job] = []
+    private let executor: Executor
+    private var emExecucao: (id: Job.ID, tarefa: Task<Void, Never>)?
+    @ObservationIgnored private var aguardando: [Job.ID: [CheckedContinuation<Job, Never>]] = [:]
+
+    public init(executor: @escaping Executor) { self.executor = executor }
+
+    public func job(_ id: Job.ID) -> Job? { jobs.first { $0.id == id } }
+
+    /// O job que está rodando agora, se houver.
+    public var atual: Job? { emExecucao.flatMap { job($0.id) } }
+
+    @discardableResult
+    public func enfileirar(_ acao: AcaoDoJob, projeto: UUID, opcoes: OpcoesDoJob) -> Job.ID {
+        let novo = Job(id: UUID(), acao: acao, projeto: projeto, opcoes: opcoes)
+        jobs.append(novo)
+        iniciarProximo()
+        return novo.id
+    }
+
+    public func cancelar(_ id: Job.ID) {
+        if let emExecucao, emExecucao.id == id {
+            emExecucao.tarefa.cancel()
+            return
+        }
+        guard let i = jobs.firstIndex(where: { $0.id == id }), jobs[i].estado == .naFila else { return }
+        jobs[i].estado = .cancelado
+        jobs[i].logs.append("Cancelado.")
+        notificar(jobs[i])
+    }
+
+    /// Espera o job chegar a um estado final (concluído, erro ou cancelado).
+    public func aguardar(_ id: Job.ID) async -> Job {
+        if let atual = job(id), atual.estado.terminal { return atual }
+        return await withCheckedContinuation { aguardando[id, default: []].append($0) }
+    }
+
+    private func iniciarProximo() {
+        guard emExecucao == nil, let i = jobs.firstIndex(where: { $0.estado == .naFila }) else { return }
+        jobs[i].estado = .executando
+        let job = jobs[i]
+        let executor = self.executor
+        let (fluxo, continuacao) = AsyncStream<EventoDoJob>.makeStream(bufferingPolicy: .unbounded)
+        let tarefa = Task {
+            let consumo = Task { for await evento in fluxo { self.aplicar(evento, em: job.id) } }
+            let resultado: Result<ResultadoDoJob, any Error>
+            do { resultado = .success(try await executor(job, continuacao)) } catch { resultado = .failure(error) }
+            continuacao.finish()
+            await consumo.value
+            self.terminar(job.id, resultado, cancelado: Task.isCancelled)
+        }
+        emExecucao = (job.id, tarefa)
+    }
+
+    private func aplicar(_ evento: EventoDoJob, em id: Job.ID) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        switch evento {
+        case .etapa(let texto, let fracao):
+            jobs[i].etapa = texto
+            jobs[i].logs.append(texto)
+            jobs[i].progresso = max(jobs[i].progresso, fracao)
+        case .progresso(let fracao):
+            jobs[i].progresso = max(jobs[i].progresso, min(1, fracao))
+        case .log(let texto):
+            jobs[i].logs.append(texto)
+        }
+    }
+
+    private func terminar(_ id: Job.ID, _ resultado: Result<ResultadoDoJob, any Error>, cancelado: Bool) {
+        if let i = jobs.firstIndex(where: { $0.id == id }) {
+            switch resultado {
+            case .success(let valor):
+                jobs[i].estado = .concluido
+                jobs[i].resultado = valor
+                jobs[i].progresso = 1.0
+            case .failure(let erro) where erro is CancellationError || cancelado:
+                jobs[i].estado = .cancelado
+                jobs[i].logs.append("Cancelado.")
+            case .failure(let erro):
+                let mensagem = (erro as? LocalizedError)?.errorDescription ?? String(describing: erro)
+                jobs[i].estado = .erro
+                jobs[i].erro = mensagem
+                jobs[i].logs.append("Falha: \(mensagem)")
+            }
+            notificar(jobs[i])
+        }
+        emExecucao = nil
+        iniciarProximo()
+    }
+
+    private func notificar(_ job: Job) {
+        for continuacao in aguardando.removeValue(forKey: job.id) ?? [] { continuacao.resume(returning: job) }
+    }
+}

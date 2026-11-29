@@ -1,0 +1,485 @@
+import AppKit
+import Foundation
+import Observation
+import RemixCore
+import UniformTypeIdentifiers
+
+/// O estado do estúdio. É o único caminho entre as views e o `Pipeline`, a `FilaDeJobs`, o player e a persistência: nenhuma view
+/// chama o motor, o repositório ou a fila direto.
+@Observable
+final class EstudioStore {
+    let repositorio: RepositorioDeProjetosEmDisco
+    let caches: GerenciadorDeCaches
+    let cofre: any CofreDeChaves
+    let fila: FilaDeJobs
+    let player = PlayerDoEstudio()
+    let motor: MotorNativo
+    private let pipeline: Pipeline
+
+    private(set) var projetos: [Projeto] = []
+    private(set) var projeto: Projeto?
+    /// As opções do projeto aberto; gravadas no `projeto.json` antes de cada job.
+    var opcoes = OpcoesDoJob()
+    private(set) var analise: Analise?
+    private(set) var stemsDisponiveis: Set<String> = []
+    private(set) var relatorio: RelatorioCritica?
+    private(set) var marcos: [MarcoDoRemix] = []
+    private(set) var formaDeOnda: [Float] = []
+    private(set) var duracaoDoRemix = 0.0
+    private(set) var renderAtual: RenderDoProjeto?
+    /// O plano da versão atual, como texto do editor.
+    var textoDoPlano = ""
+    private(set) var verificacao: EditorDoPlano.Verificacao?
+    private(set) var avisos: [String] = []
+    private(set) var jobAtual: Job.ID?
+    var mensagem: String?
+
+    init(motor: MotorNativo) {
+        self.motor = motor
+        // REMIX_ESTUDIO_RAIZ aponta projetos e caches para outra pasta (testes manuais), sem tocar nos dados de verdade
+        let raiz = ProcessInfo.processInfo.environment["REMIX_ESTUDIO_RAIZ"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let repositorio = raiz.map { RepositorioDeProjetosEmDisco(raiz: $0.appendingPathComponent("Projetos", isDirectory: true)) }
+            ?? RepositorioDeProjetosEmDisco()
+        let caches = raiz.map { GerenciadorDeCaches(raiz: $0.appendingPathComponent("Caches", isDirectory: true)) } ?? GerenciadorDeCaches()
+        let cofre = CofreDeChavesKeychain()
+        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre)
+        self.repositorio = repositorio
+        self.caches = caches
+        self.cofre = cofre
+        self.pipeline = pipeline
+        self.fila = FilaDeJobs { job, eventos in
+            try await pipeline.executar(job.acao, projeto: job.projeto, opcoes: job.opcoes, eventos: eventos)
+        }
+    }
+
+    var job: Job? { jobAtual.flatMap { fila.job($0) } }
+    var ocupado: Bool { job.map { !$0.estado.terminal } ?? false }
+    var pastaDoProjeto: URL? { projeto.map { repositorio.pasta(de: $0.id) } }
+
+    // MARK: Projetos
+
+    func recarregar() async {
+        do { projetos = try await repositorio.listar() } catch { mostrar(error) }
+        if let aberto = projeto, let atualizado = projetos.first(where: { $0.id == aberto.id }) { projeto = atualizado }
+    }
+
+    func abrir(_ id: Projeto.ID?) async {
+        guard let id else { fechar(); return }
+        guard projeto?.id != id else { return }
+        do {
+            let aberto = try await repositorio.carregar(id)
+            fechar()
+            projeto = aberto
+            opcoes = OpcoesDoJob(aberto.opcoes)
+            await carregarEstadoSalvo(aberto)
+        } catch { mostrar(error) }
+    }
+
+    private func fechar() {
+        projeto = nil
+        analise = nil
+        stemsDisponiveis = []
+        relatorio = nil
+        marcos = []
+        formaDeOnda = []
+        duracaoDoRemix = 0
+        renderAtual = nil
+        textoDoPlano = ""
+        verificacao = nil
+        avisos = []
+        try? player.carregar(remix: nil, original: nil)
+    }
+
+    func novoProjeto() async {
+        do {
+            let criado = try await comPadroes(try await repositorio.criar(nome: "Projeto \(projetos.count + 1)"))
+            await recarregar()
+            await abrir(criado.id)
+        } catch { mostrar(error) }
+    }
+
+    /// "Música de teste": um projeto novo com o mix e os 4 stems.
+    func criarMusicaDeTeste() async {
+        do {
+            let criado = try await comPadroes(try await repositorio.criar(nome: "Música de teste"))
+            await recarregar()
+            await abrir(criado.id)
+            executar(.musicaDeTeste)
+        } catch { mostrar(error) }
+    }
+
+    /// O modelo e o raciocínio padrão de Ajustes ▸ Gemini entram nas opções de cada projeto novo.
+    private func comPadroes(_ criado: Projeto) async throws -> Projeto {
+        let padroes = UserDefaults.standard
+        let modelo = padroes.string(forKey: PadroesDoGemini.modelo) ?? CatalogoGemini.idPadrao
+        let nivel = padroes.string(forKey: PadroesDoGemini.nivel) ?? ""
+        return try await repositorio.atualizar(criado.id) {
+            $0.opcoes.modelo = modelo
+            $0.opcoes.nivel = nivel.isEmpty ? nil : nivel
+        }
+    }
+
+    func renomear(_ id: Projeto.ID, para nome: String) async {
+        let limpo = nome.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpo.isEmpty else { return }
+        do {
+            try await repositorio.atualizar(id) { $0.nome = limpo }
+            await recarregar()
+        } catch { mostrar(error) }
+    }
+
+    func revelarNoFinder(_ id: Projeto.ID) {
+        NSWorkspace.shared.activateFileViewerSelecting([repositorio.pasta(de: id)])
+    }
+
+    /// Só depois da confirmação na view.
+    func apagar(_ id: Projeto.ID) async {
+        do {
+            if projeto?.id == id { fechar() }
+            try await repositorio.apagar(id)
+            await recarregar()
+        } catch { mostrar(error) }
+    }
+
+    // MARK: Fonte
+
+    func abrirMusica(_ url: URL) async {
+        guard let id = projeto?.id else { return }
+        do {
+            projeto = try await repositorio.importarMusica(url, em: id)
+            analise = nil
+            await recarregar()
+        } catch { mostrar(error) }
+    }
+
+    /// Stems prontos: uma pasta ou arquivos com os nomes do Demucs (`vocals.wav` obrigatório), copiados para `stems/` do projeto.
+    func definirStemsProntos(_ urls: [URL]) async {
+        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("stems", isDirectory: true) else { return }
+        var arquivos = urls
+        if urls.count == 1, (try? urls[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            arquivos = GerenciadorDeCaches.todosOsStems.map { urls[0].appendingPathComponent("\($0).wav") }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        let temporaria = pasta.deletingLastPathComponent().appendingPathComponent(".stems.\(UUID().uuidString).tmp", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: temporaria, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: temporaria) }
+            for arquivo in arquivos where GerenciadorDeCaches.todosOsStems.contains(arquivo.deletingPathExtension().lastPathComponent) {
+                try FileManager.default.copyItem(at: arquivo, to: temporaria.appendingPathComponent(arquivo.lastPathComponent.lowercased()))
+            }
+            let presentes = try StemsProntos.verificar(temporaria)
+            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
+            try FileManager.default.moveItem(at: temporaria, to: pasta)
+            let lista = presentes.sorted().map { "stems/\($0).wav" }
+            projeto = try await repositorio.atualizar(atual.id) { $0.stemsProntos = lista }
+            opcoes.separador = .stemsProntos
+            analise = nil
+        } catch is ErroDeStemsProntos {
+            // a mensagem aponta a pasta que o usuário escolheu, não a temporária
+            let escolhida = arquivos.count == urls.count ? (urls.first?.deletingLastPathComponent() ?? pasta) : urls[0]
+            mensagem = ErroDeStemsProntos(pasta: escolhida).localizedDescription
+        } catch { mostrar(error) }
+    }
+
+    func limparStemsProntos() async {
+        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("stems", isDirectory: true) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
+            projeto = try await repositorio.atualizar(atual.id) { $0.stemsProntos = [] }
+            opcoes.separador = .demucsNativo
+            analise = nil
+        } catch { mostrar(error) }
+    }
+
+    /// Kit de bateria: `kick`, `clap`, `hat` e `perc` em WAV, copiados para `samples/`.
+    func definirSamples(_ urls: [URL]) async {
+        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("samples", isDirectory: true) else { return }
+        do {
+            try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+            for url in urls {
+                let nome = url.deletingPathExtension().lastPathComponent.lowercased()
+                guard ["kick", "clap", "hat", "perc"].contains(nome) else { continue }
+                let destino = pasta.appendingPathComponent("\(nome).wav")
+                if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
+                try FileManager.default.copyItem(at: url, to: destino)
+            }
+            let lista = ["kick", "clap", "hat", "perc"].filter { FileManager.default.fileExists(atPath: pasta.appendingPathComponent("\($0).wav").path) }
+                .map { "samples/\($0).wav" }
+            projeto = try await repositorio.atualizar(atual.id) { $0.samples = lista }
+        } catch { mostrar(error) }
+    }
+
+    func limparSamples() async {
+        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("samples", isDirectory: true) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
+            projeto = try await repositorio.atualizar(atual.id) { $0.samples = [] }
+        } catch { mostrar(error) }
+    }
+
+    // MARK: Jobs
+
+    func executar(_ acao: AcaoDoJob, planoManual: JSONValor? = nil) {
+        guard let atual = projeto else { return }
+        var opcoesDoJob = opcoes
+        opcoesDoJob.planoManual = planoManual
+        mensagem = nil
+        Task {
+            await salvarOpcoes()  // antes do job: o pipeline e esta gravação nunca mexem no projeto.json ao mesmo tempo
+            let id = fila.enfileirar(acao, projeto: atual.id, opcoes: opcoesDoJob)
+            jobAtual = id
+            let fim = await fila.aguardar(id)
+            await concluir(fim)
+        }
+    }
+
+    func cancelar() {
+        if let jobAtual { fila.cancelar(jobAtual) }
+    }
+
+    private func salvarOpcoes() async {
+        guard let id = projeto?.id else { return }
+        let novas = opcoes.paraProjeto
+        do { try await repositorio.atualizar(id) { $0.opcoes = novas } } catch { mostrar(error) }
+    }
+
+    private func concluir(_ job: Job) async {
+        await recarregar()
+        guard job.projeto == projeto?.id else { return }
+        switch job.estado {
+        case .concluido:
+            guard let r = job.resultado else { return }
+            if let a = r.analise { analise = a }
+            if let s = r.stems { stemsDisponiveis = s }
+            if let p = r.plano { textoDoPlano = EscritorJSON.escrever(p, indentacao: 2) }
+            avisos = r.avisos
+            verificacao = nil
+            if let relatorio = r.relatorio { self.relatorio = relatorio }
+            if !r.marcos.isEmpty { marcos = r.marcos }
+            if let render = r.render { await carregarRender(render) }
+            if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
+        case .erro:
+            mensagem = job.erro
+        default:
+            break
+        }
+    }
+
+    /// O que o projeto já tem em disco: a versão atual do plano e o último render (crítica, marcos, forma de onda e player).
+    private func carregarEstadoSalvo(_ aberto: Projeto) async {
+        if let versao = aberto.versaoAtual, let plano = try? await repositorio.carregarPlano(versao: versao, em: aberto.id) {
+            textoDoPlano = EscritorJSON.escrever(plano, indentacao: 2)
+        }
+        if let guardada = pipeline.analiseEmCache(de: aberto) {
+            analise = guardada.analise
+            stemsDisponiveis = guardada.stems
+        }
+        if let render = aberto.renders.last { await carregarRender(render) }
+        else { try? player.carregar(remix: nil, original: musicaURL(aberto)) }
+    }
+
+    private func musicaURL(_ p: Projeto) -> URL? {
+        p.musica.flatMap { try? repositorio.resolverCaminho($0.arquivo, campo: "musica.arquivo", em: p.id) }
+    }
+
+    private func carregarRender(_ render: RenderDoProjeto) async {
+        guard let atual = projeto, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id) else { return }
+        renderAtual = render
+        let remix = pasta.appendingPathComponent("remix.wav")
+        if let texto = try? String(contentsOf: pasta.appendingPathComponent("relatorio.json"), encoding: .utf8),
+           let json = try? LeitorJSON.ler(texto), let lido = try? RelatorioCritica(json: json) {
+            relatorio = lido
+        }
+        if let texto = try? String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8),
+           let json = try? LeitorJSON.ler(texto) {
+            marcos = MarcoDoRemix.lista(renderJSON: json)
+        }
+        do {
+            try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
+            let audio = try await motor.decodificar(remix)
+            duracaoDoRemix = audio.duracao
+            formaDeOnda = FormaDeOnda.picos(audio, colunas: 1200)
+        } catch {
+            formaDeOnda = []
+        }
+    }
+
+    // MARK: Plano
+
+    func formatarPlano() {
+        do { textoDoPlano = try EditorDoPlano.formatar(textoDoPlano) } catch { verificacao = EditorDoPlano.verificar(textoDoPlano, analise: analiseOuVazia, stems: nil) }
+    }
+
+    @discardableResult
+    func validarPlano() -> EditorDoPlano.Verificacao? {
+        guard let analise else {
+            mensagem = "Analise a música antes de validar o plano (Só analisar)."
+            return nil
+        }
+        let resultado = EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis)
+        verificacao = resultado
+        if case .aprovado(_, let avisos) = resultado { self.avisos = avisos }
+        return resultado
+    }
+
+    /// "Aplicar e renderizar": só chega ao motor se o editor aprovar o plano.
+    func aplicarERenderizar() {
+        guard case .aprovado(let plano, _)? = validarPlano() else { return }
+        executar(.renderizar, planoManual: plano)
+    }
+
+    /// Importar plano JSON…: validado contra a análise atual e salvo como versão "importado".
+    func importarPlano(_ url: URL) async {
+        guard let id = projeto?.id else { return }
+        do {
+            textoDoPlano = try String(contentsOf: url, encoding: .utf8)
+            guard case .aprovado(let plano, _)? = validarPlano() else { return }
+            _ = try await repositorio.salvarVersaoDoPlano(plano, origem: .importado, em: id)
+            textoDoPlano = EscritorJSON.escrever(plano, indentacao: 2)
+            await recarregar()
+        } catch { mostrar(error) }
+    }
+
+    /// Histórico: abrir uma versão no editor e torná-la a atual.
+    func usarVersao(_ numero: Int) async {
+        guard let atual = projeto else { return }
+        do {
+            textoDoPlano = EscritorJSON.escrever(try await repositorio.carregarPlano(versao: numero, em: atual.id), indentacao: 2)
+            projeto = try await repositorio.atualizar(atual.id) { $0.versaoAtual = numero }
+            verificacao = nil
+        } catch { mostrar(error) }
+    }
+
+    /// As seções do plano do editor, para a timeline clicável (vazio se o texto não abre).
+    var secoesDoPlano: [SecaoDoPlano] {
+        guard let json = try? LeitorJSON.ler(textoDoPlano), let plano = try? Plano(json: json) else { return [] }
+        return plano.secoes
+    }
+
+    /// Clique na timeline: liga ou desliga a seção (índice a partir de 1) no preview parcial.
+    func alternarSecaoDoPreview(_ indice: Int) {
+        var escolhidas = Set(opcoes.secoes.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) })
+        if escolhidas.contains(indice) { escolhidas.remove(indice) } else { escolhidas.insert(indice) }
+        opcoes.secoes = escolhidas.sorted().map(String.init).joined(separator: ",")
+    }
+
+    var justificativa: String {
+        guard case .objeto(let o)? = try? LeitorJSON.ler(textoDoPlano), case .texto(let t)? = o["justificativa"] else { return "" }
+        return t
+    }
+
+    private var analiseOuVazia: Analise {
+        analise ?? Analise(bpm: 120, tonalidade: Tonalidade(tonica: 0, modo: .maior), iniciosCompasso: [0, 2], secoes: [], duracao: 2)
+    }
+
+    // MARK: Exportar
+
+    func exportarRemix() { exportar("remix.wav", tipo: .wav, nome: "remix.wav") }
+    func exportarMIDI() { exportar("arranjo.mid", tipo: UTType(filenameExtension: "mid") ?? .data, nome: "arranjo.mid") }
+    func exportarPlano() {
+        guard !textoDoPlano.isEmpty, let destino = escolherDestino(nome: "plano.json", tipo: .json) else { return }
+        do { try Data(textoDoPlano.utf8).write(to: destino, options: .atomic) } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
+    }
+
+    func exportarStemsDoRemix() {
+        guard let pasta = pastaDoRender?.appendingPathComponent("stems", isDirectory: true), FileManager.default.fileExists(atPath: pasta.path) else {
+            mensagem = "Este render não tem stems: ligue “Exportar stems” na Saída e renderize de novo."
+            return
+        }
+        // uma pasta nova com um WAV por bus, com o nome escolhido no NSSavePanel
+        guard let destino = escolherDestino(nome: "stems do remix", tipo: .folder) else { return }
+        do {
+            try FileManager.default.createDirectory(at: destino, withIntermediateDirectories: true)
+            for arquivo in try FileManager.default.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil) where arquivo.pathExtension == "wav" {
+                let alvo = destino.appendingPathComponent(arquivo.lastPathComponent)
+                if FileManager.default.fileExists(atPath: alvo.path) { try FileManager.default.removeItem(at: alvo) }
+                try FileManager.default.copyItem(at: arquivo, to: alvo)
+            }
+        } catch { mostrar(error) }
+    }
+
+    private var pastaDoRender: URL? {
+        guard let atual = projeto, let render = renderAtual else { return nil }
+        return try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id)
+    }
+
+    private func exportar(_ arquivo: String, tipo: UTType, nome: String) {
+        guard let origem = pastaDoRender?.appendingPathComponent(arquivo), FileManager.default.fileExists(atPath: origem.path) else {
+            mensagem = "Ainda não há \(arquivo) neste projeto: gere o remix primeiro."
+            return
+        }
+        guard let destino = escolherDestino(nome: nome, tipo: tipo) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
+            try FileManager.default.copyItem(at: origem, to: destino)
+        } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
+    }
+
+    private func escolherDestino(nome: String, tipo: UTType) -> URL? {
+        let painel = NSSavePanel()
+        painel.nameFieldStringValue = nome
+        painel.allowedContentTypes = [tipo]
+        painel.canCreateDirectories = true
+        return painel.runModal() == .OK ? painel.url : nil
+    }
+
+    // MARK: Ajustes ▸ Gemini (o valor da chave nunca volta para a interface)
+
+    func temChaveGemini() -> Bool { cofre.temChaveGemini() }
+
+    func salvarChaveGemini(_ chave: String) -> String {
+        do {
+            try cofre.salvarChaveGemini(chave)
+            return "Chave guardada no Keychain."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func removerChaveGemini() -> String {
+        do {
+            try cofre.removerChaveGemini()
+            return "Chave removida do Keychain."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func importarChaveDoEnv(_ url: URL) -> String {
+        do {
+            return try cofre.importarDeArquivoEnv(url)
+                ? "Chave importada para o Keychain. O app não precisa mais do .env: você pode apagá-lo."
+                : "O arquivo não tem GEMINI_API_KEY nem GOOGLE_API_KEY."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func testarChaveGemini() async -> String {
+        do {
+            try await TransporteInteractions().testarChave(try cofre.chaveGemini())
+            return "Chave válida: GET /v1beta/models respondeu."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    // MARK: Ajustes ▸ Armazenamento
+
+    func tamanhosDosCaches() -> [(CategoriaDeCache, UInt64)] {
+        caches.tamanhoPorCategoria().sorted { $0.key.rawValue < $1.key.rawValue }.map { ($0.key, $0.value) }
+    }
+
+    func limparCaches() {
+        do { try caches.limparTudo() } catch { mostrar(error) }
+    }
+
+    /// Importa os dados do remix-llm em Python (a pasta `.stems`), só depois da confirmação na view.
+    func importarDadosDoPython(_ pasta: URL, confirmados: [String: Projeto.ID] = [:]) async -> ResultadoDaImportacao? {
+        let importacao = ImportacaoPython(stemsDoPython: pasta, repositorio: repositorio, caches: caches, motor: motor)
+        do {
+            let resultado = try await importacao.importar(confirmados: confirmados)
+            await recarregar()
+            return resultado
+        } catch {
+            mostrar(error)
+            return nil
+        }
+    }
+
+    func mostrar(_ erro: any Error) {
+        mensagem = (erro as? LocalizedError)?.errorDescription ?? String(describing: erro)
+    }
+}

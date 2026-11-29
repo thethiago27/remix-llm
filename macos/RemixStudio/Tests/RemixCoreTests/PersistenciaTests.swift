@@ -499,3 +499,29 @@ struct Property25PersistenciaTests {
         }
     }
 }
+
+@Suite("Atualização atômica do projeto (fila de jobs e telas ao mesmo tempo)")
+struct AtualizacaoDoProjetoTests {
+    @Test("atualizações simultâneas do mesmo projeto não se perdem: cada uma lê e grava sem outra no meio")
+    func semPerda() async throws {
+        let raiz = try pastaTemporariaPersistencia()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let repositorio = RepositorioDeProjetosEmDisco(raiz: raiz)
+        let projeto = try await repositorio.criar(nome: "concorrência")
+        try await withThrowingTaskGroup(of: Void.self) { grupo in
+            for i in 0..<40 {
+                grupo.addTask {
+                    _ = try await repositorio.atualizar(projeto.id) { $0.renders.append(RenderDoProjeto(job: "job\(i)", pasta: "renders/job\(i)", versaoDoPlano: 1)) }
+                }
+            }
+            grupo.addTask { _ = try await repositorio.atualizar(projeto.id) { $0.nome = "renomeado" } }
+            try await grupo.waitForAll()
+        }
+        let salvo = try await repositorio.carregar(projeto.id)
+        #expect(Set(salvo.renders.map(\.job)) == Set((0..<40).map { "job\($0)" }))
+        #expect(salvo.nome == "renomeado")
+        await #expect(throws: ErroDePersistencia.naoEncontrado(UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)) {
+            _ = try await repositorio.atualizar(UUID(uuidString: "00000000-0000-0000-0000-000000000000")!) { $0.nome = "x" }
+        }
+    }
+}

@@ -1,0 +1,117 @@
+import RemixCore
+import SwiftUI
+
+/// Direção: os 6 chips da GUI (preenchem pedido, estilo e BPM), o pedido principal e o prompt extra.
+struct DirecaoView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        @Bindable var estudio = estudio
+        Cartao(titulo: "Direção") {
+            FlowDeChips(chips: ChipDeDirecao.todos) { chip in chip.aplicar(em: &estudio.opcoes) }
+            Text("Pedido principal").font(Tema.legenda).foregroundStyle(.secondary)
+            TextEditor(text: $estudio.opcoes.pedido)
+                .font(.body).frame(minHeight: 60)
+                .scrollContentBackground(.hidden).background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+            TextField("Prompt extra (opcional)", text: $estudio.opcoes.promptExtra, axis: .vertical)
+                .lineLimit(1...4)
+        }
+    }
+}
+
+private struct FlowDeChips: View {
+    let chips: [ChipDeDirecao]
+    let aoEscolher: (ChipDeDirecao) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: Tema.espacoPequeno)], alignment: .leading, spacing: Tema.espacoPequeno) {
+            ForEach(chips) { chip in
+                Button(chip.rotulo) { aoEscolher(chip) }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .help(chip.pedido)
+            }
+        }
+    }
+}
+
+/// Planejador: Automático, Gemini ou Regras; estilo e BPM alvo nas regras; modelo e só os níveis aceitos no Gemini.
+struct PlanejadorView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @State private var temChave = true
+    @State private var outroModelo = ""
+
+    var body: some View {
+        @Bindable var estudio = estudio
+        Cartao(titulo: "Planejador") {
+            Picker("Planejador", selection: $estudio.opcoes.planejador) {
+                Text("Automático").tag(TipoDePlanejador.automatico)
+                Text("Gemini").tag(TipoDePlanejador.gemini)
+                Text("Regras").tag(TipoDePlanejador.regras)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            switch estudio.opcoes.planejador {
+            case .automatico:
+                Text("Usa o Gemini quando há chave em Ajustes ▸ Gemini, senão as regras.").font(Tema.legenda).foregroundStyle(.secondary)
+            case .regras:
+                Picker("Estilo", selection: $estudio.opcoes.estilo) {
+                    ForEach(PlanejadorPorRegras.estilos, id: \.self) { Text($0).tag($0) }
+                }
+                TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
+            case .gemini:
+                if !temChave {
+                    Label(ErroGemini.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange)
+                }
+                modelo
+                nivel
+            }
+        }
+        .task(id: estudio.opcoes.planejador) {
+            // o Keychain só é lido quando o usuário escolhe o Gemini
+            if estudio.opcoes.planejador == .gemini { temChave = estudio.temChaveGemini() }
+        }
+    }
+
+    private var modeloEscolhido: ModeloGemini? { CatalogoGemini.buscar(estudio.opcoes.modelo ?? CatalogoGemini.idPadrao) }
+
+    @ViewBuilder private var modelo: some View {
+        @Bindable var estudio = estudio
+        Picker("Modelo", selection: Binding(
+            get: { modeloEscolhido == nil ? "outro" : (estudio.opcoes.modelo ?? CatalogoGemini.idPadrao) },
+            set: { novo in
+                estudio.opcoes.modelo = novo == "outro" ? (outroModelo.isEmpty ? "gemini-" : outroModelo) : novo
+                if let m = CatalogoGemini.buscar(novo), let n = estudio.opcoes.nivel, !m.aceita(n) { estudio.opcoes.nivel = nil }
+            })) {
+            ForEach(CatalogoGemini.modelos) { Text($0.nome).tag($0.id) }
+            Text("Outro ID gemini-…").tag("outro")
+        }
+        if modeloEscolhido == nil {
+            TextField("ID do modelo (gemini-…)", text: Binding(get: { estudio.opcoes.modelo ?? "" },
+                                                            set: { outroModelo = $0; estudio.opcoes.modelo = $0 }))
+        } else if let descricao = modeloEscolhido?.descricao {
+            Text(descricao).font(Tema.legenda).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var nivel: some View {
+        @Bindable var estudio = estudio
+        Picker("Raciocínio", selection: $estudio.opcoes.nivel) {
+            Text("Padrão do modelo").tag(NivelDeRaciocinio?.none)
+            ForEach(modeloEscolhido?.niveisOferecidos ?? NivelDeRaciocinio.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+        }
+    }
+}
+
+/// Saída: preview parcial, loop de crítica, exportar MIDI (ligado por padrão) e exportar stems.
+struct SaidaView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        @Bindable var estudio = estudio
+        Cartao(titulo: "Saída") {
+            TextField("Preview parcial (ex.: build,drop ou 2,3)", text: $estudio.opcoes.secoes)
+            Toggle("Loop de crítica (LLM)", isOn: $estudio.opcoes.revisar)
+            Toggle("Exportar MIDI", isOn: $estudio.opcoes.exportarMIDI)
+            Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
+        }
+    }
+}

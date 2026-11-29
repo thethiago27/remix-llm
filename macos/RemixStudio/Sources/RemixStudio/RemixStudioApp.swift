@@ -15,14 +15,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct RemixStudioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var store = AppStore()
+    @State private var store: AppStore
+    @State private var estudio: EstudioStore
+
+    init() {
+        let store = AppStore()
+        _store = State(initialValue: store)
+        _estudio = State(initialValue: EstudioStore(motor: store.motor))  // um motor só: um job do motor por vez no app inteiro
+    }
 
     var body: some Scene {
         WindowGroup("Remix Studio") {
-            RaizView()
+            JanelaPrincipalView()
                 .environment(store)
-                .frame(minWidth: 520, minHeight: 320)
+                .environment(estudio)
+                .frame(minWidth: 980, minHeight: 640)
         }
+        .commands { ComandosDoEstudio(estudio: estudio) }
         Window("Teste A/B", id: JanelaAB.id) {
             ABView()
                 .environment(store)
@@ -32,6 +41,7 @@ struct RemixStudioApp: App {
         Settings {
             AjustesView()
                 .environment(store)
+                .environment(estudio)
         }
         .commands { ComandosDeQualidade() }
     }
