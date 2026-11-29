@@ -635,6 +635,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - _Requirements: 50.2_
   - [~] 27.2 Conferência do critério para apagar o Python
     - Conferir os checkpoints 3, 8, 12, 17, 20, 24 e 26, a tabela de 27.1, as referências locais em `.stems/referencias/` e os pesos com hash, a tag `python-referencia` no commit com o Python e as fixtures, as sessões ABX aprovadas (16.5, 19.11 e 25.9) e a linha de base de qualidade em `.stems/referencias/qualidade/`
+    - Conferir também as cópias dos planos sem "sirene" e dos renders do Python deles (`plano_sem_sirene.json` e `python_sem_sirene.wav` de "Guess" e de "Hot & Sexy", da 25.8) em `.stems/referencias/qualidade/sem-sirene-2026-11-29/`, com o `manifesto.json` de SHA-256, e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`; depois da Fase 7, esses renders não podem ser refeitos
     - Relatar ao usuário o que falta; nenhuma remoção começa com item pendente
     - _Requirements: 50.2_
   - [~] 27.3 **Parada para o usuário:** conferência do inventário de capacidades
@@ -642,6 +643,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - _Requirements: 50.2_
   - [~] 27.4 **Parada para o usuário:** cópia de segurança
     - O usuário confirma que `.stems/referencias/` e os pesos ggml (baixados e gerados) têm cópia de segurança, por exemplo no Time Machine
+    - A cópia inclui `.stems/referencias/qualidade/sem-sirene-2026-11-29/` (planos sem "sirene" e renders do Python deles) e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`
     - _Requirements: 50.2_
 
 - [ ] 28. Fase 7 · Remover o Python
