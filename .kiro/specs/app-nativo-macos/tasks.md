@@ -1,5 +1,7 @@
 # Implementation Plan: app-nativo-macos
 
+> **Ordem de execução** (decisão do usuário em 2026-11-29, às 16:50): depois das 25.1 a 25.8 vêm a Q1 e a Q2, sem esperar a 25.9 nem o checkpoint 26; a Fase 7 vem depois da Q2, da 25.9 e do 26; a Q3 a Q5 vêm depois da Fase 7. As seções abaixo ficam na ordem original, porque relatórios citam as linhas; o grafo no fim segue a ordem nova. O design permite, porque "A Fase 7 não espera as fases Q" (D29). Os requisitos não mudam.
+
 ## Overview
 
 O plano segue o "Plano de migração" do design. O motor é C++20 atrás da ABI C `remix_motor.h`; o app, o planejamento e os testes são Swift 6 com Swift Testing e PropertyBased. O C++ é testado pelo Swift, através da ABI. Os comandos rodam em `macos/RemixStudio`: `swift build`, `swift test` e `swift run RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Vendor/` são relativos a essa pasta.
@@ -10,10 +12,8 @@ Ordem das fases:
 2. Fase 5, parte 1: o que depende só da Fase 2 (tela A/B, modelos, validação, schema, regras, crítica, cliente Gemini e persistência). Ela vem antes da Fase 3 porque o ABX da Fase 3 usa a tela A/B e o critério da Fase 3 compara os problemas da crítica.
 3. Fase 3 e Fase 4.
 4. Fase 5, parte 2: pipeline, telas, importação e sessões reais com o Gemini, que precisam do motor. Ela fecha a Fase 5.
-5. Fase 6.
-6. Q1 e Q2, antes da Fase 7, por decisão do usuário de 2026-11-29 (ver as Notes); o design permite, porque "A Fase 7 não espera as fases Q".
-7. Fase 7 (D29).
-8. Q3 a Q5, na ordem das dependências do design.
+5. Fase 6 (25.1 a 25.8), depois a Q1 e a Q2, e então a 25.9, o 26 e a Fase 7 (D29), pela "Ordem de execução" do topo.
+6. Q3 a Q5, na ordem das dependências do design.
 
 Cada tarefa de porta inclui o teste de fidelidade contra as fixtures da Fase 1. A tolerância definitiva de cada primitiva é o maior entre 4 vezes o erro observado e o piso da tabela "Tolerâncias", fixada no manifesto (critério 47.2). Cada Correctness Property tem uma tarefa própria, ao lado do que ela verifica.
 
@@ -986,8 +986,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - Paradas para o usuário: os dois commits e a tag `python-referencia` (1.2 e 2.12), a chave no Keychain (23.2), toda sessão real com o Gemini (23.3, 31.3, 41.1, 41.4 e 43.2), todas as sessões ABX e A/B (16.5, 19.11, 25.9, 31.5, as aprovações de flags da Q2 e da Q3, 41.4 e 43.2), o áudio experimental (41.2), a conferência do inventário e a cópia de segurança (27.3 e 27.4) e cada remoção da Fase 7 (28.1 a 28.4).
 - Os testes de propriedade e de paridade não levam `*`: o design faz deles o critério de saída das fases e a única verdade depois que o Python sair. Só a verificação cruzada com o MusicUnderstanding (19.7), que o design chama de opcional, leva `*`.
 - Para permitir as ondas paralelas, cada módulo do motor registra as próprias primitivas em `diagnostico/<modulo>.cpp`, o cabeçalho da ABI nasce completo na tarefa 5.2 e cada tarefa acrescenta seus métodos da ponte num arquivo `MotorNativo+<Modulo>.swift`.
-- Os checkpoints serializam as fases no grafo. A Fase 5, parte 1, fica logo depois da Fase 2 porque só depende dela (critério 48.7); a Q1 e a Q2 vêm depois da Fase 6 e antes da Fase 7, e a Q3 a Q5 vêm depois da Fase 7, todas respeitando as dependências do design.
-- Ordem nova, decidida pelo usuário em 2026-11-29 às 16:50: a Q1 e a Q2 antes da Fase 7, e a Q3 a Q5 depois dela. O design permite, porque "A Fase 7 não espera as fases Q" (seção "Plano de migração"). Os requisitos não mudam.
+- Os checkpoints serializam as fases no grafo. A Fase 5, parte 1, fica logo depois da Fase 2 porque só depende dela (critério 48.7); a Q1 e a Q2 vêm depois do checkpoint 24 e das 25.1 a 25.8 e antes da Fase 7, e a Q3 a Q5 vêm depois da Fase 7, todas respeitando as dependências do design.
+- Ordem nova, decidida pelo usuário em 2026-11-29 às 16:50: a Q1 e a Q2 antes da Fase 7, e a Q3 a Q5 depois dela. O design permite, porque "A Fase 7 não espera as fases Q" (seção "Plano de migração" e D29). A Q1 e a Q2 não dependem da 25.9 nem do 26: no grafo, a 25.9 e o 26 ficam depois da Q2 só porque a Fase 7 depende deles, e podem fechar antes, assim que o usuário trouxer o ABX da Fase 6. As seções não mudaram de lugar. Os requisitos não mudam.
 - Pontos que o design deixou abertos e como as tarefas os tratam: a crítica entra na Fase 5, parte 1, antes da Fase 3 (10.12); o `rm_medir_audio` nasce só com o LUFS integrado para o preparo do A/B (9.4); o PCG64 ganha uma porta em Swift para o sorteio (9.2); os planos de linha de base de duas músicas e o par da primeira sessão de preferência viram perguntas ao usuário (31.3 e 31.4); o contrato do MIDI com perfil e flags fica para o usuário decidir (36.11).
 
 ## Task Dependency Graph
@@ -1046,29 +1046,29 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     { "id": 48, "tasks": ["25.2", "25.5"] },
     { "id": 49, "tasks": ["25.4", "25.6"] },
     { "id": 50, "tasks": ["25.7", "25.8"] },
-    { "id": 51, "tasks": ["25.9"] },
-    { "id": 52, "tasks": ["26"] },
-    { "id": 53, "tasks": ["30.1", "30.2", "30.5", "31.2", "31.3"] },
-    { "id": 54, "tasks": ["30.3"] },
-    { "id": 55, "tasks": ["30.4", "30.6", "31.1", "31.4"] },
-    { "id": 56, "tasks": ["31.5"] },
-    { "id": 57, "tasks": ["32"] },
-    { "id": 58, "tasks": ["33.1"] },
-    { "id": 59, "tasks": ["33.2", "33.3", "33.4", "33.5", "33.6"] },
-    { "id": 60, "tasks": ["33.7"] },
-    { "id": 61, "tasks": ["33.8", "34.1"] },
-    { "id": 62, "tasks": ["34.2", "34.3"] },
-    { "id": 63, "tasks": ["34.4"] },
-    { "id": 64, "tasks": ["34.5"] },
-    { "id": 65, "tasks": ["34.6"] },
-    { "id": 66, "tasks": ["34.7"] },
-    { "id": 67, "tasks": ["34.8"] },
-    { "id": 68, "tasks": ["34.9"] },
-    { "id": 69, "tasks": ["34.10"] },
-    { "id": 70, "tasks": ["34.11"] },
-    { "id": 71, "tasks": ["34.12"] },
-    { "id": 72, "tasks": ["34.13"] },
-    { "id": 73, "tasks": ["35"] },
+    { "id": 51, "tasks": ["30.1", "30.2", "30.5", "31.2", "31.3"] },
+    { "id": 52, "tasks": ["30.3"] },
+    { "id": 53, "tasks": ["30.4", "30.6", "31.1", "31.4"] },
+    { "id": 54, "tasks": ["31.5"] },
+    { "id": 55, "tasks": ["32"] },
+    { "id": 56, "tasks": ["33.1"] },
+    { "id": 57, "tasks": ["33.2", "33.3", "33.4", "33.5", "33.6"] },
+    { "id": 58, "tasks": ["33.7"] },
+    { "id": 59, "tasks": ["33.8", "34.1"] },
+    { "id": 60, "tasks": ["34.2", "34.3"] },
+    { "id": 61, "tasks": ["34.4"] },
+    { "id": 62, "tasks": ["34.5"] },
+    { "id": 63, "tasks": ["34.6"] },
+    { "id": 64, "tasks": ["34.7"] },
+    { "id": 65, "tasks": ["34.8"] },
+    { "id": 66, "tasks": ["34.9"] },
+    { "id": 67, "tasks": ["34.10"] },
+    { "id": 68, "tasks": ["34.11"] },
+    { "id": 69, "tasks": ["34.12"] },
+    { "id": 70, "tasks": ["34.13"] },
+    { "id": 71, "tasks": ["35"] },
+    { "id": 72, "tasks": ["25.9"] },
+    { "id": 73, "tasks": ["26"] },
     { "id": 74, "tasks": ["27.1", "27.3", "27.4"] },
     { "id": 75, "tasks": ["27.2"] },
     { "id": 76, "tasks": ["28.1"] },

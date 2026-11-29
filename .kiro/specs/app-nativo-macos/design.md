@@ -575,6 +575,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Alternativas: (A) remover depois da Fase 6 e das aprovações por ABX, como no plano original; (B) esperar o fim das fases de qualidade.
 - Escolha: (A). Depois da paridade, o perfil `v1` nativo é a linha de base de qualquer música nova, e as fases de qualidade comparam `v2` com `v1`, sem precisar do Python. As referências e os WAV do Python ficam em `.stems/referencias/`, e a tag `python-referencia` permite recriar a `.venv` pelo `uv.lock` se faltar algum intermediário. Os scripts da triagem de 28/11 entram na captura da Fase 1, para que os números deles fiquem guardados como referência local.
 - Custo: experimentos rápidos em Python, como a triagem de 28/11, deixam de existir sem voltar à tag. Depois da Fase 7, eles são feitos com o motor nativo e as flags.
+- Ordem de execução (decisão do usuário em 2026-11-29, às 16:50): a Q1 e a Q2 vêm antes da Fase 7, logo depois do checkpoint 24 e das tarefas 25.1 a 25.8, sem esperar o checkpoint 26; a Fase 7 vem depois da Q2, da 25.9 e do 26, e a Q3 a Q5 vêm depois dela. A escolha (A) continua valendo para o que a remoção exige; só a posição dela no plano mudou. O `tasks.md` registra a ordem na nota "Ordem de execução" e no grafo de dependências. Os requisitos não mudam.
 
 ## Qualidade: triagem dos remixes atuais
 
