@@ -342,23 +342,23 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 13.4 Teste de propriedade da grade (`Tests/RemixMotorTests/GradeTests.swift`)
     - **Property 6: Grade**
     - **Validates: Requirements 8.1, 8.2**
-  - [~] 13.5 Teste de propriedade dos padrões de 32 passos (`Tests/RemixMotorTests/PadroesTests.swift`)
+  - [x] 13.5 Teste de propriedade dos padrões de 32 passos (`Tests/RemixMotorTests/PadroesTests.swift`)
     - **Property 7: Padrões de 32 passos**
     - **Validates: Requirements 12.5**
-  - [-] 13.6 Efeitos simples e cadeia offline (`Sources/RemixMotor/efeitos/`)
+  - [x] 13.6 Efeitos simples e cadeia offline (`Sources/RemixMotor/efeitos/`)
     - IIR de 1ª ordem, Gain, Distortion (Gain e WaveShaper tanh), Delay (`DelayLine` sem interpolação) e `CadeiaOffline` do `process.h` (blocos de 8.192, reset a cada chamada e compensação de latência)
     - Teste de fidelidade com SNR de 60 dB contra as fixtures de 2.5
     - _Requirements: 10.1, 10.2_
-  - [~] 13.7 Compressor e Reverb (`Sources/RemixMotor/efeitos/compressor.*`, `efeitos/reverb.*`)
+  - [x] 13.7 Compressor e Reverb (`Sources/RemixMotor/efeitos/compressor.*`, `efeitos/reverb.*`)
     - `juce::dsp::Compressor` e `juce::Reverb` do JUCE `ddaa091`, nas cinco configurações de compressor e nos reverbs do vocal, dos sintes e dos chops; teste com SNR de 60 dB
     - _Requirements: 10.1, 10.2_
-  - [~] 13.8 LadderFilter (`Sources/RemixMotor/efeitos/ladder.*`)
+  - [x] 13.8 LadderFilter (`Sources/RemixMotor/efeitos/ladder.*`)
     - Tabela de 128 pontos do tanh, suavização de corte e ressonância, modos LPF24, HPF24 e HPF12 e as varreduras de `_varrer_filtro_com_cauda`; teste com SNR de 60 dB
     - _Requirements: 10.1, 10.2_
-  - [~] 13.9 BrickwallLimiter e Oversampling 4× (`Sources/RemixMotor/efeitos/limiter.*`)
+  - [x] 13.9 BrickwallLimiter e Oversampling 4× (`Sources/RemixMotor/efeitos/limiter.*`)
     - Código do pedalboard com o `Oversampling` 4× por FIR equiripple de meia banda do JUCE; no perfil v1, o true peak só existe aqui
     - _Requirements: 6.5, 10.1, 10.3_
-  - [~] 13.10 Teste de propriedade dos efeitos (`Tests/RemixMotorTests/EfeitosTests.swift`)
+  - [x] 13.10 Teste de propriedade dos efeitos (`Tests/RemixMotorTests/EfeitosTests.swift`)
     - **Property 18: Efeitos**
     - **Validates: Requirements 10.2, 10.3**
 
@@ -420,7 +420,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - **Property 9: MIDI**
     - **Validates: Requirements 15.1, 15.2**
 
-- [ ] 16. Fase 3 · Paridade, cancelamento, audição e ABX
+- [x] 16. Fase 3 · Paridade, cancelamento, audição e ABX
   - [x] 16.1 Teste de propriedade do cancelamento (`Tests/RemixMotorTests/CancelamentoTests.swift`)
     - **Property 26: Cancelamento**
     - Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a análise e a separação à mesma suíte
@@ -436,61 +436,66 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 16.4 Preparar as sessões ABX da Fase 3
     - Uma sessão ABX por música na tela A/B com os pares de 16.3, nos trechos do último build e dos 8 primeiros compassos do drop seguinte, calculados pelos marcos
     - _Requirements: 44.1, 48.3_
-  - [~] 16.5 **Parada para o usuário:** sessões ABX da Fase 3
+  - [x] 16.5 **Parada para o usuário:** sessões ABX da Fase 3
     - O agente pede ao usuário que faça as sessões de 16.4 e espera; não responde ensaios nem simula resultado
     - Com o resumo trazido pelo usuário, anotar no checkpoint o id de cada sessão, os acertos, o número de ensaios e o p; se o ouvinte distinguir, tratar como defeito da porta e investigar, mesmo que o nativo pareça melhor
+    - Resultado anotado em 2026-11-29 (resumo trazido pelo usuário; ids conferidos em `~/Library/Application Support/RemixStudio/AB/`; o agente não respondeu nenhum ensaio):
+      - Guess, sessão `B8B3CE52-378A-4E0B-AF9F-EA1E80D24B06` (semente 20261129, linha de base Python `5be1a1ff214444f2`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência entre repetições 50%, viés de lado nos controles 0%. Não distinguiu (α = 0,05), mas ficou perto do limite (5/6); se a Fase 4 ou outra mudança mexer no render, repetir esta sessão com mais ensaios.
+      - Hot & Sexy, sessão `F8B916E1-D694-454F-9CDC-5E7EAF77B3D1` (semente 20261130, linha de base Python `e1358f4eed6c4985`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência 100%, viés de lado 0,5. Não distinguiu.
     - _Requirements: 44.1, 48.3_
 
-- [~] 17. Checkpoint da Fase 3
+- [x] 17. Checkpoint da Fase 3
   - Critério de saída: na música sintética e em todos os planos de teste, MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU e problemas da crítica iguais; Propriedades 13, 14, 17 e 18 passam; ABX sem distinção nas duas músicas reais, incluindo os planos de 27/11
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Fechado em 2026-11-29: paridade, MIDI, marcos, LUFS (maior diferença 2,6e-6 LU) e crítica iguais nos 8 planos sintéticos e nos 2 jobs reais de 27/11; Propriedades 13, 14, 17 e 18 passam; ABX sem distinção nas duas músicas (16.5: Guess 5/6, p = 0,1094, perto do limite; Hot & Sexy 3/6, p = 0,6562)
   - _Requirements: 48.3_
 
 ### Fase 4: análise nativa
 
-- [ ] 18. Fase 4 · Portas do librosa restantes
-  - [~] 18.1 Batidas e andamento (`Sources/RemixMotor/librosa/beat.*`)
+- [x] 18. Fase 4 · Portas do librosa restantes
+  - [x] 18.1 Batidas e andamento (`Sources/RemixMotor/librosa/beat.*`)
     - `beat_track` (tempo por tempograma com prior log-normal, programação dinâmica e aparo) e `autocorrelate`; teste com BPM a até 0,1% e batidas iguais às da referência
     - _Requirements: 7.1_
-  - [~] 18.2 CQT, croma e afinação (`Sources/RemixMotor/librosa/cqt.*`)
+  - [x] 18.2 CQT, croma e afinação (`Sources/RemixMotor/librosa/cqt.*`)
     - `vqt`, `cqt` e `chroma_cqt` (filtros, `sparsify_rows` com quantil 0,01 e decimação por oitava com soxr), `estimate_tuning`, `piptrack` e `pitch_tuning`; teste com erro relativo de até 1e-3 por quadro
     - _Requirements: 7.1_
-  - [~] 18.3 MFCC e HPSS (`Sources/RemixMotor/librosa/espectral.*`)
+  - [x] 18.3 MFCC e HPSS (`Sources/RemixMotor/librosa/espectral.*`)
     - `mfcc` (DCT-II ortonormal sobre o mel de 14.5) e `effects.harmonic` (HPSS com máscara suave e mediana de 31 pontos); teste com 1e-4 por quadro no MFCC e 1e-3 no HPSS
     - _Requirements: 7.1_
 
 - [ ] 19. Fase 4 · Análise nativa
-  - [~] 19.1 Grade de compassos (`Sources/RemixMotor/analise/grade.*`)
+  - [x] 19.1 Grade de compassos (`Sources/RemixMotor/analise/grade.*`)
     - Etapas "batidas" e "grade" do Algoritmo 7: BPM pelo compasso (75 a 185), teste de andamento estável, ataques, pente de semicolcheias e o "1", com o `Rastro` de diagnóstico
     - _Requirements: 7.1_
-  - [~] 19.2 Features, energia, vocal e seções (`Sources/RemixMotor/analise/secoes.*`)
+  - [x] 19.2 Features, energia, vocal e seções (`Sources/RemixMotor/analise/secoes.*`)
     - Croma e MFCC por compasso, energia em dB, presença vocal, segmentação por novidade (nitidez, limiar e deslocamentos) e rótulos A, B, …, Z, AA, AB
     - _Requirements: 7.1_
-  - [~] 19.3 Baixo, acordes e tom (`Sources/RemixMotor/analise/harmonia.*`)
+  - [x] 19.3 Baixo, acordes e tom (`Sources/RemixMotor/analise/harmonia.*`)
     - HPSS da base e dos acordes reaproveitado quando são o mesmo arquivo, notas do baixo (croma a partir de Mi1), acordes com `MARGEM_DA_TERCA` de 0,03 e tom por Krumhansl-Kessler; mensagens de `AnaliseError` iguais às do Python
     - _Requirements: 7.1, 7.5_
-  - [~] 19.4 `rm_analisar` e `rm_harmonia_do_instrumental` (`Sources/RemixMotor/ponte/analise.cpp`, `Sources/RemixCore/Motor/MotorNativo+Analise.swift`)
+  - [x] 19.4 `rm_analisar` e `rm_harmonia_do_instrumental` (`Sources/RemixMotor/ponte/analise.cpp`, `Sources/RemixCore/Motor/MotorNativo+Analise.swift`)
     - Entrada convertida para 22.050 Hz mono, JSON do Modelo 1 igual byte a byte para a mesma entrada, ponto de cancelamento por etapa e HPSS do instrumental com margem 4 por canal; `MotorNativo.analisar` e `harmoniaDoInstrumental`
     - Acrescentar a análise à suíte da Propriedade 26 (tarefa 16.1)
     - _Requirements: 7.2, 7.5, 7.6, 28.4, 28.5_
-  - [~] 19.5 Comparação em cascata (`Tests/RemixMotorTests/CascataDaAnaliseTests.swift`)
+  - [x] 19.5 Comparação em cascata (`Tests/RemixMotorTests/CascataDaAnaliseTests.swift`)
     - Compara o `Rastro` com as referências etapa por etapa e aponta a primeira que sai da tolerância; `empates.json` com música, compasso, etapa, valores e limiar, aceitando os dois resultados só nos casos registrados
     - Se uma divergência pedir mudança de limiar, parar e seguir o critério 47.5: entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior e aprovação do usuário por audição
     - _Requirements: 7.3, 7.4, 47.3, 47.4, 47.5_
-  - [~] 19.6 Teste de propriedade da análise (`Tests/RemixMotorTests/AnaliseTests.swift`)
+  - [x] 19.6 Teste de propriedade da análise (`Tests/RemixMotorTests/AnaliseTests.swift`)
     - **Property 19: Análise**
     - **Validates: Requirements 7.2, 7.3, 7.5**
-  - [~] 19.7 Verificação cruzada opcional com o MusicUnderstanding (`Tests/RemixMotorTests/VerificacaoCruzadaTests.swift`)
+  - [x] 19.7 Verificação cruzada opcional com o MusicUnderstanding (`Tests/RemixMotorTests/VerificacaoCruzadaTests.swift`)
     - Comparar BPM e inícios de compasso das músicas reais com o framework MusicUnderstanding do macOS 27, só como informação (D14)
     - _Requirements: 7.4_
-  - [~] 19.8 Cache da análise (`Sources/RemixCore/Persistencia/CacheDeAnalise.swift`)
+  - [x] 19.8 Cache da análise (`Sources/RemixCore/Persistencia/CacheDeAnalise.swift`)
     - `assinaturaDaAnalise` ("nativo-v1" mais nome, tamanho, 64 KiB iniciais e 64 KiB finais de mix, vocal, base e harmonia) e `~/Library/Caches/RemixStudio/analises/<stem>_<assinatura>.json`, gravado em temporário e renomeado; análises do Python nunca reaproveitadas
     - _Requirements: 32.3, 34.6_
-  - [~] 19.9 Render com a análise nativa e medição (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`, `MedicaoTests.swift`)
+  - [x] 19.9 Render com a análise nativa e medição (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`, `MedicaoTests.swift`)
     - Rodar os testes de paridade de 16.2 com a análise nativa no lugar da do Python e estender `REMIX_AUDICAO` e `REMIX_MEDIR` à análise
     - _Requirements: 48.4, 52.1_
-  - [~] 19.10 Preparar as sessões ABX da Fase 4
+  - [x] 19.10 Preparar as sessões ABX da Fase 4
     - Render do Python contra o render nativo `v1` com análise nativa, nas duas músicas reais da Fase 3 e nos mesmos trechos
+    - Preparadas em 2026-11-29 (`REMIX_AUDICAO=1 swift test --filter AudicaoTests/prepararAudicaoDaFase4`), resumo em `~/Library/Caches/RemixStudio/audicao/sessoes-fase4.json`: Guess `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, build 80–88 s, drop 88–104 s) e Hot & Sexy `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, build 16–32 s, drop 32–48 s); 8 ensaios cada, nenhum respondido
     - _Requirements: 44.1, 48.4_
   - [~] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
     - Mesmo procedimento de 16.5: o agente espera o usuário fazer as sessões, não simula resultado e anota o resumo trazido por ele

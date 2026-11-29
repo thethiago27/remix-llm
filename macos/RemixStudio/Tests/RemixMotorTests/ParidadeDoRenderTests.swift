@@ -10,10 +10,21 @@ import Testing
 /// Diferença máxima aceita entre o LUFS do nativo e o do Python por seção e por bus.
 private let toleranciaDeLUFS = (try? Referencias.toleranciaDefinitiva("render")) ?? 0.2  // fixada no manifesto (critério 47.2)
 
-private func conferirLUFS(_ obtido: Double?, _ esperado: JSONValor?, _ rotulo: String, maior: inout Double) {
+/// Os casos de `analise/empates.json` com `"etapa": "render"`: rótulo (`"<seção>: bus <nome>"` ou `"critica"`) aceito para a música.
+private func empatesDoRender(_ musica: String) throws -> Set<String> {
+    let url = Referencias.versionada("analise/empates.json")
+    let itens = (try lerJSONExato(url) as? [String: Any])?["empates"] as? [[String: Any]] ?? []
+    return Set(itens.filter { $0["musica"] as? String == musica && $0["etapa"] as? String == "render" }.compactMap { $0["rotulo"] as? String })
+}
+
+private func conferirLUFS(_ obtido: Double?, _ esperado: JSONValor?, _ rotulo: String, maior: inout Double, aceitos: Set<String> = [], chave: String = "") {
     switch (obtido, esperado?.comoDoublePython) {
     case (nil, nil): return
     case (let a?, let b?):
+        if abs(a - b) > toleranciaDeLUFS, aceitos.contains(chave) {
+            print("EMPATE REGISTRADO \(rotulo): nativo \(a) contra Python \(b) (diferença \(abs(a - b)) LU)")
+            return
+        }
         maior = max(maior, abs(a - b))
         #expect(abs(a - b) <= toleranciaDeLUFS, "\(rotulo): nativo \(a) contra Python \(b)")
     default:
@@ -22,7 +33,8 @@ private func conferirLUFS(_ obtido: Double?, _ esperado: JSONValor?, _ rotulo: S
 }
 
 /// Renderiza o plano do resumo e confere tudo o que o design exige contra o que o Python gravou.
-private func conferirRender(_ resumo: ResumoDoRenderDePython, nome: String, motor: MotorNativo, analise: Analise, stems: StemsDoRender) async throws -> ResultadoDoRender {
+private func conferirRender(_ resumo: ResumoDoRenderDePython, nome: String, motor: MotorNativo, analise: Analise, stems: StemsDoRender,
+                            analiseNativa: Bool = false, aceitos: Set<String> = []) async throws -> ResultadoDoRender {
         let plano = try MusicaSinteticaDeRender.plano(resumo.plano)
         let todosOsBuses = ["baixo", "bateria", "chops", "fx", "harmonia", "sintes", "vocal"]
         let r = try await motor.renderizar(analise: analise, plano: plano, stems: stems,
@@ -38,7 +50,11 @@ private func conferirRender(_ resumo: ResumoDoRenderDePython, nome: String, moto
         for (obtido, esperado) in zip(r.marcos, marcosEsperados) {
             let e = try #require(esperado.objeto)
             #expect(obtido.nome == e["nome"]?.texto && obtido.compassos == Int(e["compassos"]?.comoDoublePython ?? -1))
-            #expect(obtido.inicioS == e["inicio_s"]?.comoDoublePython, "\(nome): marco \(obtido.nome)")
+            if analiseNativa {  // os inícios de compasso da análise nativa diferem do Python em até 1 ms (Property 19)
+                #expect(abs(obtido.inicioS - (e["inicio_s"]?.comoDoublePython ?? .infinity)) <= 0.001, "\(nome): marco \(obtido.nome)")
+            } else {
+                #expect(obtido.inicioS == e["inicio_s"]?.comoDoublePython, "\(nome): marco \(obtido.nome)")
+            }
             #expect(obtido.fonte == e["fonte"]?.texto && obtido.vocal == e["vocal"]?.texto)
         }
         #expect(r.nomesDosBuses == (resumo.json["buses"]?.lista ?? []).compactMap(\.texto), "\(nome): buses")
@@ -67,10 +83,12 @@ private func conferirRender(_ resumo: ResumoDoRenderDePython, nome: String, moto
             let s = try #require(esperado.objeto)
             let a = Int(s["inicio_amostra"]?.comoDoublePython ?? 0), b = Int(s["fim_amostra"]?.comoDoublePython ?? 0)
             let titulo = "\(nome)/\(s["nome"]?.texto ?? "?")"
-            conferirLUFS(try await lufsDoTrecho(r.master, de: a, ate: b, motor: motor), s["lufs_mix"], "\(titulo): mix", maior: &maior)
+            conferirLUFS(try await lufsDoTrecho(r.master, de: a, ate: b, motor: motor), s["lufs_mix"], "\(titulo): mix", maior: &maior,
+                         aceitos: aceitos, chave: "\(s["nome"]?.texto ?? "?"): mix")
             for (bus, valor) in try #require(s["lufs_por_bus"]?.objeto).pares {
                 let audio = try #require(r.buses[bus])
-                conferirLUFS(try await lufsDoTrecho(audio, de: a, ate: b, motor: motor), valor, "\(titulo): bus \(bus)", maior: &maior)
+                conferirLUFS(try await lufsDoTrecho(audio, de: a, ate: b, motor: motor), valor, "\(titulo): bus \(bus)", maior: &maior,
+                             aceitos: aceitos, chave: "\(s["nome"]?.texto ?? "?"): bus \(bus)")
             }
         }
 
@@ -78,7 +96,13 @@ private func conferirRender(_ resumo: ResumoDoRenderDePython, nome: String, moto
         let metricas = try #require(r.metricas)
         let relatorio = julgarCritica(metricas, plano: plano, analise: analise)
         let criticaEsperada = try #require(resumo.json["critica"]?.objeto)
-        #expect(relatorio.problemas == (criticaEsperada["problemas"]?.lista ?? []).compactMap(\.texto), "\(nome): problemas da crítica")
+        let problemasDoPython = (criticaEsperada["problemas"]?.lista ?? []).compactMap(\.texto)
+        if relatorio.problemas != problemasDoPython, aceitos.contains("critica") {
+            print("EMPATE REGISTRADO \(nome): crítica nativa \(relatorio.problemas) contra Python \(problemasDoPython)")
+            #expect(relatorio.problemas.count == problemasDoPython.count, "\(nome): a crítica precisa ter os mesmos problemas, só com números diferentes")
+        } else {
+            #expect(relatorio.problemas == problemasDoPython, "\(nome): problemas da crítica")
+        }
         #expect(relatorio.ok == (resumo.json["critica_ok"] == .booleano(true)))
 
         // o hash do master não é exigido (vale a tolerância acima), mas o teste registra se a porta ficou bit a bit: `base.sha256_array`
@@ -96,6 +120,14 @@ struct ParidadeDoRenderTests {
     func renderDoPlano(nome: String) async throws {
         let musica = try await MusicaSinteticaDeRender.criar()
         _ = try await conferirRender(try ResumoDoRenderDePython(nome), nome: nome, motor: musica.motor, analise: musica.analise, stems: musica.stems)
+    }
+
+    @Test("os mesmos planos com a análise NATIVA no lugar da do Python (tarefa 19.9): os critérios da Fase 3 continuam valendo", arguments: ResumoDoRenderDePython.nomes)
+    func renderDoPlanoComAnaliseNativa(nome: String) async throws {
+        let musica = try await MusicaSinteticaDeRender.criar()
+        let nativa = try await musica.motor.analisar(try await VarianteDeAnalise.completa.entrada(musica.motor))
+        _ = try await conferirRender(try ResumoDoRenderDePython(nome), nome: "\(nome) (análise nativa)", motor: musica.motor, analise: nativa, stems: musica.stems,
+                                     analiseNativa: true)
     }
 }
 
@@ -157,5 +189,17 @@ struct ParidadeDoRenderComMusicasReaisTests {
             }
         }
         print("PARIDADE job \(musica.job): SNR do master nativo contra o WAV do Python \(ruido == 0 ? Double.infinity : 10 * log10(sinal / ruido)) dB, maior diferença \(maior)")
+    }
+
+    @Test("os jobs de 27/11 com a análise NATIVA no lugar da do Python (tarefa 19.9): LUFS por seção e por bus, crítica e marcos", arguments: MusicaReal.todas.map(\.chave))
+    func jobComAnaliseNativa(chave: String) async throws {
+        let musica = try #require(MusicaReal.todas.first { $0.chave == chave })
+        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 2048)
+        let (_, plano, stems) = try await musica.carregar(motor: motor)
+        let nativa = try await motor.analisar(try await musica.entradaDaAnalise(motor))
+        var resumo = try ResumoDoRenderDePython("job_\(musica.job)", url: Referencias.local("\(chave)/render/job_\(musica.job).json"))
+        resumo = ResumoDoRenderDePython(nome: resumo.nome, json: resumo.json, plano: plano)
+        _ = try await conferirRender(resumo, nome: "job \(musica.job) (análise nativa)", motor: motor, analise: nativa, stems: stems, analiseNativa: true,
+                                     aceitos: try empatesDoRender("\(chave)-analise-nativa"))
     }
 }

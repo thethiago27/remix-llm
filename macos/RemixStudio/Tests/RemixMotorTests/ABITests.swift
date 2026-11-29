@@ -72,12 +72,12 @@ struct ABITests {
 
     @Test("função de fase futura devolve RM_ERRO_INTERNO com a mensagem 'não implementado'")
     func erroComMensagem() {
-        // rm_analisar segue como stub até a tarefa 19.4; quando ela chegar, troque por outra função ainda não implementada
+        // rm_detalhar_analise segue como stub até a Fase 8; quando ela chegar, troque por outra função ainda não implementada
         var erro: OpaquePointer?
         var saida: OpaquePointer?
-        let status = rm_analisar(nil, nil, nil, &saida, &erro)
+        let status = rm_detalhar_analise(nil, nil, nil, nil, &saida, &erro)
         #expect(status == RM_ERRO_INTERNO)
-        #expect(consumir(erro).contains("não implementado: rm_analisar"))
+        #expect(consumir(erro).contains("não implementado: rm_detalhar_analise"))
     }
 
     @Test("primitiva desconhecida e JSON inválido viram RM_ERRO_ENTRADA com mensagem")

@@ -72,6 +72,9 @@ typedef struct RMEntradaAnalise {
 } RMEntradaAnalise;
 RMStatus rm_analisar(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                      RMTexto **analise_json, RMTexto **erro) RM_NOEXCEPT;
+// Só para os testes de fidelidade: a mesma análise, mais o Rastro de diagnóstico {"escalares": {...}, "series": {nome: [...]}} (Algoritmo 7).
+RMStatus rm_analisar_diagnostico(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
+                                 RMTexto **analise_json, RMTexto **rastro_json, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_harmonia_do_instrumental(RMMotor *motor, RMJob *job, const RMAudio *instrumental,
                                      RMAudio **harmonia, RMTexto **erro) RM_NOEXCEPT;  // HPSS com margem 4 por canal
 

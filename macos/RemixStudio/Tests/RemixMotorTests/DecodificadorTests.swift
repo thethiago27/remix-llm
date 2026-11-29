@@ -131,7 +131,7 @@ struct DecodificadorMP3Tests {
             let (lag, correlacao) = melhorDeslocamento(avf: avfMono, sndfile: sndMono)
             print("R2 \(musica): amostras AVFoundation \(audio.amostras) contra libsndfile \(esperadas) (diferença \(audio.amostras - esperadas)); deslocamento do início \(lag) amostras, correlação \(correlacao)")
             #expect(correlacao > 0.99, "\(musica): correlação \(correlacao) com deslocamento \(lag)")
-            #expect(lag == -529, "\(musica): o deslocamento medido em 28/11/2026 é de -529 amostras (atraso do decodificador MP3 do AVFoundation)")
+            #expect(lag == 0, "\(musica): o MP3 decodificado precisa ficar alinhado com o libsndfile (o AVFoundation sozinho deslocava -529 amostras)")
             #expect(abs(audio.amostras - esperadas) <= 4800, "\(musica): \(audio.amostras) contra \(esperadas)")
             comparados += 1
         }

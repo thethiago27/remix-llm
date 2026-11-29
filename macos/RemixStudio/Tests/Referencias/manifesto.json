@@ -184,6 +184,46 @@
         "definitiva": 0.2,
         "cobertura": "8 planos de teste na música sintética (render/sintetica/*.json) e, em local, os planos dos jobs 5be1a1ff214444f2 (Guess) e e1358f4eed6c4985 (Hot & Sexy)",
         "observacao": "comprimentos, fim musical, marcos, buses e problemas da crítica saem iguais; o MIDI sai com bytes iguais. Nos jobs reais o master nativo fica a 121,8 e 123,7 dB de SNR do remix_captura.wav (PCM_24) do Python"
+      },
+      "beat": {
+        "tarefa": "18.1",
+        "comparacao": "BPM: erro relativo; batidas: diferença absoluta em segundos; autocorrelação: erro relativo máximo",
+        "piso": 0.001,
+        "erro_observado": 2.7e-07,
+        "definitiva": 0.001,
+        "cobertura": "autocorrelate, tempo e beat_track (com e sem bpm) sobre o sinal sintético de librosa_fase4; batidas iguais quadro a quadro"
+      },
+      "cqt_croma": {
+        "tarefa": "18.2",
+        "comparacao": "erro relativo por quadro (maior |diferença| dividido pelo maior |valor| do quadro), float32",
+        "piso": 0.001,
+        "erro_observado": 5.5e-07,
+        "definitiva": 0.001,
+        "cobertura": "cqt (60 bins, hop 128), chroma_cqt (padrão, hop 128, C2/5 oitavas, E1/3 oitavas/24 bins sem normalização), estimate_tuning, pitch_tuning e piptrack (mesmos picos)"
+      },
+      "mfcc": {
+        "tarefa": "18.3",
+        "comparacao": "erro relativo por quadro, float32",
+        "piso": 0.0001,
+        "erro_observado": 4e-07,
+        "definitiva": 0.0001,
+        "cobertura": "mfcc com 13 coeficientes"
+      },
+      "hpss": {
+        "tarefa": "18.3",
+        "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor|), float32",
+        "piso": 0.001,
+        "erro_observado": 3.5e-07,
+        "definitiva": 0.001,
+        "cobertura": "effects.harmonic com margens 1, 3 e 4 (3 s do sinal sintético)"
+      },
+      "analise": {
+        "tarefa": "19.5",
+        "comparacao": "cascata etapa por etapa; saídas discretas iguais; inícios de compasso a 1 ms",
+        "piso": 0.001,
+        "erro_observado": 0.0,
+        "definitiva": 0.001,
+        "cobertura": "as três variantes sintéticas (completa, instrumental, so-mix); empates registrados em analise/empates.json"
       }
     }
   },
@@ -207,7 +247,7 @@
     "arquivos": {}
   },
   "orcamento": {
-    "total_bytes": 23280208,
+    "total_bytes": 24831070,
     "maior_arquivo": "efeitos_saidas.npy",
     "maior_bytes": 1428968,
     "limite_arquivo": 2097152,
@@ -5240,6 +5280,308 @@
         65,
         2
       ]
+    },
+    "librosa_fase4/autocorrelacao.npy": {
+      "sha256": "e6a0f0397c7b947f1df6e21ed4774d011a031e253a0c9677b84e8b27fc5f8f8c",
+      "bytes": 2196,
+      "origem": "librosa.autocorrelate do envelope de ataques (hop 256) centrado",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "batidas em segundos (BPM a 0,1%)",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        517
+      ]
+    },
+    "librosa_fase4/batidas.npy": {
+      "sha256": "5119a10eab3560c5157cb6f21dfda460aa666186ed0ee442d31c2f0321206ad6",
+      "bytes": 208,
+      "origem": "librosa.beat.beat_track(y, sr, units='time')",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "batidas em segundos (BPM a 0,1%)",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        10
+      ]
+    },
+    "librosa_fase4/batidas_bpm.npy": {
+      "sha256": "5119a10eab3560c5157cb6f21dfda460aa666186ed0ee442d31c2f0321206ad6",
+      "bytes": 208,
+      "origem": "librosa.beat.beat_track(y, sr, bpm=121, units='time')",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "batidas em segundos (BPM a 0,1%)",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        10
+      ]
+    },
+    "librosa_fase4/chroma_cqt.npy": {
+      "sha256": "13ce2cbeead0a3025f63d71076e58f81f1f1363b64b91bfec3f8d358bec8cd61",
+      "bytes": 12560,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        259
+      ]
+    },
+    "librosa_fase4/chroma_cqt_acordes.npy": {
+      "sha256": "fb8128e8b1894a2d558d776c38d94846ac8522d48dc4eef0fb6968f2f57b67bf",
+      "bytes": 12560,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        259
+      ]
+    },
+    "librosa_fase4/chroma_cqt_baixo.npy": {
+      "sha256": "959b9d7cb80dd11ceea6d67a111727d20421c652ab811f3478ba670086be5b7e",
+      "bytes": 12560,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        259
+      ]
+    },
+    "librosa_fase4/chroma_cqt_hop128.npy": {
+      "sha256": "236aaf8fd2ebbb08a91e51fe9c37f4ab7f79e63442338131387c87e99cc69b1e",
+      "bytes": 49760,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        12,
+        1034
+      ]
+    },
+    "librosa_fase4/cqt_abs.npy": {
+      "sha256": "600a361d685793a64bb2b9bfe9315c4d3e05ecdc24cb265a88f26b9a77f2a3f0",
+      "bytes": 248288,
+      "origem": "np.abs(librosa.cqt(y, hop_length=128, fmin=C2, n_bins=60, tuning=0))",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        60,
+        1034
+      ]
+    },
+    "librosa_fase4/harmonic_m1.npy": {
+      "sha256": "9287fca355fddc0fde0c570d6cdfc80b59dbe5a4bf280f646280e2b2d386dc7c",
+      "bytes": 264728,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        66150
+      ]
+    },
+    "librosa_fase4/harmonic_m3.npy": {
+      "sha256": "2426d854123ab32d78637fbee1adbc3574d7d9bb5ce28675d68b6932f9a85dd6",
+      "bytes": 264728,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        66150
+      ]
+    },
+    "librosa_fase4/harmonic_m4.npy": {
+      "sha256": "4986f0aa4e2fb5906731759e2d3914a89996eb1efc9c66c7cd1dd215fa81f388",
+      "bytes": 264728,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        66150
+      ]
+    },
+    "librosa_fase4/meta.json": {
+      "sha256": "35e476e2a4681f27aad0509a93b6001109b604b5ec98eaaf2e80ad05998cc21b",
+      "bytes": 924,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true
+    },
+    "librosa_fase4/mfcc.npy": {
+      "sha256": "6de45345f7e659844f859836a205f554a34ce0732f3460dd51b3db7f01165f4d",
+      "bytes": 13596,
+      "origem": "librosa.feature.mfcc(y, sr, n_mfcc=13)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        13,
+        259
+      ]
+    },
+    "librosa_fase4/onset_mediana.npy": {
+      "sha256": "1aaa66369c2903c91ad5776cd3c2ada4dd3a60f42fd7131720edb8da207fa3dc",
+      "bytes": 1164,
+      "origem": "librosa.onset.onset_strength(y, sr, aggregate=np.median)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "discretas",
+        "comparacao": "batidas em segundos (BPM a 0,1%)",
+        "meta": 1e-09
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        259
+      ]
+    },
+    "librosa_fase4/piptrack_indices.npy": {
+      "sha256": "e0782bd2ac697e93395c312e175ac0513ddfb053cd9bfc5f8651341bb06056ec",
+      "bytes": 5604,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<i4",
+      "forma": [
+        1369
+      ]
+    },
+    "librosa_fase4/piptrack_mag.npy": {
+      "sha256": "3df10b51ceda05ecb25a3621a799e3d422aae8b0cb374666c2d4e90aee2866fe",
+      "bytes": 5604,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1369
+      ]
+    },
+    "librosa_fase4/piptrack_pitch.npy": {
+      "sha256": "2eb8aa93da041d05f18b2cf1471ed1448fe35e5526363fb6bb5b0a4d32d48911",
+      "bytes": 5604,
+      "origem": "librosa 0.11.0 sobre o sinal sintético (scripts/captura/librosa_fase4.py)",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (CQT, croma, HPSS)",
+        "meta": 0.001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1369
+      ]
+    },
+    "librosa_fase4/sinal.npy": {
+      "sha256": "47d4b766897dca7ae319fa40aa24107e6474114ada83b695d50c48812d1ec799",
+      "bytes": 529328,
+      "origem": "sinal sintético determinístico (scripts/captura/librosa_fase4.py), 22.050 Hz, float32",
+      "grupo": "librosa_fase4",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        132300
+      ]
+    },
+    "analise/empates.json": {
+      "sha256": "25978cfa518b306a8696b75c5907f2adb8f5270beb83bfe481ec2015a87507b3",
+      "bytes": 4520,
+      "origem": "empates registrados da cascata da análise (tarefa 19.5)",
+      "grupo": "analise",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "erro relativo por quadro (STFT, mel, onset, MFCC)",
+        "meta": 0.0001
+      },
+      "versionado": true
     }
   }
 }

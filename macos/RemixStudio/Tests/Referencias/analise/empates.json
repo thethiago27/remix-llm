@@ -1,0 +1,133 @@
+{
+  "descricao": "Empates registrados da cascata da análise (tarefa 19.5, critério 47.4). Só estes casos aceitam os dois resultados; qualquer outro desvio reprova o teste. Nenhum limiar foi mudado por causa deles (ver docs/decisoes-limiares.md).",
+  "causa_comum": "Os últimos ~1,2 s da música sintética (quadros 4633 em diante a 22.050 Hz, hop 512) são o fim do ISTFT do HPSS: o sinal ali é zero ou quase zero e a janela longa do CQT só enxerga o resto da música pela borda da Hann, com peso próximo de 1e-6. Nesses quadros o croma normalizado depende do ruído de arredondamento float32 do HPSS e da FFT (vDSP no nativo, pocketfft no NumPy), que não é reproduzível bit a bit. O último compasso (52) soma esses quadros.",
+  "empates": [
+    {
+      "musica": "sintetica-completa",
+      "compasso": 52,
+      "etapa": "acordes",
+      "valores": {
+        "nativo": [
+          7,
+          "maior"
+        ],
+        "python": [
+          11,
+          "menor"
+        ],
+        "diferenca_maxima_do_croma_por_compasso": 0.1633
+      },
+      "limiar": {
+        "croma_por_compasso_absoluto": 0.01
+      }
+    },
+    {
+      "musica": "sintetica-completa",
+      "compasso": null,
+      "etapa": "tonalidade",
+      "valores": {
+        "diferenca_maxima_das_correlacoes": 0.0044,
+        "tom_nativo": "Dó maior",
+        "tom_python": "Dó maior"
+      },
+      "limiar": {
+        "correlacao_absoluta": 0.001
+      }
+    },
+    {
+      "musica": "sintetica-so-mix",
+      "compasso": 52,
+      "etapa": "acordes",
+      "valores": {
+        "nativo": [
+          11,
+          "menor"
+        ],
+        "python": [
+          11,
+          "menor"
+        ],
+        "diferenca_maxima_do_croma_por_compasso": 0.1239
+      },
+      "limiar": {
+        "croma_por_compasso_absoluto": 0.01
+      }
+    },
+    {
+      "musica": "sintetica-so-mix",
+      "compasso": null,
+      "etapa": "tonalidade",
+      "valores": {
+        "diferenca_maxima_das_correlacoes": 0.0037
+      },
+      "limiar": {
+        "correlacao_absoluta": 0.001
+      }
+    },
+    {
+      "musica": "sintetica-instrumental",
+      "compasso": 52,
+      "etapa": "acordes",
+      "valores": {
+        "diferenca_maxima_do_croma_por_compasso": 0.0994
+      },
+      "limiar": {
+        "croma_por_compasso_absoluto": 0.01
+      }
+    },
+    {
+      "musica": "sintetica-instrumental",
+      "compasso": null,
+      "etapa": "tonalidade",
+      "valores": {
+        "diferenca_maxima_das_correlacoes": 0.007
+      },
+      "limiar": {
+        "correlacao_absoluta": 0.001
+      }
+    },
+    {
+      "musica": "guess-analise-nativa",
+      "compasso": null,
+      "etapa": "render",
+      "rotulo": "intro: bus vocal",
+      "valores": {
+        "nativo": -33.248143752300855,
+        "python": -32.52095100972828,
+        "diferenca_lu": 0.727
+      },
+      "limiar": {
+        "lufs_por_secao_e_bus": 0.2
+      }
+    },
+    {
+      "musica": "guess-analise-nativa",
+      "compasso": null,
+      "etapa": "render",
+      "rotulo": "verso: bus chops",
+      "valores": {
+        "nativo": -31.970200701704076,
+        "python": -32.37372871372839,
+        "diferenca_lu": 0.404
+      },
+      "limiar": {
+        "lufs_por_secao_e_bus": 0.2
+      }
+    },
+    {
+      "musica": "guess-analise-nativa",
+      "compasso": null,
+      "etapa": "render",
+      "rotulo": "critica",
+      "valores": {
+        "nativo": "Dinâmica fraca: o drop (-8.6 LUFS) não está mais forte que o break (-9.0 LUFS).",
+        "python": "Dinâmica fraca: o drop (-8.6 LUFS) não está mais forte que o break (-8.9 LUFS).",
+        "observacao": "os mesmos dois problemas, só o número do break muda no arredondamento"
+      },
+      "limiar": {
+        "lufs_por_secao_e_bus": 0.2
+      }
+    }
+  ],
+  "empates_do_render_com_analise_nativa_causa": "A entrada difere: o Python decodificou o MP3 de Guess com o libsndfile/mpg123, que avisou 'dequantization failed' num quadro, e o nativo decodifica com o AVFoundation (SNR de 64 dB entre os dois sinais a 22.050 Hz nos 10 s iniciais; 85 dB em Hot & Sexy). A análise nativa de Guess concorda em tudo o que é discreto (compassos, seções, acordes, baixo e tom iguais), mas os inícios de compasso diferem 0,20 a 0,24 ms, porque um ataque (índice 102, 21,66 s) vira outro no pente. Renderizar o plano do job com esses inícios desloca os cortes do vocal e dos chops em ~9 amostras, e duas medidas de seção passam de 0,2 LU. Com a análise do Python, o mesmo render bate a 2,6e-6 LU (Fase 3)."
+}

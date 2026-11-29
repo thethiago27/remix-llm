@@ -73,6 +73,50 @@ struct AudicaoTests {
         try dados.write(to: Self.pastaDeAudicao.appending(path: "sessoes.json"), options: .atomic)
     }
 
+    // Tarefas 19.9 e 19.10: o render do Python contra o render nativo `v1` com a análise NATIVA, nas duas músicas reais e nos mesmos trechos da Fase 3
+    // (último build e 8 primeiros compassos do drop seguinte, pelos marcos). O Python fica na linha de base do job; o candidato é o nativo com a análise
+    // nativa de cada música. Grava `nativo_v1_analise_nativa.wav` e `analise_nativa.json` ao lado dos arquivos da Fase 3 e as sessões no `sessoes-fase4.json`.
+    @Test("grava o render nativo v1 com a análise nativa e prepara uma sessão ABX por música (Fase 4)")
+    func prepararAudicaoDaFase4() async throws {
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
+        let armazem = ArmazemAB()
+        var resumo: [[String: String]] = []
+        for musica in MusicaReal.todas {
+            let (_, planoJSON, stems) = try await musica.carregar(motor: motor)
+            let plano = try Plano(json: planoJSON)
+            let nativa = try await motor.analisar(try await musica.entradaDaAnalise(motor))
+            let r = try await motor.renderizar(analise: nativa, plano: plano, stems: stems)
+
+            let pasta = Self.pastaDeAudicao.appending(path: musica.chave, directoryHint: .isDirectory)
+            let fm = FileManager.default
+            try fm.createDirectory(at: pasta, withIntermediateDirectories: true)
+            let nativo = pasta.appending(path: "nativo_v1_analise_nativa.wav"), python = pasta.appending(path: "python.wav")
+            try await motor.gravarWAV(r.master, em: nativo, bits: 24)
+            if !fm.fileExists(atPath: python.path) { try ligar(musica.repositorio.appending(path: ".stems/gui/jobs/\(musica.job)/remix.wav"), em: python) }
+            try Data(EscritorJSON.escrever(nativa.paraDict(), indentacao: nil).utf8).write(to: pasta.appending(path: "analise_nativa.json"), options: .atomic)
+
+            let trechos = try #require(trechosDaAudicao(marcos: r.marcos, fimMusicalS: Double(r.fimMusical) / 44100), "\(musica.chave): o plano não tem um drop depois do último build")
+            var pares: [ParAB] = []
+            for (nome, trecho) in [("último build", trechos.build), ("8 compassos do drop", trechos.drop)] {
+                pares.append(ParAB(musica: "\(musica.chave): \(nome) (Fase 4)",
+                                   linhaDeBase: ComponenteAB(origem: OrigemAB(python: musica.job), versaoDoPlano: 1, arquivo: python, trecho: trecho),
+                                   candidata: ComponenteAB(origem: OrigemAB(perfil: "v1"), versaoDoPlano: 1, arquivo: nativo, trecho: trecho)))
+            }
+            let id = UUID()
+            let semente: UInt64 = 20_261_201 + UInt64(resumo.count)
+            let sessao = try await PreparoAB.preparar(PedidoDeSessaoAB(tipo: .abx, semente: semente, pares: pares), motor: motor,
+                                                      pasta: armazem.pasta(de: id), id: id)
+            try await armazem.salvar(sessao)
+            #expect(sessao.ensaios.count == 2 * 3 + 2)
+            resumo.append(["musica": musica.chave, "job": musica.job, "sessao_abx": id.uuidString, "semente": String(semente),
+                           "trecho_build": "\(trechos.build.inicioS)-\(trechos.build.fimS) s", "trecho_drop": "\(trechos.drop.inicioS)-\(trechos.drop.fimS) s",
+                           "nativo": nativo.path, "python": python.path, "analise_nativa": pasta.appending(path: "analise_nativa.json").path])
+            print("AUDIÇÃO FASE 4 \(musica.chave): sessão ABX \(id.uuidString), build \(trechos.build.inicioS)–\(trechos.build.fimS) s, drop \(trechos.drop.inicioS)–\(trechos.drop.fimS) s, pasta \(pasta.path)")
+        }
+        let dados = try JSONSerialization.data(withJSONObject: resumo, options: [.prettyPrinted, .sortedKeys])
+        try dados.write(to: Self.pastaDeAudicao.appending(path: "sessoes-fase4.json"), options: .atomic)
+    }
+
     /// Link físico (mesmo volume, sem copiar 45 MB por arquivo); se falhar, copia.
     private func ligar(_ origem: URL, em destino: URL) throws {
         try? FileManager.default.removeItem(at: destino)

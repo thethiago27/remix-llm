@@ -4,8 +4,8 @@ import Testing
 
 // Tarefa 16.1, Property 26: cancelamento. Para toda operação do motor e todo instante de cancelamento, o job termina como cancelado (ou, se já tinha
 // acabado, com o resultado completo), sem arquivos parciais, e os caches ficam no estado anterior ou com entradas completas: o render seguinte sai igual
-// ao de um motor que nunca foi cancelado. Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a
-// análise e a separação a esta suíte.
+// ao de um motor que nunca foi cancelado. Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; a tarefa 19.4 acrescentou a análise e a 25.2 acrescenta
+// a separação a esta suíte.
 
 private func bits(_ audio: AudioNativo) -> [[UInt32]] { (0..<audio.canais).map { audio.copiarCanal($0).map(\.bitPattern) } }
 
@@ -35,6 +35,26 @@ struct CancelamentoTests {
 
         let depois = bits(try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems).master)
         #expect(depois == esperado, "o render depois dos cancelamentos difere do de um motor sem cancelamento")
+    }
+
+    @Test("a análise cancelada em vários instantes termina como cancelada ou completa, e a seguinte sai igual à de um motor que nunca foi cancelado")
+    func analisar() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let entrada = try await VarianteDeAnalise.completa.entrada(motor)
+        let esperado = try await motor.analisarJSON(entrada)
+        var cancelados = 0
+        for atrasoMs in [0, 5, 100, 800, 2500, 6000] {
+            let tarefa = Task { try await motor.analisarJSON(entrada) }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                #expect(try await tarefa.value == esperado, "a análise que acabou antes do cancelamento está incompleta")
+            } catch is CancellationError {
+                cancelados += 1
+            }
+        }
+        #expect(cancelados >= 3, "o cancelamento quase nunca pegou a análise no meio (\(cancelados) de 6)")
+        #expect(try await motor.analisarJSON(entrada) == esperado, "a análise depois dos cancelamentos difere da de um motor sem cancelamento")
     }
 
     @Test("um job já cancelado nem começa: nada é calculado nem entra no cache")

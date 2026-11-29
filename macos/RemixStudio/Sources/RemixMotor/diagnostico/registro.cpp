@@ -8,6 +8,7 @@ __attribute__((weak)) void registrar_render(Registro &) {}
 __attribute__((weak)) void registrar_instrumentos(Registro &) {}
 __attribute__((weak)) void registrar_librosa(Registro &) {}
 __attribute__((weak)) void registrar_chops(Registro &) {}
+__attribute__((weak)) void registrar_analise(Registro &) {}
 
 const Registro &registro() {
     static const Registro tabela = [] {
@@ -24,6 +25,7 @@ const Registro &registro() {
         registrar_instrumentos(r);
         registrar_librosa(r);
         registrar_chops(r);
+        registrar_analise(r);
         return r;
     }();
     return tabela;

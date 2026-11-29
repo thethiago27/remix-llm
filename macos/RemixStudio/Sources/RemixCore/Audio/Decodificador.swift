@@ -3,6 +3,9 @@ import Foundation
 internal import RemixMotor
 
 extension MotorNativo {
+    /// Atraso do decodificador MP3 (528 + 1 amostras): o que o libsndfile mantém e o AVFoundation descarta.
+    static let atrasoDoDecodificadorMP3 = 529
+
     /// Decodifica um arquivo de áudio (WAV, FLAC, AIFF, M4A, MP3...) com o AVFoundation, em float32 não intercalado, em blocos de 1 s,
     /// direto na memória do motor (o `AVAudioPCMBuffer` aponta para o buffer de `rm_audio_criar`, sem cópia intermediária).
     /// A taxa e os canais são os do arquivo; a conversão para 22.050 ou 44.100 Hz é do `converter`.
@@ -48,6 +51,16 @@ extension MotorNativo {
         } catch {
             rm_audio_destruir(handle)
             throw error
+        }
+        if url.pathExtension.lowercased() == "mp3" && lidas > Self.atrasoDoDecodificadorMP3 {
+            // O AVFoundation já descarta o atraso do decodificador MP3 e o libsndfile (que o Python usa) o mantém: 529 amostras de silêncio no
+            // começo e as 529 últimas descartadas dão o mesmo alinhamento do Python, e os inícios de compasso da análise batem (docs/spikes-da-fase-2.md, R2).
+            for c in 0..<canais {
+                guard let p = rm_audio_canal_mutavel(handle, Int32(c)) else { continue }
+                let atraso = Self.atrasoDoDecodificadorMP3
+                memmove(p + atraso, p, (lidas - atraso) * MemoryLayout<Float>.size)
+                p.update(repeating: 0, count: atraso)
+            }
         }
         if lidas == previstas {
             rm_audio_selar(handle)

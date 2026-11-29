@@ -117,4 +117,18 @@ struct MedicaoDoRenderTests {
         let tPreviewFrio = try await relogio.measure { _ = try await frio.renderizar(analise: analise, plano: preview, stems: stems) }
         print("MEDIÇÃO nativo, preview de build_1+drop_1 com cache frio: \(tPreviewFrio)")
     }
+
+    @Test("tempo e pico de memória da análise nativa das duas músicas reais, ao lado do Python (Fase 4)")
+    func medirAnalise() async throws {
+        let base = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("linha-de-base-python.json"))) as? [String: Any])
+        let python = try #require((base["medicoes"] as? [String: [String: Any]])?["analise_real_guess"])
+        print("MEDIÇÃO Python (análise de Guess): \(numero(python["total_s"])) s, pico \(numero(python["phys_footprint_pico_bytes"]) / 1_048_576) MB")
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 64)
+        let relogio = ContinuousClock()
+        for musica in MusicaReal.todas {
+            let entrada = try await musica.entradaDaAnalise(motor)
+            let t = try await relogio.measure { _ = try await motor.analisar(entrada) }
+            print("MEDIÇÃO nativo, análise de \(musica.chave) (decodificação fora): \(t), pico de memória do processo \(picoDeMemoriaMB()) MB")
+        }
+    }
 }
