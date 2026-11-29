@@ -45,6 +45,7 @@ struct RMTexto {
 
 struct RMRender {
     std::string json;
+    std::string metricas_v2;  // metricas-v2.json (Modelo 8) com `"metricas": "v2"`; vazio sem ele
     std::unique_ptr<RMAudio> master;
     std::map<std::string, std::unique_ptr<RMAudio>> buses;  // só os pedidos em opcoes_render.json
 };

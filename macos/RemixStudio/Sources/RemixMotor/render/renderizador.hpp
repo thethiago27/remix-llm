@@ -70,6 +70,7 @@ private:
 struct OpcoesDoRender {
     std::vector<std::string> buses;           // os buses que o chamador quer receber; a crítica usa os outros e depois os libera
     bool metricas = true;
+    bool metricasV2 = false;                  // `"metricas": "v2"`: as métricas v1 de sempre e, à parte, o metricas-v2.json (tarefa 30.3)
     std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
 };
 
@@ -94,6 +95,7 @@ struct ResultadoDoRender {
     std::int64_t fimMusical = 0;
     double lufsAlvo = 0.0;
     MetricasDoRender metricas;
+    std::string metricasV2;                                 // o metricas-v2.json (Modelo 8), vazio sem `"metricas": "v2"`
     std::vector<CorteDeVocal> cortes;                       // argumentos de `_recortar`, na ordem das chamadas
     std::vector<std::vector<TrechoDeVocal>> sobreposicoes;  // resultado de `_resolver_sobreposicoes`
 };

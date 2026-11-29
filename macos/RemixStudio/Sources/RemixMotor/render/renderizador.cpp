@@ -9,6 +9,7 @@
 
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
+#include "metricas/v2/render.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
@@ -564,7 +565,8 @@ ResultadoDoRender Renderizador::executar() {
         informar(0.8, "Masterizando");
         resultado_.fimMusical = fimMusical;
         resultado_.lufsAlvo = funk ? -8.0 : -10.0;
-        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX);
+        CapturaDoMaster captura;  // só com as métricas v2; a saída do master não muda
+        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr);
 
         etapa_ = "medir o render";
         std::vector<std::pair<std::string, Audio>> todos = std::move(instrumentais);
@@ -582,6 +584,20 @@ ResultadoDoRender Renderizador::executar() {
                 }
             }
             resultado_.metricas = medirRender(resultado_.audio, fimMusical, plano_, plano_.bpm, plano_.swing, vocalBus, somaBase, SR_MIX);
+        }
+        if (opcoes_.metricasV2) {
+            etapa_ = "medir as métricas v2";
+            informar(0.9, "Medindo as métricas v2");
+            v2::EntradaDasMetricasDoRender entradaV2;
+            entradaV2.master = &resultado_.audio;
+            entradaV2.preLimiter = &captura.preLimiter;
+            entradaV2.compensacaoDb = captura.compensacaoDb;
+            entradaV2.fimMusical = fimMusical;
+            entradaV2.plano = &plano_;
+            entradaV2.sr = SR_MIX;
+            for (const auto &par : todos) entradaV2.buses.emplace_back(par.first, &par.second);
+            resultado_.metricasV2 = v2::medirRender(entradaV2, contexto_.cancelamento).dump();
+            captura = CapturaDoMaster();
         }
         for (auto &par : todos) {
             resultado_.nomesDosBuses.push_back(par.first);

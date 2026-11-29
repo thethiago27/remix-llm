@@ -31,14 +31,20 @@ public struct OpcoesDeRender: Sendable {
     /// Os buses que o chamador quer receber (para exportar stems).
     public var buses: [String]
     public var metricas: Bool
+    /// `"metricas": "v2"` (tarefa 30.3): as métricas v1 de sempre no render.json e, à parte, o metricas-v2.json do Modelo 8.
+    public var metricasV2: Bool
     /// Teto de memória do render, em MB. `nil` usa 80% da memória física.
     public var limiteDeMemoriaMB: Int?
 
-    public init(buses: [String] = [], metricas: Bool = true, limiteDeMemoriaMB: Int? = nil) {
+    public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil) {
         self.buses = buses
         self.metricas = metricas
+        self.metricasV2 = metricasV2
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
     }
+
+    /// O valor de `"metricas"`: `true`, `false` ou `"v2"`, os únicos que o motor aceita.
+    var valorDasMetricas: JSONValor { metricasV2 ? .texto("v2") : .booleano(metricas) }
 }
 
 public struct ResultadoDoRender: Sendable {
@@ -53,6 +59,8 @@ public struct ResultadoDoRender: Sendable {
     public let metricas: MetricasDoRender?
     /// O `render.json` do motor, como veio.
     public let json: String
+    /// O `metricas-v2.json` (Modelo 8), só com `OpcoesDeRender.metricasV2`.
+    public let metricasV2: MetricasV2?
 }
 
 extension MotorNativo {
@@ -62,7 +70,7 @@ extension MotorNativo {
         let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
         let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
         var opcoesObjeto = ObjetoJSON([("taxa", .inteiro(44100)), ("buses", .lista(opcoes.buses.map { .texto($0) })),
-                                       ("metricas", .booleano(opcoes.metricas))])
+                                       ("metricas", opcoes.valorDasMetricas)])
         if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
         let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
 
@@ -115,10 +123,12 @@ extension MotorNativo {
             if let bus = rm_render_bus(render, nome) { buses[nome] = try copiar(bus) }
         }
         let metricas: MetricasDoRender? = objeto["metricas"] == nil ? nil : try MetricasDoRender(renderJSON: json)
+        let textoV2 = String(cString: rm_render_metricas_v2(render))
         return ResultadoDoRender(
             master: try copiar(master), buses: buses,
             nomesDosBuses: nomes.compactMap { if case .texto(let t) = $0 { t } else { nil } },
-            fimMusical: Int(fim), lufsAlvo: alvo, marcos: marcos, metricas: metricas, json: texto)
+            fimMusical: Int(fim), lufsAlvo: alvo, marcos: marcos, metricas: metricas, json: texto,
+            metricasV2: textoV2.isEmpty ? nil : try MetricasV2(texto: textoV2))
     }
 
     /// O áudio do `RMRender` morre com ele; o chamador recebe uma cópia que o Swift possui.

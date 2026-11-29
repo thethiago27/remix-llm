@@ -5,7 +5,8 @@ import Testing
 // Tarefa 16.1, Property 26: cancelamento. Para toda operação do motor e todo instante de cancelamento, o job termina como cancelado (ou, se já tinha
 // acabado, com o resultado completo), sem arquivos parciais, e os caches ficam no estado anterior ou com entradas completas: o render seguinte sai igual
 // ao de um motor que nunca foi cancelado. Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; a tarefa 19.4 acrescentou a análise e a 25.2
-// a separação (`rm_separar`, com os pesos locais da tarefa 2.10: sem eles, o teste fica desligado).
+// a separação (`rm_separar`, com os pesos locais da tarefa 2.10: sem eles, o teste fica desligado). A 30.3 acrescentou o `rm_medir_audio` e o render com
+// `"metricas": "v2"`, os dois com uma música real inteira, para o cancelamento pegar o meio.
 
 private func bits(_ audio: AudioNativo) -> [[UInt32]] { (0..<audio.canais).map { audio.copiarCanal($0).map(\.bitPattern) } }
 
@@ -79,6 +80,56 @@ struct CancelamentoTests {
         #expect(cancelados >= 3, "o cancelamento quase nunca pegou a separação no meio (\(cancelados) de 5)")
         let depois = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: opcoes)
         #expect(amostrasDiferentes(depois, esperado) == 0, "a separação depois dos cancelamentos difere da de um motor sem cancelamento")
+    }
+
+    @Test("as métricas v2 (rm_medir_audio, tarefa 30.3) de um remix inteiro canceladas em vários instantes terminam como canceladas ou completas, e a seguinte sai igual",
+          .enabled(if: MetricasDaTriagem.disponivel))
+    func medirMetricasV2() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let job = try #require(MetricasDaTriagem.jobs.first)
+        let remix = try await motor.decodificar(job.remix)
+        let opcoes = OpcoesDeMedicao(plano: try job.plano())
+        let esperado = try await motor.medir(remix, opcoes: opcoes).texto
+        var cancelados = 0
+        for atrasoMs in [0, 5, 50, 300, 1000, 2500] {
+            let tarefa = Task { try await motor.medir(remix, opcoes: opcoes).texto }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                #expect(try await tarefa.value == esperado, "a medição que acabou antes do cancelamento está incompleta")
+            } catch is CancellationError {
+                cancelados += 1
+            }
+        }
+        #expect(cancelados >= 3, "o cancelamento quase nunca pegou a medição no meio (\(cancelados) de 6)")
+        #expect(try await motor.medir(remix, opcoes: opcoes).texto == esperado, "a medição depois dos cancelamentos difere da de um motor sem cancelamento")
+    }
+
+    @Test("o render de uma música real com \"metricas\": \"v2\" cancelado em vários instantes termina como cancelado ou completo, e o seguinte sai igual",
+          .enabled(if: Referencias.locaisDisponiveis && MusicaReal.todas.allSatisfy(\.disponivel)))
+    func renderizarComMetricasV2() async throws {
+        let musica = try #require(MusicaReal.todas.first)
+        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 16)  // cache pequeno: cada render refaz quase todo o esticamento
+        let (analise, planoJSON, stems) = try await musica.carregar(motor: motor)
+        let plano = try Plano(json: planoJSON)
+        let opcoes = OpcoesDeRender(metricasV2: true)
+        let referencia = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
+        let esperado = (bits(referencia.master), try #require(referencia.metricasV2).texto)
+        var cancelados = 0
+        for atrasoMs in [0, 5, 50, 300, 1000, 2500] {
+            let tarefa = Task { try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes) }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                let r = try await tarefa.value
+                #expect(bits(r.master) == esperado.0 && r.metricasV2?.texto == esperado.1, "o render que acabou antes do cancelamento está incompleto")
+            } catch is CancellationError {
+                cancelados += 1
+            }
+        }
+        #expect(cancelados >= 3, "o cancelamento quase nunca pegou o render no meio (\(cancelados) de 6)")
+        let depois = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
+        #expect(bits(depois.master) == esperado.0 && depois.metricasV2?.texto == esperado.1, "o render depois dos cancelamentos difere")
     }
 
     @Test("um job já cancelado nem começa: nada é calculado nem entra no cache")

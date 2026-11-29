@@ -39,18 +39,18 @@ struct MedicaoTests {
         let limite = try seno(segundos: 0.4, amplitude: 0.5)
         #expect(try await motor.medir(limite).lufsIntegrado != nil)
 
-        // métricas v2 ainda não existem: a ABI diz isso, sem inventar número
+        // métrica que não existe: a ABI diz isso, sem inventar número (as métricas v2 da tarefa 30.3 têm testes em MetricasV2Tests)
         let motorC = rm_motor_criar(nil)
         defer { rm_motor_destruir(motorC) }
         var json: OpaquePointer?, mensagem: OpaquePointer?
-        let status = rm_medir_audio(motorC, nil, limite.handle, #"{"metricas": ["lufs_integrado", "momentary"]}"#, &json, &mensagem)
+        let status = rm_medir_audio(motorC, nil, limite.handle, #"{"metricas": ["lufs_integrado", "inexistente"]}"#, &json, &mensagem)
         #expect(status == RM_ERRO_ENTRADA && json == nil)
-        #expect(consumir(mensagem) == "Métrica ainda não implementada: momentary.")
-        // opções ausentes: o padrão é lufs_integrado
+        #expect(consumir(mensagem) == "Métrica desconhecida: inexistente.")
+        // opções ausentes: o padrão é lufs_integrado, no formato do Modelo 8 (ABI 3)
         var padrao: OpaquePointer?, semErro: OpaquePointer?
         #expect(rm_medir_audio(motorC, nil, limite.handle, nil, &padrao, &semErro) == RM_OK)
         let texto = consumir(padrao)
-        #expect(texto.hasPrefix(#"{"lufs_integrado":"#))
+        #expect(texto.hasPrefix(#"{"global":{"lufs_integrado":"#), "\(texto)")
         // áudio não selado e ponteiros nulos
         let aberto = rm_audio_criar(1, 44100, 44100)
         defer { rm_audio_destruir(aberto) }

@@ -69,6 +69,7 @@ typedef struct RMEntradaAnalise {
     const RMAudio *vocal;     // opcional
     const RMAudio *base;      // opcional: bass ou instrumental
     const RMAudio *harmonia;  // opcional: other ou instrumental
+    const RMAudio *bateria;   // opcional (ABI 3): drums; só rm_detalhar_analise lê (blocos da grade e força do grave por tempo)
 } RMEntradaAnalise;
 RMStatus rm_analisar(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                      RMTexto **analise_json, RMTexto **erro) RM_NOEXCEPT;
@@ -89,6 +90,9 @@ RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, con
                        const RMStemsDoRender *stems, const char *opcoes_json,
                        RMRender **render, RMTexto **erro) RM_NOEXCEPT;
 const char *rm_render_json(const RMRender *render) RM_NOEXCEPT;                     // render.json
+// metricas-v2.json (Modelo 8, ABI 3) quando opcoes_json pediu "metricas": "v2"; "" sem ele. O render.json não muda com "v2".
+// opcoes_json aceita "metricas" só como true, false ou "v2"; qualquer outro valor é RM_ERRO_ENTRADA.
+const char *rm_render_metricas_v2(const RMRender *render) RM_NOEXCEPT;
 const RMAudio *rm_render_master(const RMRender *render) RM_NOEXCEPT;
 const RMAudio *rm_render_bus(const RMRender *render, const char *nome) RM_NOEXCEPT;  // NULL se ausente
 void rm_render_destruir(RMRender *render) RM_NOEXCEPT;
@@ -114,7 +118,9 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                              const char *analise_json, RMTexto **detalhes_json, RMTexto **erro) RM_NOEXCEPT;
 // Métricas v2 de qualquer áudio (por exemplo, um remix.wav do Python numa sessão A/B):
-// {"secoes": [...], "grade": {"bpm": 120, "inicio_s": 0}, "metricas": ["momentary", "short_term", ...]}
+// {"secoes": [{"nome": "drop_1", "compassos": 8}, ...], "grade": {"bpm": 120, "inicio_s": 0, "swing": 0},
+//  "metricas": ["lufs_integrado", "momentary", "short_term", "true_peak", "plr", "lra", "bandas", "impacto", "emendas", "ataques"]}.
+// Sem "metricas", só o LUFS integrado. A saída (ABI 3) é o metricas-v2.json do Modelo 8: {"versao": 1, "global": {...}, "secoes": [...]}.
 RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
                         RMTexto **metricas_json, RMTexto **erro) RM_NOEXCEPT;
 

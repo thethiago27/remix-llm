@@ -29,7 +29,7 @@ void multiplicar(Audio &audio, float g) {
 
 }  // namespace
 
-Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr) {
+Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura) {
     const auto n = mix.amostras;
     // remove DC e energia subsônica (< 28 Hz) que roubam headroom do compressor e do limiter
     const auto sos = dsp::butter(2, {28.0}, "highpass", sr);
@@ -60,12 +60,15 @@ Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agres
     };
     const auto lufs = medir(mix);
     if (lufs) multiplicar(mix, ganhoLinear(std::clamp(lufsAlvo - *lufs, -40.0, 24.0)));
+    if (captura) captura->preLimiter = mix;
     Audio saida = limitar(mix);
     if (lufs) {
         // compensa a queda de LUFS causada pelos picos absorvidos pelo limiter (até +4 dB)
         const auto lufsPos = medir(saida);
         if (lufsPos && lufsAlvo - *lufsPos > 0.5) {
-            multiplicar(saida, ganhoLinear(std::clamp(lufsAlvo - *lufsPos, 0.0, 4.0)));
+            const float ganho = ganhoLinear(std::clamp(lufsAlvo - *lufsPos, 0.0, 4.0));
+            if (captura) captura->compensacaoDb = 20.0 * std::log10(static_cast<double>(ganho));
+            multiplicar(saida, ganho);
             saida = limitar(saida);
         }
     }

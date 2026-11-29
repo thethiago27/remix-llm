@@ -9,7 +9,9 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
       cache_compassos_mb(cache_compassos_mb),
       cache_compassos(remix::CacheDeCompassos::bytesDeMB(cache_compassos_mb)) {}
 
-extern "C" int rm_versao_abi(void) noexcept { return 2; }  // 2: rm_separar ganhou opcoes_json (tarefa 25.2)
+// 2: rm_separar ganhou opcoes_json (tarefa 25.2). 3: rm_medir_audio devolve o Modelo 8, rm_render_metricas_v2 e "metricas": "v2" no
+// render, e RMEntradaAnalise ganhou `bateria` para o rm_detalhar_analise (tarefas 30.3 e 30.5).
+extern "C" int rm_versao_abi(void) noexcept { return 3; }
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {

@@ -8,12 +8,19 @@ public struct EntradaDaAnalise: Sendable {
     public var vocal: AudioNativo?
     public var base: AudioNativo?
     public var harmonia: AudioNativo?
+    /// Só os detalhes da análise (tarefa 30.5) leem: blocos da grade e força do grave por tempo. A análise v1 ignora.
+    public var bateria: AudioNativo?
 
-    public init(mix: AudioNativo, vocal: AudioNativo? = nil, base: AudioNativo? = nil, harmonia: AudioNativo? = nil) {
+    public init(mix: AudioNativo, vocal: AudioNativo? = nil, base: AudioNativo? = nil, harmonia: AudioNativo? = nil, bateria: AudioNativo? = nil) {
         self.mix = mix
         self.vocal = vocal
         self.base = base
         self.harmonia = harmonia
+        self.bateria = bateria
+    }
+
+    var paraC: RMEntradaAnalise {
+        RMEntradaAnalise(mix: mix.handle, vocal: vocal?.handle, base: base?.handle, harmonia: harmonia?.handle, bateria: bateria?.handle)
     }
 }
 
@@ -63,8 +70,7 @@ extension MotorNativo {
             var rastroJSON: OpaquePointer?
             var erro: OpaquePointer?
             let status = withExtendedLifetime(entrada) {
-                var e = RMEntradaAnalise(mix: entrada.mix.handle, vocal: entrada.vocal?.handle, base: entrada.base?.handle,
-                                         harmonia: entrada.harmonia?.handle)
+                var e = entrada.paraC
                 return comRastro
                     ? rm_analisar_diagnostico(motor.ponteiro, job, &e, &analiseJSON, &rastroJSON, &erro)
                     : rm_analisar(motor.ponteiro, job, &e, &analiseJSON, &erro)

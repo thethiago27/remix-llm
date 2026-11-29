@@ -674,15 +674,19 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Q1: métricas v2 e linha de base A/B
 
 - [ ] 30. Q1 · Métricas v2 e detalhes da análise
-  - [~] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
+  - [x] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
     - Momentary de 0,4 s e Short-term de 3 s, sem gate e com o filtro K da porta do pyloudnorm; true peak sobreamostrado só nas métricas v2 (o perfil v1 continua com o true peak só no limiter); LRA pela EBU Tech 3342, `null` com menos de 1 minuto; PLR
+    - Feito em 2026-11-29: os métodos da triagem (`m1_remixes.py`): janelas a cada 0,1 s, true peak pelo `resample_poly(x, 4, 1)` do SciPy (FIR de 81 coeficientes, Kaiser 5), que dá o mesmo número do SciPy 1.17.1 num seno em fs/4, e o maior entre ele e o pico de amostra; PLR = true peak − integrado. Testes em `MetricasV2Tests` (Propriedade 35: estacionário, ganho, true peak, LRA, PLR, silêncio, mono e estéreo, clipping)
     - _Requirements: 35.1, 35.3_
-  - [~] 30.2 Métricas v2 de render (`Sources/RemixMotor/metricas/v2/render.*`, `efeitos/limiter.*`)
+  - [x] 30.2 Métricas v2 de render (`Sources/RemixMotor/metricas/v2/render.*`, `efeitos/limiter.*`)
     - Redução de ganho do limiter por uma instrumentação que não muda a saída do v1; dono do grave (kick e 808 juntos por janela de 10 ms, soma menos 808 abaixo de 120 Hz e parcela do grave no pico); voz contra o resto em 1,6–4 kHz por compasso; queda nas emendas a ±6 ms; ataques da voz contra a grade; choque por compasso; impacto do drop (Δ Momentary, Δ grave e Δ fluxo espectral)
     - Os testes de paridade de 16.2 continuam passando sem mudança
+    - Feito em 2026-11-29: a instrumentação ficou no master (`render/master.*`, `CapturaDoMaster`): uma cópia da entrada do primeiro limiter e o ganho da segunda passada, sem mexer no `efeitos/limiter.*`; o master sai com os mesmos bits com e sem `"v2"`. A redução de ganho soma de volta a compensação da segunda passada, para medir só o limiter (sempre >= 0). Emendas, bandas e impacto seguem `m6` e `m1`; o fluxo espectral relativo, os ataques da voz (onset do librosa contra as semicolcheias com swing) e o choque por compasso (croma da voz contra o do baixo, sintes e chops, fração em meio tom) são definições da Q1, sem número da triagem. Paridade da 16.2 sem mudança e verde
     - _Requirements: 35.1, 35.5_
-  - [~] 30.3 `rm_medir_audio` completo e métricas v2 no render (`Sources/RemixMotor/ponte/medicao.cpp`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Medicao.swift`)
+  - [x] 30.3 `rm_medir_audio` completo e métricas v2 no render (`Sources/RemixMotor/ponte/medicao.cpp`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Medicao.swift`)
     - Opções `secoes`, `grade` e lista de métricas; `"metricas": "v2"` no `opcoes_render.json` gera o `metricas-v2.json` do Modelo 8 sem tocar nas métricas v1 do `render.json`; `MotorNativo.medir` com `OpcoesDeMedicao` e `MetricasV2`
+    - Entrar na suíte da Propriedade 26 (`Tests/RemixMotorTests/CancelamentoTests.swift`), com uma entrada longa; `"metricas"` aceita só `true`, `false` e `"v2"`, com um teste para cada, e `true` e `false` fazem o mesmo que antes
+    - Feito em 2026-11-29 (ABI 3): `rm_medir_audio` devolve o Modelo 8 (`{"versao", "global", "secoes"}`) e o render ganhou `rm_render_metricas_v2`; com `true` e com `"v2"`, o `render.json` sai igual byte a byte e o master igual bit a bit; `"v3"`, `1`, `null`, `"v1"` e `{}` dão `RM_ERRO_ENTRADA` (o único chamador, `MotorNativo+Render.swift`, só mandava booleanos). Na Propriedade 26: a medição do remix.wav inteiro de "Guess" e o render inteiro do job de "Guess" com `"v2"`, os dois com pelo menos 3 cancelamentos em 6
     - _Requirements: 35.1, 35.5_
   - [~] 30.4 Teste de propriedade das métricas v2 (`Tests/RemixMotorTests/MetricasV2Tests.swift`)
     - **Property 35: Métricas v2 coerentes**
