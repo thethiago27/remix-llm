@@ -568,6 +568,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Se o modelo respondeu em 23.3, registrar isso no catálogo
     - Se não respondeu, perguntar ao usuário entre implementar o `TransporteGenerateContent` só para ele (corpo do Componente 5, mesmas regras, Propriedade 21 rodando também nesse transporte) e tirá-lo do catálogo; executar a escolha e registrá-la no catálogo
     - Em espera (2026-11-29): depende do resultado de 23.3. O teste `GeminiRealTests.gemini37Flash` já imprime "GEMINI REAL gemini-3.7-flash …" com a resposta ou o erro da Interactions API
+    - Feito em 2026-11-29: o modelo respondeu na 23.3 pela Interactions API com plano válido (commit `8dc1496`, `.kiro/reports/gemini-real-23-3.md`). A entrada dele no catálogo (`Sources/RemixCore/API/ModelosGemini.swift`) já tinha `transporte: .interactions` e ganhou o registro com a data, o commit e o relatório. O `TransporteGenerateContent` não entra. Sem lógica nova, sem teste novo: o `CatalogoGeminiTests.tabelaDoCatalogo` já confere `.interactions` em toda linha
     - _Requirements: 24.4, 25.8_
 
 - [~] 24. Checkpoint da Fase 5

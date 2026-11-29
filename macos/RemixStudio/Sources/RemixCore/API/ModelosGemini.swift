@@ -130,6 +130,9 @@ public enum CatalogoGemini {
             nivelPadrao: .medium,
             transporte: .interactions
         ),
+        // Tarefa 23.4: a tabela da Interactions API consultada em 28/11 não listava este modelo, mas ele respondeu por ela
+        // com plano válido em 2026-11-29 (tarefa 23.3, commit 8dc1496, `.kiro/reports/gemini-real-23-3.md`). Fica com
+        // `.interactions`; o `TransporteGenerateContent` não foi preciso.
         ModeloGemini(
             id: "gemini-3.7-flash",
             nome: "Gemini 3.7 Flash",
