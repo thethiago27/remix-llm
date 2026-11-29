@@ -210,6 +210,16 @@
       },
       "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
       "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"
-    }
+    },
+    "metricas_v2_triagem_m1": {"tarefa": "30.4", "piso": 0.01, "erro_observado": 0.007255778035290206, "definitiva": 0.029023112141160824, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "metricas_v2_triagem_m7_db": {"tarefa": "30.4", "piso": 0.01, "erro_observado": 0.006413910579942339, "definitiva": 0.025655642319769356, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "metricas_v2_triagem_m7_smr": {"tarefa": "30.4", "piso": 0.05, "erro_observado": 0.049972054431236756, "definitiva": 0.19988821772494702, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "metricas_v2_triagem_m7_fracao": {"tarefa": "30.4", "piso": 0.001, "erro_observado": 0.0003333333333333244, "definitiva": 0.0013333333333332976, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "metricas_v2_triagem_m6": {"tarefa": "30.4", "piso": 0.01, "erro_observado": 0.004103622234194582, "definitiva": 0.016414488936778328, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "detalhes_triagem_tom": {"tarefa": "30.5", "piso": 0.001, "erro_observado": 0.0003645292195338934, "definitiva": 0.0014581168781355736, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "detalhes_triagem_afinacao": {"tarefa": "30.5", "piso": 0.2, "erro_observado": 4.440892098500626e-16, "definitiva": 0.2, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "detalhes_triagem_contraste": {"tarefa": "30.5", "piso": 0.01, "erro_observado": 0.004850817619090009, "definitiva": 0.019403270476360036, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "detalhes_triagem_atraso": {"tarefa": "30.5", "piso": 1.0, "erro_observado": 0.0, "definitiva": 1.0, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"},
+    "detalhes_triagem_forca": {"tarefa": "30.5", "piso": 0.001, "erro_observado": 0.0003174688031983841, "definitiva": 0.0012698752127935364, "calibrada_em": "Guess", "confirmada_em": "Hot & Sexy", "data": "2026-11-29", "comparacao": "ver manifesto.json"}
   }
 }

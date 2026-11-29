@@ -315,6 +315,106 @@
         },
         "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
         "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"
+      },
+      "metricas_v2_triagem_m1": {
+        "tarefa": "30.4",
+        "comparacao": "diferença absoluta em LU ou dB entre o rm_medir_audio do remix.wav de 27/11 (até o fim musical, com a grade e as seções do plano) e o m1_remixes.json da triagem, arredondado a 2 casas: integrado, pico de amostra, true peak, PLR, LRA, percentis do Short-term, LUFS, Short-term, Momentary e bandas por seção e o impacto do fim do build para o começo do drop",
+        "piso": 0.01,
+        "erro_observado": 0.007255778035290206,
+        "definitiva": 0.029023112141160824,
+        "calibrada_em": "Guess (job 5be1a1ff214444f2), 114 comparações",
+        "confirmada_em": "Hot & Sexy (job e1358f4eed6c4985), 104 comparações, maior erro 0.007897181739481951",
+        "data": "2026-11-29"
+      },
+      "metricas_v2_triagem_m7_db": {
+        "tarefa": "30.4",
+        "comparacao": "diferença absoluta em dB entre o render curto nativo (perfil v1, \"metricas\": \"v2\", as entradas da triagem) e o m7_<musica>.json, arredondado a 2 casas: redução de ganho do limiter (p50, p95 e máximo, com a compensação da segunda passada do master tirada, como a triagem mediu), pico na entrada do limiter, RMS do grave do kick, do 808 e da soma, soma menos 808 e LUFS por bus",
+        "piso": 0.01,
+        "erro_observado": 0.006413910579942339,
+        "definitiva": 0.025655642319769356,
+        "calibrada_em": "Guess, build_1 e drop_1, 26 comparações",
+        "confirmada_em": "Hot & Sexy, breque_1 e drop_2, 24 comparações, maior erro 0.004503953968459484",
+        "data": "2026-11-29"
+      },
+      "metricas_v2_triagem_m7_smr": {
+        "tarefa": "30.4",
+        "comparacao": "diferença absoluta em dB da voz contra o resto em 1,6–4 kHz, por compasso com voz, entre o render curto nativo e o m7_<musica>.json, arredondado a 1 casa",
+        "piso": 0.05,
+        "erro_observado": 0.049972054431236756,
+        "definitiva": 0.19988821772494702,
+        "calibrada_em": "Guess, 16 compassos",
+        "confirmada_em": "Hot & Sexy, 20 compassos, maior erro 0.04550905241983383",
+        "data": "2026-11-29"
+      },
+      "metricas_v2_triagem_m7_fracao": {
+        "tarefa": "30.4",
+        "comparacao": "diferença absoluta das frações do grave (kick e 808 juntos por janela de 10 ms, parcela do grave no pico da entrada do limiter) entre o render curto nativo e o m7_<musica>.json, arredondado a 3 casas",
+        "piso": 0.001,
+        "erro_observado": 0.0003333333333333244,
+        "definitiva": 0.0013333333333332976,
+        "calibrada_em": "Guess, 3 comparações",
+        "confirmada_em": "Hot & Sexy, 3 comparações, maior erro 0.0003843349410048297",
+        "data": "2026-11-29"
+      },
+      "metricas_v2_triagem_m6": {
+        "tarefa": "30.4",
+        "comparacao": "diferença absoluta em dB da queda mediana nas emendas a ±6 ms, medida pelo rm_medir_audio nos WAV do esticamento da triagem (compasso a compasso e seção inteira, a 120 BPM), contra o m6_<musica>.json, arredondado a 2 casas",
+        "piso": 0.01,
+        "erro_observado": 0.004103622234194582,
+        "definitiva": 0.016414488936778328,
+        "calibrada_em": "Guess, 2 comparações",
+        "confirmada_em": "Hot & Sexy, 2 comparações, maior erro 0.004744372988307433",
+        "data": "2026-11-29"
+      },
+      "detalhes_triagem_tom": {
+        "tarefa": "30.5",
+        "comparacao": "diferença absoluta das correlações de Krumhansl dos 3 candidatos e da margem do tom entre o rm_detalhar_analise (stems do Demucs do Python e a análise da triagem) e o m2_<musica>.json, arredondado a 3 casas",
+        "piso": 0.001,
+        "erro_observado": 0.0003645292195338934,
+        "definitiva": 0.0014581168781355736,
+        "calibrada_em": "Guess, 4 comparações",
+        "confirmada_em": "Hot & Sexy, 4 comparações, maior erro 0.00035213309724696495",
+        "data": "2026-11-29"
+      },
+      "detalhes_triagem_afinacao": {
+        "tarefa": "30.5",
+        "comparacao": "diferença absoluta em cents da afinação de referência (estimate_tuning com 60 bins por oitava) da voz, da harmonia e do baixo contra o m5_afinacao.json; o piso é um passo de resolução (0,01 bin = 0,2 cent)",
+        "piso": 0.2,
+        "erro_observado": 4.440892098500626e-16,
+        "definitiva": 0.2,
+        "calibrada_em": "Guess, 3 comparações",
+        "confirmada_em": "Hot & Sexy, 3 comparações, maior erro 8.881784197001252e-16",
+        "data": "2026-11-29"
+      },
+      "detalhes_triagem_contraste": {
+        "tarefa": "30.5",
+        "comparacao": "diferença absoluta do contraste da grade (agudo e grave da bateria) por bloco de 8 compassos contra o m2b_<musica>.json, arredondado a 2 casas",
+        "piso": 0.01,
+        "erro_observado": 0.004850817619090009,
+        "definitiva": 0.019403270476360036,
+        "calibrada_em": "Guess, 20 comparações",
+        "confirmada_em": "Hot & Sexy, 26 comparações, maior erro 0.004869334160954697",
+        "data": "2026-11-29"
+      },
+      "detalhes_triagem_atraso": {
+        "tarefa": "30.5",
+        "comparacao": "diferença absoluta em ms do atraso da grade (agudo e grave) nos blocos em que ela trava (contraste de pelo menos 2 na triagem) contra o m2b_<musica>.json; o piso é o passo da busca (1 ms)",
+        "piso": 1.0,
+        "erro_observado": 0.0,
+        "definitiva": 1.0,
+        "calibrada_em": "Guess, 20 comparações",
+        "confirmada_em": "Hot & Sexy, 13 comparações, maior erro 0",
+        "data": "2026-11-29"
+      },
+      "detalhes_triagem_forca": {
+        "tarefa": "30.5",
+        "comparacao": "diferença absoluta da força do grave em cada tempo do compasso, normalizada pelo maior, contra o m2b_<musica>.json, arredondado a 3 casas",
+        "piso": 0.001,
+        "erro_observado": 0.0003174688031983841,
+        "definitiva": 0.0012698752127935364,
+        "calibrada_em": "Guess, 4 comparações",
+        "confirmada_em": "Hot & Sexy, 4 comparações, maior erro 0.0003503270948697068",
+        "data": "2026-11-29"
       }
     }
   },
