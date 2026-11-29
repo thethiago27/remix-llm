@@ -17,6 +17,9 @@ struct ErroDeAnalise : std::runtime_error {  // equivale ao AnaliseError do Pyth
 struct ErroDeArquivo : std::runtime_error {  // pesos, WAV ou MIDI
     using std::runtime_error::runtime_error;
 };
+struct ErroDeMemoria : std::runtime_error {  // falta de memória com a etapa na mensagem (RM_ERRO_MEMORIA)
+    using std::runtime_error::runtime_error;
+};
 struct NaoImplementado : std::runtime_error {  // stub de uma função de fase seguinte
     explicit NaoImplementado(const std::string &funcao) : std::runtime_error("não implementado: " + funcao) {}
 };

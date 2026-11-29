@@ -1,4 +1,10 @@
-// Base compartilhada dos efeitos de áudio (porta do pedalboard 0.9.26 / JUCE ddaa091).
+// Base compartilhada dos efeitos de áudio: porta do pedalboard 0.9.26 e do JUCE ddaa091 (6.1.4).
+//
+// A referência é o binário arm64 do pedalboard em que as fixtures foram capturadas, e não o código-fonte lido em abstrato. Duas
+// consequências valem para todos os efeitos (conferidas bit a bit na tarefa 13.6):
+// - o pedalboard compila com o clang sem -ffp-contract, e o clang funde `a * b + c` de uma mesma expressão num FMA. O motor
+//   compila com -ffp-contract=off, então cada fusão do pedalboard aparece aqui explícita, com `mul_soma_fundida`;
+// - no arm64 o JUCE define JUCE_ARM, e com isso JUCE_SNAP_TO_ZERO e JUCE_UNDENORMALISE ficam vazios.
 #pragma once
 
 #include <algorithm>
@@ -11,16 +17,19 @@ namespace remix::efeitos {
 
 inline constexpr double PI = 3.14159265358979323846264338327950288;
 
+// juce::dsp::ProcessSpec: taxa, maior bloco que `processar` vai receber e número de canais.
 struct Especificacao {
     double taxa = 0.0;
     std::uint32_t bloco_maximo = 0;
     std::uint32_t canais = 0;
 
+    // A condição de JucePlugin::prepare para preparar o bloco DSP de novo (o que zera o estado dos filtros e das linhas de atraso).
     bool precisa_repreparar(const Especificacao &nova) const noexcept {
         return taxa != nova.taxa || bloco_maximo < nova.bloco_maximo || canais != nova.canais;
     }
 };
 
+// juce::dsp::AudioBlock de um ProcessContextReplacing: `n_amostras` amostras de cada canal a partir de `inicio`, processadas no lugar.
 struct BlocoDeAudio {
     float *const *canais = nullptr;
     std::size_t n_canais = 0;
@@ -30,15 +39,16 @@ struct BlocoDeAudio {
     float *canal(std::size_t c) const noexcept { return canais[c] + inicio; }
 };
 
-// Interface base de efeito offline, equivalente a `Pedalboard::Plugin`.
+// Pedalboard::Plugin: efeito offline que processa blocos no lugar.
 class Efeito {
 public:
     virtual ~Efeito() = default;
 
     virtual void preparar(const Especificacao &spec) = 0;
-    // Processa no lugar e devolve quantas amostras válidas foram produzidas (alinhadas à direita se < n_amostras).
+    // Devolve quantas amostras válidas o bloco tem. Se forem menos que `n_amostras`, ficam alinhadas à direita (no fim do bloco).
     virtual int processar(BlocoDeAudio bloco) = 0;
     virtual void resetar() = 0;
+    // Plugin::getLatencyHint: só é consultada depois de `preparar`.
     virtual int latencia_estimada() const noexcept { return 0; }
 };
 
@@ -47,15 +57,15 @@ inline float db_para_ganho(float db, float menos_infinito_db = -100.0f) noexcept
     return db > menos_infinito_db ? std::pow(10.0f, db * 0.05f) : 0.0f;
 }
 
-// juce::dsp::util::snapToZero<float>
-inline void zerar_denormal(float &x) noexcept {
-    if (x > -1.0e-8f && x < 1.0e-8f) x = 0.0f;
-}
+// `a * b + c` numa expressão só, com o arredondamento único do FMA que o clang gera no pedalboard.
+inline float mul_soma_fundida(float a, float b, float c) noexcept { return std::fma(a, b, c); }
 
-// JUCE_UNDENORMALISE do juce::Reverb
-inline void desdenormalizar(float &x) noexcept {
-    if (!(x < -1.0e-8f || x > 1.0e-8f)) x = 0.0f;
-}
+// juce::dsp::util::snapToZero<float>: chama JUCE_SNAP_TO_ZERO, que só zera em x86 (JUCE_INTEL). No arm64 é `ignoreUnused` e o
+// estado passa intacto entre os blocos (conferido contra o pedalboard com blocos de 1.000 e de 8.192 amostras).
+inline void zerar_denormal(float &) noexcept {}
+
+// JUCE_UNDENORMALISE (juce_MathsFunctions.h), usado pelo juce::Reverb: também só existe em x86; no arm64 é vazio.
+inline void desdenormalizar(float &) noexcept {}
 
 // Porta de juce::SmoothedValue<float, ValueSmoothingTypes::Linear>.
 class ValorSuavizadoLinear {
@@ -109,11 +119,14 @@ private:
     int passos_para_alvo_ = 0;
 };
 
-// Porta de juce::dsp::DelayLine<float, DelayLineInterpolationTypes::None>.
+// Porta de juce::dsp::DelayLine<float, DelayLineInterpolationTypes::None>. As posições de escrita e de leitura andam para trás
+// (decrementam módulo o tamanho), e `retirar` lê `atraso` posições à frente da leitura: com retirar antes de empurrar, a amostra
+// empurrada no instante t sai no instante t + atraso. Com atraso 0, sai o que foi empurrado `tamanho_total` amostras antes.
 class LinhaDeAtraso {
 public:
     explicit LinhaDeAtraso(int atraso_maximo_amostras = 0) { definir_atraso_maximo(atraso_maximo_amostras); }
 
+    // setMaximumDelayInSamples: realoca os canais que já existem e reseta.
     void definir_atraso_maximo(int max_amostras) {
         tamanho_total_ = std::max(4, max_amostras + 1);
         for (auto &buf : buffers_) buf.assign(static_cast<std::size_t>(tamanho_total_), 0.0f);
@@ -121,6 +134,8 @@ public:
     }
 
     int atraso_maximo() const noexcept { return tamanho_total_ - 1; }
+    int atraso() const noexcept { return atraso_; }
+    std::size_t canais() const noexcept { return buffers_.size(); }
 
     void preparar(const Especificacao &spec) {
         buffers_.resize(spec.canais);
@@ -130,6 +145,7 @@ public:
         resetar();
     }
 
+    // setDelay: o JUCE recebe o atraso em float, limita a [0, atraso_maximo] e usa o piso. Os chamadores passam inteiros.
     void definir_atraso(int atraso_amostras) noexcept {
         atraso_ = std::clamp(atraso_amostras, 0, atraso_maximo());
     }
@@ -140,12 +156,14 @@ public:
         for (auto &buf : buffers_) std::fill(buf.begin(), buf.end(), 0.0f);
     }
 
+    // pushSample
     void empurrar(std::size_t canal, float amostra) noexcept {
         int &w = pos_escrita_[canal];
         buffers_[canal][static_cast<std::size_t>(w)] = amostra;
         w = (w + tamanho_total_ - 1) % tamanho_total_;
     }
 
+    // popSample(canal), sem trocar o atraso e andando com a leitura
     float retirar(std::size_t canal) noexcept {
         int &r = pos_leitura_[canal];
         const int idx = (r + atraso_) % tamanho_total_;

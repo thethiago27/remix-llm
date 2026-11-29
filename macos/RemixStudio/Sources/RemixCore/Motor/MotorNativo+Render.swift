@@ -1,0 +1,133 @@
+import Foundation
+internal import RemixMotor
+
+/// Um marco do remix (`MarcoDoRemix` do Python): onde cada seção começa no áudio final.
+public struct MarcoDoRemix: Sendable, Equatable {
+    public let nome: String
+    public let inicioS: Double
+    public let compassos: Int
+    public let fonte: String
+    public let vocal: String
+}
+
+/// Os stems e samples que o plano usa. `vocal` é obrigatório; todos a 44.100 Hz, estéreo e selados.
+public struct StemsDoRender: Sendable {
+    public var vocal: AudioNativo
+    public var bateria: AudioNativo?
+    public var harmonia: AudioNativo?
+    /// kick, clap, hat, perc (samples do usuário, já a 44.100 Hz).
+    public var samples: [AudioNativo?]
+
+    public init(vocal: AudioNativo, bateria: AudioNativo? = nil, harmonia: AudioNativo? = nil, samples: [AudioNativo?] = [nil, nil, nil, nil]) {
+        self.vocal = vocal
+        self.bateria = bateria
+        self.harmonia = harmonia
+        self.samples = samples
+    }
+}
+
+/// `opcoes_render.json` do Modelo 4.
+public struct OpcoesDeRender: Sendable {
+    /// Os buses que o chamador quer receber (para exportar stems).
+    public var buses: [String]
+    public var metricas: Bool
+    /// Teto de memória do render, em MB. `nil` usa 80% da memória física.
+    public var limiteDeMemoriaMB: Int?
+
+    public init(buses: [String] = [], metricas: Bool = true, limiteDeMemoriaMB: Int? = nil) {
+        self.buses = buses
+        self.metricas = metricas
+        self.limiteDeMemoriaMB = limiteDeMemoriaMB
+    }
+}
+
+public struct ResultadoDoRender: Sendable {
+    public let master: AudioNativo
+    /// Só os buses pedidos em `OpcoesDeRender.buses` (e que existem).
+    public let buses: [String: AudioNativo]
+    /// Todos os buses que o render produziu, em ordem alfabética.
+    public let nomesDosBuses: [String]
+    public let fimMusical: Int
+    public let lufsAlvo: Double
+    public let marcos: [MarcoDoRemix]
+    public let metricas: MetricasDoRender?
+    /// O `render.json` do motor, como veio.
+    public let json: String
+}
+
+extension MotorNativo {
+    /// Renderiza o plano (Algoritmo 3): master, buses pedidos, marcos e métricas v1.
+    public func renderizar(analise: Analise, plano: Plano, stems: StemsDoRender, opcoes: OpcoesDeRender = OpcoesDeRender(),
+                           progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> ResultadoDoRender {
+        let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
+        let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
+        var opcoesObjeto = ObjetoJSON([("taxa", .inteiro(44100)), ("buses", .lista(opcoes.buses.map { .texto($0) })),
+                                       ("metricas", .booleano(opcoes.metricas))])
+        if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
+        let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
+
+        return try await noMotor(progresso: progresso) { job in
+            var render: OpaquePointer?
+            var erro: OpaquePointer?
+            let status = withExtendedLifetime(stems) {
+                var entrada = RMStemsDoRender(
+                    vocal: stems.vocal.handle, bateria: stems.bateria?.handle, harmonia: stems.harmonia?.handle,
+                    samples: (stems.samples[0]?.handle, stems.samples[1]?.handle, stems.samples[2]?.handle, stems.samples[3]?.handle))
+                return rm_renderizar(motor.ponteiro, job, analiseJSON, planoJSON, &entrada, opcoesJSON, &render, &erro)
+            }
+            try verificar(status, erro: erro)
+            guard let render else { throw ErroDoMotor.interno("rm_renderizar não devolveu o render.") }
+            defer { rm_render_destruir(render) }
+            return try Self.lerRender(render, buses: opcoes.buses)
+        }
+    }
+
+    /// Exporta o plano como arquivo MIDI (SMF formato 1). O motor grava num temporário e renomeia.
+    public func exportarMIDI(analise: Analise, plano: Plano, destino: URL) async throws {
+        let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
+        let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
+        try await noMotor(progresso: { _ in }) { _ in
+            var erro: OpaquePointer?
+            let status = rm_exportar_midi(analiseJSON, planoJSON, destino.path, &erro)
+            try verificar(status, erro: erro)
+        }
+    }
+
+    private static func lerRender(_ render: OpaquePointer, buses pedidos: [String]) throws -> ResultadoDoRender {
+        let texto = String(cString: rm_render_json(render))
+        let json: JSONValor
+        do { json = try LeitorJSON.ler(texto) } catch { throw ErroDoMotor.interno("rm_renderizar devolveu um JSON inválido: \(error)") }
+        guard case .objeto(let objeto) = json, let fim = objeto["fim_musical"]?.comoDoublePython, let alvo = objeto["lufs_alvo"]?.comoDoublePython,
+              case .lista(let listaDeMarcos)? = objeto["marcos"], case .lista(let nomes)? = objeto["buses"] else {
+            throw ErroDoMotor.interno("O render.json do motor está incompleto.")
+        }
+        var marcos: [MarcoDoRemix] = []
+        for item in listaDeMarcos {
+            guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoDoublePython,
+                  let compassos = m["compassos"]?.comoDoublePython, case .texto(let fonte)? = m["fonte"], case .texto(let vocal)? = m["vocal"] else {
+                throw ErroDoMotor.interno("Um marco do render.json está incompleto.")
+            }
+            marcos.append(MarcoDoRemix(nome: nome, inicioS: inicio, compassos: Int(compassos), fonte: fonte, vocal: vocal))
+        }
+        guard let master = rm_render_master(render) else { throw ErroDoMotor.interno("O render não tem master.") }
+        var buses: [String: AudioNativo] = [:]
+        for nome in pedidos {
+            if let bus = rm_render_bus(render, nome) { buses[nome] = try copiar(bus) }
+        }
+        let metricas: MetricasDoRender? = objeto["metricas"] == nil ? nil : try MetricasDoRender(renderJSON: json)
+        return ResultadoDoRender(
+            master: try copiar(master), buses: buses,
+            nomesDosBuses: nomes.compactMap { if case .texto(let t) = $0 { t } else { nil } },
+            fimMusical: Int(fim), lufsAlvo: alvo, marcos: marcos, metricas: metricas, json: texto)
+    }
+
+    /// O áudio do `RMRender` morre com ele; o chamador recebe uma cópia que o Swift possui.
+    private static func copiar(_ origem: OpaquePointer) throws -> AudioNativo {
+        let canais = Int(rm_audio_canais(origem))
+        let amostras = Int(rm_audio_amostras(origem))
+        return try AudioNativo.construir(canais: canais, amostras: amostras, taxa: rm_audio_taxa(origem)) { canal, buffer in
+            guard let base = buffer.baseAddress, let fonte = rm_audio_canal(origem, Int32(canal)) else { return }
+            base.update(from: fonte, count: amostras)
+        }
+    }
+}

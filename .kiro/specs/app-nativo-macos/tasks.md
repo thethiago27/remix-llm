@@ -362,78 +362,78 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - **Property 18: Efeitos**
     - **Validates: Requirements 10.2, 10.3**
 
-- [ ] 14. Fase 3 · Esticamento, instrumentos e chops
-  - [-] 14.1 Wrapper do Rubber Band (`Sources/RemixMotor/render/time_stretch.*`)
+- [x] 14. Fase 3 · Esticamento, instrumentos e chops
+  - [x] 14.1 Wrapper do Rubber Band (`Sources/RemixMotor/render/time_stretch.*`)
     - Mapeamento de `pedalboard/TimeStretch.h` (opções, R3 quando `altaQualidade`, transientes, detector, janela, suavização e formantes), `study()` em blocos de 2.048, `setExpectedInputDuration`, `setMaxProcessSize(getProcessSizeLimit())` e o laço `process`/`retrieve`; entrada `time_stretch` no `rm_diagnostico`
     - Teste contra as fixtures de `time_stretch` e de afinação; medir se é bit a bit e, se não for, usar a meta de SNR de 90 dB
     - _Requirements: 9.1_
-  - [~] 14.2 Compassos esticados com cache (`Sources/RemixMotor/render/esticamento.*`)
+  - [x] 14.2 Compassos esticados com cache (`Sources/RemixMotor/render/esticamento.*`)
     - Algoritmo 2: chaves ordenadas e únicas, esticamento em paralelo no pool, `fatiarComoNumPy`, `ajustarTamanho`, rampas de 6 ms e ponto de cancelamento por compasso
     - `CacheDeCompassos` no `RMMotor`, com orçamento em MB e despejo LRU, compartilhado entre renders
     - _Requirements: 9.2, 9.3, 9.4, 28.4, 52.3_
-  - [~] 14.3 Teste de propriedade do esticamento (`Tests/RemixMotorTests/EsticamentoTests.swift`)
+  - [x] 14.3 Teste de propriedade do esticamento (`Tests/RemixMotorTests/EsticamentoTests.swift`)
     - **Property 17: Time-stretch**
     - **Validates: Requirements 9.2, 9.3**
-  - [-] 14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)
+  - [x] 14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)
     - `tocar` com supersaw (PolyBLEP e fase pelo PCG64), pluck, piano e órgão, mais `nota_slap`, `caixa_de_rolo` e `impacto`; teste com erro absoluto de até 1e-6
     - _Requirements: 11.1, 11.2, 11.3_
-  - [-] 14.5 Mel, onset e pYIN do librosa (`Sources/RemixMotor/librosa/`)
+  - [x] 14.5 Mel, onset e pYIN do librosa (`Sources/RemixMotor/librosa/`)
     - Filtros mel e `melspectrogram`, `power_to_db`, `onset_strength` (lag 1 e preenchimento de centragem), `onset_detect`/`peak_pick`, `onset_backtrack`, `pyin` (YIN, beta, Boltzmann, HMM e Viterbi) e as conversões de frames, amostras, notas e Hz
     - Teste de fidelidade: 1e-4 por quadro no mel e no onset; 1e-3 ou 1 cent no pYIN, nos quadros sonoros
     - _Requirements: 13.1_
-  - [~] 14.6 Banco de sílabas (`Sources/RemixMotor/chops/`)
+  - [x] 14.6 Banco de sílabas (`Sources/RemixMotor/chops/`)
     - `BancoDeSilabas` com pYIN numa passagem, `fundamental` contra erro de oitava, passa-alta de 4ª ordem, afinação com Rubber Band e formantes, e `tocar`; teste contra as fixtures de 2.4
     - _Requirements: 13.1, 13.2_
-  - [~] 14.7 Teste de propriedade dos chops (`Tests/RemixMotorTests/ChopsTests.swift`)
+  - [x] 14.7 Teste de propriedade dos chops (`Tests/RemixMotorTests/ChopsTests.swift`)
     - **Property 23: Chops**
     - **Validates: Requirements 13.2**
 
-- [ ] 15. Fase 3 · Render e MIDI
-  - [~] 15.1 Estrutura do render, vocal, bateria original e harmonia (`Sources/RemixMotor/render/renderizador.*`)
+- [x] 15. Fase 3 · Render e MIDI
+  - [x] 15.1 Estrutura do render, vocal, bateria original e harmonia (`Sources/RemixMotor/render/renderizador.*`)
     - Algoritmo 3 até o fim do laço de seções: kit, buses, marcos, `prepararEsticamentos`, `DetectorDePausas`, trechos de vocal (normal, loop, stutter e nenhum), `resolverSobreposicoes`, bateria original, harmonia e ponto de cancelamento por seção
     - _Requirements: 12.1, 12.4, 28.4_
-  - [~] 15.2 Bateria programada, baixo, sintes e chops (`Sources/RemixMotor/render/programacao.*`)
+  - [x] 15.2 Bateria programada, baixo, sintes e chops (`Sources/RemixMotor/render/programacao.*`)
     - Bateria programada e rolo de caixa; `resolver_nota_baixo` (808, sintetizado, slap e `seguir_original` com recuo de até 3 compassos); `resolver_notas_camada` com condução de vozes e as camadas de sinte em ordem de inserção; chops com o banco de 14.6
     - _Requirements: 12.1, 12.6, 12.7_
-  - [~] 15.3 Teste de propriedade das notas (`Tests/RemixMotorTests/NotasTests.swift`)
+  - [x] 15.3 Teste de propriedade das notas (`Tests/RemixMotorTests/NotasTests.swift`)
     - **Property 8: Notas**
     - **Validates: Requirements 12.6, 12.7**
-  - [~] 15.4 Mixagem e master (`Sources/RemixMotor/render/mix.*`, `render/master.*`)
+  - [x] 15.4 Mixagem e master (`Sources/RemixMotor/render/mix.*`, `render/master.*`)
     - Na ordem de `render.py`: sidechain do baixo, pegada de funk ou sidechain do 808, base, harmonia (passa-alta de 4ª ordem em 180 Hz, sidechain e −6 ou −9 LU), chops (−1 LU), sintes (−2 LU), efeitos de seção, fx (−6 LU, entre 0,35 e 2) e vocal tratado (+1 ou 0 LU)
     - Master: passa-alta de 28 Hz, compressor, fade da cauda, normalização para −10 ou −8 LUFS, BrickwallLimiter com teto de −1 dB, compensação de até +4 dB e clip em ±0,99
     - _Requirements: 12.1, 12.3_
-  - [~] 15.5 Métricas v1 e `rm_renderizar` (`Sources/RemixMotor/metricas/`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Render.swift`)
+  - [x] 15.5 Métricas v1 e `rm_renderizar` (`Sources/RemixMotor/metricas/`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Render.swift`)
     - LUFS por seção (mix, vocal e base), pico em dBFS e fração de vocal exposto; `render.json` do Modelo 4, com `null` onde o Python usa `None`
     - `rm_renderizar`, `rm_render_json`, `rm_render_master`, `rm_render_bus`, `rm_render_destruir`, `buses` do `opcoes_render.json` e `MotorNativo.renderizar`; invariantes mínimas reconferidas na entrada (`RM_ERRO_ENTRADA`)
     - Estimativa do pico de memória antes do render, cada bus de trabalho liberado assim que somado e `RM_ERRO_MEMORIA` com "Memória insuficiente para <etapa>."
     - _Requirements: 2.3, 12.3, 51.1, 51.2, 51.4, 53.6_
-  - [~] 15.6 Teste de propriedade do determinismo (`Tests/RemixMotorTests/DeterminismoTests.swift`)
+  - [x] 15.6 Teste de propriedade do determinismo (`Tests/RemixMotorTests/DeterminismoTests.swift`)
     - **Property 13: Determinismo do render**
     - **Validates: Requirements 12.2**
-  - [~] 15.7 Teste de propriedade dos limites do render (`Tests/RemixMotorTests/LimitesDoRenderTests.swift`)
+  - [x] 15.7 Teste de propriedade dos limites do render (`Tests/RemixMotorTests/LimitesDoRenderTests.swift`)
     - **Property 14: Limites do render**
     - **Validates: Requirements 12.3, 12.4**
-  - [~] 15.8 Exportação MIDI (`Sources/RemixMotor/midi/`, `ponte/midi.cpp`)
+  - [x] 15.8 Exportação MIDI (`Sources/RemixMotor/midi/`, `ponte/midi.cpp`)
     - SMF formato 1, TPQN 480, mesma ordem de eventos e de faixas e bateria no canal 10; `rm_exportar_midi` e `MotorNativo.exportarMIDI`, gravando em temporário e renomeando
     - _Requirements: 15.1, 15.2, 17.4_
-  - [~] 15.9 Teste de propriedade do MIDI (`Tests/RemixMotorTests/MIDITests.swift`)
+  - [x] 15.9 Teste de propriedade do MIDI (`Tests/RemixMotorTests/MIDITests.swift`)
     - **Property 9: MIDI**
     - **Validates: Requirements 15.1, 15.2**
 
 - [ ] 16. Fase 3 · Paridade, cancelamento, audição e ABX
-  - [~] 16.1 Teste de propriedade do cancelamento (`Tests/RemixMotorTests/CancelamentoTests.swift`)
+  - [x] 16.1 Teste de propriedade do cancelamento (`Tests/RemixMotorTests/CancelamentoTests.swift`)
     - **Property 26: Cancelamento**
     - Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a análise e a separação à mesma suíte
     - **Validates: Requirements 28.4, 28.5**
-  - [~] 16.2 Testes de paridade do render (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`)
+  - [x] 16.2 Testes de paridade do render (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`)
     - Música sintética, todos os planos de teste e a análise do Python: comprimentos e marcos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais e MIDI com bytes iguais
     - Músicas reais com `.enabled(if:)` sobre `.stems/referencias/`; tolerâncias fixadas no manifesto; defeitos herdados do Python, como as quedas nas emendas e o 808 sem sidechain no funk, continuam iguais
     - _Requirements: 12.1, 14.1, 15.2, 47.1, 47.2, 47.6_
-  - [~] 16.3 Renders de audição e medição (`Tests/RemixMotorTests/AudicaoTests.swift`, `MedicaoTests.swift`)
+  - [x] 16.3 Renders de audição e medição (`Tests/RemixMotorTests/AudicaoTests.swift`, `MedicaoTests.swift`)
     - `REMIX_AUDICAO=1` grava em `~/Library/Caches/RemixStudio/audicao/` o render nativo `v1` e o do Python, lado a lado, dos planos dos jobs `5be1a1ff214444f2` ("Guess") e `e1358f4eed6c4985` ("Hot & Sexy"), com as análises e os stems do Python
     - `REMIX_MEDIR=1` registra tempo e pico de memória (`phys_footprint`) do render completo, do preview e do re-render com cache quente, ao lado da linha de base do Python e sem asserção
     - _Requirements: 48.3, 52.1, 52.2_
-  - [~] 16.4 Preparar as sessões ABX da Fase 3
+  - [x] 16.4 Preparar as sessões ABX da Fase 3
     - Uma sessão ABX por música na tela A/B com os pares de 16.3, nos trechos do último build e dos 8 primeiros compassos do drop seguinte, calculados pelos marcos
     - _Requirements: 44.1, 48.3_
   - [~] 16.5 **Parada para o usuário:** sessões ABX da Fase 3

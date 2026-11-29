@@ -1,4 +1,5 @@
 #include "diagnostico/registro.hpp"
+#include "sintese/instrumentos.hpp"
 #include "sintese/sintese.hpp"
 
 namespace remix::diagnostico {
@@ -23,6 +24,25 @@ void registrar_sintese(Registro &r) {
     };
     r["sintese_ruido_branco"] = [](Contexto &c) {  // {"n", "semente"}
         c.audio_saida = std::make_unique<Audio>(sintese::ruido_branco(c.parametros.at("n").get<std::int64_t>(), c.parametros.value("semente", 7)));
+    };
+}
+
+// Tarefa 14.4: remixer/instrumentos.py. Substitui o registro fraco de registro.cpp.
+void registrar_instrumentos(Registro &r) {
+    // {"instrumento": "supersaw"|"pluck"|"piano"|"orgao", "notas": [midi, ...], "n"} -> áudio estéreo float32
+    r["sintese_tocar"] = [](Contexto &c) {
+        c.audio_saida = std::make_unique<Audio>(sintese::tocar(c.parametros.at("instrumento").get<std::string>(),
+                                                               c.parametros.at("notas").get<std::vector<double>>(),
+                                                               c.parametros.at("n").get<std::int64_t>()));
+    };
+    r["sintese_slap"] = [](Contexto &c) {  // {"midi", "n"} -> áudio mono float32
+        c.audio_saida = std::make_unique<Audio>(sintese::nota_slap(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>()));
+    };
+    r["sintese_caixa_de_rolo"] = [](Contexto &c) {  // {"pitch_semitons"} -> áudio mono float32
+        c.audio_saida = std::make_unique<Audio>(sintese::caixa_de_rolo(sintese::SR, c.parametros.value("pitch_semitons", 0.0)));
+    };
+    r["sintese_impacto"] = [](Contexto &c) {  // {"n"} -> áudio estéreo float32
+        c.audio_saida = std::make_unique<Audio>(sintese::impacto(c.parametros.at("n").get<std::int64_t>()));
     };
 }
 

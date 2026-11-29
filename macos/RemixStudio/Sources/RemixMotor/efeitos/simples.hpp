@@ -1,52 +1,52 @@
-// Efeitos simples do pedalboard 0.9.26: HighpassFilter, LowpassFilter (IIR de 1ª ordem), Gain, Distortion e Delay.
+// Efeitos simples do pedalboard 0.9.26: HighpassFilter e LowpassFilter (IIR de 1ª ordem do JUCE), Gain, Distortion e Delay.
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "efeitos/base.hpp"
 
 namespace remix::efeitos {
 
-// Porta de Pedalboard::HighpassFilter (juce::dsp::IIR::Coefficients::makeFirstOrderHighPass).
-class FiltroPassaAlta : public Efeito {
+// juce::dsp::IIR::Filter<float> de 1ª ordem, um por canal (ProcessorDuplicator), com os coeficientes de
+// IIR::Coefficients::makeFirstOrderHighPass/LowPass. É o HighpassFilter e o LowpassFilter do pedalboard.
+class FiltroDePrimeiraOrdem : public Efeito {
 public:
-    explicit FiltroPassaAlta(float corte_hz = 50.0f) noexcept : corte_hz_(corte_hz) {}
+    enum class Tipo { passa_alta, passa_baixa };
+
+    FiltroDePrimeiraOrdem(Tipo tipo, float corte_hz) noexcept : tipo_(tipo), corte_hz_(corte_hz) {}
 
     void definir_corte_hz(float corte_hz) noexcept { corte_hz_ = corte_hz; }
     float corte_hz() const noexcept { return corte_hz_; }
+    // b0, b1 e a1 já normalizados por a0, na ordem de Coefficients::getRawCoefficients (valem depois de `preparar`).
+    std::array<float, 3> coeficientes() const noexcept { return {b0_, b1_, a1_}; }
 
     void preparar(const Especificacao &spec) override;
     int processar(BlocoDeAudio bloco) override;
     void resetar() override;
 
 private:
-    float corte_hz_ = 50.0f;
+    Tipo tipo_;
+    float corte_hz_;
     float b0_ = 1.0f, b1_ = 0.0f, a1_ = 0.0f;
-    std::vector<float> estado_;
+    std::vector<float> estado_;  // lv1 de cada canal
     Especificacao ultima_spec_{};
 };
 
-// Porta de Pedalboard::LowpassFilter (juce::dsp::IIR::Coefficients::makeFirstOrderLowPass).
-class FiltroPassaBaixa : public Efeito {
+// Pedalboard::HighpassFilter (padrão de 50 Hz, como o cutoff_frequency_hz do Python).
+class FiltroPassaAlta final : public FiltroDePrimeiraOrdem {
 public:
-    explicit FiltroPassaBaixa(float corte_hz = 50.0f) noexcept : corte_hz_(corte_hz) {}
-
-    void definir_corte_hz(float corte_hz) noexcept { corte_hz_ = corte_hz; }
-    float corte_hz() const noexcept { return corte_hz_; }
-
-    void preparar(const Especificacao &spec) override;
-    int processar(BlocoDeAudio bloco) override;
-    void resetar() override;
-
-private:
-    float corte_hz_ = 50.0f;
-    float b0_ = 1.0f, b1_ = 0.0f, a1_ = 0.0f;
-    std::vector<float> estado_;
-    Especificacao ultima_spec_{};
+    explicit FiltroPassaAlta(float corte_hz = 50.0f) noexcept : FiltroDePrimeiraOrdem(Tipo::passa_alta, corte_hz) {}
 };
 
-// Porta de Pedalboard::Gain (juce::dsp::Gain<float>, sem rampa por padrão).
-class Ganho : public Efeito {
+// Pedalboard::LowpassFilter (padrão de 50 Hz).
+class FiltroPassaBaixa final : public FiltroDePrimeiraOrdem {
+public:
+    explicit FiltroPassaBaixa(float corte_hz = 50.0f) noexcept : FiltroDePrimeiraOrdem(Tipo::passa_baixa, corte_hz) {}
+};
+
+// Pedalboard::Gain: juce::dsp::Gain<float> sem rampa (rampDurationSeconds = 0), então o ganho vale desde a primeira amostra.
+class Ganho final : public Efeito {
 public:
     explicit Ganho(float ganho_db = 1.0f) noexcept : ganho_db_(ganho_db), ganho_linear_(db_para_ganho(ganho_db)) {}
 
@@ -56,42 +56,40 @@ public:
     }
     float ganho_db() const noexcept { return ganho_db_; }
 
-    void preparar(const Especificacao &spec) override { ultima_spec_ = spec; }
+    void preparar(const Especificacao &) override {}
     int processar(BlocoDeAudio bloco) override;
     void resetar() override {}
 
 private:
-    float ganho_db_ = 1.0f;
-    float ganho_linear_ = 1.0f;
-    Especificacao ultima_spec_{};
+    float ganho_db_;
+    float ganho_linear_;
 };
 
-// Porta de Pedalboard::Distortion (juce::dsp::Gain(drive_db) + juce::dsp::WaveShaper(std::tanh)).
-class Distorcao : public Efeito {
+// Pedalboard::Distortion: juce::dsp::Gain(drive_db) seguido de juce::dsp::WaveShaper com std::tanh, isto é, tanh(x · ganho).
+class Distorcao final : public Efeito {
 public:
     explicit Distorcao(float drive_db = 25.0f) noexcept : drive_db_(drive_db), ganho_linear_(db_para_ganho(drive_db)) {}
 
-    void definir_drive_db(float drive_db) noexcept {
-        drive_db_ = drive_db;
-        ganho_linear_ = db_para_ganho(drive_db);
-    }
+    void definir_drive_db(float drive_db) noexcept { drive_db_ = drive_db; }
     float drive_db() const noexcept { return drive_db_; }
 
-    void preparar(const Especificacao &spec) override;
+    // Como no pedalboard, um drive novo só vale a partir do próximo prepare.
+    void preparar(const Especificacao &) override { ganho_linear_ = db_para_ganho(drive_db_); }
     int processar(BlocoDeAudio bloco) override;
     void resetar() override {}
 
 private:
-    float drive_db_ = 25.0f;
-    float ganho_linear_ = 1.0f;
-    Especificacao ultima_spec_{};
+    float drive_db_;
+    float ganho_linear_;
 };
 
-// Porta de Pedalboard::Delay (juce::dsp::DelayLine sem interpolação, feedback e mix lineares).
-class Delay : public Efeito {
+// Pedalboard::Delay: juce::dsp::DelayLine sem interpolação de até 30 s, atraso truncado para amostras, realimentação e mistura
+// lineares. Com delay_seconds = 0 a entrada sai intacta.
+class Delay final : public Efeito {
 public:
-    static constexpr int ATRASO_MAXIMO_S = 30;
+    static constexpr int ATRASO_MAXIMO_S = 30;  // MAXIMUM_DELAY_TIME_SECONDS
 
+    // Os padrões do Python: delay_seconds = 0,5, feedback = 0 e mix = 0,5. Fora das faixas, ErroDeEntrada (o range_error do pedalboard).
     explicit Delay(float atraso_s = 0.5f, float feedback = 0.0f, float mix = 0.5f);
 
     void definir_atraso_s(float atraso_s);
@@ -104,7 +102,7 @@ public:
 
     void preparar(const Especificacao &spec) override;
     int processar(BlocoDeAudio bloco) override;
-    void resetar() override;
+    void resetar() override { linha_.resetar(); }
 
 private:
     float atraso_s_ = 0.5f;

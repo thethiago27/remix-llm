@@ -1,6 +1,7 @@
 // Definições dos handles opacos da ABI (RMMotor, RMJob, RMAudio, RMTexto, RMRender).
 #pragma once
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -45,5 +46,5 @@ struct RMTexto {
 struct RMRender {
     std::string json;
     std::unique_ptr<RMAudio> master;
-    // os buses entram na tarefa 15.5
+    std::map<std::string, std::unique_ptr<RMAudio>> buses;  // só os pedidos em opcoes_render.json
 };

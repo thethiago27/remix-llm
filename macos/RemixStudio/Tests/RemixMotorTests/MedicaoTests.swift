@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import RemixMotor
 import Testing
@@ -70,5 +71,50 @@ struct MedicaoTests {
             #expect(medido == numero(try diagnosticar("lufs", entrada: audio.handle)["lufs"]))
             #expect(medido > -60 && medido < 0)
         }
+    }
+}
+
+// Tarefa 16.3: `REMIX_MEDIR=1` registra o tempo e o pico de memória (`phys_footprint`) do render completo, do preview de duas seções e do re-render
+// com o cache de compassos quente, ao lado da linha de base do Python (`linha-de-base-python.json`). Só imprime: não há asserção sobre os números.
+// O pico de memória é o do processo inteiro desde o início: rode esta suíte sozinha (`--filter MedicaoDoRender`) para ele ser só do render.
+
+/// Pico de `phys_footprint` do processo, em MB (o mesmo número do `/usr/bin/time -l` que mediu o Python).
+private func picoDeMemoriaMB() -> Double {
+    var info = rusage_info_current()
+    let status = withUnsafeMutablePointer(to: &info) { ponteiro in
+        ponteiro.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_CURRENT, $0) }
+    }
+    return status == 0 ? Double(info.ri_lifetime_max_phys_footprint) / 1_048_576 : .nan
+}
+
+@Suite("Medição do render (REMIX_MEDIR=1)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["REMIX_MEDIR"] == "1" && Referencias.locaisDisponiveis))
+struct MedicaoDoRenderTests {
+    @Test("tempo e pico de memória do render completo, do preview e do re-render com cache quente, ao lado do Python")
+    func medir() async throws {
+        let base = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("linha-de-base-python.json"))) as? [String: Any])
+        let python = try #require((base["medicoes"] as? [String: [String: Any]])?["render_real_guess_84_compassos"])
+        print("MEDIÇÃO Python (Guess, 84 compassos): renderizar \(numero(python["renderizar_s"])) s, total \(numero(python["total_s"])) s, pico \(numero(python["phys_footprint_pico_bytes"]) / 1_048_576) MB")
+
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
+        let musica = try #require(MusicaReal.todas.first { $0.chave == "guess" })
+        let (analise, planoJSON, stems) = try await musica.carregar(motor: motor)
+        let plano = try Plano(json: planoJSON)
+        let relogio = ContinuousClock()
+
+        var completo: ResultadoDoRender?
+        let tCompleto = try await relogio.measure { completo = try await motor.renderizar(analise: analise, plano: plano, stems: stems) }
+        print("MEDIÇÃO nativo, render completo (cache frio, \(plano.totalCompassos) compassos): \(tCompleto), pico de memória do processo \(picoDeMemoriaMB()) MB")
+        completo = nil
+
+        let preview = try plano.filtrarSecoes("build_1,drop_1")
+        let tPreview = try await relogio.measure { _ = try await motor.renderizar(analise: analise, plano: preview, stems: stems) }
+        print("MEDIÇÃO nativo, preview de build_1+drop_1 (\(preview.totalCompassos) compassos, cache já quente do completo): \(tPreview)")
+
+        let tQuente = try await relogio.measure { _ = try await motor.renderizar(analise: analise, plano: plano, stems: stems) }
+        print("MEDIÇÃO nativo, re-render completo com cache quente: \(tQuente), pico de memória do processo \(picoDeMemoriaMB()) MB")
+
+        let frio = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
+        let tPreviewFrio = try await relogio.measure { _ = try await frio.renderizar(analise: analise, plano: preview, stems: stems) }
+        print("MEDIÇÃO nativo, preview de build_1+drop_1 com cache frio: \(tPreviewFrio)")
     }
 }

@@ -17,6 +17,17 @@
       "definitiva": 0.01,
       "cobertura": "8 sinais de dsp/loudness.json (senoides, ruído, estéreo assimétrico, porta relativa, silêncio)"
     },
+    "rubberband": {
+      "tarefa": "14.1",
+      "comparacao": "erro absoluto máximo, float32 (0 é a igualdade exata; a SNR da diferença sai junto no teste)",
+      "piso": 0.0,
+      "erro_observado": 0.0,
+      "definitiva": 0.0,
+      "bit_a_bit": true,
+      "snr_alvo_se_nao_for_bit_a_bit_db": 90.0,
+      "cobertura": "45 chamadas de dsp/time_stretch.json (vocal, bateria e outros com as opções de _opcoes_time_stretch, fatores 0,85, 0,95, 1,0, 1,05 e 1,2, transposições -2, 0 e +3) e as 4 afinações com formantes de dsp/afinacao_formantes.npy (-12, -5,5, 0 e +7 semitons)",
+      "observacao": "bit a bit igual ao pedalboard 0.9.26 (mesmo Rubber Band v3.3.0, mesmas defines, incluindo NDEBUG, e o mesmo laço de study/process/retrieve): pela tabela do design, a tolerância é a igualdade exata, e a meta de 90 dB só valeria se não fosse bit a bit"
+    },
     "soxr": {
       "tarefa": "6.4",
       "comparacao": "erro relativo máximo (maior |diferença| dividido pelo maior |valor| da referência), float32",
@@ -34,6 +45,24 @@
       "definitiva": 1e-06,
       "cobertura": "kits house e funk, nota_808 (28-39, 3 durações, longa e seca), nota_de_baixo, sirene"
     },
+    "instrumentos": {
+      "tarefa": "14.4",
+      "comparacao": "erro absoluto máximo, float32",
+      "piso": 1e-06,
+      "erro_observado": 0.0,
+      "definitiva": 1e-06,
+      "erro_observado_por_som": {
+        "supersaw": 0.0,
+        "pluck": 0.0,
+        "piano": 0.0,
+        "orgao": 0.0,
+        "nota_slap": 0.0,
+        "caixa_de_rolo": 0.0,
+        "impacto": 0.0
+      },
+      "cobertura": "tocar de supersaw, pluck, piano e órgão em nota solta, tríade, tétrade, grave e agudo (sintese/instrumentos.npy), nota_slap 28-39 (sintese/baixo_e_slap.npy), caixa_de_rolo nas 5 afinações e impacto (sintese/caixa_impacto_sirene.npy): 38 casos",
+      "observacao": "as saídas float32 são iguais às do Python amostra a amostra nos 38 casos; a tolerância fica no piso"
+    },
     "stft": {
       "tarefa": "6.1",
       "comparacao": "erro relativo por quadro (norma do quadro de diferença sobre a norma do quadro de referência), float32",
@@ -41,6 +70,15 @@
       "erro_observado": 2.1071119597479668e-07,
       "definitiva": 0.0001,
       "cobertura": "librosa.stft de 2 sinais com n_fft 512, 1024, 2048 e 4096"
+    },
+    "render": {
+      "tarefa": "16.2",
+      "comparacao": "diferença absoluta em LU, por seção e por bus (e o LUFS integrado de cada bus), contra o resumo de render do Python",
+      "piso": 0.2,
+      "erro_observado": 2.6e-06,
+      "definitiva": 0.2,
+      "cobertura": "8 planos de teste na música sintética (render/sintetica/*.json) e, em local, os planos dos jobs 5be1a1ff214444f2 (Guess) e e1358f4eed6c4985 (Hot & Sexy)",
+      "observacao": "comprimentos, fim musical, marcos, buses e problemas da crítica saem iguais; o MIDI sai com bytes iguais. Nos jobs reais o master nativo fica a 121,8 e 123,7 dB de SNR do remix_captura.wav (PCM_24) do Python"
     }
   }
 }

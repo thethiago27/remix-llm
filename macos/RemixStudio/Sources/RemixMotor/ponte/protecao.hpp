@@ -36,6 +36,9 @@ RMStatus proteger(RMTexto **erro, F &&corpo) noexcept {
     } catch (const ErroDeArquivo &e) {
         escrever_erro(erro, e.what());
         return RM_ERRO_ARQUIVO;
+    } catch (const ErroDeMemoria &e) {
+        escrever_erro(erro, e.what());
+        return RM_ERRO_MEMORIA;
     } catch (const std::bad_alloc &) {
         escrever_erro(erro, "Memória insuficiente.");
         return RM_ERRO_MEMORIA;

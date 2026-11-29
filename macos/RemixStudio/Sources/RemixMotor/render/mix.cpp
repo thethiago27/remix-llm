@@ -1,0 +1,281 @@
+#include "render/mix.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+#include "comum/numerico.hpp"
+#include "dsp/filtros.hpp"
+#include "efeitos/efeitos.hpp"
+#include "metricas/lufs.hpp"
+#include "sintese/instrumentos.hpp"
+#include "sintese/sintese.hpp"
+
+namespace remix {
+namespace {
+
+using efeitos::CadeiaOffline;
+
+float paraFloat(double v) { return static_cast<float>(v); }
+
+Audio processarCadeia(CadeiaOffline &cadeia, const Audio &entrada) { return cadeia.processar(entrada); }
+
+Audio rampaLinear(std::int64_t n, double de, double ate) {
+    Audio a(1, n, SR_MIX);
+    const auto r = linspace(de, ate, n, true);
+    for (std::int64_t i = 0; i < n; ++i) a.canal(0)[i] = static_cast<float>(r[static_cast<std::size_t>(i)]);
+    return a;
+}
+
+void multiplicarTrecho(Audio &bus, std::int64_t a, const Audio &rampa) {
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        float *p = bus.canal(c) + a;
+        for (std::int64_t i = 0; i < rampa.amostras; ++i) p[i] *= rampa.canal(0)[i];
+    }
+}
+
+// varredura de filtro de uma seção: musica[:, a:fim] = _varrer_filtro_com_cauda(...)
+void varrerNaSecao(Audio &musica, std::int64_t a, std::int64_t fimFiltro, efeitos::LadderFilter &filtro, float de, float ate,
+                   std::int64_t duracao, std::int64_t crossfade) {
+    Audio trecho(musica.canais, fimFiltro - a, musica.taxa);
+    for (std::int32_t c = 0; c < musica.canais; ++c) std::copy_n(musica.canal(c) + a, fimFiltro - a, trecho.canal(c));
+    const Audio saida = efeitos::varrer_filtro_com_cauda(trecho, filtro, de, ate, duracao, 128, crossfade);
+    for (std::int32_t c = 0; c < musica.canais; ++c) std::copy_n(saida.canal(c), fimFiltro - a, musica.canal(c) + a);
+}
+
+bool contem(const std::vector<Efeito> &fx, Efeito e) { return std::ranges::find(fx, e) != fx.end(); }
+
+}  // namespace
+
+void somar(Audio &bus, std::int64_t posicao, const Audio &som, double ganho, std::int64_t limite) {
+    std::int64_t inicioSom = 0;
+    std::int64_t nSom = som.amostras;
+    if (limite >= 0) nSom = std::min(nSom, limite);
+    if (posicao < 0) {
+        inicioSom = -posicao;
+        posicao = 0;
+    }
+    nSom -= std::min(inicioSom, nSom);
+    if (posicao >= bus.amostras || nSom <= 0) return;
+    const std::int64_t n = std::min(nSom, bus.amostras - posicao);
+    const float g = paraFloat(ganho);
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        const float *origem = som.canal(std::min<std::int32_t>(c, som.canais - 1)) + inicioSom;
+        float *destino = bus.canal(c) + posicao;
+        for (std::int64_t i = 0; i < n; ++i) destino[i] += origem[i] * g;
+    }
+}
+
+void somarBus(Audio &bus, const Audio &outro) {
+    const std::int64_t n = std::min(bus.amostras, outro.amostras);
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        float *d = bus.canal(c);
+        const float *o = outro.canal(c);
+        for (std::int64_t i = 0; i < n; ++i) d[i] += o[i];
+    }
+}
+
+void multiplicarPorEscalar(Audio &bus, float escalar) {
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        float *d = bus.canal(c);
+        for (std::int64_t i = 0; i < bus.amostras; ++i) d[i] *= escalar;
+    }
+}
+
+void multiplicarPorEnvelope(Audio &bus, const std::vector<float> &envelope) {
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        float *d = bus.canal(c);
+        for (std::int64_t i = 0; i < bus.amostras; ++i) d[i] *= envelope[static_cast<std::size_t>(i)];
+    }
+}
+
+bool temSom(const Audio &bus) noexcept {
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        const float *p = bus.canal(c);
+        for (std::int64_t i = 0; i < bus.amostras; ++i) {
+            if (p[i] != 0.0f) return true;
+        }
+    }
+    return false;
+}
+
+void silenciar(Audio &bus, std::int64_t a, std::int64_t b, int sr) {
+    a = std::max<std::int64_t>(0, std::min(a, bus.amostras));
+    b = std::max(a, std::min(b, bus.amostras));
+    const std::int64_t rampa = std::min(static_cast<std::int64_t>(0.005 * sr), a);
+    if (rampa > 0) multiplicarTrecho(bus, a - rampa, rampaLinear(rampa, 1.0, 0.0));
+    for (std::int32_t c = 0; c < bus.canais; ++c) std::fill(bus.canal(c) + a, bus.canal(c) + b, 0.0f);
+}
+
+std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_t n, int sr, double profundidade,
+                             double recuperacaoS) {
+    const auto janela = static_cast<std::int64_t>(0.35 * sr);
+    const auto ataque = static_cast<std::int64_t>(0.003 * sr);
+    std::vector<double> curva(static_cast<std::size_t>(janela));
+    for (std::int64_t t = 0; t < janela; ++t) {
+        curva[static_cast<std::size_t>(t)] =
+            1.0 - profundidade * std::exp(-static_cast<double>(std::max<std::int64_t>(t - ataque, 0)) / (recuperacaoS * sr));
+    }
+    for (std::int64_t t = 0; t < std::min(ataque, janela); ++t) {
+        curva[static_cast<std::size_t>(t)] = 1.0 - profundidade * static_cast<double>(t) / static_cast<double>(ataque);
+    }
+    std::vector<float> envelope(static_cast<std::size_t>(n), 1.0f);
+    for (std::int64_t p : kicks) {
+        if (p < 0 || p >= n) continue;
+        const std::int64_t fim = std::min(p + janela, n);
+        for (std::int64_t i = p; i < fim; ++i) {
+            const double atual = envelope[static_cast<std::size_t>(i)];
+            envelope[static_cast<std::size_t>(i)] = static_cast<float>(std::min(atual, curva[static_cast<std::size_t>(i - p)]));
+        }
+    }
+    return envelope;
+}
+
+double ganhoRelativo(const Audio &audio, const Audio &referencia, double relativoLufs) {
+    const auto lufsAudio = lufs_integrado(audio);
+    const auto lufsRef = lufs_integrado(referencia);
+    if (!lufsAudio || !lufsRef) return 1.0;
+    return std::clamp(std::pow(10.0, (*lufsRef + relativoLufs - *lufsAudio) / 20.0), 0.1, 8.0);
+}
+
+Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr) {
+    const auto sos = dsp::butter(4, {corteHz}, "highpass", sr);
+    Audio saida(audio.canais, audio.amostras, audio.taxa);
+    for (std::int32_t c = 0; c < audio.canais; ++c) {
+        const std::vector<double> x(audio.canal(c), audio.canal(c) + audio.amostras);
+        const auto y = dsp::sosfiltfilt(sos, x.data(), x.size());
+        for (std::int64_t i = 0; i < audio.amostras; ++i) saida.canal(c)[i] = static_cast<float>(y[static_cast<std::size_t>(i)]);
+    }
+    return saida;
+}
+
+Audio tratarChops(const Audio &chops, const Grade &grade, int sr) {
+    (void)sr;
+    const double tempo = 60.0 / grade.bpm;
+    CadeiaOffline cadeia;
+    cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(200.0f));
+    cadeia.adicionar(std::make_unique<efeitos::Compressor>(-18.0f, 3.0f, 3.0f, 80.0f));
+    cadeia.adicionar(std::make_unique<efeitos::Delay>(paraFloat(0.75 * tempo), 0.3f, 0.22f));
+    cadeia.adicionar(std::make_unique<efeitos::Reverb>(0.3f, 0.5f, 0.1f, 0.95f));
+    return processarCadeia(cadeia, chops);
+}
+
+std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr) {
+    (void)sr;
+    CadeiaOffline b;
+    b.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
+    b.adicionar(std::make_unique<efeitos::Distorcao>(9.0f));
+    b.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
+    CadeiaOffline s;
+    s.adicionar(std::make_unique<efeitos::Distorcao>(6.0f));
+    s.adicionar(std::make_unique<efeitos::FiltroPassaBaixa>(2500.0f));
+    s.adicionar(std::make_unique<efeitos::Ganho>(-4.0f));
+    return {processarCadeia(b, bateria), processarCadeia(s, baixo808)};
+}
+
+Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr) {
+    CadeiaOffline pre;
+    pre.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
+    pre.adicionar(std::make_unique<efeitos::Compressor>(-20.0f, 3.0f, 5.0f, 120.0f));
+    const Audio seco = processarCadeia(pre, vocal);
+    const float molhado = plano.kit == Kit::funk ? 0.04f : 0.12f;  // funk é seco
+    efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
+    Audio leve = efeitos::processar_efeito(seco, levePlugin);
+    const bool temReverb = std::ranges::any_of(plano.secoes, [](const SecaoDoPlano &s) { return contem(s.fx, Efeito::reverbNoVocal); });
+    if (!temReverb) return leve;
+
+    efeitos::Reverb distantePlugin(0.9f, 0.4f, 0.35f, 0.7f);
+    const Audio distante = efeitos::processar_efeito(seco, distantePlugin);
+
+    const std::int64_t n = vocal.amostras;
+    std::vector<double> mascara(static_cast<std::size_t>(n), 0.0);
+    int inicio = 0;
+    for (const auto &secao : plano.secoes) {
+        if (contem(secao.fx, Efeito::reverbNoVocal)) {
+            const std::int64_t a = std::clamp<std::int64_t>(grade.amostra(inicio), 0, n);
+            const std::int64_t b = std::clamp<std::int64_t>(grade.amostra(inicio + secao.compassos), 0, n);
+            for (std::int64_t i = a; i < b; ++i) mascara[static_cast<std::size_t>(i)] = 1.0;
+        }
+        inicio += secao.compassos;
+    }
+    // np.convolve(mascara, ones(k) / k, "same") como soma acumulada: a janela de k amostras centrada, com zeros fora
+    const auto k = static_cast<std::int64_t>(0.25 * sr);
+    std::vector<double> soma(static_cast<std::size_t>(n) + 1, 0.0);
+    for (std::int64_t i = 0; i < n; ++i) soma[static_cast<std::size_t>(i + 1)] = soma[static_cast<std::size_t>(i)] + mascara[static_cast<std::size_t>(i)];
+    std::vector<float> suave(static_cast<std::size_t>(n));
+    const std::int64_t deslocamento = (k - 1) / 2;
+    for (std::int64_t i = 0; i < n; ++i) {
+        const std::int64_t hi = std::min(i + deslocamento, n - 1);
+        const std::int64_t lo = std::max(i + deslocamento - (k - 1), static_cast<std::int64_t>(0));
+        const double s = hi >= lo ? soma[static_cast<std::size_t>(hi + 1)] - soma[static_cast<std::size_t>(lo)] : 0.0;
+        suave[static_cast<std::size_t>(i)] = static_cast<float>(s * (1.0 / static_cast<double>(k)));
+    }
+    for (std::int32_t c = 0; c < leve.canais; ++c) {
+        float *l = leve.canal(c);
+        const float *d = distante.canal(c);
+        for (std::int64_t i = 0; i < n; ++i) {
+            const float m = suave[static_cast<std::size_t>(i)];
+            l[i] = l[i] * (1.0f - m) + d[i] * m;
+        }
+    }
+    return leve;
+}
+
+void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
+                           int sr) {
+    int inicio = 0;
+    const int ultima = static_cast<int>(plano.secoes.size()) - 1;
+    const auto rampaBorda = static_cast<std::int64_t>(0.015 * sr);
+    for (int idx = 0; idx <= ultima; ++idx) {
+        const auto &secao = plano.secoes[static_cast<std::size_t>(idx)];
+        const std::int64_t a = grade.amostra(inicio);
+        const std::int64_t b = grade.amostra(inicio + secao.compassos);
+        // na última seção, estende o filtro sobre a CAUDA para o grave não voltar após o outro
+        const std::int64_t fimFiltro = idx == ultima ? musica.amostras : b;
+        const std::int64_t crossfade = idx == ultima ? 0 : rampaBorda;
+        if (contem(secao.fx, Efeito::filtroAbrindo)) {
+            efeitos::LadderFilter filtro(efeitos::ModoLadder::LPF24, 250.0f, 0.15f);
+            varrerNaSecao(musica, a, fimFiltro, filtro, 250.0f, 18000.0f, b - a, crossfade);
+        }
+        if (contem(secao.fx, Efeito::filtroFechando)) {
+            efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF24, 30.0f, 0.12f);
+            varrerNaSecao(musica, a, fimFiltro, filtro, 30.0f, 1100.0f, b - a, crossfade);
+        }
+        if (contem(secao.fx, Efeito::impacto)) {
+            const std::int64_t duracao = std::min(static_cast<std::int64_t>(2.5 * sr), b - a);
+            somar(fx, a, sintese::impacto(duracao, sr), 0.5);
+        }
+        if (contem(secao.fx, Efeito::sirene)) {
+            somar(fx, a, sintese::sirene(b - a, 60.0 / grade.bpm, sr), 0.12);
+        }
+        if (contem(secao.fx, Efeito::riser)) {
+            const std::int64_t n = b - a;
+            Audio ruido(2, n, sr);
+            const Audio esq = sintese::ruido_branco(n, static_cast<std::uint64_t>(100 + idx * 2));
+            const Audio dir = sintese::ruido_branco(n, static_cast<std::uint64_t>(101 + idx * 2));
+            std::copy_n(esq.canal(0), n, ruido.canal(0));
+            std::copy_n(dir.canal(0), n, ruido.canal(1));
+            efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF12, 300.0f, 0.2f);
+            const Audio varrido = efeitos::varrer_filtro(ruido, filtro, 300.0f, 7000.0f);
+            const auto rampa = linspace(0.0, 1.0, n, true);
+            for (std::int32_t c = 0; c < 2; ++c) {
+                float *d = fx.canal(c) + a;
+                const float *v = varrido.canal(c);
+                for (std::int64_t i = 0; i < n; ++i) {
+                    const float r = static_cast<float>(rampa[static_cast<std::size_t>(i)]);
+                    d[i] += v[i] * ((r * r) * 0.15f);
+                }
+            }
+        }
+        if (contem(secao.fx, Efeito::pausaAntesDoDrop)) {
+            // breque: a base para e a voz segue (a anacruse da próxima frase puxa o drop)
+            const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
+            silenciar(musica, ultimoTempo, b, sr);
+            silenciar(fx, ultimoTempo, b, sr);
+            for (Audio *bus : busesPausa) silenciar(*bus, ultimoTempo, b, sr);
+        }
+        inicio += secao.compassos;
+    }
+}
+
+}  // namespace remix

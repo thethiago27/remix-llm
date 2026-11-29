@@ -1,4 +1,4 @@
-// Wrapper do Rubber Band v3.3.0 reproduzindo pedalboard/TimeStretch.h (pedalboard 0.9.26).
+// Wrapper do Rubber Band v3.3.0 com o mesmo mapeamento de opções e o mesmo laço de pedalboard/TimeStretch.h (pedalboard 0.9.26).
 #pragma once
 
 #include <optional>
@@ -11,27 +11,35 @@ enum class Transientes { crisp, mixed, smooth };
 enum class Detector { compound, percussive, soft };
 enum class TipoDeStem { vocal, bateria, harmonia };
 
-// Mesmo mapeamento de pedalboard/TimeStretch.h. No motor R3 (altaQualidade), transientes e detector
+// Os argumentos de pedalboard.time_stretch, com os mesmos padrões. No motor R3 (altaQualidade), transientes e detector
 // não mudam a saída (medido na triagem de 28/11); a porta herda isso porque usa o mesmo Rubber Band.
 struct OpcoesTimeStretch {
-    bool altaQualidade = true;                     // R3 (finer) ou R2 (faster)
-    Transientes transientes = Transientes::crisp;  // crisp | mixed | smooth
-    Detector detector = Detector::compound;        // compound | percussive | soft
-    bool continuidadeDeFase = true;
-    std::optional<bool> janelaLonga;
-    bool suavizacaoNoTempo = false;
-    bool preservarFormantes = true;
+    bool altaQualidade = true;                     // high_quality: R3 (finer) ou R2 (faster)
+    Transientes transientes = Transientes::crisp;  // transient_mode: crisp | mixed | smooth
+    Detector detector = Detector::compound;        // transient_detector: compound | percussive | soft
+    bool continuidadeDeFase = true;                // retain_phase_continuity
+    std::optional<bool> janelaLonga;               // use_long_fft_window; vazio (None) deixa a janela padrão do motor
+    bool suavizacaoNoTempo = false;                // use_time_domain_smoothing
+    bool preservarFormantes = true;                // preserve_formants
 };
 
-// Opções do Rubber Band por tipo de stem, equivalentes a remixer/render.py:_opcoes_time_stretch.
+// Opções do Rubber Band por tipo de stem: remixer/render.py:_opcoes_time_stretch.
 OpcoesTimeStretch opcoesTimeStretchPorStem(TipoDeStem tipo) noexcept;
 
-// Equivalente a pedalboard.time_stretch(entrada, taxa, stretch_factor=fator, pitch_shift_in_semitones=semitons, ...).
-// fator > 1 acelera e encurta o áudio (timeRatio = 1.0 / fator); semitons > 0 sobe a afinação.
-Audio timeStretch(const Audio &entrada, double taxa, double fator, double semitons,
-                  const OpcoesTimeStretch &opcoes = {});
+// As flags de RubberBandStretcher::Options que pedalboard/TimeStretch.h monta para essas opções.
+int opcoesDoRubberBand(const OpcoesTimeStretch &opcoes) noexcept;
 
-// Helper de afinação preservando formantes (remixer/chops.py: stretch_factor=1.0, preserve_formants=True).
+// pedalboard.time_stretch(entrada, taxa, stretch_factor=fator, pitch_shift_in_semitones=semitons, ...) com fator e
+// transposição constantes (modo offline). fator > 1 acelera e encurta (razão de tempo 1 / fator); semitons > 0 sobe a
+// afinação. No R3, a saída tem round(amostras × (1 / fator)) amostras por canal. A taxa vai ao Rubber Band truncada, como
+// o double que o pedalboard converte para size_t. Pode rodar em várias threads ao mesmo tempo: cada chamada tem o seu
+// RubberBandStretcher, e o CRubberBand compila sem estado global mutável (NO_THREADING e NDEBUG, este último desligando o
+// Profiler). Lança ErroDeEntrada para áudio malformado, taxa abaixo de 1 Hz, fator que não seja finito e maior que zero e
+// transposição fora de [-72, 72] semitons (o limite do pedalboard).
+Audio timeStretch(const Audio &entrada, double taxa, double fator, double semitons, const OpcoesTimeStretch &opcoes = {});
+
+// Afinação com formantes de remixer/chops.py: time_stretch(trecho, sr, stretch_factor=1.0, pitch_shift_in_semitones=semitons,
+// preserve_formants=True), com as outras opções no padrão.
 Audio afinarComFormantes(const Audio &entrada, double taxa, double semitons);
 
 }  // namespace remix

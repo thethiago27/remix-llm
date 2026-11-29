@@ -1,0 +1,193 @@
+// Partes programadas do render (render.py): bateria, rolo de caixa, baixo, camadas de sinte e chops, e o tratamento dos sintes.
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+#include "comum/erros.hpp"
+#include "efeitos/efeitos.hpp"
+#include "render/programacao.hpp"
+#include "render/renderizador_interno.hpp"
+#include "sintese/instrumentos.hpp"
+
+namespace remix {
+namespace {
+
+struct TratamentoDeSinte {
+    double ganho, profundidade, sala, molhado, delay;  // delay: mistura do delay pontuado (0 = sem delay)
+};
+
+TratamentoDeSinte tratamentoDe(Instrumento instrumento) {
+    switch (instrumento) {
+        case Instrumento::supersaw: return {0.5, 0.75, 0.75, 0.22, 0.0};
+        case Instrumento::pluck: return {0.8, 0.45, 0.5, 0.15, 0.25};
+        case Instrumento::piano: return {0.9, 0.3, 0.4, 0.12, 0.0};
+        case Instrumento::orgao: return {0.7, 0.45, 0.3, 0.08, 0.0};
+    }
+    throw ErroDeEntrada("render: instrumento desconhecido.");
+}
+
+double ganhoDaBateria(int indice) {  // kick, clap, hat, perc
+    constexpr double ganhos[4] = {1.0, 0.55, 0.4, 0.5};
+    return ganhos[indice];
+}
+
+struct Batida {
+    int compasso;
+    int passo;
+    char simbolo;
+};
+
+std::vector<Batida> batidasDoPadrao(const std::string &padrao, int compassos) {
+    std::vector<Batida> batidas;
+    for (int k = 0; k < compassos; ++k) {
+        const auto p = padraoDoCompasso(padrao, k);
+        for (std::size_t i = 0; i < p.size(); ++i) {
+            if (p[i] != '.') batidas.push_back({k, static_cast<int>(i), p[i]});
+        }
+    }
+    return batidas;
+}
+
+bool temEfeito(const SecaoDoPlano &secao, Efeito e) { return std::ranges::find(secao.fx, e) != secao.fx.end(); }
+
+}  // namespace
+
+std::vector<std::int64_t> Renderizador::programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus) {
+    std::vector<std::int64_t> kicks;
+    const Audio *sons[4] = {&kit_.kick, &kit_.clap, &kit_.hat, &kit_.perc};
+    const std::string *padroesDaSecao[4] = {&secao.kick, &secao.clap, &secao.hat, &secao.perc};
+    for (int k = 0; k < secao.compassos; ++k) {
+        const bool virada = temEfeito(secao, Efeito::virada) && k == secao.compassos - 1;
+        for (int nome = 0; nome < 4; ++nome) {
+            std::string padrao(padraoDoCompasso(*padroesDaSecao[nome], k));
+            if (virada && nome == 1) padrao = std::string(PASSOS_POR_COMPASSO, 'x');
+            for (std::size_t i = 0; i < padrao.size(); ++i) {
+                if (padrao[i] == '.') continue;
+                double ganho = ganhoDaBateria(nome) * velocidadeDoSimbolo(padrao[i]);
+                if (nome == 1 && virada) ganho *= 0.3 + 0.7 * static_cast<double>(i) / (PASSOS_POR_COMPASSO - 1);  // rufar crescendo
+                const std::int64_t posicao = grade_.passo(inicio + k, static_cast<int>(i));
+                somar(bus, posicao, *sons[nome], ganho);
+                if (nome == 0) kicks.push_back(posicao);
+            }
+        }
+        if (temEfeito(secao, Efeito::roloDeCaixa)) roloDeCaixa(k, secao.compassos, inicio, bus);
+    }
+    return kicks;
+}
+
+void Renderizador::roloDeCaixa(int compasso, int total, int inicio, Audio &bus) {
+    // rufar de build que acelera e sobe levemente o tom perto do drop
+    const double fracao = static_cast<double>(compasso) / total;
+    const double passo = fracao < 0.25 ? 4.0 : (fracao < 0.5 ? 2.0 : (compasso < total - 1 ? 1.0 : 0.5));
+    const int repeticoes = static_cast<int>(PASSOS_POR_COMPASSO / passo);
+    for (int j = 0; j < repeticoes; ++j) {
+        const double deslocamento = static_cast<double>(j) * passo / PASSOS_POR_COMPASSO;
+        const double progresso = (compasso + deslocamento) / total;
+        const std::int64_t posicao = grade_.amostra((inicio + compasso) + deslocamento);
+        const double nivel = std::max(0.0, (progresso - 0.5) / 0.5);  // sobe a afinação na metade final do build
+        const auto indice = std::min(static_cast<std::size_t>(nivel * static_cast<double>(caixasDeRolo_.size())), caixasDeRolo_.size() - 1);
+        somar(bus, posicao, caixasDeRolo_[indice], 0.15 + 0.6 * progresso);
+    }
+}
+
+void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco) {
+    if (secao.baixo.padrao.empty()) return;
+    const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
+    std::vector<int> midis;
+    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(analise_, tom_, secao, fonte, k, plano_.transporSemitons));
+    const auto batidas = batidasDoPadrao(secao.baixo.padrao, secao.compassos);
+    for (std::size_t n = 0; n < batidas.size(); ++n) {
+        const auto [k, i, simbolo] = batidas[n];
+        const std::int64_t a = grade_.passo(inicio + k, i);
+        std::int64_t b;
+        if (n + 1 < batidas.size()) {
+            const auto &prox = batidas[n + 1];
+            b = grade_.passo(inicio + prox.compasso, prox.passo);
+            // não deixa a nota atravessar uma troca de acorde/nota no compasso seguinte
+            if (prox.compasso > k && midis[static_cast<std::size_t>(k) + 1] != midis[static_cast<std::size_t>(k)]) {
+                b = std::min(b, grade_.amostra(inicio + k + 1));
+            }
+        } else {
+            b = grade_.amostra(inicio + secao.compassos);
+        }
+        const std::int64_t duracao = static_cast<std::int64_t>(
+            static_cast<double>(std::min(b - a, grade_.amostra(inicio + k + 1) - grade_.amostra(inicio + k))) * 0.97);
+        const int midi = midis[static_cast<std::size_t>(k)];
+        Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808 ? sintese::nota_808(midi, duracao, SR_MIX, seco)
+                     : secao.baixo.timbre == TimbreDoBaixo::slap ? sintese::nota_slap(midi, duracao, SR_MIX)
+                                                                  : sintese::nota_de_baixo(midi, duracao, SR_MIX);
+        somar(bus, a, nota, velocidadeDoSimbolo(simbolo) * secao.baixo.volume);
+    }
+}
+
+void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus) {
+    const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
+    const auto batidas = batidasDoPadrao(camada.padrao, secao.compassos);
+    std::vector<double> acordeAnterior;
+    for (std::size_t n = 0; n < batidas.size(); ++n) {
+        const auto [k, i, simbolo] = batidas[n];
+        const std::int64_t a = grade_.passo(inicio + k, i);
+        const std::int64_t proxima = n + 1 < batidas.size() ? grade_.passo(inicio + batidas[n + 1].compasso, batidas[n + 1].passo)
+                                                            : grade_.amostra(inicio + secao.compassos);
+        const std::int64_t duracao = proxima - a;
+        const auto notas = resolverNotasCamada(analise_, tom_, camada, secao, fonte, k, static_cast<int>(n), plano_.transporSemitons,
+                                               acordeAnterior);
+        if (camada.papel == Papel::acordes) acordeAnterior = notas;
+        // quantiza a duração em múltiplos de 4 amostras (~0,09 ms) para evitar misses de ±1 amostra da grade
+        const std::int64_t duracaoCache = ((duracao + 3) / 4) * 4;
+        const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), notas, duracaoCache);
+        auto it = notasCache_.find(chave);
+        if (it == notasCache_.end()) it = notasCache_.emplace(chave, sintese::tocar(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX)).first;
+        somar(bus, a, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
+    }
+}
+
+void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus) {
+    const Chops &chops = *secao.chops;
+    const Secao *fonte = analise_.secao(chops.fonte.empty() ? secao.fonte : chops.fonte);
+    if (!fonte) throw ErroDeEntrada("render: seção-fonte dos chops inexistente.");
+    const auto silabas = silabas_.silabas(*fonte);
+    if (silabas.empty()) return;
+    const int base = silabas_.notaBase(silabas);
+    const auto batidas = batidasDoPadrao(chops.padrao, secao.compassos);
+    for (std::size_t n = 0; n < batidas.size(); ++n) {
+        const auto [k, i, simbolo] = batidas[n];
+        const std::int64_t a = grade_.passo(inicio + k, i);
+        const std::int64_t proxima = n + 1 < batidas.size() ? grade_.passo(inicio + batidas[n + 1].compasso, batidas[n + 1].passo)
+                                                            : grade_.amostra(inicio + secao.compassos);
+        const std::int64_t duracao = duracaoMaximaDoChop(grade_, inicio + k, i, proxima);  // no máximo uma colcheia
+        const int alvo = silabas_.alvo(base, chops.graus[n % chops.graus.size()]);
+        const Silaba &silaba = escolherSilabaPorZona(silabas, alvo, plano_.transporSemitons);  // zona de tecla: afina o mínimo possível
+        const double velocidade = velocidadeDoSimbolo(simbolo) * chops.volume;
+        somar(bus, a, silabas_.tocar(silaba, alvo, static_cast<std::int64_t>(static_cast<double>(duracao) * 0.95), plano_.transporSemitons),
+              velocidade);
+    }
+}
+
+Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks) {
+    const double tempo = 60.0 / grade_.bpm;
+    Audio total;
+    bool primeiro = true;
+    for (const auto &[instrumento, bus] : camadas) {
+        const auto t = tratamentoDe(instrumento);
+        efeitos::CadeiaOffline cadeia;
+        cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
+        if (t.delay != 0.0) {
+            cadeia.adicionar(std::make_unique<efeitos::Delay>(static_cast<float>(0.75 * tempo), 0.3f, static_cast<float>(t.delay)));
+        }
+        cadeia.adicionar(std::make_unique<efeitos::Reverb>(static_cast<float>(t.sala), 0.5f, static_cast<float>(t.molhado), 0.9f, 1.0f));
+        Audio tratado = cadeia.processar(bus);
+        multiplicarPorEscalar(tratado, static_cast<float>(t.ganho));
+        multiplicarPorEnvelope(tratado, sidechain(kicks, bus.amostras, SR_MIX, t.profundidade, 0.15));
+        if (primeiro) {
+            total = std::move(tratado);
+            primeiro = false;
+        } else {
+            somarBus(total, tratado);
+        }
+        verificarCancelamento();
+    }
+    return total;
+}
+
+}  // namespace remix

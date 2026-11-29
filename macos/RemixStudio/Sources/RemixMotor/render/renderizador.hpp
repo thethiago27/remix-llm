@@ -1,0 +1,104 @@
+// Algoritmo 3 (design.md): `Renderizador.renderizar_com_buses` de remixer/render.py. Determinístico: o mesmo plano com os mesmos
+// stems dá os mesmos bits, com qualquer número de threads (só o esticamento roda em paralelo, e cada compasso é independente).
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "chops/chops.hpp"
+#include "comum/audio.hpp"
+#include "comum/cancelamento.hpp"
+#include "comum/pool.hpp"
+#include "comum/progresso.hpp"
+#include "metricas/metricas_render.hpp"
+#include "ponte/dominio.hpp"
+#include "render/esticamento.hpp"
+#include "render/grade.hpp"
+#include "render/mix.hpp"
+#include "sintese/sintese.hpp"
+
+namespace remix {
+
+inline constexpr std::int64_t PASSOS_DO_RENDER = 16;
+
+struct Marco {
+    std::string nome;
+    double inicioS = 0.0;
+    int compassos = 0;
+    std::string fonte;
+    std::string vocal;
+};
+
+// Pedaço de vocal já posicionado: `audio` começa em `posicao`; só [inicioSom, fimSom) soa.
+struct TrechoDeVocal {
+    std::int64_t posicao = 0;
+    Audio audio;
+    std::int64_t inicioSom = 0;
+    std::int64_t fimSom = 0;
+    bool picotado = false;  // stutter: o corte é proposital, então é ele quem cede numa sobreposição
+};
+
+struct CorteDeVocal {
+    std::int64_t cabeca = 0;
+    std::int64_t cauda = 0;
+    std::int64_t rampaCabeca = 0;
+    std::int64_t rampaCauda = 0;
+};
+
+// `_DetectorDePausas`: acha pausas da voz (respirações, fim de frase) para cortar sem picotar palavras.
+class DetectorDePausas {
+public:
+    DetectorDePausas(const Audio &vocal, int sr);
+
+    CorteDeVocal aparar(const Audio &audio, std::int64_t comeco, std::int64_t fim, std::int64_t antes, std::int64_t depois,
+                        std::int64_t janela) const;
+    // Amostra onde começa a última pausa da voz em [desde, ate), ou -1 se já está quieto em `ate` ou não há pausa.
+    std::int64_t pausaAntes(const Audio &audio, std::int64_t ate, std::int64_t desde) const;
+
+private:
+    std::vector<bool> quietoEm(const Audio &audio) const;
+
+    int sr_;
+    std::int64_t hop_;
+    float limiar_ = 0.0f;
+};
+
+struct OpcoesDoRender {
+    std::vector<std::string> buses;           // os buses que o chamador quer receber; a crítica usa os outros e depois os libera
+    bool metricas = true;
+    std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
+};
+
+struct ContextoDoRender {
+    const Cancelamento *cancelamento = nullptr;
+    Progresso *progresso = nullptr;
+    PoolDeThreads *pool = nullptr;
+    CacheDeCompassos *cache = nullptr;  // sem cache, o render usa um próprio, só dele
+};
+
+struct EntradaDoRender {
+    const Analise *analise = nullptr;
+    StemsParaEsticar stems;
+    std::array<const Audio *, 4> samples{};  // kick, clap, hat, perc (já a 44.100 Hz)
+};
+
+struct ResultadoDoRender {
+    Audio audio;
+    std::vector<Marco> marcos;
+    std::map<std::string, Audio> buses;  // só os pedidos em OpcoesDoRender::buses (e que existem)
+    std::vector<std::string> nomesDosBuses;  // todos os que existiram, em ordem alfabética
+    std::int64_t fimMusical = 0;
+    double lufsAlvo = 0.0;
+    MetricasDoRender metricas;
+    std::vector<CorteDeVocal> cortes;                       // argumentos de `_recortar`, na ordem das chamadas
+    std::vector<std::vector<TrechoDeVocal>> sobreposicoes;  // resultado de `_resolver_sobreposicoes`
+};
+
+ResultadoDoRender renderizar(const Plano &plano, const EntradaDoRender &entrada, const OpcoesDoRender &opcoes,
+                             const ContextoDoRender &contexto);
+
+}  // namespace remix

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "diagnostico/registro.hpp"
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
+#include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
 
 namespace remix::diagnostico {
@@ -37,32 +39,31 @@ TipoDeStem lerTipoDeStem(const std::string &s) {
     throw ErroDeEntrada("tipo de stem inválido: " + s);
 }
 
+// Uma opção do time_stretch pelo nome do argumento do pedalboard ou pelo campo de OpcoesTimeStretch (nulo se nenhum veio).
+const json *opcao(const json &p, const char *nomeNoPedalboard, const char *nomeNoMotor) {
+    if (p.contains(nomeNoPedalboard)) return &p.at(nomeNoPedalboard);
+    if (p.contains(nomeNoMotor)) return &p.at(nomeNoMotor);
+    return nullptr;
+}
+
+// "stem" parte das opções de _opcoes_time_stretch; as opções explícitas valem por cima. Sem nenhuma, os padrões do pedalboard.
 OpcoesTimeStretch lerOpcoesTimeStretch(const json &p) {
     OpcoesTimeStretch opcoes;
-    if (p.contains("stem") && p.at("stem").is_string()) {
-        opcoes = opcoesTimeStretchPorStem(lerTipoDeStem(p.at("stem").get<std::string>()));
+    if (p.contains("stem")) opcoes = opcoesTimeStretchPorStem(lerTipoDeStem(p.at("stem").get<std::string>()));
+    if (const json *v = opcao(p, "high_quality", "alta_qualidade")) opcoes.altaQualidade = v->get<bool>();
+    if (const json *v = opcao(p, "transient_mode", "transientes")) opcoes.transientes = lerTransientes(v->get<std::string>());
+    if (const json *v = opcao(p, "transient_detector", "detector")) opcoes.detector = lerDetector(v->get<std::string>());
+    if (const json *v = opcao(p, "retain_phase_continuity", "continuidade_de_fase")) opcoes.continuidadeDeFase = v->get<bool>();
+    if (const json *v = opcao(p, "use_long_fft_window", "janela_longa")) {
+        opcoes.janelaLonga = v->is_null() ? std::nullopt : std::optional<bool>(v->get<bool>());
     }
-    if (p.contains("high_quality")) opcoes.altaQualidade = p.at("high_quality").get<bool>();
-    if (p.contains("alta_qualidade")) opcoes.altaQualidade = p.at("alta_qualidade").get<bool>();
-    if (p.contains("transient_mode")) opcoes.transientes = lerTransientes(p.at("transient_mode").get<std::string>());
-    if (p.contains("transientes")) opcoes.transientes = lerTransientes(p.at("transientes").get<std::string>());
-    if (p.contains("transient_detector")) opcoes.detector = lerDetector(p.at("transient_detector").get<std::string>());
-    if (p.contains("detector")) opcoes.detector = lerDetector(p.at("detector").get<std::string>());
-    if (p.contains("retain_phase_continuity")) opcoes.continuidadeDeFase = p.at("retain_phase_continuity").get<bool>();
-    if (p.contains("continuidade_de_fase")) opcoes.continuidadeDeFase = p.at("continuidade_de_fase").get<bool>();
-    if (p.contains("use_long_fft_window")) {
-        if (p.at("use_long_fft_window").is_null()) opcoes.janelaLonga = std::nullopt;
-        else opcoes.janelaLonga = p.at("use_long_fft_window").get<bool>();
-    }
-    if (p.contains("janela_longa")) {
-        if (p.at("janela_longa").is_null()) opcoes.janelaLonga = std::nullopt;
-        else opcoes.janelaLonga = p.at("janela_longa").get<bool>();
-    }
-    if (p.contains("use_time_domain_smoothing")) opcoes.suavizacaoNoTempo = p.at("use_time_domain_smoothing").get<bool>();
-    if (p.contains("suavizacao_no_tempo")) opcoes.suavizacaoNoTempo = p.at("suavizacao_no_tempo").get<bool>();
-    if (p.contains("preserve_formants")) opcoes.preservarFormantes = p.at("preserve_formants").get<bool>();
-    if (p.contains("preservar_formantes")) opcoes.preservarFormantes = p.at("preservar_formantes").get<bool>();
+    if (const json *v = opcao(p, "use_time_domain_smoothing", "suavizacao_no_tempo")) opcoes.suavizacaoNoTempo = v->get<bool>();
+    if (const json *v = opcao(p, "preserve_formants", "preservar_formantes")) opcoes.preservarFormantes = v->get<bool>();
     return opcoes;
+}
+
+json descreverAudio(const Audio &audio) {
+    return {{"canais", audio.canais}, {"amostras", audio.amostras}, {"taxa", audio.taxa}};
 }
 
 json estatisticasCache(const CacheDeCompassos &cache) {
@@ -79,25 +80,28 @@ json estatisticasCache(const CacheDeCompassos &cache) {
 }  // namespace
 
 void registrar_render(Registro &r) {
-    // {"taxa"?, "fator": 1.0, "semitons": 0.0, "stem"?, ...opções do pedalboard...} + entrada RMAudio -> audio_saida
+    // pedalboard.time_stretch. {"taxa"? (a da entrada), "fator"|"stretch_factor"? (1), "semitons"|"pitch_shift_in_semitones"? (0),
+    // "stem"?, opções com os nomes do pedalboard ou de OpcoesTimeStretch} + entrada RMAudio
+    // -> {"canais", "amostras", "taxa", "opcoes_rubberband": flags de RubberBandStretcher::Options} + audio_saida
     r["time_stretch"] = [](Contexto &c) {
         if (!c.entrada) throw ErroDeEntrada("time_stretch: áudio de entrada ausente.");
-        const double taxa = c.parametros.value("taxa", c.entrada->taxa > 0.0 ? c.entrada->taxa : 44100.0);
-        const double fator = c.parametros.value("fator", c.parametros.value("stretch_factor", 1.0));
-        const double semitons = c.parametros.value("semitons", c.parametros.value("pitch_shift_in_semitones", 0.0));
-        const OpcoesTimeStretch opcoes = lerOpcoesTimeStretch(c.parametros);
+        const auto &p = c.parametros;
+        const double taxa = p.value("taxa", c.entrada->taxa);
+        const double fator = p.contains("fator") ? p.at("fator").get<double>() : p.value("stretch_factor", 1.0);
+        const double semitons = p.contains("semitons") ? p.at("semitons").get<double>() : p.value("pitch_shift_in_semitones", 0.0);
+        const OpcoesTimeStretch opcoes = lerOpcoesTimeStretch(p);
         auto saida = timeStretch(*c.entrada, taxa, fator, semitons, opcoes);
-        c.saida = {{"canais", saida.canais}, {"amostras", saida.amostras}, {"taxa", saida.taxa}};
+        c.saida = descreverAudio(saida);
+        c.saida["opcoes_rubberband"] = opcoesDoRubberBand(opcoes);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 
-    // {"taxa"?, "semitons": 0.0} + entrada RMAudio -> audio_saida
+    // Afinação com formantes dos chops. {"taxa"? (a da entrada), "semitons"} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
     r["afinar_formantes"] = [](Contexto &c) {
         if (!c.entrada) throw ErroDeEntrada("afinar_formantes: áudio de entrada ausente.");
-        const double taxa = c.parametros.value("taxa", c.entrada->taxa > 0.0 ? c.entrada->taxa : 44100.0);
-        const double semitons = c.parametros.at("semitons").get<double>();
-        auto saida = afinarComFormantes(*c.entrada, taxa, semitons);
-        c.saida = {{"canais", saida.canais}, {"amostras", saida.amostras}, {"taxa", saida.taxa}};
+        const double taxa = c.parametros.value("taxa", c.entrada->taxa);
+        auto saida = afinarComFormantes(*c.entrada, taxa, c.parametros.at("semitons").get<double>());
+        c.saida = descreverAudio(saida);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 
@@ -274,6 +278,29 @@ void registrar_render(Registro &r) {
             {"crossfade", CROSSFADE},
         };
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+    // render.resolver_nota_baixo. {"analise", "plano", "secao" (índice), "compasso"} -> {"midi"}; a transposição vem do plano
+    r["resolver_nota_baixo"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const auto analise = lerAnalise(p.at("analise"));
+        const auto plano = lerPlano(p.at("plano"));
+        const auto &secao = plano.secoes.at(p.at("secao").get<std::size_t>());
+        const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
+        const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
+        c.saida = {{"midi", resolverNotaBaixo(analise, tom, secao, fonte, p.at("compasso").get<int>(), plano.transporSemitons)}};
+    };
+
+    // render.resolver_notas_camada. {"analise", "plano", "secao", "camada" (índice), "compasso", "batida", "anterior"?} -> {"notas"}
+    r["resolver_notas_camada"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const auto analise = lerAnalise(p.at("analise"));
+        const auto plano = lerPlano(p.at("plano"));
+        const auto &secao = plano.secoes.at(p.at("secao").get<std::size_t>());
+        const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
+        const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
+        const std::vector<double> anterior = p.value("anterior", std::vector<double>{});
+        c.saida = {{"notas", resolverNotasCamada(analise, tom, secao.sintes.at(p.at("camada").get<std::size_t>()), secao, fonte,
+                                                 p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
     };
 }
 

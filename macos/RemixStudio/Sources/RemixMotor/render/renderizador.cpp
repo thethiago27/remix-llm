@@ -1,0 +1,606 @@
+#include "render/renderizador.hpp"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <cmath>
+#include <new>
+#include <tuple>
+
+#include "comum/erros.hpp"
+#include "comum/numerico.hpp"
+#include "render/master.hpp"
+#include "render/programacao.hpp"
+#include "render/renderizador_interno.hpp"
+#include "sintese/instrumentos.hpp"
+
+namespace remix {
+namespace {
+
+constexpr double HOP_S = 0.01;
+constexpr double LIMIAR_DB = -24.0;
+constexpr double PAUSA_DE_FRASE_S = 0.12;
+constexpr double PAUSA_DE_PALAVRA_S = 0.05;
+
+using Pausa = std::pair<std::int64_t, std::int64_t>;  // [início, fim) em frames
+
+std::int64_t inteiro(double v) { return static_cast<std::int64_t>(v); }  // int(v) do Python
+
+std::int64_t divisaoPiso(std::int64_t a, std::int64_t b) {
+    std::int64_t q = a / b;
+    if ((a % b != 0) && ((a < 0) != (b < 0))) --q;
+    return q;
+}
+
+// `_envelope` do detector: raiz da média do quadrado, por bloco de `hop`, em float32 como o NumPy.
+std::vector<float> envelopeDaVoz(const Audio &audio, std::int64_t hop) {
+    const std::int64_t n = audio.amostras / hop;
+    std::vector<float> envelope(static_cast<std::size_t>(n));
+    std::vector<float> bloco(static_cast<std::size_t>(hop));
+    for (std::int64_t b = 0; b < n; ++b) {
+        for (std::int64_t i = 0; i < hop; ++i) {
+            const std::int64_t k = b * hop + i;
+            const float mono = audio.canais == 2 ? (audio.canal(0)[k] + audio.canal(1)[k]) / 2.0f : audio.canal(0)[k];
+            bloco[static_cast<std::size_t>(i)] = mono * mono;
+        }
+        envelope[static_cast<std::size_t>(b)] = std::sqrt(media(bloco.data(), hop));
+    }
+    return envelope;
+}
+
+bool quietoEmFrame(const std::vector<bool> &quieto, std::int64_t frame) {
+    const std::int64_t lo = std::max<std::int64_t>(frame - 2, 0);
+    const std::int64_t hi = std::min<std::int64_t>(frame + 3, static_cast<std::int64_t>(quieto.size()));
+    if (lo >= hi) return false;
+    for (std::int64_t i = lo; i < hi; ++i) {
+        if (!quieto[static_cast<std::size_t>(i)]) return false;
+    }
+    return true;
+}
+
+std::vector<Pausa> pausasDe(const std::vector<bool> &quieto, std::int64_t de, std::int64_t ate, double minimo) {
+    de = std::max<std::int64_t>(de, 0);
+    ate = std::min<std::int64_t>(ate, static_cast<std::int64_t>(quieto.size()));
+    std::vector<Pausa> pausas;
+    std::int64_t inicio = -1;
+    for (std::int64_t i = de; i < ate; ++i) {
+        const bool q = quieto[static_cast<std::size_t>(i)];
+        if (q && inicio < 0) {
+            inicio = i;
+        } else if (!q && inicio >= 0) {
+            pausas.emplace_back(inicio, i);
+            inicio = -1;
+        }
+    }
+    if (inicio >= 0) pausas.emplace_back(inicio, ate);
+    const std::int64_t minimos = inteiro(minimo / HOP_S);
+    std::erase_if(pausas, [&](const Pausa &p) { return p.second - p.first < minimos; });
+    return pausas;
+}
+
+bool primeiraPausa(const std::vector<bool> &quieto, std::int64_t de, std::int64_t ate, Pausa &saida) {
+    for (double minimo : {PAUSA_DE_FRASE_S, PAUSA_DE_PALAVRA_S}) {
+        const auto pausas = pausasDe(quieto, de, ate, minimo);
+        if (!pausas.empty()) {
+            saida = pausas.front();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ultimaPausa(const std::vector<bool> &quieto, std::int64_t de, std::int64_t ate, Pausa &saida) {
+    for (double minimo : {PAUSA_DE_FRASE_S, PAUSA_DE_PALAVRA_S}) {
+        const auto pausas = pausasDe(quieto, de, ate, minimo);
+        if (!pausas.empty()) {
+            saida = pausas.back();
+            return true;
+        }
+    }
+    return false;
+}
+
+Audio estereoZerado(std::int64_t n) { return Audio(2, n, SR_MIX); }
+
+}  // namespace
+
+// ---------- DetectorDePausas ----------
+
+DetectorDePausas::DetectorDePausas(const Audio &vocal, int sr) : sr_(sr), hop_(inteiro(HOP_S * sr)) {
+    const auto envelope = envelopeDaVoz(vocal, hop_);
+    std::vector<float> acima;
+    for (float e : envelope) {
+        if (e > 1e-6f) acima.push_back(e);
+    }
+    if (!acima.empty()) {
+        const float p95 = percentil<float>(acima, 95.0);
+        limiar_ = static_cast<float>(static_cast<double>(p95) * std::pow(10.0, LIMIAR_DB / 20.0));
+    }
+}
+
+std::vector<bool> DetectorDePausas::quietoEm(const Audio &audio) const {
+    const auto envelope = envelopeDaVoz(audio, hop_);
+    std::vector<bool> quieto(envelope.size());
+    for (std::size_t i = 0; i < envelope.size(); ++i) quieto[i] = envelope[i] < limiar_;
+    return quieto;
+}
+
+CorteDeVocal DetectorDePausas::aparar(const Audio &audio, std::int64_t comeco, std::int64_t fim, std::int64_t antes,
+                                      std::int64_t depois, std::int64_t janela) const {
+    const auto quieto = quietoEm(audio);
+    const auto tamanho = static_cast<std::int64_t>(quieto.size());
+    const auto f = [&](std::int64_t amostra) { return std::min(std::max(divisaoPiso(amostra, hop_), std::int64_t{0}), tamanho); };
+    const auto a = [&](std::int64_t frame) { return frame * hop_; };
+    const std::int64_t curta = inteiro(0.01 * sr_);
+    const std::int64_t longa = inteiro(0.08 * sr_);
+    Pausa pausa;
+
+    // começo: já está quieto? senão a frase começou antes (anacruse) ou é um pedaço a pular
+    std::int64_t cabeca = comeco, rampaCabeca = curta;
+    if (!quietoEmFrame(quieto, f(comeco))) {
+        if (ultimaPausa(quieto, f(comeco - antes), f(comeco), pausa)) {
+            cabeca = a(pausa.second);  // começa onde a frase começa, mesmo antes do compasso
+        } else if (primeiraPausa(quieto, f(comeco), f(comeco + janela), pausa)) {
+            cabeca = a(pausa.first);
+            rampaCabeca = curta;
+        } else {
+            cabeca = comeco;
+            rampaCabeca = longa;
+        }
+    }
+
+    // fim: já está quieto? senão deixa a frase terminar ou corta antes de ela começar
+    std::int64_t cauda = fim, rampaCauda = inteiro(0.025 * sr_);
+    if (!quietoEmFrame(quieto, f(fim))) {
+        if (primeiraPausa(quieto, f(fim), f(fim + depois), pausa)) {
+            cauda = a(pausa.first) + inteiro(0.03 * sr_);
+        } else if (ultimaPausa(quieto, f(std::max(cabeca, fim - janela)), f(fim), pausa)) {
+            cauda = a(pausa.second);
+            rampaCauda = curta;
+        } else {
+            cauda = fim;
+            rampaCauda = longa;
+        }
+    }
+    return CorteDeVocal{cabeca, std::max(cauda, cabeca), rampaCabeca, rampaCauda};
+}
+
+std::int64_t DetectorDePausas::pausaAntes(const Audio &audio, std::int64_t ate, std::int64_t desde) const {
+    ate = std::min(std::max<std::int64_t>(ate, 0), audio.amostras);
+    desde = std::min(std::max<std::int64_t>(desde, 0), ate);
+    const auto quieto = quietoEm(audio);
+    if (quietoEmFrame(quieto, ate / hop_)) return -1;
+    Pausa pausa;
+    if (!ultimaPausa(quieto, desde / hop_, ate / hop_, pausa)) return -1;
+    return std::min(pausa.first * hop_ + inteiro(0.03 * sr_), ate);
+}
+
+// ---------- Renderizador: vocal, bateria original e harmonia ----------
+
+Renderizador::Renderizador(const Plano &plano, const EntradaDoRender &entrada, const OpcoesDoRender &opcoes,
+                           const ContextoDoRender &contexto)
+    : plano_(plano),
+      analise_(*entrada.analise),
+      entrada_(entrada),
+      opcoes_(opcoes),
+      contexto_(contexto),
+      grade_{plano.bpm, SR_MIX, plano.swing},
+      tom_(plano.tom.value_or(entrada.analise->tonalidade)),
+      pausas_(*entrada.stems.vocal.audio, SR_MIX),
+      silabas_(*entrada.stems.vocal.audio, SR_MIX, *entrada.analise) {
+    for (double afinacao : {0.0, 0.75, 1.5, 2.25, 3.0}) caixasDeRolo_.push_back(sintese::caixa_de_rolo(SR_MIX, afinacao));
+    if (contexto_.cache) {
+        cache_ = contexto_.cache;
+    } else {
+        cachePropria_ = std::make_unique<CacheDeCompassos>();
+        cache_ = cachePropria_.get();
+    }
+}
+
+void Renderizador::verificarCancelamento() const {
+    if (contexto_.cancelamento) contexto_.cancelamento->verificar();
+}
+
+void Renderizador::informar(double fracao, const std::string &etapa) const {
+    if (contexto_.progresso) contexto_.progresso->informar(fracao, etapa);
+}
+
+void Renderizador::conferirMemoria(std::int64_t n, std::size_t camadas) const {
+    // buses de trabalho vivos ao mesmo tempo: 8 do início, 5 misturados, as camadas, a soma e o master
+    const std::uint64_t estimativa = static_cast<std::uint64_t>(n) * 2 * sizeof(float) * (16 + camadas);
+    std::uint64_t limite = opcoes_.limiteDeMemoriaBytes;
+    if (limite == 0) {
+        const long paginas = sysconf(_SC_PHYS_PAGES);
+        const long tamanhoDaPagina = sysconf(_SC_PAGESIZE);
+        limite = static_cast<std::uint64_t>(static_cast<double>(paginas) * static_cast<double>(tamanhoDaPagina) * 0.8);
+    }
+    if (estimativa > limite) throw ErroDeMemoria("Memória insuficiente para reservar os buses do render.");
+}
+
+double velocidadeDoSimbolo(char simbolo) noexcept { return simbolo == 'x' ? 1.0 : 0.45; }
+
+const Audio &Renderizador::compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor) {
+    const StemIdentificado &stem = tipo == TipoDeStem::vocal ? entrada_.stems.vocal
+                                   : tipo == TipoDeStem::bateria ? entrada_.stems.bateria
+                                                                 : entrada_.stems.harmonia;
+    if (!stem.audio) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
+    const ChaveDeCompasso chave{stem.id, tipo, indice, alvo, transpor};
+    if (const auto it = esticados_.find(chave); it != esticados_.end()) return *it->second;
+    auto audio = cache_->obter(chave);
+    if (!audio) audio = cache_->inserir(chave, esticarCompasso(*stem.audio, analise_, chave));
+    return *esticados_.emplace(chave, std::move(audio)).first->second;
+}
+
+Audio Renderizador::compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem) {
+    const std::int64_t a0 = grade_.amostra(inicio);
+    Audio buffer = estereoZerado(grade_.amostra(inicio + static_cast<int>(origens.size())) - a0 + CROSSFADE);
+    for (std::size_t k = 0; k < origens.size(); ++k) {
+        const int origem = origens[k];
+        if (!(0 <= origem && origem < analise_.nCompassos())) continue;
+        const std::int64_t a = grade_.amostra(inicio + static_cast<int>(k));
+        const std::int64_t alvo = grade_.amostra(inicio + static_cast<int>(k) + 1) - a;
+        somar(buffer, a - a0, compassoEsticado(stem, origem, alvo, transpor));
+    }
+    return buffer;
+}
+
+void Renderizador::colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus) {
+    const Secao *fonte = analise_.secao(secao.fonte);
+    const int ciclo = cicloDaSecao(secao, fonte->compassos);
+    std::vector<int> origens;
+    for (int k = 0; k < secao.compassos; ++k) origens.push_back(fonte->compassoInicio + k % ciclo);
+    Audio trecho = compassosPorOrigem(origens, inicio, plano_.transporSemitons, TipoDeStem::harmonia);
+    aplicarFades(trecho, inteiro(0.015 * SR_MIX));
+    somar(bus, grade_.amostra(inicio), trecho);
+}
+
+void Renderizador::colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus) {
+    const Secao *fonte = analise_.secao(secao.fonte);
+    std::vector<int> origens;
+    for (int k = 0; k < secao.compassos; ++k) origens.push_back(fonte->compassoInicio + k % fonte->compassos);
+    Audio trecho = compassosPorOrigem(origens, inicio, 0, TipoDeStem::bateria);
+    if (!secao.kick.empty() && trecho.amostras >= 16) {
+        trecho = filtroPassaAltaDeQuartaOrdem(trecho, 140.0, SR_MIX);  // limpa o sub-grave para evitar choque de fase com o kick novo
+    }
+    somar(bus, grade_.amostra(inicio), trecho);
+}
+
+Audio Renderizador::recortar(const Audio &audio, const CorteDeVocal &corte) {
+    resultado_.cortes.push_back(corte);
+    Audio saida = audio;
+    const std::int64_t n = saida.amostras;
+    const std::int64_t cabeca = std::clamp<std::int64_t>(corte.cabeca, 0, n);
+    const std::int64_t cauda = std::clamp<std::int64_t>(corte.cauda, 0, n);
+    const std::int64_t fimIn = std::clamp<std::int64_t>(std::min(cabeca + corte.rampaCabeca, cauda), 0, n);
+    const std::int64_t iniOut = std::clamp<std::int64_t>(std::max(cauda - corte.rampaCauda, fimIn), 0, n);
+    for (std::int32_t c = 0; c < saida.canais; ++c) {
+        float *p = saida.canal(c);
+        std::fill(p, p + cabeca, 0.0f);
+        std::fill(p + cauda, p + n, 0.0f);
+        if (fimIn > cabeca) {
+            const auto r = linspace(0.0, 1.0, fimIn - cabeca, true);
+            for (std::int64_t i = cabeca; i < fimIn; ++i) p[i] *= static_cast<float>(r[static_cast<std::size_t>(i - cabeca)]);
+        }
+        if (cauda > iniOut) {
+            const auto r = linspace(1.0, 0.0, cauda - iniOut, true);
+            for (std::int64_t i = iniOut; i < cauda; ++i) p[i] *= static_cast<float>(r[static_cast<std::size_t>(i - iniOut)]);
+        }
+    }
+    return saida;
+}
+
+std::vector<TrechoDeVocal> Renderizador::resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela) {
+    std::ranges::stable_sort(trechos, [](const TrechoDeVocal &x, const TrechoDeVocal &y) {
+        return std::tie(x.inicioSom, x.picotado) < std::tie(y.inicioSom, y.picotado);
+    });
+    const std::int64_t rampa = inteiro(0.02 * SR_MIX);
+    for (std::size_t idx = 0; idx < trechos.size(); ++idx) {
+        TrechoDeVocal &seguinte = trechos[idx];
+        for (std::size_t j = 0; j < idx; ++j) {
+            TrechoDeVocal &anterior = trechos[j];
+            if (anterior.fimSom <= seguinte.inicioSom) continue;
+            if (seguinte.picotado && !anterior.picotado) {  // a frase termina, o picotado entra depois
+                const std::int64_t inicio = std::clamp<std::int64_t>(anterior.fimSom - seguinte.posicao, 0, seguinte.audio.amostras);
+                for (std::int32_t c = 0; c < seguinte.audio.canais; ++c) std::fill(seguinte.audio.canal(c), seguinte.audio.canal(c) + inicio, 0.0f);
+                const std::int64_t fimRampa = std::min(inicio + rampa / 2, seguinte.audio.amostras);
+                if (fimRampa > inicio) {
+                    const auto r = linspace(0.0, 1.0, fimRampa - inicio, true);
+                    for (std::int32_t c = 0; c < seguinte.audio.canais; ++c) {
+                        for (std::int64_t i = inicio; i < fimRampa; ++i) {
+                            seguinte.audio.canal(c)[i] *= static_cast<float>(r[static_cast<std::size_t>(i - inicio)]);
+                        }
+                    }
+                }
+                seguinte.inicioSom = std::max(seguinte.inicioSom, seguinte.posicao + inicio);
+                seguinte.fimSom = std::max(seguinte.fimSom, seguinte.inicioSom);
+            } else {
+                const std::int64_t limite = std::clamp<std::int64_t>(seguinte.inicioSom - anterior.posicao, 0, anterior.audio.amostras);
+                const std::int64_t inicioSom = std::clamp<std::int64_t>(anterior.inicioSom - anterior.posicao, 0, limite);
+                const std::int64_t cortePausa = pausas_.pausaAntes(anterior.audio, limite, std::max(limite - janela, inicioSom));
+                const std::int64_t corte = cortePausa < 0 ? limite : std::clamp<std::int64_t>(cortePausa, inicioSom, limite);
+                const std::int64_t ini = std::max<std::int64_t>({corte - rampa, inicioSom, 0});
+                if (corte > ini) {
+                    const auto r = linspace(1.0, 0.0, corte - ini, true);
+                    for (std::int32_t c = 0; c < anterior.audio.canais; ++c) {
+                        for (std::int64_t i = ini; i < corte; ++i) anterior.audio.canal(c)[i] *= static_cast<float>(r[static_cast<std::size_t>(i - ini)]);
+                    }
+                }
+                for (std::int32_t c = 0; c < anterior.audio.canais; ++c) {
+                    std::fill(anterior.audio.canal(c) + corte, anterior.audio.canal(c) + anterior.audio.amostras, 0.0f);
+                }
+                anterior.fimSom = anterior.posicao + corte;
+            }
+        }
+    }
+    return trechos;
+}
+
+Audio Renderizador::picotar(const Audio &trecho, std::int64_t alvo, int divisoes) const {
+    const std::int64_t tamanho = alvo / divisoes;
+    // primeiro ataque audível do compasso, para o stutter não picotar silêncio
+    const std::int64_t hop = std::max<std::int64_t>(1, inteiro(0.01 * SR_MIX));
+    std::int64_t inicioFatia = 0;
+    const std::int64_t nBlocos = trecho.amostras / hop;
+    if (nBlocos > 0) {
+        const auto rms = envelopeDaVoz(trecho, hop);
+        float pico = 0.0f;
+        for (float r : rms) pico = std::max(pico, r);
+        if (!(pico < 1e-4f)) {
+            const std::int64_t limiteBloco = std::max<std::int64_t>(1, divisaoPiso(trecho.amostras - tamanho, hop) + 1);
+            const float corte = static_cast<float>(0.3 * static_cast<double>(pico));
+            for (std::int64_t b = 0; b < std::min(limiteBloco, nBlocos); ++b) {
+                if (rms[static_cast<std::size_t>(b)] >= corte) {
+                    inicioFatia = b * hop;
+                    break;
+                }
+            }
+        }
+    }
+    Audio fatia(trecho.canais, tamanho, trecho.taxa);
+    for (std::int32_t c = 0; c < trecho.canais; ++c) {
+        for (std::int64_t i = 0; i < tamanho && inicioFatia + i < trecho.amostras; ++i) fatia.canal(c)[i] = trecho.canal(c)[inicioFatia + i];
+    }
+    aplicarFades(fatia, inteiro(0.0015 * SR_MIX));
+    Audio saida = estereoZerado(alvo + CROSSFADE);
+    for (int i = 0; i < divisoes; ++i) {
+        const auto posicao = static_cast<std::int64_t>(std::nearbyint(static_cast<double>(i) * static_cast<double>(alvo) / divisoes));
+        const std::int64_t n = std::min(tamanho, saida.amostras - posicao);
+        for (std::int32_t c = 0; c < saida.canais; ++c) {
+            for (std::int64_t k = 0; k < n; ++k) saida.canal(c)[posicao + k] += fatia.canal(c)[k];
+        }
+    }
+    return saida;
+}
+
+std::vector<TrechoDeVocal> Renderizador::trechosDeVocal(const SecaoDoPlano &secao, int inicio) {
+    if (secao.vocal == ModoVocal::nenhum) return {};
+    const Secao *fonte = analise_.secao(secao.fonte);
+    const int transpor = plano_.transporSemitons;
+    const std::int64_t a0 = grade_.amostra(inicio);
+    std::vector<TrechoDeVocal> trechos;
+
+    if (secao.vocal == ModoVocal::stutter) {
+        for (int k = 0; k < secao.compassos; ++k) {
+            const std::int64_t a = grade_.amostra(inicio + k);
+            const std::int64_t alvo = grade_.amostra(inicio + k + 1) - a;
+            const int origem = fonte->compassoInicio + k % std::min(2, fonte->compassos);
+            const int faltam = secao.compassos - k;
+            const int divisoes = faltam == 1 ? 16 : (faltam == 2 ? 8 : 4);
+            Audio picotado = picotar(compassoEsticado(TipoDeStem::vocal, origem, alvo, transpor), alvo, divisoes);
+            trechos.push_back(TrechoDeVocal{a, std::move(picotado), a, a + alvo, true});
+        }
+        return trechos;
+    }
+
+    const std::int64_t compasso = grade_.amostra(inicio + 1) - a0;
+    if (secao.vocal == ModoVocal::loop) {
+        const int n = std::min(secao.loopCompassos, fonte->compassos);
+        std::vector<int> origens;
+        for (int k = 0; k < n; ++k) origens.push_back(fonte->compassoInicio + k);
+        const Audio unidadeBruta = compassosPorOrigem(origens, inicio, transpor, TipoDeStem::vocal);
+        const CorteDeVocal corte = pausas_.aparar(unidadeBruta, 0, unidadeBruta.amostras - CROSSFADE, 0, 0, compasso);
+        const Audio unidade = recortar(unidadeBruta, corte);
+        for (int k = 0; k < secao.compassos; k += n) {
+            const std::int64_t posicao = grade_.amostra(inicio + k);
+            trechos.push_back(TrechoDeVocal{posicao, unidade, posicao + corte.cabeca, posicao + corte.cauda, false});
+        }
+        return trechos;
+    }
+
+    // normal: divide por ciclo da fonte para que repetições internas também cortem em pausas da voz
+    int deslocamento = 0;
+    while (deslocamento < secao.compassos) {
+        const int nBloco = std::min(fonte->compassos, secao.compassos - deslocamento);
+        const int primeiro = fonte->compassoInicio;
+        const int ultimo = fonte->compassoInicio + nBloco - 1;
+        std::vector<int> origens = {primeiro - 1};
+        for (int o = primeiro; o <= ultimo; ++o) origens.push_back(o);
+        origens.push_back(ultimo + 1);
+        const int iniBloco = inicio + deslocamento;
+        const Audio buffer = compassosPorOrigem(origens, iniBloco - 1, transpor, TipoDeStem::vocal);
+        const std::int64_t inicioBuffer = grade_.amostra(iniBloco - 1);
+        const std::int64_t comeco = grade_.amostra(iniBloco) - inicioBuffer;
+        const std::int64_t fim = grade_.amostra(iniBloco + nBloco) - inicioBuffer;
+        const CorteDeVocal corte = pausas_.aparar(buffer, comeco, fim, compasso / 4, compasso, compasso);
+        trechos.push_back(TrechoDeVocal{inicioBuffer, recortar(buffer, corte), inicioBuffer + corte.cabeca, inicioBuffer + corte.cauda, false});
+        deslocamento += nBloco;
+    }
+    return trechos;
+}
+
+// ---------- orquestração (Algoritmo 3) ----------
+
+ResultadoDoRender Renderizador::executar() {
+    try {
+        verificarCancelamento();
+        const std::string estilo(nome(plano_.kit));
+        if (std::ranges::any_of(entrada_.samples, [](const Audio *s) { return s != nullptr; })) {
+            const Audio *amostras[4] = {entrada_.samples[0], entrada_.samples[1], entrada_.samples[2], entrada_.samples[3]};
+            kit_ = sintese::kit_com_samples(estilo, amostras, SR_MIX);
+        } else {
+            kit_ = sintese::kit_sintetizado(estilo, SR_MIX);
+        }
+        silabas_.tonalidade = tom_;
+
+        const std::int64_t fimMusical = grade_.amostra(plano_.totalCompassos());
+        const std::int64_t n = fimMusical + CAUDA;
+        std::size_t nCamadas = 0;
+        for (const auto &s : plano_.secoes) nCamadas += s.sintes.size();
+        conferirMemoria(n, nCamadas);
+
+        etapa_ = "esticar os compassos";
+        ContextoDeEsticamento ctxEsticamento;
+        ctxEsticamento.cancelamento = contexto_.cancelamento;
+        ctxEsticamento.progresso = contexto_.progresso;
+        ctxEsticamento.pool = contexto_.pool;
+        ctxEsticamento.progressoFaixa = 0.4;
+        esticados_ = prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems), analise_, entrada_.stems,
+                                          *cache_, ctxEsticamento, SR_MIX);
+
+        etapa_ = "reservar os buses do render";
+        Audio vocal = estereoZerado(n), bateria = estereoZerado(n), bateriaOriginal = estereoZerado(n), baixo = estereoZerado(n),
+              baixo808 = estereoZerado(n), harmonia = estereoZerado(n), chops = estereoZerado(n), fx = estereoZerado(n);
+        std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
+        std::vector<std::int64_t> kicks;
+        std::vector<TrechoDeVocal> trechosVocal;
+
+        etapa_ = "programar as seções";
+        int inicio = 0;
+        for (const auto &secao : plano_.secoes) {
+            verificarCancelamento();
+            resultado_.marcos.push_back(Marco{secao.nome, static_cast<double>(grade_.amostra(inicio)) / SR_MIX, secao.compassos,
+                                              secao.fonte.empty() ? "-" : secao.fonte, std::string(nome(secao.vocal))});
+            for (auto &t : trechosDeVocal(secao, inicio)) trechosVocal.push_back(std::move(t));
+            if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicio, bateriaOriginal);
+            if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
+            for (std::int64_t k : programarBateria(secao, inicio, bateria)) kicks.push_back(k);
+            if (secao.chops) programarChops(secao, inicio, chops);
+            for (const auto &camada : secao.sintes) {
+                auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == camada.instrumento; });
+                if (it == camadas.end()) it = camadas.emplace(camadas.end(), camada.instrumento, estereoZerado(n));
+                programarSinte(camada, secao, inicio, it->second);
+            }
+            programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk);
+            inicio += secao.compassos;
+            informar(0.4 + 0.3 * inicio / plano_.totalCompassos(), "Renderizando " + secao.nome);
+        }
+
+        etapa_ = "mixar";
+        const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
+        resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
+        for (const auto &t : resultado_.sobreposicoes.back()) somar(vocal, t.posicao, t.audio);
+        multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
+        if (plano_.kit == Kit::funk) {
+            auto par = pegadaDeFunk(bateria, baixo808, SR_MIX);
+            bateria = std::move(par.first);
+            baixo808 = std::move(par.second);
+        } else if (temSom(baixo808) && !kicks.empty()) {
+            // no house/big room/garage, o 808 dá espaço ao kick para não embolar o sub-grave
+            multiplicarPorEnvelope(baixo808, sidechain(kicks, n, SR_MIX, 0.65, 0.06));
+        }
+        verificarCancelamento();
+
+        Audio bateriaMix = std::move(bateria);
+        for (std::int32_t c = 0; c < 2; ++c) {
+            for (std::int64_t i = 0; i < n; ++i) bateriaMix.canal(c)[i] = bateriaMix.canal(c)[i] + bateriaOriginal.canal(c)[i] * 0.9f;
+        }
+        bateriaOriginal = Audio();
+        Audio baixoMix = std::move(baixo);
+        for (std::int32_t c = 0; c < 2; ++c) {
+            for (std::int64_t i = 0; i < n; ++i) baixoMix.canal(c)[i] = baixoMix.canal(c)[i] + baixo808.canal(c)[i] * static_cast<float>(GANHO_808);
+        }
+        baixo808 = Audio();
+        Audio base = bateriaMix;
+        somarBus(base, baixoMix);
+        Audio musica = base;
+
+        std::vector<std::pair<std::string, Audio>> instrumentais;
+        instrumentais.reserve(5);
+        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(bateriaMix));
+        if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
+        const bool funk = plano_.kit == Kit::funk;
+        if (temSom(harmonia)) {
+            // o grave fica com o baixo novo: passa-alta de 4ª ordem (o do pedalboard é de 1ª e deixa o baixo original vazar)
+            Audio tratada = filtroPassaAltaDeQuartaOrdem(harmonia, 180.0, SR_MIX);
+            harmonia = Audio();
+            multiplicarPorEnvelope(tratada, sidechain(kicks, n, SR_MIX, 0.6, 0.12));  // abre espaço para o kick
+            multiplicarPorEscalar(tratada, static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0)));
+            somarBus(musica, tratada);
+            instrumentais.emplace_back("harmonia", std::move(tratada));
+        }
+        if (temSom(chops)) {
+            Audio tratados = tratarChops(chops, grade_, SR_MIX);
+            chops = Audio();
+            multiplicarPorEscalar(tratados, static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS)));
+            somarBus(musica, tratados);
+            instrumentais.emplace_back("chops", std::move(tratados));
+        }
+        if (!camadas.empty()) {
+            Audio sintes = tratarSintes(camadas, kicks);
+            camadas.clear();
+            multiplicarPorEscalar(sintes, static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS)));
+            somarBus(musica, sintes);
+            instrumentais.emplace_back("sintes", std::move(sintes));
+        }
+        verificarCancelamento();
+
+        etapa_ = "aplicar os efeitos";
+        std::vector<Audio *> busesPausa;
+        for (auto &par : instrumentais) busesPausa.push_back(&par.second);
+        aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX);
+        if (temSom(fx) && temSom(musica)) {
+            multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
+        }
+        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX);
+        multiplicarPorEscalar(vocal, static_cast<float>(ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0)));
+        Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
+        somarBus(mix, musica);
+        somarBus(mix, fx);
+        musica = Audio();
+        base = Audio();
+        verificarCancelamento();
+
+        etapa_ = "masterizar";
+        informar(0.8, "Masterizando");
+        resultado_.fimMusical = fimMusical;
+        resultado_.lufsAlvo = funk ? -8.0 : -10.0;
+        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX);
+
+        etapa_ = "medir o render";
+        std::vector<std::pair<std::string, Audio>> todos = std::move(instrumentais);
+        const bool temVocal = temSom(vocal);
+        if (temVocal) todos.emplace_back("vocal", std::move(vocal));
+        if (temSom(fx)) todos.emplace_back("fx", std::move(fx));
+        if (opcoes_.metricas) {
+            Audio somaBase = estereoZerado(resultado_.audio.amostras);
+            const Audio *vocalBus = nullptr;
+            for (const auto &par : todos) {
+                if (par.first == "vocal") {
+                    vocalBus = &par.second;
+                } else {
+                    somarBus(somaBase, par.second);
+                }
+            }
+            resultado_.metricas = medirRender(resultado_.audio, fimMusical, plano_, plano_.bpm, plano_.swing, vocalBus, somaBase, SR_MIX);
+        }
+        for (auto &par : todos) {
+            resultado_.nomesDosBuses.push_back(par.first);
+            if (std::ranges::find(opcoes_.buses, par.first) != opcoes_.buses.end()) resultado_.buses.emplace(par.first, std::move(par.second));
+        }
+        std::ranges::sort(resultado_.nomesDosBuses);
+        informar(1.0, "Render concluído");
+        return std::move(resultado_);
+    } catch (const std::bad_alloc &) {
+        throw ErroDeMemoria("Memória insuficiente para " + etapa_ + ".");
+    }
+}
+
+ResultadoDoRender renderizar(const Plano &plano, const EntradaDoRender &entrada, const OpcoesDoRender &opcoes,
+                             const ContextoDoRender &contexto) {
+    if (!entrada.analise || !entrada.stems.vocal.audio) throw ErroDeEntrada("render: falta a análise ou o stem do vocal.");
+    if (plano.secoes.empty()) throw ErroDeEntrada("render: o plano não tem seções.");
+    Renderizador renderizador(plano, entrada, opcoes, contexto);
+    return renderizador.executar();
+}
+
+}  // namespace remix

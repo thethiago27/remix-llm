@@ -9,6 +9,7 @@
 
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
+#include "render/programacao.hpp"
 
 namespace remix {
 namespace {
@@ -23,11 +24,6 @@ bool eSilencio(const Audio &audio) noexcept {
     return true;
 }
 
-int cicloDaSecao(const SecaoDoPlano &secao, int compassosDaFonte) noexcept {
-    if (secao.vocal == ModoVocal::loop) return std::min(secao.loopCompassos, compassosDaFonte);
-    if (secao.vocal == ModoVocal::stutter) return std::min(2, compassosDaFonte);
-    return compassosDaFonte;
-}
 
 }  // namespace
 

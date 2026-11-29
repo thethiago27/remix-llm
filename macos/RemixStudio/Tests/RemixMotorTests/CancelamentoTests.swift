@@ -1,0 +1,100 @@
+import Foundation
+import Testing
+@testable import RemixCore
+
+// Tarefa 16.1, Property 26: cancelamento. Para toda operação do motor e todo instante de cancelamento, o job termina como cancelado (ou, se já tinha
+// acabado, com o resultado completo), sem arquivos parciais, e os caches ficam no estado anterior ou com entradas completas: o render seguinte sai igual
+// ao de um motor que nunca foi cancelado. Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a
+// análise e a separação a esta suíte.
+
+private func bits(_ audio: AudioNativo) -> [[UInt32]] { (0..<audio.canais).map { audio.copiarCanal($0).map(\.bitPattern) } }
+
+@Suite("Cancelamento (Property 26)", .serialized)
+struct CancelamentoTests {
+    @Test("render cancelado em vários instantes termina como cancelado e o render seguinte sai igual ao de um motor que nunca foi cancelado")
+    func renderizar() async throws {
+        let resumo = try ResumoDoRenderDePython("completo_house")
+        let plano = try Plano(json: resumo.plano)
+        let referencia = try await MusicaSinteticaDeRender.criar(threads: 4)
+        let esperado = bits(try await referencia.motor.renderizar(analise: referencia.analise, plano: plano, stems: referencia.stems).master)
+
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
+        var cancelados = 0
+        for atrasoMs in [0, 5, 50, 300, 1000, 2500] {
+            let tarefa = Task { try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems) }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                let r = try await tarefa.value  // o render pode ter acabado antes do cancelamento: então tem de estar completo
+                #expect(r.master.amostras == Int(resumo.numero("comprimento_amostras")))
+            } catch is CancellationError {
+                cancelados += 1
+            }
+        }
+        #expect(cancelados >= 3, "o cancelamento quase nunca pegou o render no meio (\(cancelados) de 6)")
+
+        let depois = bits(try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems).master)
+        #expect(depois == esperado, "o render depois dos cancelamentos difere do de um motor sem cancelamento")
+    }
+
+    @Test("um job já cancelado nem começa: nada é calculado nem entra no cache")
+    func canceladoAntesDeComecar() async throws {
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
+        let plano = try Plano(json: ResumoDoRenderDePython("completo_house").plano)
+        let tarefa = Task { () -> ResultadoDoRender in
+            while !Task.isCancelled { await Task.yield() }
+            return try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems)
+        }
+        tarefa.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await tarefa.value }
+    }
+
+    @Test("a conversão de taxa cancelada dá CancellationError ou o áudio completo, nunca um resultado pela metade")
+    func converter() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let longo = try AudioNativo.construir(canais: 2, amostras: 44100 * 600, taxa: 44100) { canal, buffer in
+            for i in buffer.indices { buffer[i] = Float(sin(Double(i) * 0.01 * Double(canal + 1))) * 0.5 }
+        }
+        let esperado = try await motor.converter(longo, taxa: 22050, canais: 1)
+        var cancelados = 0
+        for atrasoMs in [0, 1, 10, 60, 300] {
+            let tarefa = Task { try await motor.converter(longo, taxa: 22050, canais: 1) }
+            try await Task.sleep(for: .milliseconds(atrasoMs))
+            tarefa.cancel()
+            do {
+                let r = try await tarefa.value
+                #expect(r.amostras == esperado.amostras && r.canais == 1)
+                #expect(r.copiarCanal(0) == esperado.copiarCanal(0), "a conversão que terminou difere da de referência")
+            } catch is CancellationError {
+                cancelados += 1
+            }
+        }
+        #expect(cancelados >= 1)
+    }
+
+    @Test("a gravação de WAV é atômica: arquivo completo ou nenhum arquivo, e nenhum temporário sobra, inclusive quando falha")
+    func gravarWAV() async throws {
+        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
+        let audio = try AudioNativo.construir(canais: 2, amostras: 44100 * 20, taxa: 44100) { _, buffer in
+            for i in buffer.indices { buffer[i] = Float(sin(Double(i) * 0.02)) * 0.4 }
+        }
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("cancelamento-wav-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: pasta) }
+
+        // uma Task já cancelada: a gravação síncrona do motor não é interrompida, então o arquivo sai inteiro, nunca pela metade
+        let destino = pasta.appendingPathComponent("saida.wav")
+        let tarefa = Task { try await motor.gravarWAV(audio, em: destino, bits: 24) }
+        tarefa.cancel()
+        _ = try? await tarefa.value
+        let depois = try FileManager.default.contentsOfDirectory(atPath: pasta.path)
+        if depois.isEmpty { return }  // se o runtime nem a iniciou, não há arquivo nenhum
+        #expect(depois == ["saida.wav"], "sobrou um temporário ou um arquivo parcial: \(depois)")
+        #expect(try Data(contentsOf: destino).count == 44 + 44100 * 20 * 2 * 3)
+
+        // a falha no meio (a pasta some): nenhum arquivo e nenhum temporário em lugar nenhum
+        let inexistente = pasta.appendingPathComponent("nao-existe/saida.wav")
+        await #expect(throws: ErroDoMotor.self) { try await motor.gravarWAV(audio, em: inexistente, bits: 24) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: pasta.path) == ["saida.wav"])
+    }
+}

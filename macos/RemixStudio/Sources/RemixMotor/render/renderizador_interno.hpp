@@ -1,0 +1,69 @@
+// Declaração interna do Renderizador: renderizador.cpp tem o vocal, a bateria original, a harmonia e a orquestração;
+// programacao.cpp tem a bateria programada, o baixo, os sintes e os chops. Nada daqui faz parte da ABI.
+#pragma once
+
+#include <map>
+#include <memory>
+#include <tuple>
+#include <vector>
+
+#include "render/renderizador.hpp"
+
+namespace remix {
+
+inline constexpr double GANHO_808 = 0.75;
+inline constexpr double CHOPS_RELATIVO_LUFS = -1.0;  // os chops são o gancho: quase no nível da base
+inline constexpr double SINTES_RELATIVO_LUFS = -2.0;  // sintetizadores logo abaixo da base
+
+// Velocidade de um símbolo de padrão ('x' cheio, 'o' fantasma).
+double velocidadeDoSimbolo(char simbolo) noexcept;
+
+class Renderizador {
+public:
+    Renderizador(const Plano &plano, const EntradaDoRender &entrada, const OpcoesDoRender &opcoes, const ContextoDoRender &contexto);
+
+    ResultadoDoRender executar();
+
+private:
+    // vocal, bateria original e harmonia: compassos da original esticados para a grade nova
+    std::vector<TrechoDeVocal> trechosDeVocal(const SecaoDoPlano &secao, int inicio);
+    Audio compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem);
+    void colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    void colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
+    std::vector<TrechoDeVocal> resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela);
+    Audio recortar(const Audio &audio, const CorteDeVocal &corte);
+    Audio picotar(const Audio &trecho, std::int64_t alvo, int divisoes) const;
+
+    // partes programadas (programacao.cpp)
+    std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
+    void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco);
+    void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus);
+    void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus);
+
+    Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks);
+    void verificarCancelamento() const;
+    void informar(double fracao, const std::string &etapa) const;
+    void conferirMemoria(std::int64_t n, std::size_t camadas) const;
+
+    const Plano &plano_;
+    const Analise &analise_;
+    EntradaDoRender entrada_;
+    OpcoesDoRender opcoes_;
+    ContextoDoRender contexto_;
+    Grade grade_;
+    Tonalidade tom_;
+    sintese::KitDeBateria kit_;
+    DetectorDePausas pausas_;
+    BancoDeSilabas silabas_;
+    std::vector<Audio> caixasDeRolo_;
+    std::map<std::tuple<int, std::vector<double>, std::int64_t>, Audio> notasCache_;
+    std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
+    std::unique_ptr<CacheDeCompassos> cachePropria_;
+    CacheDeCompassos *cache_ = nullptr;
+    ResultadoDoRender resultado_;
+    std::string etapa_ = "preparar o render";
+};
+
+}  // namespace remix

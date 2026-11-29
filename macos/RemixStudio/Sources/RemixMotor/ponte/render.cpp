@@ -1,12 +1,151 @@
-// STUB da Fase 2: devolve RM_ERRO_INTERNO com "não implementado" até a tarefa 15.5 trocar este arquivo.
-#include "comum/erros.hpp"
-#include "ponte/protecao.hpp"
+// rm_renderizar e o acesso ao resultado (tarefa 15.5): lê a análise, o plano e as opções, confere as invariantes mínimas e chama o
+// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`.
+#include <cmath>
+#include <string>
 
-extern "C" RMStatus rm_renderizar(RMMotor *, RMJob *, const char *, const char *, const RMStemsDoRender *, const char *, RMRender **,
-                                 RMTexto **erro) noexcept {
-    return remix::proteger(erro, [] { throw remix::NaoImplementado("rm_renderizar"); });
+#include "comum/erros.hpp"
+#include "ponte/dominio.hpp"
+#include "ponte/protecao.hpp"
+#include "render/renderizador.hpp"
+
+namespace {
+
+using nlohmann::json;
+using remix::ErroDeEntrada;
+
+constexpr int TAXA_DO_RENDER = 44100;
+
+struct OpcoesLidas {
+    remix::OpcoesDoRender render;
+    bool temPerfil = false;
+};
+
+OpcoesLidas lerOpcoes(const char *texto) {
+    OpcoesLidas lidas;
+    json j = json::object();
+    if (texto && *texto) {
+        try {
+            j = json::parse(texto);
+        } catch (const json::exception &e) {
+            throw ErroDeEntrada(std::string("opcoes_render.json inválido: ") + e.what());
+        }
+    }
+    if (!j.is_object()) throw ErroDeEntrada("opcoes_render.json precisa ser um objeto.");
+    try {
+        if (j.contains("taxa") && j.at("taxa").get<int>() != TAXA_DO_RENDER) {
+            throw ErroDeEntrada("O render só aceita a taxa de 44.100 Hz.");
+        }
+        if (j.contains("buses")) {
+            for (const auto &b : j.at("buses")) lidas.render.buses.push_back(b.get<std::string>());
+        }
+        if (j.contains("metricas")) {
+            const auto &m = j.at("metricas");
+            lidas.render.metricas = m.is_boolean() ? m.get<bool>() : true;
+        }
+        if (j.contains("perfil")) {
+            lidas.temPerfil = true;
+            if (j.at("perfil").get<std::string>() != "v1") throw ErroDeEntrada("O perfil v2 do render ainda não existe.");
+        }
+        if (j.contains("limite_de_memoria_mb")) {
+            lidas.render.limiteDeMemoriaBytes = j.at("limite_de_memoria_mb").get<std::uint64_t>() * 1024ULL * 1024ULL;
+        }
+    } catch (const json::exception &e) {
+        throw ErroDeEntrada(std::string("opcoes_render.json inválido: ") + e.what());
+    }
+    return lidas;
 }
+
+void conferirStem(const RMAudio *stem, const char *nome) {
+    if (!stem) throw ErroDeEntrada(std::string("render: falta o stem ") + nome + ".");
+    if (!stem->selado) throw ErroDeEntrada(std::string("render: o stem ") + nome + " precisa estar selado.");
+    if (stem->audio.canais != 2 || stem->audio.taxa != TAXA_DO_RENDER) {
+        throw ErroDeEntrada(std::string("render: o stem ") + nome + " precisa ser estéreo a 44.100 Hz.");
+    }
+}
+
+// Invariantes mínimas que o Swift já validou (validarPlano), reconferidas aqui para o motor nunca ler fora dos limites.
+void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, const RMStemsDoRender &stems) {
+    if (!std::isfinite(plano.bpm) || plano.bpm <= 0.0) throw ErroDeEntrada("render: o BPM do plano precisa ser positivo.");
+    if (plano.secoes.empty()) throw ErroDeEntrada("render: o plano não tem seções.");
+    if (analise.iniciosCompasso.size() < 2) throw ErroDeEntrada("render: a análise não tem compassos.");
+    conferirStem(stems.vocal, "vocal");
+    if (stems.bateria) conferirStem(stems.bateria, "bateria");
+    if (stems.harmonia) conferirStem(stems.harmonia, "harmonia");
+    for (const auto &secao : plano.secoes) {
+        if (secao.compassos <= 0) throw ErroDeEntrada("render: a seção '" + secao.nome + "' precisa de compassos positivos.");
+        const bool usaFonte = secao.vocal != remix::ModoVocal::nenhum || secao.bateriaOriginal || secao.harmoniaOriginal;
+        if (usaFonte && !analise.secao(secao.fonte)) throw ErroDeEntrada("render: a fonte da seção '" + secao.nome + "' não existe na análise.");
+        if (secao.bateriaOriginal && !stems.bateria) throw ErroDeEntrada("render: a seção '" + secao.nome + "' usa a bateria original sem o stem.");
+        if (secao.harmoniaOriginal && !stems.harmonia) throw ErroDeEntrada("render: a seção '" + secao.nome + "' usa a harmonia original sem o stem.");
+        if (secao.chops && !analise.secao(secao.chops->fonte.empty() ? secao.fonte : secao.chops->fonte)) {
+            throw ErroDeEntrada("render: a fonte dos chops da seção '" + secao.nome + "' não existe na análise.");
+        }
+        if (secao.chops && secao.chops->graus.empty()) throw ErroDeEntrada("render: os chops da seção '" + secao.nome + "' não têm graus.");
+        if (secao.baixo.graus.empty()) throw ErroDeEntrada("render: o baixo da seção '" + secao.nome + "' não tem graus.");
+        for (const auto &s : secao.sintes) {
+            if (s.papel == remix::Papel::melodia && s.graus.empty()) throw ErroDeEntrada("render: uma melodia da seção '" + secao.nome + "' não tem graus.");
+        }
+    }
+}
+
+json paraJSON(const remix::ResultadoDoRender &r, const OpcoesLidas &opcoes) {
+    json marcos = json::array();
+    for (const auto &m : r.marcos) {
+        marcos.push_back({{"nome", m.nome}, {"inicio_s", m.inicioS}, {"compassos", m.compassos}, {"fonte", m.fonte}, {"vocal", m.vocal}});
+    }
+    json saida = {{"fim_musical", r.fimMusical}, {"lufs_alvo", r.lufsAlvo}, {"duracao_amostras", r.audio.amostras},
+                  {"marcos", std::move(marcos)}, {"buses", r.nomesDosBuses}};
+    if (opcoes.render.metricas) saida["metricas"] = remix::paraJSON(r.metricas);
+    if (opcoes.temPerfil) saida["flags_efetivas"] = json::array();
+    return saida;
+}
+
+}  // namespace
+
+extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, const char *plano_json,
+                                 const RMStemsDoRender *stems, const char *opcoes_json, RMRender **render, RMTexto **erro) noexcept {
+    return remix::proteger(erro, [&] {
+        if (render) *render = nullptr;
+        if (!motor || !render || !analise_json || !plano_json || !stems) throw ErroDeEntrada("rm_renderizar: argumento ausente.");
+        const auto analise = remix::lerAnaliseJSON(analise_json);
+        const auto plano = remix::lerPlanoJSON(plano_json);
+        const auto opcoes = lerOpcoes(opcoes_json);
+        conferirEntrada(analise, plano, *stems);
+
+        remix::EntradaDoRender entrada;
+        entrada.analise = &analise;
+        entrada.stems.vocal = {stems->vocal->id, &stems->vocal->audio};
+        if (stems->bateria) entrada.stems.bateria = {stems->bateria->id, &stems->bateria->audio};
+        if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
+        for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
+
+        remix::ContextoDoRender contexto;
+        contexto.cancelamento = job ? &job->cancelamento : nullptr;
+        contexto.progresso = job ? &job->progresso : nullptr;
+        contexto.pool = &motor->pool;
+        contexto.cache = &motor->cache_compassos;
+
+        auto resultado = remix::renderizar(plano, entrada, opcoes.render, contexto);
+        if (job) job->cancelamento.verificar();
+
+        auto pronto = std::make_unique<RMRender>();
+        pronto->json = paraJSON(resultado, opcoes).dump();
+        pronto->master = std::make_unique<RMAudio>(std::move(resultado.audio));
+        pronto->master->selado = true;
+        for (auto &[nome, bus] : resultado.buses) {
+            auto audio = std::make_unique<RMAudio>(std::move(bus));
+            audio->selado = true;
+            pronto->buses.emplace(nome, std::move(audio));
+        }
+        *render = pronto.release();
+    });
+}
+
 extern "C" const char *rm_render_json(const RMRender *render) noexcept { return render ? render->json.c_str() : ""; }
 extern "C" const RMAudio *rm_render_master(const RMRender *render) noexcept { return render ? render->master.get() : nullptr; }
-extern "C" const RMAudio *rm_render_bus(const RMRender *, const char *) noexcept { return nullptr; }
+extern "C" const RMAudio *rm_render_bus(const RMRender *render, const char *nome) noexcept {
+    if (!render || !nome) return nullptr;
+    const auto it = render->buses.find(nome);
+    return it == render->buses.end() ? nullptr : it->second.get();
+}
 extern "C" void rm_render_destruir(RMRender *render) noexcept { delete render; }
