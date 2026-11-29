@@ -1,6 +1,6 @@
 # Fase 5, parte 2: pipeline, telas e Gemini real (tasks 21 a 23.4)
 
-Data: 2026-11-29. Pacote: `macos/RemixStudio`. Commits locais no `main`, sem push: ver "Commits" no fim.
+Data: 2026-11-29. Pacote: `macos/RemixStudio`. Commits locais no `main`, a pedido do usuário, sem push: ver "Commits" no fim.
 
 ## Passo 1: a falha de `MotorNativoTests.cancelamentoDuranteAChamada`
 
@@ -153,3 +153,14 @@ Deixei a pasta (cerca de 130 MB) e o app como estavam.
 - **Comparação dos jobs sem música** (render curto mais correlação) sem teste com áudio real. Os dois jobs reais têm música conhecida e não passam por ela.
 - **Disco.** Na rodada 1 o disco encheu com o swap dos testes pesados do motor. Depois o sistema liberou espaço: 31 GB livres às 15:19. Cada render da música sintética tem cerca de 40 MB, e o teste apaga cada um logo depois.
 - **Chave do Gemini.** No modo automático, todo job lê o Keychain para decidir o planejador, como o `tem_chave_gemini()` do Python. Na primeira vez, o macOS pode pedir permissão ao usuário.
+
+## Commits
+
+No `main`, sem push, com `git add` por caminho (sem `.kiro/settings/`):
+
+| Commit | Mensagem |
+|---|---|
+| `e2e9f0e` | test: mede o cancelamento na thread do motor, não na volta do pool cooperativo |
+| `7d03c44` | feat: pipeline, fila de jobs, importação do Python e telas do estúdio (Fase 5 parte 2, tasks 21-23.1) |
+
+Este relatório entrou no `7d03c44`. Os hashes acima vêm num commit `docs:` logo depois.
