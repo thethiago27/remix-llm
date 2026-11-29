@@ -10,23 +10,25 @@ private final class Coletor<T: Sendable>: @unchecked Sendable {
     var todos: [T] { trava.lock(); defer { trava.unlock() }; return itens }
 }
 
-/// Dispara uma vez o `aoDisparar` (de qualquer thread) e guarda quando. Se disparar antes de `aoDisparar` existir, chama assim que for definido.
+/// Dispara uma vez o `aoDisparar` (de qualquer thread) e guarda quando a ação rodou. Se disparar antes de `aoDisparar` existir, chama assim
+/// que for definido, e `quando` passa a ser esse instante.
 private final class Gatilho: @unchecked Sendable {
     private let trava = NSLock()
     private var acao: (@Sendable () -> Void)?
     private var disparado = false
-    private(set) var quando: ContinuousClock.Instant?
+    private var instante: ContinuousClock.Instant?
+    var quando: ContinuousClock.Instant? { trava.lock(); defer { trava.unlock() }; return instante }
     var aoDisparar: (@Sendable () -> Void)? {
         get { trava.lock(); defer { trava.unlock() }; return acao }
         set {
-            trava.lock(); acao = newValue; let jaDisparou = disparado; trava.unlock()
+            trava.lock(); acao = newValue; let jaDisparou = disparado; if jaDisparou { instante = .now }; trava.unlock()
             if jaDisparou { newValue?() }
         }
     }
     func disparar() {
         trava.lock()
         guard !disparado else { trava.unlock(); return }
-        disparado = true; quando = ContinuousClock.now; let a = acao
+        disparado = true; let a = acao; if a != nil { instante = .now }
         trava.unlock()
         a?()
     }
@@ -107,20 +109,27 @@ struct MotorNativoTests {
     func cancelamentoDuranteAChamada() async throws {
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
         let recebidos = Coletor<Progresso>()
+        let fimDaChamada = Coletor<ContinuousClock.Instant>()
         let cancelamento = Gatilho()
         let tarefa = Task {
             try await motor.noMotor(progresso: { p in
                 recebidos.adicionar(p)
                 if p.fracao >= 0.02 { cancelamento.disparar() }  // passo 10 de 500: o cancel sai de dentro da chamada
-            }) { job in try simular(job, passos: 500, esperaMs: 10) }  // levaria 5 s
+            }) { job in
+                defer { fimDaChamada.adicionar(.now) }  // na thread do motor, no instante em que a chamada C volta
+                try simular(job, passos: 500, esperaMs: 10)  // levaria 5 s
+            }
         }
         cancelamento.aoDisparar = { tarefa.cancel() }
-        // O cancel parte do callback de progresso, que roda na thread do motor. Antes ele saía de um `Task.sleep(100 ms)` no teste, e com a
-        // suíte inteira o pool cooperativo ficava ocupado: o teste acordava depois dos 5 s do job e o cancel chegava tarde (o job já tinha
-        // acabado sem erro). O cancelamento nunca se perdeu; quem atrasava era quem pedia.
+        // O tempo conta do `tarefa.cancel()` até a chamada C voltar, os dois na thread em que acontecem. Na suíte inteira o pool cooperativo
+        // fica ocupado pelos testes pesados, e a continuação do teste depois de `tarefa.value` só roda quando uma thread vaga: medido num pool
+        // lotado de propósito, o motor parou 12 ms depois do cancel e o teste só retomou 6 s depois (fase5p2-relatorio.md). Medir no teste
+        // media a fila do pool, não o motor. A espera abaixo reproduz esse observador atrasado em qualquer rodada.
+        try await Task.sleep(for: .milliseconds(2500))
         await #expect(throws: CancellationError.self) { try await tarefa.value }
         let pedido = try #require(cancelamento.quando)
-        #expect(ContinuousClock.now - pedido < .seconds(2))
+        let parou = try #require(fimDaChamada.todos.first)
+        #expect(parou - pedido < .seconds(2))
         #expect((recebidos.todos.map(\.fracao).max() ?? 0) < 1.0, "o job simulado chegou ao fim: o cancelamento não interrompeu o motor")
     }
 
