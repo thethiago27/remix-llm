@@ -553,18 +553,20 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Armazenamento: pastas, tamanho dos caches, limpar caches e importar os dados do remix-llm em Python, com confirmação
     - _Requirements: 31.1, 31.3, 33.3, 33.5, 50.4_
 
-- [ ] 23. Fase 5 (parte 2) · Sessões reais com o Gemini
+- [x] 23. Fase 5 (parte 2) · Sessões reais com o Gemini
   - [x] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
     - Atrás de `REMIX_TESTE_GEMINI=1`, desligado por padrão: uma sessão de `planejar` e uma de `revisar` em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e uma chamada ao `gemini-3.7-flash`, conferindo só que o plano final é válido
     - _Requirements: 24.1, 25.2, 48.5_
-  - [~] 23.2 **Parada para o usuário:** chave do Gemini no Keychain
+  - [x] 23.2 **Parada para o usuário:** chave do Gemini no Keychain
     - O usuário define a chave em Ajustes ▸ Gemini ou importa do `.env`; o agente não lê, não copia e não exibe o valor
+    - Feito em 2026-11-29 pelo usuário: a chave está no Keychain, item `RemixStudio.Gemini`; a 23.3 leu a chave de lá sem `GEMINI_API_KEY` nem `GOOGLE_API_KEY` no ambiente, e nenhum agente leu, copiou ou exibiu o valor
     - _Requirements: 33.1, 33.3_
-  - [~] 23.3 **Parada para o usuário:** sessões reais com o Gemini
+  - [x] 23.3 **Parada para o usuário:** sessões reais com o Gemini
     - O agente avisa que a execução custa dinheiro e só roda `REMIX_TESTE_GEMINI=1 swift test --filter GeminiRealTests` com autorização explícita; o usuário também pode rodar e trazer a saída
     - Registrar no checkpoint os modelos que geraram plano válido, se a revisão funcionou e se o `gemini-3.7-flash` respondeu pela Interactions API
+    - Feito em 2026-11-29: uma execução, autorizada pelo usuário às 15:40, no commit `8dc1496` (worktree `/Users/thiagosouza/remix-llm-gemini`); 2 testes passaram em 226,2 s, com 15 chamadas e 147.943 tokens; os resultados estão no texto do checkpoint 24 e em `.kiro/reports/gemini-real-23-3.md`
     - _Requirements: 25.2, 48.5_
-  - [~] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
+  - [x] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
     - Se o modelo respondeu em 23.3, registrar isso no catálogo
     - Se não respondeu, perguntar ao usuário entre implementar o `TransporteGenerateContent` só para ele (corpo do Componente 5, mesmas regras, Propriedade 21 rodando também nesse transporte) e tirá-lo do catálogo; executar a escolha e registrá-la no catálogo
     - Em espera (2026-11-29): depende do resultado de 23.3. O teste `GeminiRealTests.gemini37Flash` já imprime "GEMINI REAL gemini-3.7-flash …" com a resposta ou o erro da Interactions API
