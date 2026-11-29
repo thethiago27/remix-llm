@@ -119,6 +119,97 @@
       "erro_observado": 0.0,
       "definitiva": 0.001,
       "cobertura": "as três variantes sintéticas (completa, instrumental, so-mix); empates registrados em analise/empates.json"
+    },
+    "separacao": {
+      "tarefa": "25.6",
+      "comparacao": "SNR em dB de cada stem nativo (WAV float32, opções padrão do app: 1 segmento e o BLAS multithread) contra a referência, somando os dois canais. Referência: nas músicas reais, os stems do Demucs 4.1.0 em .stems/htdemucs (PCM_16 com --clip-mode rescale, deslocamento aleatório, GPU pelo MPS); na sintética, os stems do gerador da GUI (web._gerar_musica_demo), que são os que o Python usa para ela. 'com ganho': depois do ganho de mínimos quadrados do stem nativo",
+      "regra": "meta = SNR observada - 10*log10(4) dB (o erro observado com 4 vezes a energia, critério 47.2), arredondada para baixo em 0,1 dB; a tabela 'Tolerâncias' do design não tem piso para a separação",
+      "opcoes": {
+        "segmentos": 1,
+        "blas_multithread": true
+      },
+      "observado_db": {
+        "sintetica": {
+          "drums": 20.28,
+          "bass": 14.97,
+          "other": 2.76,
+          "vocals": -0.01
+        },
+        "guess": {
+          "drums": 8.0,
+          "bass": 14.52,
+          "other": 14.92,
+          "vocals": 14.82
+        },
+        "hot-sexy": {
+          "drums": 10.05,
+          "bass": 21.22,
+          "other": 16.92,
+          "vocals": 24.03
+        }
+      },
+      "observado_com_ganho_db": {
+        "sintetica": {
+          "drums": 20.3,
+          "bass": 15.16,
+          "other": 3.74,
+          "vocals": 0.0
+        },
+        "guess": {
+          "drums": 26.09,
+          "bass": 28.93,
+          "other": 15.61,
+          "vocals": 20.68
+        },
+        "hot-sexy": {
+          "drums": 22.25,
+          "bass": 21.23,
+          "other": 17.48,
+          "vocals": 24.68
+        }
+      },
+      "metas_db": {
+        "sintetica": {
+          "drums": 14.2,
+          "bass": 8.9,
+          "other": -3.3,
+          "vocals": -6.1
+        },
+        "guess": {
+          "drums": 1.9,
+          "bass": 8.5,
+          "other": 8.8,
+          "vocals": 8.8
+        },
+        "hot-sexy": {
+          "drums": 4.0,
+          "bass": 15.1,
+          "other": 10.8,
+          "vocals": 18.0
+        }
+      },
+      "metas_com_ganho_db": {
+        "sintetica": {
+          "drums": 14.2,
+          "bass": 9.1,
+          "other": -2.3,
+          "vocals": -6.1
+        },
+        "guess": {
+          "drums": 20.0,
+          "bass": 22.9,
+          "other": 9.5,
+          "vocals": 14.6
+        },
+        "hot-sexy": {
+          "drums": 16.2,
+          "bass": 15.2,
+          "other": 11.4,
+          "vocals": 18.6
+        }
+      },
+      "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
+      "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"
     }
   }
 }

@@ -4,7 +4,8 @@ import Foundation
 
 public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
     case semMusica
-    case separacaoIndisponivel
+    /// A separação nativa precisa dos pesos, e o usuário ainda não confirmou o download (Requisito 18.4).
+    case downloadDosPesosNaoConfirmado
     case planoEditadoInvalido([String])
     case memoria(String)
 
@@ -12,9 +13,8 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
         switch self {
         case .semMusica:
             "Abra primeiro a música do projeto (Arquivo ▸ Abrir música…) ou gere a música de teste."
-        case .separacaoIndisponivel:
-            "Os stems desta música não estão no projeto nem nos caches. A separação nativa chega na Fase 6: use stems prontos (com vocals.wav) "
-                + "ou importe os stems do remix-llm em Python (Ajustes ▸ Armazenamento)."
+        case .downloadDosPesosNaoConfirmado:
+            GerenciadorDePesos.perguntaDoDownload
         case .planoEditadoInvalido(let erros):
             "O plano editado não passou na validação:\n- " + erros.joined(separator: "\n- ")
         case .memoria(let mensagem):
@@ -55,17 +55,21 @@ public struct Pipeline: Sendable {
     public let caches: GerenciadorDeCaches
     public let cacheDeAnalise: CacheDeAnalise
     public let cofre: any CofreDeChaves
+    /// Os pesos do htdemucs da separação nativa.
+    public let pesos: GerenciadorDePesos
     /// Teto de memória do render (MB); `nil` deixa o motor usar 80% da RAM.
     public let limiteDeMemoriaMB: Int?
     let fabricaDoGemini: FabricaDoGemini
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
-                cofre: any CofreDeChaves = CofreDeChavesKeychain(), limiteDeMemoriaMB: Int? = nil, fabricaDoGemini: FabricaDoGemini? = nil) {
+                cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
+                fabricaDoGemini: FabricaDoGemini? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
         self.cacheDeAnalise = CacheDeAnalise(caches: caches)
         self.cofre = cofre
+        self.pesos = pesos ?? GerenciadorDePesos()
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
         self.fabricaDoGemini = fabricaDoGemini ?? { opcoes, log in
             let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
@@ -119,9 +123,7 @@ public struct Pipeline: Sendable {
         var resultado = ResultadoDoJob()
 
         // 1. Stems e análise
-        let stems = try localizarStems(musicaDoProjeto.chave, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes)
-        eventos.yield(.etapa(stems.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(stems.origem.rawValue))...",
-                             fracao: 0.15))
+        let stems = try await obterStems(musica, chave: musicaDoProjeto.chave, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes, eventos)
         resultado.stems = stems.disponiveis
         if acao == .separar {
             eventos.yield(.etapa("Stems prontos: \(stems.disponiveis.sorted().joined(separator: ", ")).", fracao: 1.0))
@@ -325,14 +327,30 @@ public struct Pipeline: Sendable {
         return resultado
     }
 
-    /// Projeto (stems prontos), depois `htdemucs-cpp/<chave>`, depois `htdemucs/<chave>`. A separação nativa chega na Fase 6.
-    private func localizarStems(_ chave: String, pastaDoProjeto: URL, opcoes: OpcoesDoJob) throws -> StemsEncontrados {
+    /// Projeto (stems prontos), depois `htdemucs-cpp/<chave>`, depois `htdemucs/<chave>`; sem nenhum (ou com "Separar de novo"), a
+    /// separação nativa. Os pesos só são baixados com a confirmação do usuário (`permitirDownloadDosPesos`).
+    private func obterStems(_ musica: URL, chave: String, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
+                            _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> StemsEncontrados {
         if opcoes.separador == .stemsProntos {
             let pasta = pastaDoProjeto.appendingPathComponent("stems", isDirectory: true)
-            guard FileManager.default.fileExists(atPath: pasta.appendingPathComponent("vocals.wav").path) else { throw ErroDeStemsProntos(pasta: pasta) }
+            let prontos = try await PastaDeStems(pasta: pasta).separar(musica)
+            eventos.yield(.etapa("Carregando stems enviados...", fracao: 0.15))
+            return StemsEncontrados(pasta: prontos.pasta, origem: .projeto, disponiveis: prontos.disponiveis())
         }
-        guard let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto) else { throw ErroDoPipeline.separacaoIndisponivel }
-        return achados
+        if !opcoes.separarDeNovo, let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto) {
+            eventos.yield(.etapa(achados.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(achados.origem.rawValue))...",
+                                 fracao: 0.15))
+            return achados
+        }
+        if await pesos.situacao() != .verificado {
+            guard opcoes.permitirDownloadDosPesos else { throw ErroDoPipeline.downloadDosPesosNaoConfirmado }
+            eventos.yield(.etapa("Baixando os pesos do htdemucs (84 MB) do Hugging Face...", faixa: .separacao))
+            _ = try await pesos.baixar()
+        }
+        eventos.yield(.etapa("Separando stems com Demucs (pode levar alguns minutos na CPU)...", faixa: .separacao))
+        let separador = SeparadorNativo(motor: motor, caches: caches, pesos: pesos, opcoes: opcoes.separacao, separarDeNovo: true)
+        let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
+        return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCpp, disponiveis: separados.disponiveis())
     }
 
     /// `Stems.carregar(nome, SR)`: estéreo a 44.100 Hz.

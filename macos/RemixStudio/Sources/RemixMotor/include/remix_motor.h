@@ -96,7 +96,10 @@ RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, cons
                           RMTexto **erro) RM_NOEXCEPT;
 
 // Separação e música de teste. Ordem dos stems: drums, bass, other, vocals.
-RMStatus rm_separar(RMMotor *motor, RMJob *job, const char *caminho_pesos, const RMAudio *mix,
+// rm_separar: pesos já verificados por SHA-256; mix selado, estéreo e a 44.100 Hz; stems do tamanho e da taxa do mix.
+// opcoes_json (opcional, ABI 2): {"segmentos": 4, "blas_multithread": true}; o padrão é 1 segmento e o BLAS multithread.
+// Erro ou cancelamento deixam os quatro stems NULL.
+RMStatus rm_separar(RMMotor *motor, RMJob *job, const char *caminho_pesos, const RMAudio *mix, const char *opcoes_json,
                     RMAudio *stems[4], RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_gerar_musica_teste(RMJob *job, RMAudio **mix, RMAudio *stems[4], RMTexto **erro) RM_NOEXCEPT;
 

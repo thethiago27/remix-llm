@@ -111,7 +111,10 @@ shift_inference(const struct demucscpp::demucs_model &model,
 
     symmetric_zero_padding(padded_mix, full_audio, 2 * max_shift);
 
-    int offset = rand() % max_shift;
+    // remix-llm, patch 1 (Vendor/VENDOR.md): semente fixa no lugar do rand() global, para a mesma musica gerar os mesmos
+    // stems e para segmentos em threads paralelas nao disputarem o estado do rand()
+    std::mt19937 shift_rng(std::mt19937::default_seed);
+    int offset = static_cast<int>(shift_rng() % static_cast<unsigned int>(max_shift));
     // int offset = 1337;
 
     std::cout << "1., apply model w/ shift, offset: " << offset << std::endl;
@@ -356,7 +359,10 @@ shift_inference(const struct demucscpp_v3::demucs_v3_model &model,
 
     symmetric_zero_padding(padded_mix, full_audio, 2 * max_shift);
 
-    int offset = rand() % max_shift;
+    // remix-llm, patch 1 (Vendor/VENDOR.md): semente fixa no lugar do rand() global, para a mesma musica gerar os mesmos
+    // stems e para segmentos em threads paralelas nao disputarem o estado do rand()
+    std::mt19937 shift_rng(std::mt19937::default_seed);
+    int offset = static_cast<int>(shift_rng() % static_cast<unsigned int>(max_shift));
     // int offset = 1337;
 
     std::cout << "1., apply model w/ shift, offset: " << offset << std::endl;

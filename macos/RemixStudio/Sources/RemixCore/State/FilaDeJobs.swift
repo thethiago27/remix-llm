@@ -18,7 +18,7 @@ public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
 }
 
-/// De onde vêm os stems: separação nativa (Fase 6; até lá, só caches) ou a pasta de stems prontos do projeto.
+/// De onde vêm os stems: separação nativa (com os caches antes) ou a pasta de stems prontos do projeto.
 public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
     case demucsNativo, stemsProntos
 }
@@ -39,6 +39,12 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var exportarStems = false
     public var recalcularAnalise = false
     public var separador: TipoDeSeparador = .demucsNativo
+    /// "Separar de novo": ignora os stems dos caches e separa com o htdemucs nativo.
+    public var separarDeNovo = false
+    /// O usuário confirmou "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?" para este job.
+    public var permitirDownloadDosPesos = false
+    /// Ajustes ▸ Separação: segmentos em paralelo e threads do BLAS.
+    public var separacao = OpcoesDaSeparacao()
     /// "Aplicar e renderizar" com o editor: o plano editado, ainda não validado.
     public var planoManual: JSONValor?
 

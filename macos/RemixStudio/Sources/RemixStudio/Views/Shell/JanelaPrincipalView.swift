@@ -34,6 +34,12 @@ struct JanelaPrincipalView: View {
             // `swift run RemixStudio --abrir-ab` já abre o teste A/B (atalho de desenvolvimento)
             if CommandLine.arguments.contains("--abrir-ab") { abrirJanela(id: JanelaAB.id) }
         }
+        .confirmationDialog(GerenciadorDePesos.perguntaDoDownload,
+                            isPresented: Binding(get: { estudio.pedidoDosPesos != nil }, set: { if !$0 { estudio.pedidoDosPesos = nil } })) {
+            Button("Baixar") { estudio.confirmarDownloadDosPesos() }
+        } message: {
+            Text("A separação nativa precisa deles uma vez. Depois tudo roda sem rede. Sem baixar, use stems prontos (Fonte ▸ Separação).")
+        }
         .alert("Remix Studio", isPresented: Binding(get: { estudio.mensagem != nil }, set: { if !$0 { estudio.mensagem = nil } })) {
             Button("OK") { estudio.mensagem = nil }
         } message: {

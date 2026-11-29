@@ -578,34 +578,42 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 6: separação com demucs.cpp
 
 - [ ] 25. Fase 6 · Separação com demucs.cpp
-  - [~] 25.1 Patches locais no demucs.cpp (`Vendor/demucs.cpp-4edae49/`, `Vendor/VENDOR.md`)
+  - [x] 25.1 Patches locais no demucs.cpp (`Vendor/demucs.cpp-4edae49/`, `Vendor/VENDOR.md`)
     - Semente fixa para o deslocamento `rand() % max_shift` do `shift_inference` e cancelamento por exceção lançada do callback de progresso, os dois registrados no `VENDOR.md`
+    - Feito em 2026-11-29: patch 1 nas duas `shift_inference` (`std::mt19937` local com a semente padrão: deslocamento fixo de 8.912 amostras); o teste de determinismo reprovou antes do patch e passou depois. Patch 2 sem linha de código: o `src/` não tem `catch` nem `noexcept` no caminho, e a exceção do callback volta pela thread do segmento (`CancelamentoTests.separar`)
     - _Requirements: 18.2_
-  - [~] 25.2 Separação no motor (`Sources/RemixMotor/separacao/`, `ponte/separacao.cpp`, `Sources/RemixCore/Motor/MotorNativo+Separacao.swift`)
+  - [x] 25.2 Separação no motor (`Sources/RemixMotor/separacao/`, `ponte/separacao.cpp`, `Sources/RemixCore/Motor/MotorNativo+Separacao.swift`)
     - Pesos carregados e validados, inferência segmentada em paralelo como o `threaded_inference.hpp`, junção sobreposta em ordem fixa, progresso por segmento e cancelamento; `rm_separar` com drums, bass, other e vocals no tamanho e na taxa do mix
     - Acrescentar a separação à suíte da Propriedade 26 (tarefa 16.1)
+    - Feito em 2026-11-29: `rm_separar` ganhou `opcoes_json` (`{"segmentos", "blas_multithread"}`, ABI 2); 1 segmento chama o `demucs_inference` na música inteira, como `cli-apps/demucs.cpp`; N > 1 segue o `threaded_inference.hpp`, cada segmento numa thread com pilha de 64 MB e QoS do motor; silêncio dá stems de zero (o `src/` dividiria por zero)
     - _Requirements: 18.3, 18.7, 28.4, 28.5_
-  - [~] 25.3 Gerenciador de pesos (`Sources/RemixCore/Audio/GerenciadorDePesos.swift`)
+  - [x] 25.3 Gerenciador de pesos (`Sources/RemixCore/Audio/GerenciadorDePesos.swift`)
     - `PesoDoModelo` com tamanho e SHA-256 fixados, situação (ausente, verificado ou corrompido), download por `URLSession` para um temporário, SHA-256 por CryptoKit em blocos de 1 MiB e mudança para `Modelos/` só depois de verificado; temporário apagado em qualquer falha
     - Mensagens do Error Scenario 4; arquivo local aceito se tiver o hash fixado ou um hash registrado no `VENDOR.md`
+    - Feito em 2026-11-29: download testado só por `URLProtocol` (`GerenciadorDePesosTests`); a tabela "Hashes aceitos" do `VENDOR.md` é conferida contra o código
     - _Requirements: 18.5, 18.6_
-  - [~] 25.4 Separadores e stems (`Sources/RemixCore/Audio/Separador.swift`, `Sources/RemixCore/State/Pipeline.swift`)
+  - [x] 25.4 Separadores e stems (`Sources/RemixCore/Audio/Separador.swift`, `Sources/RemixCore/State/Pipeline.swift`)
     - Protocolo `Separador`, separador nativo (conversão para 44.100 Hz estéreo e stems em float32 em `htdemucs-cpp/<chave>/`), `PastaDeStems`, `Stems` e "Separar de novo"; stems prontos com `instrumental.wav` e harmonia por HPSS cobrem o caso do UVR
     - Ação `separar` nativa no pipeline, com a confirmação "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?" antes do primeiro download
+    - Feito em 2026-11-29: a pergunta aparece antes de enfileirar (`EstudioStore.pedidoDosPesos`); o pipeline também recusa baixar sem `permitirDownloadDosPesos`; "Separar de novo" fica em Fonte ▸ Separação
     - _Requirements: 17.1, 18.1, 18.4, 18.7, 18.9, 32.4_
-  - [~] 25.5 Ajustes ▸ Separação (`Sources/RemixStudio/Views/Ajustes/Separacao.swift`)
+  - [x] 25.5 Ajustes ▸ Separação (`Sources/RemixStudio/Views/Ajustes/Separacao.swift`)
     - Situação dos pesos, baixar, verificar, apagar, apontar um arquivo local e número de threads
+    - Feito em 2026-11-29: conferido pelo build; a tela não tem teste de unidade (a lógica é do `GerenciadorDePesos`, testado)
     - _Requirements: 31.2_
-  - [~] 25.6 Testes de separação (`Tests/RemixMotorTests/SeparacaoTests.swift`)
+  - [x] 25.6 Testes de separação (`Tests/RemixMotorTests/SeparacaoTests.swift`)
     - Atrás de `REMIX_TESTES_LENTOS=1` e com os pesos presentes (os de 2.10, se o hash conferir): música sintética e duas músicas reais com SNR contra os stems do Python acima da meta calibrada e registrada no manifesto, e os mesmos stems em duas execuções
+    - Feito em 2026-11-29: metas em `tolerancias_definitivas.primitivas.separacao` (SNR simples e com ganho de mínimos quadrados, porque o Python reescalou os stems que passavam de 0 dBFS); sintética em duas execuções com 0 amostras diferentes (`.kiro/reports/fase6-relatorio.md`)
     - _Requirements: 18.3, 48.6_
-  - [~] 25.7 Medição e funcionamento offline (`Tests/RemixMotorTests/MedicaoTests.swift`)
+  - [x] 25.7 Medição e funcionamento offline (`Tests/RemixMotorTests/MedicaoTests.swift`)
     - Tempo e memória da separação com 1, 2, 4 e 8 segmentos e com as threads do BLAS ajustadas (R5), registrados sem asserção
     - Pipeline completo sem rede depois que os pesos existem
+    - Feito em 2026-11-29: 60 s de Guess, de 1,57 s (8 segmentos) a 5,74 s (1 segmento, BLAS de uma thread) por segundo de música, com pico de 3,9 a 13,6 GB; padrão de 1 segmento com o BLAS multithread (2,0 s/s, 4,2 GB). Pipeline completo de 40 s sem nenhuma requisição de rede
     - _Requirements: 48.6, 52.1, 53.2_
-  - [~] 25.8 Preparar as sessões ABX da Fase 6
+  - [x] 25.8 Preparar as sessões ABX da Fase 6
     - Mesmo plano, render nativo com stems do Python contra render nativo com stems nativos
     - Remix do Python (`remix.wav` dos jobs de 27/11) contra o `v1` inteiramente nativo (separação, análise e render) no mesmo plano, que é o item 6 do critério para apagar o Python
+    - Feito em 2026-11-29, com a regra do usuário: os dois lados de cada sessão usam a cópia do plano sem "sirene" em nenhuma seção, e o lado do Python foi renderizado de novo com a `.venv` (`scripts/fase6_render_python_sem_sirene.py`). Sessões: Guess `68CB9DFE` (stems) e `70DED7C5` (completo); Hot & Sexy `43B585A4` (stems) e `3955B446` (completo); nenhum ensaio respondido
     - _Requirements: 44.1, 48.6, 50.2_
   - [~] 25.9 **Parada para o usuário:** sessões ABX da Fase 6
     - O agente espera o usuário fazer as sessões de 25.8, não simula resultado e anota o resumo trazido por ele

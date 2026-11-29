@@ -26,6 +26,7 @@ const Registro &registro() {
         registrar_librosa(r);
         registrar_chops(r);
         registrar_analise(r);
+        registrar_separacao(r);
         return r;
     }();
     return tabela;

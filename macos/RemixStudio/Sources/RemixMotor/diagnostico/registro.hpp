@@ -40,5 +40,6 @@ void registrar_instrumentos(Registro &);
 void registrar_librosa(Registro &);
 void registrar_chops(Registro &);
 void registrar_analise(Registro &);
+void registrar_separacao(Registro &);
 
 }  // namespace remix::diagnostico

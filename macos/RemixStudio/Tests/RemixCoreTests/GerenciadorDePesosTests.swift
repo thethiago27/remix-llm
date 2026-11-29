@@ -1,0 +1,240 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import RemixCore
+
+// Tarefa 25.3: gerenciador dos pesos do htdemucs (Função 10, Error Scenario 4, Requisitos 18.5 e 18.6). O download é sempre simulado por
+// `URLProtocol`, com um host por teste: nenhum teste usa a rede.
+
+private enum RespostaSimulada: Sendable {
+    case dados(status: Int, corpo: Data)
+    case falha(URLError.Code)
+}
+
+private final class CentralDePesosSimulada: @unchecked Sendable {
+    static let compartilhada = CentralDePesosSimulada()
+    private let trava = NSLock()
+    private var respostas: [String: RespostaSimulada] = [:]
+    private var pedidos: [String: Int] = [:]
+
+    func registrar(_ host: String, _ resposta: RespostaSimulada) { trava.lock(); respostas[host] = resposta; trava.unlock() }
+    func resposta(_ host: String) -> RespostaSimulada? { trava.lock(); defer { trava.unlock() }; pedidos[host, default: 0] += 1; return respostas[host] }
+    func pedidos(_ host: String) -> Int { trava.lock(); defer { trava.unlock() }; return pedidos[host, default: 0] }
+}
+
+private final class ProtocoloDePesosSimulado: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        guard let url = request.url, let host = url.host, let resposta = CentralDePesosSimulada.compartilhada.resposta(host) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        switch resposta {
+        case .dados(let status, let corpo):
+            let http = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "\(corpo.count)"])!
+            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: corpo)
+            client?.urlProtocolDidFinishLoading(self)
+        case .falha(let codigo):
+            client?.urlProtocol(self, didFailWithError: URLError(codigo))
+        }
+    }
+}
+
+private func sessaoSimulada() -> URLSession {
+    let configuracao = URLSessionConfiguration.ephemeral
+    configuracao.protocolClasses = [ProtocoloDePesosSimulado.self]
+    return URLSession(configuration: configuracao)
+}
+
+/// Bytes determinísticos de mais de 1 MiB (o hash passa por vários blocos) e o PesoDoModelo deles num host próprio.
+private func pesoDeTeste(_ nome: String, bytes: Int = 3 * 1_048_576 + 12_345) -> (peso: PesoDoModelo, conteudo: Data, host: String) {
+    var gerador = UInt64(bytes)
+    let conteudo = Data((0..<bytes).map { _ -> UInt8 in
+        gerador = gerador &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return UInt8(truncatingIfNeeded: gerador >> 56)
+    })
+    let host = "pesos-\(nome)-\(UUID().uuidString.lowercased()).teste"
+    let hex = SHA256.hash(data: conteudo).map { String(format: "%02x", $0) }.joined()
+    let peso = PesoDoModelo(arquivo: "modelo-\(nome).bin", tamanho: Int64(bytes), sha256: hex, base: URL(string: "https://\(host)/pesos/")!)
+    return (peso, conteudo, host)
+}
+
+private func pastaTemporaria() throws -> URL {
+    let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("pesos-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+    return pasta
+}
+
+private func conteudo(de pasta: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: pasta.path)) ?? []).sorted()
+}
+
+@Suite("Gerenciador de pesos do htdemucs")
+struct GerenciadorDePesosTests {
+    @Test("o peso fixado é o do htdemucs no dataset do Hugging Face, com 84 MB, e a pergunta do download diz isso")
+    func pesoFixado() {
+        let peso = GerenciadorDePesos.htdemucs
+        #expect(peso.arquivo == "ggml-model-htdemucs-4s-f16.bin")
+        #expect(peso.tamanho == 83_994_361)
+        #expect(peso.sha256 == "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064")
+        #expect(peso.url.absoluteString == "https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin")
+        #expect(GerenciadorDePesos.perguntaDoDownload == "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?")
+        #expect(GerenciadorDePesos.pastaPadrao.path.hasSuffix("Library/Application Support/RemixStudio/Modelos"))
+    }
+
+    @Test("situação: ausente sem arquivo, corrompido com tamanho ou hash errado, verificado com o arquivo certo")
+    func situacao() async throws {
+        let (peso, dados, _) = pesoDeTeste("situacao")
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        #expect(await gerenciador.situacao() == .ausente)
+        try dados.dropLast().write(to: pasta.appendingPathComponent(peso.arquivo))
+        #expect(await gerenciador.situacao() == .corrompido)
+        var trocado = dados
+        trocado[1_500_000] ^= 0xFF  // mesmo tamanho, um byte do segundo bloco de 1 MiB trocado
+        try trocado.write(to: pasta.appendingPathComponent(peso.arquivo))
+        #expect(await gerenciador.situacao() == .corrompido)
+        try dados.write(to: pasta.appendingPathComponent(peso.arquivo))
+        #expect(await gerenciador.situacao() == .verificado)
+    }
+
+    @Test("o download verificado vai para Modelos/ e não deixa temporário; garantir não baixa de novo")
+    func downloadVerificado() async throws {
+        let (peso, dados, host) = pesoDeTeste("ok")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: dados))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta.appendingPathComponent("Modelos"), sessao: sessaoSimulada())
+        let caixa = CaixaDeProgressoDosPesos()
+        let url = try await gerenciador.baixar { caixa.anotar($0) }
+        #expect(url == pasta.appendingPathComponent("Modelos/\(peso.arquivo)"))
+        #expect(try Data(contentsOf: url) == dados)
+        #expect(conteudo(de: pasta.appendingPathComponent("Modelos")) == [peso.arquivo])
+        #expect(await gerenciador.situacao() == .verificado)
+        #expect(caixa.valores.last == 1.0)
+        #expect(try await gerenciador.garantir() == url)
+        #expect(CentralDePesosSimulada.compartilhada.pedidos(host) == 1, "garantir baixou de novo um arquivo já verificado")
+    }
+
+    @Test("hash errado: \"Os pesos baixados não conferem (SHA-256). Nada foi salvo.\", sem arquivo nem temporário em Modelos/")
+    func hashErrado() async throws {
+        let (peso, dados, host) = pesoDeTeste("hash")
+        var errado = dados
+        errado[0] ^= 0x01
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: errado))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        let erro = await #expect(throws: ErroDosPesos.self) { _ = try await gerenciador.baixar() }
+        #expect(erro?.errorDescription == "Os pesos baixados não conferem (SHA-256). Nada foi salvo.")
+        #expect(conteudo(de: pasta).isEmpty, "sobrou \(conteudo(de: pasta))")
+        // tamanho errado também não confere
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: dados.dropLast(10)))
+        await #expect(throws: ErroDosPesos.naoConferem) { _ = try await gerenciador.baixar() }
+        #expect(conteudo(de: pasta).isEmpty)
+    }
+
+    @Test("sem rede: \"Sem conexão para baixar os pesos. Use stems prontos ou tente de novo.\"; HTTP 404 vira erro de download; nada fica")
+    func semRede() async throws {
+        let (peso, _, host) = pesoDeTeste("rede")
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        for codigo in [URLError.Code.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .timedOut] {
+            CentralDePesosSimulada.compartilhada.registrar(host, .falha(codigo))
+            let erro = await #expect(throws: ErroDosPesos.self) { _ = try await gerenciador.baixar() }
+            #expect(erro?.errorDescription == "Sem conexão para baixar os pesos. Use stems prontos ou tente de novo.", "\(codigo)")
+        }
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 404, corpo: Data("não achado".utf8)))
+        let erro = await #expect(throws: ErroDosPesos.self) { _ = try await gerenciador.baixar() }
+        #expect(erro?.errorDescription == "Não foi possível baixar os pesos (HTTP 404). Use stems prontos ou tente de novo.")
+        #expect(conteudo(de: pasta).isEmpty)
+        #expect(await gerenciador.situacao() == .ausente)
+    }
+
+    @Test("um download que falha não apaga os pesos verificados que já estavam lá")
+    func falhaNaoApagaOsBons() async throws {
+        let (peso, dados, host) = pesoDeTeste("bons")
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        try dados.write(to: pasta.appendingPathComponent(peso.arquivo))
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: Data(repeating: 7, count: dados.count)))
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        await #expect(throws: ErroDosPesos.naoConferem) { _ = try await gerenciador.baixar() }
+        #expect(await gerenciador.situacao() == .verificado)
+        #expect(conteudo(de: pasta) == [peso.arquivo])
+    }
+
+    @Test("arquivo local: aceito com o hash fixado ou um registrado; outro hash é recusado e nada é copiado; apagar remove")
+    func arquivoLocal() async throws {
+        let (peso, dados, _) = pesoDeTeste("local")
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let origem = pasta.appendingPathComponent("origem.bin")
+        try dados.write(to: origem)
+        let modelos = pasta.appendingPathComponent("Modelos")
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: modelos, sessao: sessaoSimulada())
+        let url = try await gerenciador.usarArquivoLocal(origem)
+        #expect(try Data(contentsOf: url) == dados && conteudo(de: modelos) == [peso.arquivo])
+        #expect(FileManager.default.fileExists(atPath: origem.path), "o arquivo de origem não pode sumir")
+        try await gerenciador.apagar()
+        #expect(await gerenciador.situacao() == .ausente && conteudo(de: modelos).isEmpty)
+
+        // um hash registrado (no VENDOR.md, para o htdemucs) também vale, com o tamanho registrado
+        let outro = Data(repeating: 9, count: 2_000_000)
+        try outro.write(to: origem)
+        let hexDoOutro = SHA256.hash(data: outro).map { String(format: "%02x", $0) }.joined()
+        let comRegistro = GerenciadorDePesos(peso: peso, pasta: modelos, sessao: sessaoSimulada(),
+                                             registrados: [HashRegistrado(tamanho: Int64(outro.count), sha256: hexDoOutro)])
+        _ = try await comRegistro.usarArquivoLocal(origem)
+        #expect(await comRegistro.situacao() == .verificado)
+        #expect(await gerenciador.situacao() == .corrompido, "sem o registro, o mesmo arquivo não confere")
+
+        // nem o fixado nem um registrado: recusado, sem copiar
+        try await comRegistro.apagar()
+        try Data(repeating: 3, count: 1000).write(to: origem)
+        let erro = await #expect(throws: ErroDosPesos.self) { _ = try await gerenciador.usarArquivoLocal(origem) }
+        #expect(erro?.errorDescription == "O arquivo escolhido não é o dos pesos do htdemucs: o SHA-256 não é o fixado nem um dos registrados no VENDOR.md.")
+        #expect(conteudo(de: modelos).isEmpty)
+    }
+
+    @Test("os hashes aceitos no código são os da tabela \"Hashes aceitos\" do Vendor/VENDOR.md")
+    func hashesDoVendor() throws {
+        let vendor = try String(contentsOf: Referencias.versionadas.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Vendor/VENDOR.md"), encoding: .utf8)
+        let secao = try #require(vendor.components(separatedBy: "### Hashes aceitos para os pesos do htdemucs").dropFirst().first)
+        var daTabela: Set<HashRegistrado> = []
+        for linha in secao.split(separator: "\n") where linha.hasPrefix("| `ggml-model-htdemucs-4s-f16.bin`") {
+            let colunas = linha.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            let bytes = try #require(Int64(colunas[1].replacingOccurrences(of: ".", with: "")))
+            daTabela.insert(HashRegistrado(tamanho: bytes, sha256: colunas[2].trimmingCharacters(in: CharacterSet(charactersIn: "`"))))
+        }
+        #expect(!daTabela.isEmpty)
+        #expect(Set(GerenciadorDePesos.registradosNoVendor) == daTabela)
+        #expect(daTabela.contains(HashRegistrado(tamanho: GerenciadorDePesos.htdemucs.tamanho, sha256: GerenciadorDePesos.htdemucs.sha256)))
+    }
+
+    @Test("os pesos gerados na tarefa 2.10 são aceitos como arquivo local e ficam verificados", .enabled(if: Referencias.locaisDisponiveis))
+    func pesosDaFase1() async throws {
+        let local = Referencias.locais.appendingPathComponent("pesos/ggml-model-htdemucs-4s-f16.bin")
+        try #require(FileManager.default.fileExists(atPath: local.path))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(pasta: pasta, sessao: sessaoSimulada())
+        #expect(await gerenciador.situacao() == .ausente)
+        let url = try await gerenciador.usarArquivoLocal(local)
+        #expect(url.lastPathComponent == "ggml-model-htdemucs-4s-f16.bin")
+        #expect(await gerenciador.situacao() == .verificado)
+    }
+}
+
+private final class CaixaDeProgressoDosPesos: @unchecked Sendable {
+    private let trava = NSLock()
+    private var lista: [Double] = []
+    func anotar(_ v: Double) { trava.lock(); lista.append(v); trava.unlock() }
+    var valores: [Double] { trava.lock(); defer { trava.unlock() }; return lista }
+}

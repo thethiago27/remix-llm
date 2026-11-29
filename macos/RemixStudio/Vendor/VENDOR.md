@@ -10,7 +10,7 @@ listados em "Acrescentado". Qualquer patch futuro entra aqui, com o motivo, ante
 | demucs.cpp | commit `4edae497a114de1ccb17ac9b4a2b8fc0144714d7` | https://github.com/sevagh/demucs.cpp | MIT (`LICENSE`) | `CDemucs` |
 | Eigen (submódulo do demucs.cpp) | commit `dd8c71e62852b2fe429edb6682ac91fd1c578a26` | https://gitlab.com/libeigen/eigen | MPL-2.0 (`vendor/eigen/COPYING.MPL2`; alguns arquivos BSD, Apache e MINPACK, ver `COPYING.*`) | parte do `CDemucs` |
 
-Patches: **nenhum**. (Os dois patches do demucs.cpp, semente fixa do deslocamento e cancelamento, entram na tarefa 25.1.)
+Patches: os dois do demucs.cpp (tarefa 25.1), descritos em "Patches locais do demucs.cpp" abaixo. Nenhum outro arquivo vendorizado foi editado.
 
 ## Rubber Band v3.3.0 (`rubberband-3.3.0/`)
 
@@ -31,6 +31,47 @@ Patches: **nenhum**. (Os dois patches do demucs.cpp, semente fixa do deslocament
 - Copiado: `src/`, `LICENSE`, `README.md`, e do Eigen `Eigen/` e `unsupported/Eigen/` mais os `COPYING.*` (sem testes, documentação nem benchmarks do Eigen). Não vêm o libnyquist, o googletest, os aplicativos de linha de comando nem o submódulo `vendor/demucs`.
 - Build: `src/*.cpp` com `EIGEN_USE_BLAS`, `NDEBUG`, `-O3` e o framework Accelerate (BLAS). O CMake do demucs.cpp usa `-Ofast -march=native`; aqui fica `-O3`, sem `-Ofast`, para o resultado não depender de reassociação de ponto flutuante. A diferença vai aparecer na tarefa 25.6 (SNR contra os stems do Python).
 - O código do motor (`RemixMotor`) enxerga o Eigen por `.headerSearchPath("../../Vendor/demucs.cpp-4edae49/vendor/eigen")` e usa as mesmas `EIGEN_USE_BLAS` e `NDEBUG`.
+
+### Patches locais do demucs.cpp (tarefa 25.1)
+
+**Patch 1: semente fixa do deslocamento (`src/model_apply.cpp`, nas duas `shift_inference`, a do htdemucs e a do v3).**
+O `shift_inference` sorteia o deslocamento da equivariância com o `rand()` global. Duas separações da mesma música no mesmo processo
+saíam diferentes (o `rand()` avança), e segmentos em threads paralelas disputavam o estado dele. O teste
+`SeparacaoComPesosTests.determinismo` reprovou assim antes do patch, com 1 e com 2 segmentos.
+
+```diff
+-    int offset = rand() % max_shift;
++    // remix-llm, patch 1 (Vendor/VENDOR.md): semente fixa no lugar do rand() global, para a mesma musica gerar os mesmos
++    // stems e para segmentos em threads paralelas nao disputarem o estado do rand()
++    std::mt19937 shift_rng(std::mt19937::default_seed);
++    int offset = static_cast<int>(shift_rng() % static_cast<unsigned int>(max_shift));
+```
+
+O gerador é local a cada chamada, então todo segmento recebe o mesmo deslocamento: o primeiro valor do `std::mt19937` com a semente
+padrão (5489), que o padrão C++ fixa (3.499.211.612), módulo 22.050 = **8.912 amostras** (0,202 s). O Demucs em Python sorteia com
+`random.randint(0, max_shift)` sem semente, então os stems do Python em `.stems/htdemucs/` vieram de um deslocamento desconhecido.
+
+**Patch 2: cancelamento por exceção lançada do callback de progresso (nenhuma linha do `src/` muda).**
+O motor cancela lançando `remix::Cancelado` de dentro do `ProgressCallback` que o `demucs_inference` recebe (cerca de 40 chamadas por
+trecho de 7,8 s: 26 em `model_inference.cpp` e 13 em `crosstransformer.cpp`, contando o ramo que o htdemucs executa). Conferido no `4edae49`: não há `catch` nem `noexcept` em `src/`,
+o modelo é lido por referência constante e todo buffer do caminho (`demucs_segment_buffers`, `stft_buffers`, tensores do Eigen) é
+local e RAII, então a exceção sobe até o motor sem vazar memória nem deixar estado pela metade. Cada segmento roda numa thread
+própria, que captura a exceção e a devolve depois do `join` (`Sources/RemixMotor/separacao/separacao.cpp`). Se uma atualização do
+demucs.cpp passar a capturar exceções ou a marcar funções `noexcept` nesse caminho, este patch passa a exigir código; o teste
+`CancelamentoTests.separar` reprova nesse caso.
+
+**Não mudado, de propósito.** O `src/` escreve no `stdout` (carga dos pesos e uma linha por trecho de 7,8 s) e chama `std::exit(1)` se uma
+dimensão do modelo for ímpar (`crosstransformer.cpp`, `layers.cpp`), o que não acontece com os pesos do htdemucs. O `load_demucs_model`
+não fecha o arquivo quando um tensor falha; os pesos só chegam ao parser depois de conferidos por tamanho e SHA-256.
+
+### Hashes aceitos para os pesos do htdemucs (`GerenciadorDePesos`)
+
+Um arquivo local (Ajustes ▸ Separação ▸ "Usar um arquivo local…") é aceito se tiver o hash fixado no código ou um hash desta tabela.
+O teste `GerenciadorDePesosTests.hashesDoVendor` confere que o código e esta tabela têm os mesmos valores.
+
+| Arquivo | Bytes | SHA-256 | Origem |
+|---|---|---|---|
+| `ggml-model-htdemucs-4s-f16.bin` | 83.994.361 | `72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064` | Hugging Face (`Retrobear/demucs.cpp`) e gerado na tarefa 2.10 (`.stems/referencias/pesos/pesos.json`): os dois iguais |
 
 ## Respostas dos spikes da Fase 2
 

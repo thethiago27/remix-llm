@@ -1,0 +1,322 @@
+import CryptoKit
+import Foundation
+import RemixMotor
+import Testing
+@testable import RemixCore
+
+// Tarefas 25.1 e 25.2: separação com o demucs.cpp. Os pesos são os gerados na tarefa 2.10 (`.stems/referencias/pesos/`), usados só se
+// o tamanho e o SHA-256 conferirem com os fixados no `GerenciadorDePesos`. Sem eles (clone limpo), as suítes ficam desligadas.
+
+enum PesosLocais {
+    static let url = Referencias.local("pesos/ggml-model-htdemucs-4s-f16.bin")
+
+    /// Conferidos uma vez por processo: tamanho e SHA-256 do `PesoDoModelo.htdemucs`.
+    static let conferidos: Bool = {
+        guard let atributos = try? FileManager.default.attributesOfItem(atPath: url.path),
+              (atributos[.size] as? NSNumber)?.int64Value == 83_994_361,
+              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let bloco = try? handle.read(upToCount: 1 << 20), !bloco.isEmpty { hasher.update(data: bloco) }
+        let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hex == "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064"
+    }()
+}
+
+/// Os bits de cada canal de cada stem, para comparar duas separações sem tolerância.
+func bitsDosStems(_ s: StemsSeparados) -> [[[UInt32]]] {
+    [s.drums, s.bass, s.other, s.vocals].map { a in (0..<a.canais).map { a.copiarCanal($0).map(\.bitPattern) } }
+}
+
+/// Quantas amostras diferem, bit a bit, entre duas separações (0 = iguais). Não imprime os vetores.
+func amostrasDiferentes(_ a: StemsSeparados, _ b: StemsSeparados) -> Int {
+    zip(bitsDosStems(a), bitsDosStems(b)).reduce(0) { total, par in
+        total + zip(par.0, par.1).reduce(0) { $0 + zip($1.0, $1.1).filter { $0 != $1 }.count + abs($1.0.count - $1.1.count) }
+    }
+}
+
+/// `segundos` da música de teste a partir de `inicio` (50 s cai no refrão, com os 4 stems tocando), em estéreo a 44.100 Hz,
+/// e os 4 stems do gerador no mesmo trecho.
+func trechoDaMusicaDeTeste(_ motor: MotorNativo, inicio: Double = 50, segundos: Double) async throws -> (mix: AudioNativo, stems: StemsSeparados) {
+    let (mix, stems) = try await motor.gerarMusicaDeTeste()
+    func estereo(_ a: AudioNativo) async throws -> AudioNativo {
+        try await motor.converter(try a.recorte(inicio: inicio, fim: inicio + segundos), taxa: 44100, canais: 2)
+    }
+    return (try await estereo(mix), StemsSeparados(drums: try await estereo(stems.drums), bass: try await estereo(stems.bass),
+                                                    other: try await estereo(stems.other), vocals: try await estereo(stems.vocals)))
+}
+
+/// Correlação de Pearson entre dois áudios (todos os canais em sequência).
+func correlacao(_ a: AudioNativo, _ b: AudioNativo) -> Double {
+    var sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0, n = 0.0
+    for c in 0..<min(a.canais, b.canais) {
+        let x = a.copiarCanal(c), y = b.copiarCanal(c)
+        for i in 0..<min(x.count, y.count) {
+            let u = Double(x[i]), v = Double(y[i])
+            sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; n += 1
+        }
+    }
+    let cov = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n
+    return va > 0 && vb > 0 ? cov / (va * vb).squareRoot() : 0
+}
+
+@Suite("Separação com o demucs.cpp (pesos locais)", .serialized, .enabled(if: PesosLocais.conferidos))
+struct SeparacaoComPesosTests {
+    @Test("a mesma entrada gera os mesmos stems, bit a bit, com 1 segmento e com 2 em paralelo (semente fixa do deslocamento)")
+    func determinismo() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, _) = try await trechoDaMusicaDeTeste(motor, segundos: 3)
+        for segmentos in [1, 2] {
+            let opcoes = OpcoesDaSeparacao(segmentos: segmentos)
+            let primeira = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: opcoes)
+            let segunda = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: opcoes)
+            let diferentes = amostrasDiferentes(primeira, segunda)
+            #expect(diferentes == 0, "\(segmentos) segmento(s): duas separações da mesma entrada diferem em \(diferentes) amostras")
+        }
+    }
+
+    @Test("os stems saem no tamanho e na taxa do mix, na ordem drums, bass, other, vocals: a bateria e o baixo ficam mais parecidos com a origem deles")
+    func tamanhoTaxaEOrdem() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, origem) = try await trechoDaMusicaDeTeste(motor, segundos: 6)
+        var fracoes: [Double] = []
+        let caixa = CaixaDeFracoes()
+        let s = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: OpcoesDaSeparacao(segmentos: 2)) { caixa.anotar($0.fracao) }
+        fracoes = caixa.valores
+        let separados = [s.drums, s.bass, s.other, s.vocals], originais = [origem.drums, origem.bass, origem.other, origem.vocals]
+        for (nome, stem) in zip(["drums", "bass", "other", "vocals"], separados) {
+            #expect(stem.amostras == mix.amostras && stem.taxa == 44100 && stem.canais == 2, "\(nome): \(stem.canais) canais, \(stem.amostras) amostras, \(stem.taxa) Hz")
+        }
+        // a "voz" sintética do gerador não é reconhecida como voz pelo htdemucs (correlação ~0 com todos os stems): a ordem é
+        // conferida pela bateria e pelo baixo, que ele separa bem
+        for (k, nome) in ["drums", "bass"].enumerated() {
+            let propria = correlacao(separados[k], originais[k])
+            let outras = (0..<4).filter { $0 != k }.map { correlacao(separados[k], originais[$0]) }
+            #expect(propria > (outras.max() ?? 0), "\(nome): correlação com a própria origem \(propria), com as outras \(outras)")
+        }
+        #expect(fracoes.last == 1.0, "o progresso não chegou a 1")
+        #expect(zip(fracoes, fracoes.dropFirst()).allSatisfy { $0 <= $1 + 1e-9 }, "o progresso andou para trás: \(fracoes)")
+    }
+
+    @Test("silêncio separa em quatro stems de zeros, sem NaN")
+    func silencio() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let mudo = try AudioNativo.construir(canais: 2, amostras: 44100 * 2, taxa: 44100) { _, _ in }
+        for segmentos in [1, 2] {
+            let s = try await motor.separar(mudo, pesos: PesosLocais.url, opcoes: OpcoesDaSeparacao(segmentos: segmentos))
+            for stem in [s.drums, s.bass, s.other, s.vocals] {
+                #expect((0..<2).allSatisfy { stem.copiarCanal($0).allSatisfy { $0 == 0 } })
+            }
+        }
+    }
+}
+
+/// Junta as frações do callback de progresso, que chega de outra thread.
+final class CaixaDeFracoes: @unchecked Sendable {
+    private let trava = NSLock()
+    private var lista: [Double] = []
+    func anotar(_ f: Double) { trava.lock(); lista.append(f); trava.unlock() }
+    var valores: [Double] { trava.lock(); defer { trava.unlock() }; return lista }
+}
+
+@Suite("rm_separar: entradas e erros")
+struct SeparacaoEntradasTests {
+    @Test("pesos ausentes dão erro de arquivo; mix mono, a 22.050 Hz ou opções inválidas dão erro de entrada; os stems ficam nulos")
+    func erros() async throws {
+        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
+        let estereo = try AudioNativo.construir(canais: 2, amostras: 44100, taxa: 44100) { _, b in for i in b.indices { b[i] = Float(sin(Double(i) * 0.05)) * 0.3 } }
+        let inexistente = FileManager.default.temporaryDirectory.appendingPathComponent("nao-existe-\(UUID().uuidString).bin")
+        await #expect(throws: ErroDoMotor.arquivo("Não foi possível abrir os pesos do htdemucs (\(inexistente.path)).")) {
+            _ = try await motor.separar(estereo, pesos: inexistente)
+        }
+        let lixo = FileManager.default.temporaryDirectory.appendingPathComponent("pesos-lixo-\(UUID().uuidString).bin")
+        try Data("isto não é um ggml".utf8).write(to: lixo)
+        defer { try? FileManager.default.removeItem(at: lixo) }
+        await #expect(throws: ErroDoMotor.arquivo("Os pesos do htdemucs são inválidos (\(lixo.path)).")) {
+            _ = try await motor.separar(estereo, pesos: lixo)
+        }
+        let mono = try AudioNativo.construir(canais: 1, amostras: 44100, taxa: 44100) { _, _ in }
+        await #expect(throws: ErroDoMotor.entrada("rm_separar: o mix precisa ser estéreo a 44.100 Hz.")) {
+            _ = try await motor.separar(mono, pesos: lixo)
+        }
+        let a22k = try AudioNativo.construir(canais: 2, amostras: 22050, taxa: 22050) { _, _ in }
+        await #expect(throws: ErroDoMotor.entrada("rm_separar: o mix precisa ser estéreo a 44.100 Hz.")) {
+            _ = try await motor.separar(a22k, pesos: lixo)
+        }
+
+        // pela ABI: opções inválidas e os quatro stems nulos depois do erro
+        let motorC = rm_motor_criar(nil)
+        defer { rm_motor_destruir(motorC) }
+        for opcoes in [#"{"segmentos": 0}"#, #"{"segmentos": "4"}"#, #"{"blas_multithread": 1}"#, "[1]", "{"] {
+            var stems: [OpaquePointer?] = [OpaquePointer(bitPattern: 1), nil, nil, nil]
+            var erro: OpaquePointer?
+            let status = stems.withUnsafeMutableBufferPointer { rm_separar(motorC, nil, lixo.path, estereo.handle, opcoes, $0.baseAddress, &erro) }
+            #expect(status == RM_ERRO_ENTRADA, "\(opcoes)")
+            #expect(stems.allSatisfy { $0 == nil })
+            _ = consumir(erro)
+        }
+    }
+
+    @Test("os segmentos efetivos caem quando a música é curta: cada um precisa de 1,5 s e o último de 0,75 s")
+    func segmentosEfetivos() throws {
+        func efetivos(_ amostras: Int, _ pedidos: Int) throws -> Int {
+            let r = try diagnosticar("separacao_segmentos_efetivos", #"{"amostras": \#(amostras), "segmentos": \#(pedidos)}"#)
+            return r["segmentos"] as! Int
+        }
+        #expect(try efetivos(44100 * 200, 8) == 8)
+        #expect(try efetivos(44100 * 200, 1) == 1)
+        #expect(try efetivos(66150 * 2, 2) == 2)        // 2 segmentos de exatamente 1,5 s
+        #expect(try efetivos(66150 * 2 - 2, 2) == 1)    // dois a menos e o primeiro fica com menos de 1,5 s
+        #expect(try efetivos(44100 * 4, 4) == 2)        // 4 s: 2 segmentos de 2 s
+        #expect(try efetivos(100, 8) == 1)
+    }
+}
+
+// Tarefa 25.6 (REMIX_TESTES_LENTOS=1): a música sintética e as duas músicas reais separadas inteiras, com as opções padrão do app
+// (`OpcoesDaSeparacao()`), e a SNR de cada stem contra os stems do Python acima da meta calibrada no manifesto
+// (`tolerancias_definitivas.primitivas.separacao`). Na música sintética, os "stems do Python" são os do gerador da GUI
+// (`web._gerar_musica_demo`), que é o que o Python usa para ela; nas reais, os do Demucs 4.1.0 em `.stems/htdemucs/`.
+// Os stems nativos ficam em `~/Library/Caches/RemixStudio/audicao/fase6/` (fora dos caches do app), onde a tarefa 25.8 os reaproveita.
+
+let testesLentosLigados = ProcessInfo.processInfo.environment["REMIX_TESTES_LENTOS"] == "1"
+
+enum PastaDaFase6 {
+    static let raiz = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/RemixStudio/audicao/fase6", directoryHint: .isDirectory)
+    static var caches: GerenciadorDeCaches { GerenciadorDeCaches(raiz: raiz.appending(path: "caches", directoryHint: .isDirectory)) }
+    static var observado: URL { raiz.appending(path: "snr_observado.json") }
+}
+
+/// SNR em dB de `estimado` contra `referencia`, somando os canais; uma referência mono vale para os dois canais do estimado.
+/// `ganho`: a SNR depois do ganho de mínimos quadrados (o Demucs do Python reescala o stem que passaria de 0 dBFS).
+func snrDoStem(referencia: AudioNativo, estimado: AudioNativo) -> (snr: Double, comGanho: Double) {
+    var sinal = 0.0, erro = 0.0, cruzado = 0.0, energiaEstimada = 0.0
+    let n = min(referencia.amostras, estimado.amostras)
+    for c in 0..<estimado.canais {
+        let r = referencia.copiarCanal(min(c, referencia.canais - 1)), e = estimado.copiarCanal(c)
+        for i in 0..<n {
+            let a = Double(r[i]), b = Double(e[i])
+            sinal += a * a; erro += (a - b) * (a - b); cruzado += a * b; energiaEstimada += b * b
+        }
+    }
+    let ganho = energiaEstimada > 0 ? cruzado / energiaEstimada : 0
+    let erroComGanho = sinal - 2 * ganho * cruzado + ganho * ganho * energiaEstimada
+    func db(_ s: Double, _ e: Double) -> Double { e > 0 ? 10 * log10(s / e) : .infinity }
+    return (db(sinal, erro), db(sinal, max(erroComGanho, 0)))
+}
+
+/// As metas calibradas do manifesto: `metas_db[musica][stem]` (SNR simples) ou `metas_com_ganho_db` (depois do ganho de mínimos quadrados).
+func metasDeSeparacao(_ chave: String = "metas_db") throws -> [String: [String: Double]] {
+    let manifesto = try Referencias.manifesto()
+    let primitivas = (manifesto["tolerancias_definitivas"] as? [String: Any])?["primitivas"] as? [String: Any]
+    return ((primitivas?["separacao"] as? [String: Any])?[chave] as? [String: [String: Double]]) ?? [:]
+}
+
+/// Acrescenta as SNR observadas de uma música ao `snr_observado.json` (para calibrar e registrar a meta).
+func registrarObservado(_ musica: String, _ valores: [String: [String: Double]]) throws {
+    var tudo = (try? JSONSerialization.jsonObject(with: Data(contentsOf: PastaDaFase6.observado)) as? [String: Any]) ?? [:]
+    tudo[musica] = valores
+    try FileManager.default.createDirectory(at: PastaDaFase6.raiz, withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: tudo, options: [.prettyPrinted, .sortedKeys]).write(to: PastaDaFase6.observado, options: .atomic)
+}
+
+/// A SNR de cada stem nativo (lido do WAV float32) contra a referência; imprime e devolve os valores.
+func medirSNR(_ musica: String, referencias: [String: AudioNativo], nativos: Stems, motor: MotorNativo) async throws -> [String: [String: Double]] {
+    var observado: [String: [String: Double]] = [:]
+    for nome in Stems.doDemucs {
+        let referencia = try #require(referencias[nome])
+        let estimado = try await motor.decodificar(nativos.caminho(nome))
+        #expect(abs(estimado.amostras - referencia.amostras) <= 1152,
+                "\(musica)/\(nome): \(estimado.amostras) amostras nativas contra \(referencia.amostras) da referência")
+        let (snr, comGanho) = snrDoStem(referencia: referencia, estimado: estimado)
+        observado[nome] = ["snr_db": snr, "snr_com_ganho_db": comGanho]
+        print(String(format: "SEPARAÇÃO %@ %@: SNR %.2f dB (com ganho ajustado %.2f dB)", musica, nome, snr, comGanho))
+    }
+    return observado
+}
+
+/// Os stems de referência de cada música: os do gerador (sintética) e os do Demucs do Python (reais).
+func referenciasDaSeparacao(_ musica: String, motor: MotorNativo) async throws -> [String: AudioNativo] {
+    if musica == "sintetica" {
+        let (_, stems) = try await motor.gerarMusicaDeTeste()
+        return ["drums": stems.drums, "bass": stems.bass, "other": stems.other, "vocals": stems.vocals]
+    }
+    let pasta = try #require(MusicaReal.todas.first { $0.chave == musica }).stems()
+    var referencias: [String: AudioNativo] = [:]
+    for nome in Stems.doDemucs { referencias[nome] = try await motor.decodificar(pasta.appending(path: "\(nome).wav")) }
+    return referencias
+}
+
+/// O arquivo da música que a separação lenta separou (a chave do cache vem dele).
+func arquivoDaMusicaSeparada(_ musica: String) throws -> URL {
+    if musica == "sintetica" { return PastaDaFase6.raiz.appending(path: "sintetica/musica_teste.wav") }
+    let real = try #require(MusicaReal.todas.first { $0.chave == musica })
+    return try #require(try real.mp3DoMix())
+}
+
+@Suite("Separação de músicas inteiras contra os stems do Python (REMIX_TESTES_LENTOS=1)", .serialized,
+       .enabled(if: testesLentosLigados && PesosLocais.conferidos && Referencias.locaisDisponiveis))
+struct SeparacaoLentaTests {
+    @Test("música sintética: a mesma separação em duas execuções (em memória e pelo SeparadorNativo, em arquivo) e a SNR contra os stems do gerador")
+    func sintetica() async throws {
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 64)
+        let (mix, stems) = try await motor.gerarMusicaDeTeste()
+        let pasta = PastaDaFase6.raiz.appending(path: "sintetica", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        let musica = pasta.appending(path: "musica_teste.wav")
+        try await motor.gravarWAV(mix, em: musica, bits: 16)  // o musica_teste.wav da GUI (PCM_16)
+        let entrada = try await motor.converter(try await motor.decodificar(musica), taxa: 44100, canais: 2)
+        let pesos = GerenciadorDePesos(pasta: pasta.appending(path: "Modelos"))
+        _ = try await pesos.usarArquivoLocal(PesosLocais.url)
+
+        let relogio = ContinuousClock()
+        var primeira: StemsSeparados?
+        let t1 = try await relogio.measure { primeira = try await motor.separar(entrada, pesos: PesosLocais.url, opcoes: OpcoesDaSeparacao()) }
+        var nativos: Stems?
+        let t2 = try await relogio.measure {
+            nativos = try await SeparadorNativo(motor: motor, caches: PastaDaFase6.caches, pesos: pesos, separarDeNovo: true).separar(musica)
+        }
+        let doArquivo = try #require(nativos)
+        let lidos = StemsSeparados(drums: try await motor.decodificar(doArquivo.caminho("drums")), bass: try await motor.decodificar(doArquivo.caminho("bass")),
+                                   other: try await motor.decodificar(doArquivo.caminho("other")), vocals: try await motor.decodificar(doArquivo.caminho("vocals")))
+        let diferentes = amostrasDiferentes(try #require(primeira), lidos)
+        #expect(diferentes == 0, "duas execuções da separação da música sintética diferem em \(diferentes) amostras")
+        print("SEPARAÇÃO sintetica (\(String(format: "%.1f", mix.duracao)) s): \(t1) em memória, \(t2) pelo SeparadorNativo com gravação; \(diferentes) amostras diferentes entre as duas")
+        try registrarObservado("sintetica", try await medirSNR("sintetica", referencias: ["drums": stems.drums, "bass": stems.bass, "other": stems.other,
+                                                                                       "vocals": stems.vocals], nativos: doArquivo, motor: motor))
+    }
+
+    @Test("músicas reais: a separação nativa do MP3 contra os stems do Demucs do Python, stem por stem", arguments: MusicaReal.todas.map(\.chave))
+    func real(chave: String) async throws {
+        let musica = try #require(MusicaReal.todas.first { $0.chave == chave })
+        let mp3 = try #require(try musica.mp3DoMix())
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 64)
+        let pesos = GerenciadorDePesos(pasta: PastaDaFase6.raiz.appending(path: "Modelos"))
+        _ = try await pesos.usarArquivoLocal(PesosLocais.url)
+        let relogio = ContinuousClock()
+        var nativos: Stems?
+        let t = try await relogio.measure {
+            nativos = try await SeparadorNativo(motor: motor, caches: PastaDaFase6.caches, pesos: pesos, separarDeNovo: true).separar(mp3)
+        }
+        let referencias = try await referenciasDaSeparacao(chave, motor: motor)
+        print("SEPARAÇÃO \(chave) (\(String(format: "%.1f", referencias["vocals"]!.duracao)) s): \(t) pelo SeparadorNativo, stems em \(try #require(nativos).pasta.path)")
+        try registrarObservado(chave, try await medirSNR(chave, referencias: referencias, nativos: try #require(nativos), motor: motor))
+    }
+
+    @Test("a SNR de cada stem separado (os de cima, em `audicao/fase6/caches`) está acima da meta calibrada no manifesto",
+          arguments: ["sintetica"] + MusicaReal.todas.map(\.chave))
+    func metas(musica: String) async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let nativos = Stems(pasta: PastaDaFase6.caches.pastaStemsNativos(chave: try chaveDaMusica(try arquivoDaMusicaSeparada(musica))))
+        try #require(Stems.doDemucs.allSatisfy(nativos.tem), "\(musica): rode antes os testes de separação desta suíte")
+        let observado = try await medirSNR(musica, referencias: try await referenciasDaSeparacao(musica, motor: motor), nativos: nativos, motor: motor)
+        // a SNR simples e a SNR depois do ganho de mínimos quadrados (o Python reescalou os stems que passavam de 0 dBFS)
+        for (campo, chaveDasMetas) in [("snr_db", "metas_db"), ("snr_com_ganho_db", "metas_com_ganho_db")] {
+            let metas = try metasDeSeparacao(chaveDasMetas)[musica] ?? [:]
+            for nome in Stems.doDemucs {
+                let snr = try #require(observado[nome]?[campo])
+                guard let meta = metas[nome] else { Issue.record("\(musica)/\(nome): sem \(chaveDasMetas) no manifesto (observado \(snr) dB)"); continue }
+                #expect(snr >= meta, "\(musica)/\(nome): \(campo) \(snr) dB abaixo da meta \(meta) dB")
+            }
+        }
+    }
+}

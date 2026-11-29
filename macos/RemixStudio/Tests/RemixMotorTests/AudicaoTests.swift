@@ -23,6 +23,19 @@ func trechosDaAudicao(marcos: [MarcoDoRemix], fimMusicalS: Double) -> (build: Tr
     return (build, TrechoAB(inicioS: drop.inicioS, fimS: drop.inicioS + porCompasso * Double(min(8, drop.compassos))))
 }
 
+/// A regra do usuário para as sessões da Fase 6: a cópia do plano sem "sirene" no `fx` de nenhuma seção (o resto, igual e na mesma ordem).
+func planoSemSirene(_ plano: JSONValor) -> JSONValor {
+    plano.atualizando(["secoes"]) { secoes in
+        guard case .lista(let lista) = secoes else { return secoes }
+        return .lista(lista.map { secao in
+            secao.atualizando(["fx"]) { fx in
+                guard case .lista(let efeitos) = fx else { return fx }
+                return .lista(efeitos.filter { $0 != .texto("sirene") })
+            }
+        })
+    }
+}
+
 @Suite("Audição da Fase 3 (REMIX_AUDICAO=1)", .serialized, .enabled(if: audicaoLigada && Referencias.locaisDisponiveis))
 struct AudicaoTests {
     static let pastaDeAudicao = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/RemixStudio/audicao", directoryHint: .isDirectory)
@@ -115,6 +128,91 @@ struct AudicaoTests {
         }
         let dados = try JSONSerialization.data(withJSONObject: resumo, options: [.prettyPrinted, .sortedKeys])
         try dados.write(to: Self.pastaDeAudicao.appending(path: "sessoes-fase4.json"), options: .atomic)
+    }
+
+    // Tarefa 25.8: as sessões ABX da Fase 6, com a regra do usuário: nenhuma seção com "sirene". Os dois lados de cada sessão renderizam a
+    // mesma cópia do plano do job sem "sirene" (`plano_sem_sirene.json`, gravada pelo `scripts/fase6_render_python_sem_sirene.py`, que também
+    // grava o lado Python renderizado de novo com a `.venv`). Por música:
+    // 1. "stems": mesmo plano e mesma análise (a do Python), render nativo v1 com os stems do Python contra render nativo v1 com os stems
+    //    nativos (htdemucs-cpp, da tarefa 25.6, em `audicao/fase6/caches`);
+    // 2. "completo": o Python (cópia sem sirene) contra o v1 inteiramente nativo (separação, análise e render).
+    // Trechos: o último build e os 8 primeiros compassos do drop seguinte, pelos marcos, como nas Fases 3 e 4. Resumo em `sessoes-fase6.json`.
+    @Test("prepara as duas sessões ABX da Fase 6 por música (stems do Python contra nativos; Python contra v1 todo nativo), sem sirene",
+          .enabled(if: PesosLocais.conferidos))
+    func prepararAudicaoDaFase6() async throws {
+        let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
+        let armazem = ArmazemAB()
+        let pesos = GerenciadorDePesos(pasta: PastaDaFase6.raiz.appending(path: "Modelos"))
+        _ = try await pesos.usarArquivoLocal(PesosLocais.url)
+        var resumo: [[String: String]] = []
+        for musica in MusicaReal.todas {
+            let pasta = Self.pastaDeAudicao.appending(path: musica.chave, directoryHint: .isDirectory)
+            let (analiseDoPython, planoDoJob, stemsDoPython) = try await musica.carregar(motor: motor)
+            let copia = planoSemSirene(planoDoJob)
+            let gravadaPeloPython = try LeitorJSON.ler(String(contentsOf: pasta.appending(path: "plano_sem_sirene.json"), encoding: .utf8))
+            #expect(copia == gravadaPeloPython, "\(musica.chave): a cópia sem sirene do Python difere da do Swift")
+            let plano = try Plano(json: copia)
+            #expect(plano.secoes.allSatisfy { !$0.fx.contains(.sirene) })
+            let pythonSemSirene = pasta.appending(path: "python_sem_sirene.wav")
+            try #require(FileManager.default.fileExists(atPath: pythonSemSirene.path), "rode antes .venv/bin/python scripts/fase6_render_python_sem_sirene.py")
+
+            // os stems nativos (os da 25.6 se já existem; senão, separa agora)
+            let mp3 = try #require(try musica.mp3DoMix())
+            let nativos = try await SeparadorNativo(motor: motor, caches: PastaDaFase6.caches, pesos: pesos).separar(mp3)
+            func estereo(_ nome: String) async throws -> AudioNativo {
+                try await motor.converter(try await motor.decodificar(nativos.caminho(nome)), taxa: 44100, canais: 2)
+            }
+            let stemsNativos = StemsDoRender(vocal: try await estereo("vocals"), bateria: try await estereo("drums"), harmonia: try await estereo("other"))
+
+            // 1. stems: mesma análise (a do Python), stems do Python contra stems nativos
+            let comStemsDoPython = try await motor.renderizar(analise: analiseDoPython, plano: plano, stems: stemsDoPython)
+            let comStemsNativos = try await motor.renderizar(analise: analiseDoPython, plano: plano, stems: stemsNativos)
+            let arquivoStemsPython = pasta.appending(path: "fase6_nativo_stems_python.wav"), arquivoStemsNativos = pasta.appending(path: "fase6_nativo_stems_nativos.wav")
+            try await motor.gravarWAV(comStemsDoPython.master, em: arquivoStemsPython, bits: 24)
+            try await motor.gravarWAV(comStemsNativos.master, em: arquivoStemsNativos, bits: 24)
+
+            // 2. completo: análise nativa com os stems nativos, render nativo, contra o Python sem sirene
+            let entrada = EntradaDaAnalise(mix: try await motor.decodificar(mp3), vocal: try await motor.decodificar(nativos.caminho("vocals")),
+                                           base: try await motor.decodificar(nativos.caminho("bass")), harmonia: try await motor.decodificar(nativos.caminho("other")))
+            let analiseNativa = try await motor.analisar(entrada)
+            let validacao = validarPlano(copia, analise: analiseNativa, stems: nativos.disponiveis())
+            #expect(validacao.ok, "\(musica.chave): a cópia sem sirene não passa com a análise toda nativa: \(validacao.erros)")
+            let todoNativo = try await motor.renderizar(analise: analiseNativa, plano: plano, stems: stemsNativos)
+            let arquivoTodoNativo = pasta.appending(path: "fase6_nativo_v1_completo.wav")
+            try await motor.gravarWAV(todoNativo.master, em: arquivoTodoNativo, bits: 24)
+            try Data(EscritorJSON.escrever(analiseNativa.paraDict(), indentacao: nil).utf8)
+                .write(to: pasta.appending(path: "fase6_analise_nativa_stems_nativos.json"), options: .atomic)
+
+            let sessoes: [(nome: String, base: (OrigemAB, URL), candidata: (OrigemAB, URL), marcos: ResultadoDoRender)] = [
+                ("stems", (OrigemAB(perfil: "v1", flags: ["stems-python"]), arquivoStemsPython),
+                 (OrigemAB(perfil: "v1", flags: ["stems-htdemucs-cpp"]), arquivoStemsNativos), comStemsNativos),
+                ("completo", (OrigemAB(python: "\(musica.job)-sem-sirene"), pythonSemSirene),
+                 (OrigemAB(perfil: "v1", flags: ["analise-nativa", "separacao-nativa"]), arquivoTodoNativo), todoNativo),
+            ]
+            for sessao in sessoes {
+                let r = sessao.marcos
+                let trechos = try #require(trechosDaAudicao(marcos: r.marcos, fimMusicalS: Double(r.fimMusical) / 44100),
+                                           "\(musica.chave): o plano não tem um drop depois do último build")
+                var pares: [ParAB] = []
+                for (nome, trecho) in [("último build", trechos.build), ("8 compassos do drop", trechos.drop)] {
+                    pares.append(ParAB(musica: "\(musica.chave): \(nome) (Fase 6, \(sessao.nome), sem sirene)",
+                                       linhaDeBase: ComponenteAB(origem: sessao.base.0, versaoDoPlano: 1, arquivo: sessao.base.1, trecho: trecho),
+                                       candidata: ComponenteAB(origem: sessao.candidata.0, versaoDoPlano: 1, arquivo: sessao.candidata.1, trecho: trecho)))
+                }
+                let id = UUID()
+                let semente: UInt64 = 20_261_206 + UInt64(resumo.count)
+                let preparada = try await PreparoAB.preparar(PedidoDeSessaoAB(tipo: .abx, semente: semente, pares: pares), motor: motor,
+                                                             pasta: armazem.pasta(de: id), id: id)
+                try await armazem.salvar(preparada)
+                #expect(preparada.ensaios.count == 2 * 3 + 2)
+                resumo.append(["musica": musica.chave, "job": musica.job, "comparacao": sessao.nome, "sessao_abx": id.uuidString, "semente": String(semente),
+                               "trecho_build": "\(trechos.build.inicioS)-\(trechos.build.fimS) s", "trecho_drop": "\(trechos.drop.inicioS)-\(trechos.drop.fimS) s",
+                               "linha_de_base": sessao.base.1.path, "candidata": sessao.candidata.1.path, "plano": pasta.appending(path: "plano_sem_sirene.json").path])
+                print("AUDIÇÃO FASE 6 \(musica.chave) \(sessao.nome): sessão ABX \(id.uuidString), semente \(semente), build \(trechos.build.inicioS)–\(trechos.build.fimS) s, drop \(trechos.drop.inicioS)–\(trechos.drop.fimS) s")
+            }
+        }
+        let dados = try JSONSerialization.data(withJSONObject: resumo, options: [.prettyPrinted, .sortedKeys])
+        try dados.write(to: Self.pastaDeAudicao.appending(path: "sessoes-fase6.json"), options: .atomic)
     }
 
     /// Link físico (mesmo volume, sem copiar 45 MB por arquivo); se falhar, copia.

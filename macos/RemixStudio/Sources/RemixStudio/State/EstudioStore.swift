@@ -12,6 +12,8 @@ final class EstudioStore {
     let caches: GerenciadorDeCaches
     let cofre: any CofreDeChaves
     let fila: FilaDeJobs
+    /// Os pesos do htdemucs (Ajustes ▸ Separação e a separação nativa).
+    let pesos: GerenciadorDePesos
     let player = PlayerDoEstudio()
     let motor: MotorNativo
     private let pipeline: Pipeline
@@ -33,6 +35,14 @@ final class EstudioStore {
     private(set) var avisos: [String] = []
     private(set) var jobAtual: Job.ID?
     var mensagem: String?
+    /// Um job que precisa da separação nativa e espera a resposta a "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?".
+    var pedidoDosPesos: PedidoDeJob?
+
+    struct PedidoDeJob: Equatable {
+        let acao: AcaoDoJob
+        let planoManual: JSONValor?
+        let separarDeNovo: Bool
+    }
 
     init(motor: MotorNativo) {
         self.motor = motor
@@ -42,10 +52,12 @@ final class EstudioStore {
             ?? RepositorioDeProjetosEmDisco()
         let caches = raiz.map { GerenciadorDeCaches(raiz: $0.appendingPathComponent("Caches", isDirectory: true)) } ?? GerenciadorDeCaches()
         let cofre = CofreDeChavesKeychain()
-        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre)
+        let pesos = raiz.map { GerenciadorDePesos(pasta: $0.appendingPathComponent("Modelos", isDirectory: true)) } ?? GerenciadorDePesos()
+        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, pesos: pesos)
         self.repositorio = repositorio
         self.caches = caches
         self.cofre = cofre
+        self.pesos = pesos
         self.pipeline = pipeline
         self.fila = FilaDeJobs { job, eventos in
             try await pipeline.executar(job.acao, projeto: job.projeto, opcoes: job.opcoes, eventos: eventos)
@@ -219,10 +231,41 @@ final class EstudioStore {
 
     // MARK: Jobs
 
-    func executar(_ acao: AcaoDoJob, planoManual: JSONValor? = nil) {
+    /// Enfileira o job. Se ele vai precisar da separação nativa e os pesos ainda não estão verificados, primeiro pergunta
+    /// "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?" (`pedidoDosPesos`); o download só acontece com o sim.
+    func executar(_ acao: AcaoDoJob, planoManual: JSONValor? = nil, separarDeNovo: Bool = false) {
+        guard projeto != nil else { return }
+        let pedido = PedidoDeJob(acao: acao, planoManual: planoManual, separarDeNovo: separarDeNovo)
+        Task {
+            if await precisaDosPesos(pedido) {
+                pedidoDosPesos = pedido
+            } else {
+                enfileirar(pedido, permitirDownload: false)
+            }
+        }
+    }
+
+    /// A resposta "Baixar" à pergunta dos pesos: o job segue e o pipeline baixa antes de separar.
+    func confirmarDownloadDosPesos() {
+        guard let pedido = pedidoDosPesos else { return }
+        pedidoDosPesos = nil
+        enfileirar(pedido, permitirDownload: true)
+    }
+
+    private func precisaDosPesos(_ pedido: PedidoDeJob) async -> Bool {
+        guard pedido.acao != .musicaDeTeste, opcoes.separador == .demucsNativo, let atual = projeto, let musica = atual.musica else { return false }
+        if !pedido.separarDeNovo, caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: atual.id)) != nil { return false }
+        return await pesos.situacao() != .verificado
+    }
+
+    private func enfileirar(_ pedido: PedidoDeJob, permitirDownload: Bool) {
         guard let atual = projeto else { return }
         var opcoesDoJob = opcoes
-        opcoesDoJob.planoManual = planoManual
+        opcoesDoJob.planoManual = pedido.planoManual
+        opcoesDoJob.separarDeNovo = pedido.separarDeNovo
+        opcoesDoJob.permitirDownloadDosPesos = permitirDownload
+        opcoesDoJob.separacao = PadroesDaSeparacao.opcoes()
+        let acao = pedido.acao
         mensagem = nil
         Task {
             await salvarOpcoes()  // antes do job: o pipeline e esta gravação nunca mexem no projeto.json ao mesmo tempo
@@ -258,6 +301,9 @@ final class EstudioStore {
             if !r.marcos.isEmpty { marcos = r.marcos }
             if let render = r.render { await carregarRender(render) }
             if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
+        case .erro where job.erro == GerenciadorDePesos.perguntaDoDownload:
+            // os pesos sumiram entre a conferência e o job: a mesma pergunta, antes de qualquer download
+            pedidoDosPesos = PedidoDeJob(acao: job.acao, planoManual: job.opcoes.planoManual, separarDeNovo: job.opcoes.separarDeNovo)
         case .erro:
             mensagem = job.erro
         default:
@@ -481,5 +527,34 @@ final class EstudioStore {
 
     func mostrar(_ erro: any Error) {
         mensagem = (erro as? LocalizedError)?.errorDescription ?? String(describing: erro)
+    }
+}
+
+/// Ajustes ▸ Separação, guardado no `UserDefaults`.
+enum PadroesDaSeparacao {
+    static let segmentos = "separacao.segmentos"
+
+    static func opcoes(_ padroes: UserDefaults = .standard) -> OpcoesDaSeparacao {
+        let salvo = padroes.integer(forKey: segmentos)
+        return OpcoesDaSeparacao(segmentos: OpcoesDaSeparacao.segmentosOferecidos.contains(salvo) ? salvo : OpcoesDaSeparacao.segmentosPadrao)
+    }
+}
+
+extension EstudioStore {
+    // MARK: Pesos (Ajustes ▸ Separação)
+
+    func situacaoDosPesos() async -> SituacaoDoPeso { await pesos.situacao() }
+
+    /// Baixa e confere os pesos; devolve a mensagem de erro do Error Scenario 4, ou nil.
+    func baixarPesos(progresso: @escaping @Sendable (Double) -> Void) async -> String? {
+        do { _ = try await pesos.baixar(progresso: progresso); return nil } catch { return Pipeline.descrever(error) }
+    }
+
+    func usarPesosLocais(_ url: URL) async -> String? {
+        do { _ = try await pesos.usarArquivoLocal(url); return nil } catch { return Pipeline.descrever(error) }
+    }
+
+    func apagarPesos() async -> String? {
+        do { try await pesos.apagar(); return nil } catch { return Pipeline.descrever(error) }
     }
 }

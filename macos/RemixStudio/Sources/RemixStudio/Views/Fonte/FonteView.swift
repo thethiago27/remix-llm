@@ -42,8 +42,13 @@ struct FonteView: View {
                 Text("Stems prontos").tag(TipoDeSeparador.stemsProntos)
             }
             if estudio.opcoes.separador == .demucsNativo {
-                Text("Até a separação nativa chegar, valem os stems do cache (separados antes ou importados do Python).")
-                    .font(Tema.legenda).foregroundStyle(.secondary)
+                HStack {
+                    Text("Usa os stems do cache quando já existem (separados antes ou importados do Python).")
+                        .font(Tema.legenda).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Separar de novo") { estudio.executar(.separar, separarDeNovo: true) }
+                        .disabled(estudio.projeto?.musica == nil || estudio.ocupado)
+                }
             }
             Toggle("Recalcular análise", isOn: $estudio.opcoes.recalcularAnalise)
         }

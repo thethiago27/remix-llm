@@ -28,11 +28,31 @@ private final class GeminiFalso: PlanejadorRevisor, @unchecked Sendable {
     }
 }
 
-/// Um projeto num repositório temporário, com os caches também temporários. Apaga tudo no fim.
+/// Toda requisição falha como sem rede, e cada uma é contada: o pipeline não pode usar a rede sem a confirmação do usuário.
+final class RedeDesligada: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) private static var contagem = 0
+    private static let trava = NSLock()
+    static var pedidos: Int { trava.lock(); defer { trava.unlock() }; return contagem }
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        Self.trava.lock(); Self.contagem += 1; Self.trava.unlock()
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+    static func sessao() -> URLSession {
+        let configuracao = URLSessionConfiguration.ephemeral
+        configuracao.protocolClasses = [RedeDesligada.self]
+        return URLSession(configuration: configuracao)
+    }
+}
+
+/// Um projeto num repositório temporário, com os caches e os pesos também temporários (sem rede). Apaga tudo no fim.
 private struct Bancada {
     let raiz: URL
     let repositorio: RepositorioDeProjetosEmDisco
     let caches: GerenciadorDeCaches
+    let pesos: GerenciadorDePesos
     let motor: MotorNativo
 
     init() throws {
@@ -40,11 +60,12 @@ private struct Bancada {
         try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
         repositorio = RepositorioDeProjetosEmDisco(raiz: raiz.appendingPathComponent("Projetos", isDirectory: true))
         caches = GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true))
+        pesos = GerenciadorDePesos(pasta: raiz.appendingPathComponent("Modelos", isDirectory: true), sessao: RedeDesligada.sessao())
         motor = MotorNativo(threads: 4, cacheDeCompassosMB: 512)
     }
 
     func pipeline(cofre: any CofreDeChaves = CofreDeChavesEmMemoria(), gemini: GeminiFalso? = nil, limiteDeMemoriaMB: Int? = nil) -> Pipeline {
-        Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, limiteDeMemoriaMB: limiteDeMemoriaMB,
+        Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, pesos: pesos, limiteDeMemoriaMB: limiteDeMemoriaMB,
                  fabricaDoGemini: { _, _ in
                      guard let gemini else { throw ErroGemini.semChave }
                      return PlanejadorLLM(planejador: gemini, rotulo: "gemini-falso", modelo: "gemini-falso")
@@ -281,7 +302,7 @@ struct PipelineTests {
         }
     }
 
-    @Test("até a Fase 6, separar só aceita stems prontos e stems importados do Python")
+    @Test("separar: stems prontos e dos caches primeiro; sem eles, a separação nativa, que só baixa os pesos depois da confirmação")
     func separar() async throws {
         let bancada = try Bancada()
         defer { bancada.apagar() }
@@ -293,7 +314,16 @@ struct PipelineTests {
         let semStems = try await bancada.repositorio.criar(nome: "sem stems")
         let musica = bancada.repositorio.pasta(de: comStems.id).appendingPathComponent("fonte/musica_teste.wav")
         _ = try await bancada.repositorio.importarMusica(musica, em: semStems.id)
-        await #expect(throws: ErroDoPipeline.separacaoIndisponivel) { try await executar(pipeline, .separar, semStems.id) }
+        let antes = RedeDesligada.pedidos
+        let erro = await #expect(throws: ErroDoPipeline.downloadDosPesosNaoConfirmado) { try await executar(pipeline, .separar, semStems.id) }
+        #expect(erro?.errorDescription == "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?")
+        #expect(RedeDesligada.pedidos == antes, "sem a confirmação, nenhuma requisição")
+        var confirmado = OpcoesDoJob()
+        confirmado.permitirDownloadDosPesos = true
+        let semRede = await #expect(throws: ErroDosPesos.semConexao) { try await executar(pipeline, .separar, semStems.id, confirmado) }
+        #expect(semRede?.errorDescription == "Sem conexão para baixar os pesos. Use stems prontos ou tente de novo.")
+        #expect(RedeDesligada.pedidos > antes, "com a confirmação, o pipeline tenta baixar")
+        #expect(await bancada.pesos.situacao() == .ausente)
 
         var prontos = OpcoesDoJob()
         prontos.separador = .stemsProntos
@@ -307,6 +337,101 @@ struct PipelineTests {
 
         let semMusica = try await bancada.repositorio.criar(nome: "vazio")
         await #expect(throws: ErroDoPipeline.semMusica) { try await executar(pipeline, .analisar, semMusica.id) }
+    }
+
+    @Test("com os pesos verificados, separar grava os 4 stems em float32 em htdemucs-cpp/<chave>, reaproveita o cache e \"Separar de novo\" separa outra vez",
+          .enabled(if: FileManager.default.fileExists(atPath: Referencias.locais.appendingPathComponent("pesos/ggml-model-htdemucs-4s-f16.bin").path)))
+    func separacaoNativa() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        _ = try await bancada.pesos.usarArquivoLocal(Referencias.locais.appendingPathComponent("pesos/ggml-model-htdemucs-4s-f16.bin"))
+        let pipeline = bancada.pipeline()
+        // 6 s do refrão da música de teste como a música de um projeto sem stems
+        let (mixCompleto, _) = try await bancada.motor.gerarMusicaDeTeste()
+        let trecho = bancada.raiz.appendingPathComponent("trecho.wav")
+        try await bancada.motor.gravarWAV(try mixCompleto.recorte(inicio: 50, fim: 56), em: trecho, bits: 16)
+        let projeto = try await bancada.repositorio.criar(nome: "trecho")
+        _ = try await bancada.repositorio.importarMusica(trecho, em: projeto.id)
+        let chave = try #require(try await bancada.repositorio.carregar(projeto.id).musica?.chave)
+        let pedidos = RedeDesligada.pedidos
+
+        var opcoes = OpcoesDoJob()
+        opcoes.separacao = OpcoesDaSeparacao(segmentos: 2)
+        let eventos = Eventos()
+        let r = try await executar(pipeline, .separar, projeto.id, opcoes, eventos: eventos)
+        #expect(r.stems == ["vocals", "drums", "bass", "other"])
+        #expect(eventos.logs.contains("Separando stems com Demucs (pode levar alguns minutos na CPU)..."))
+        #expect(eventos.fracoes.allSatisfy { $0 <= 0.35 || $0 == 1.0 }, "o progresso da separação saiu da faixa de 5–35%")
+        let pasta = bancada.caches.pastaStemsNativos(chave: chave)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: pasta.path)) == ["drums.wav", "bass.wav", "other.wav", "vocals.wav"])
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: pasta.deletingLastPathComponent().path)) == [chave], "sobrou uma pasta temporária")
+        let vocal = try await bancada.motor.decodificar(pasta.appendingPathComponent("vocals.wav"))
+        #expect(vocal.canais == 2 && vocal.taxa == 44100 && vocal.amostras == 6 * 44100)
+        let bytes = try FileManager.default.attributesOfItem(atPath: pasta.appendingPathComponent("vocals.wav").path)[.size] as? Int
+        #expect(bytes.map { $0 > 6 * 44100 * 2 * 4 } == true, "o stem não está em float32 (\(bytes ?? 0) bytes)")
+
+        let doCache = Eventos()
+        _ = try await executar(pipeline, .separar, projeto.id, opcoes, eventos: doCache)
+        #expect(doCache.logs.contains("Usando os stems do cache (htdemucs-cpp)..."))
+        #expect(!doCache.logs.contains("Separando stems com Demucs (pode levar alguns minutos na CPU)..."))
+
+        opcoes.separarDeNovo = true
+        let deNovo = Eventos()
+        _ = try await executar(pipeline, .separar, projeto.id, opcoes, eventos: deNovo)
+        #expect(deNovo.logs.contains("Separando stems com Demucs (pode levar alguns minutos na CPU)..."))
+        #expect(RedeDesligada.pedidos == pedidos, "a separação com os pesos presentes usou a rede")
+    }
+
+    @Test("o separador nativo sem pesos verificados não separa nem cria pasta; a pasta de stems prontos exige vocals.wav")
+    func separadores() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        let musica = bancada.raiz.appendingPathComponent("curta.wav")
+        let audio = try AudioNativo.construir(canais: 2, amostras: 44100, taxa: 44100) { _, b in for i in b.indices { b[i] = Float(sin(Double(i) * 0.03)) * 0.2 } }
+        try await bancada.motor.gravarWAV(audio, em: musica, bits: 16)
+        let nativo = SeparadorNativo(motor: bancada.motor, caches: bancada.caches, pesos: bancada.pesos)
+        #expect(nativo.identificador == "htdemucs-cpp")
+        let erro = await #expect(throws: PesosNaoVerificados.self) { _ = try await nativo.separar(musica) }
+        #expect(erro?.errorDescription == "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?")
+        #expect(!FileManager.default.fileExists(atPath: bancada.caches.pastaDeStems.path), "a separação sem pesos criou pastas nos caches")
+
+        let pasta = bancada.raiz.appendingPathComponent("prontos", isDirectory: true)
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        let prontos = PastaDeStems(pasta: pasta)
+        #expect(prontos.identificador == "pasta")
+        let falta = await #expect(throws: ErroDeStemsProntos.self) { _ = try await prontos.separar(musica) }
+        #expect(falta?.errorDescription == "Falta \(pasta.appendingPathComponent("vocals.wav").path) (drums.wav é opcional)")
+        try await bancada.motor.gravarWAV(audio, em: pasta.appendingPathComponent("vocals.wav"), bits: 16)
+        try await bancada.motor.gravarWAV(audio, em: pasta.appendingPathComponent("instrumental.wav"), bits: 16)
+        let stems = try await prontos.separar(musica)
+        #expect(stems.disponiveis() == ["vocals", "instrumental"] && stems.tem("vocals") && !stems.tem("drums"))
+    }
+
+    @Test("stems prontos só com vocals.wav e instrumental.wav (o caso do UVR): a análise usa o instrumental e a harmonia sai do HPSS dele")
+    func stemsProntosDoUVR() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        let pipeline = bancada.pipeline()
+        let teste = try await bancada.projetoComMusicaDeTeste(pipeline)
+        let pastaDoTeste = bancada.repositorio.pasta(de: teste.id)
+        // instrumental = drums + bass + other da música de teste, como o UVR entrega ao lado do vocal
+        let (_, stems) = try await bancada.motor.gerarMusicaDeTeste()
+        let instrumental = try AudioNativo.construir(canais: 1, amostras: stems.drums.amostras, taxa: stems.drums.taxa) { _, b in
+            let d = stems.drums.copiarCanal(0), ba = stems.bass.copiarCanal(0), o = stems.other.copiarCanal(0)
+            for i in b.indices { b[i] = d[i] + ba[i] + o[i] }
+        }
+        let uvr = try await bancada.repositorio.criar(nome: "uvr")
+        _ = try await bancada.repositorio.importarMusica(pastaDoTeste.appendingPathComponent("fonte/musica_teste.wav"), em: uvr.id)
+        let pastaDeStems = bancada.repositorio.pasta(de: uvr.id).appendingPathComponent("stems", isDirectory: true)
+        try FileManager.default.createDirectory(at: pastaDeStems, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: pastaDoTeste.appendingPathComponent("stems/vocals.wav"), to: pastaDeStems.appendingPathComponent("vocals.wav"))
+        try await bancada.motor.gravarWAV(instrumental, em: pastaDeStems.appendingPathComponent("instrumental.wav"), bits: 16)
+        var opcoes = regras("house")
+        opcoes.separador = .stemsProntos
+        let r = try await executar(pipeline, .completo, uvr.id, opcoes)
+        #expect(r.stems == ["vocals", "instrumental"])
+        #expect(r.render != nil)
+        #expect(FileManager.default.fileExists(atPath: pastaDeStems.appendingPathComponent("harmonia.wav").path), "a harmonia do HPSS não foi gravada")
     }
 
     @Test("base e harmonia da análise, de onde vem a harmonia do render e quando ela é carregada")

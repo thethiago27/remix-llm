@@ -9,7 +9,7 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
       cache_compassos_mb(cache_compassos_mb),
       cache_compassos(remix::CacheDeCompassos::bytesDeMB(cache_compassos_mb)) {}
 
-extern "C" int rm_versao_abi(void) noexcept { return 1; }
+extern "C" int rm_versao_abi(void) noexcept { return 2; }  // 2: rm_separar ganhou opcoes_json (tarefa 25.2)
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {
