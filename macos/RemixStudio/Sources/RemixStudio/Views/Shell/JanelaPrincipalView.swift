@@ -121,6 +121,7 @@ struct ProjetoView: View {
                     PlayerView()
                     AnaliseView()
                     CriticaView()
+                    DiagnosticoView()
                     PlanoView()
                 }
                 .padding(Tema.margem)

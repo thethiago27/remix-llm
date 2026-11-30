@@ -25,6 +25,8 @@ final class EstudioStore {
     private(set) var analise: Analise?
     private(set) var stemsDisponiveis: Set<String> = []
     private(set) var relatorio: RelatorioCritica?
+    /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo (os importados do Python).
+    private(set) var diagnostico: DiagnosticoDoRender?
     private(set) var marcos: [MarcoDoRemix] = []
     private(set) var formaDeOnda: [Float] = []
     private(set) var duracaoDoRemix = 0.0
@@ -92,6 +94,7 @@ final class EstudioStore {
         analise = nil
         stemsDisponiveis = []
         relatorio = nil
+        diagnostico = nil
         marcos = []
         formaDeOnda = []
         duracaoDoRemix = 0
@@ -298,6 +301,7 @@ final class EstudioStore {
             avisos = r.avisos
             verificacao = nil
             if let relatorio = r.relatorio { self.relatorio = relatorio }
+            if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas) }
             if !r.marcos.isEmpty { marcos = r.marcos }
             if let render = r.render { await carregarRender(render) }
             if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
@@ -340,6 +344,8 @@ final class EstudioStore {
            let json = try? LeitorJSON.ler(texto) {
             marcos = MarcoDoRemix.lista(renderJSON: json)
         }
+        diagnostico = (try? String(contentsOf: pasta.appendingPathComponent("metricas-v2.json"), encoding: .utf8))
+            .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0) }
         do {
             try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
             let audio = try await motor.decodificar(remix)

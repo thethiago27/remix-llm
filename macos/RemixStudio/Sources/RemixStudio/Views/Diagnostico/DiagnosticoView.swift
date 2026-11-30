@@ -1,0 +1,112 @@
+import RemixCore
+import SwiftUI
+
+/// Diagnóstico (tarefa 31.1): as métricas v2 do render por seção e por compasso, sobre a forma de onda. Lint, verificador, skills e orçamento ficam
+/// vazios até a Q2 e a Q4. A conta fica no `DiagnosticoDoRender` (com teste); aqui só se desenha.
+struct DiagnosticoView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        if let d = estudio.diagnostico {
+            Cartao(titulo: "Diagnóstico") {
+                Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
+                    .font(Tema.numero)
+                PorCompassoView(diagnostico: d, picos: estudio.formaDeOnda, duracao: estudio.duracaoDoRemix)
+                    .frame(height: 150)
+                legenda
+                Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 2) {
+                    GridRow {
+                        ForEach(["Seção", "LUFS", "ST p50", "Limiter p95", "Grave/pico", "Emendas", "Ataques p90", "Impacto (LU · grave · fluxo)"], id: \.self) {
+                            Text($0).font(Tema.legenda).foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(d.secoes) { s in
+                        GridRow {
+                            Text(s.nome)
+                            Text(numero(s.lufsIntegrado, 1))
+                            Text(numero(s.shortTermP50, 1))
+                            Text(s.limiterReducaoP95Db.map { String(format: "%.1f dB", $0) } ?? "-")
+                            Text(s.graveParcelaDoPico.map { String(format: "%.0f%%", $0 * 100) } ?? "-")
+                            Text(s.emendasQuedaDb.map { String(format: "%.1f dB", $0) } ?? "-")
+                            Text(s.ataquesAtrasoP90Ms.map { String(format: "%.0f ms", $0) } ?? "-")
+                            Text(impacto(s))
+                        }
+                        .font(Tema.numero)
+                    }
+                }
+                Divider()
+                ForEach(DiagnosticoDoRender.areasPendentes, id: \.titulo) { area in
+                    HStack {
+                        Text(area.titulo)
+                        Spacer()
+                        Text("vazio até a \(area.fase)").foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                }
+            }
+        }
+    }
+
+    private var legenda: some View {
+        HStack(spacing: Tema.espaco) {
+            Label("SMR da voz (1,6–4 kHz), por compasso", systemImage: "square.fill").foregroundStyle(.blue)
+            Label("choque harmônico, por compasso", systemImage: "circle.fill").foregroundStyle(.orange)
+        }
+        .font(Tema.legenda)
+    }
+
+    private func impacto(_ s: DiagnosticoDoRender.Secao) -> String {
+        guard let lu = s.impactoLU else { return "-" }
+        return String(format: "%+.1f LU · %@ dB · %@", lu, s.impactoGraveDB.map { String(format: "%+.1f", $0) } ?? "-", s.impactoFluxo.map { String(format: "%+.2f", $0) } ?? "-")
+    }
+
+    private func numero(_ x: Double?, _ casas: Int) -> String {
+        guard let x, x.isFinite else { return "-" }
+        return String(format: "%.\(casas)f", x)
+    }
+}
+
+/// A forma de onda com uma faixa por seção e, por compasso, uma barra do SMR da voz e um ponto do choque (escalas fixas: SMR de -12 a +12 dB, choque de 0 a 1).
+private struct PorCompassoView: View {
+    let diagnostico: DiagnosticoDoRender
+    let picos: [Float]
+    let duracao: Double
+
+    private static let smrMaximoDB = 12.0
+
+    var body: some View {
+        Canvas { contexto, tamanho in
+            let total = duracao > 0 ? duracao : (diagnostico.secoes.last?.fimS ?? 1)
+            func x(_ s: Double) -> CGFloat { tamanho.width * CGFloat(s / total) }
+            let meio = tamanho.height / 2
+            if !picos.isEmpty {
+                let largura = tamanho.width / CGFloat(picos.count)
+                var caminho = Path()
+                for (i, pico) in picos.enumerated() {
+                    let altura = max(0.5, CGFloat(min(1, pico)) * meio * 0.55)
+                    caminho.addRect(CGRect(x: CGFloat(i) * largura, y: meio - altura, width: max(1, largura - 0.5), height: altura * 2))
+                }
+                contexto.fill(caminho, with: .color(.secondary.opacity(0.35)))
+            }
+            for (i, secao) in diagnostico.secoes.enumerated() {
+                let faixa = CGRect(x: x(secao.inicioS), y: 0, width: max(1, x(secao.fimS) - x(secao.inicioS)), height: tamanho.height)
+                if i % 2 == 0 { contexto.fill(Path(faixa), with: .color(.accentColor.opacity(0.07))) }
+                contexto.draw(Text(secao.nome).font(.caption2), at: CGPoint(x: faixa.minX + 3, y: 6), anchor: .leading)
+            }
+            for c in diagnostico.compassos {
+                let esquerda = x(c.inicioS), largura = max(1, x(c.fimS) - x(c.inicioS) - 1)
+                if let smr = c.smrDb {
+                    let altura = CGFloat(min(1, abs(smr) / Self.smrMaximoDB)) * meio * 0.9
+                    let retangulo = CGRect(x: esquerda, y: smr >= 0 ? meio - altura : meio, width: largura, height: max(1, altura))
+                    contexto.fill(Path(retangulo), with: .color(smr >= 0 ? .blue.opacity(0.75) : .red.opacity(0.75)))
+                }
+                if let choque = c.choque {
+                    let y = tamanho.height - 8 - CGFloat(min(1, max(0, choque))) * (tamanho.height - 24)
+                    contexto.fill(Path(ellipseIn: CGRect(x: esquerda + largura / 2 - 3, y: y - 3, width: 6, height: 6)), with: .color(.orange))
+                }
+            }
+            contexto.fill(Path(CGRect(x: 0, y: meio, width: tamanho.width, height: 0.5)), with: .color(.secondary))
+        }
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
