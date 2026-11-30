@@ -59,11 +59,13 @@ public struct Pipeline: Sendable {
     public let pesos: GerenciadorDePesos
     /// Teto de memória do render (MB); `nil` deixa o motor usar 80% da RAM.
     public let limiteDeMemoriaMB: Int?
+    /// Onde `prepararAB` grava as sessões A/B.
+    public let armazemAB: ArmazemAB
     let fabricaDoGemini: FabricaDoGemini
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
-                fabricaDoGemini: FabricaDoGemini? = nil) {
+                armazemAB: ArmazemAB = ArmazemAB(), fabricaDoGemini: FabricaDoGemini? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -71,6 +73,7 @@ public struct Pipeline: Sendable {
         self.cofre = cofre
         self.pesos = pesos ?? GerenciadorDePesos()
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
+        self.armazemAB = armazemAB
         self.fabricaDoGemini = fabricaDoGemini ?? { opcoes, log in
             let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
             return PlanejadorLLM(planejador: gemini, rotulo: gemini.rotuloDoModelo, modelo: gemini.modelo.id)
@@ -113,6 +116,7 @@ public struct Pipeline: Sendable {
 
     public func executar(_ acao: AcaoDoJob, projeto id: Projeto.ID, opcoes: OpcoesDoJob,
                          eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
+        if acao == .prepararAB { return try await prepararAB(opcoes.pedidoAB, eventos) }
         var projeto = try await repositorio.carregar(id)
         if acao == .musicaDeTeste { return try await gerarMusicaDeTeste(&projeto, eventos) }
 
@@ -165,7 +169,7 @@ public struct Pipeline: Sendable {
             eventos.yield(.etapa("Validando plano editado...", faixa: .planejamento))
             dados = manual
             origem = .edicao
-        } else if acao == .renderizar, let atual = projeto.versaoAtual {
+        } else if acao == .renderizar, let atual = opcoes.versaoDoPlano ?? projeto.versaoAtual {
             eventos.yield(.etapa("Usando plano atual do projeto...", faixa: .planejamento))
             dados = try await repositorio.carregarPlano(versao: atual, em: id)
             numeroDaVersao = atual
@@ -302,6 +306,58 @@ public struct Pipeline: Sendable {
         return resultado
     }
 
+    // MARK: Preparo do A/B (tarefa 31.2)
+
+    /// Renderiza no perfil v1, um por vez, as versões de plano que ainda não têm render completo, e prepara a sessão (recorte, medição, igualação e sorteio).
+    private func prepararAB(_ pedido: PedidoDeVersoesAB?, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
+        guard let pedido, !pedido.musicas.isEmpty else { throw ErroDePreparoAB.pedidoInvalido("O pedido da sessão A/B não tem nenhuma música.") }
+        var pares: [ParAB] = []
+        for (n, musica) in pedido.musicas.enumerated() {
+            eventos.yield(.etapa("Preparando \(musica.rotulo) (\(n + 1) de \(pedido.musicas.count))...", fracao: 0.9 * Double(n) / Double(pedido.musicas.count)))
+            let planos = try await [musica.linhaDeBase, musica.candidata].asyncMap {
+                try Plano(json: try await repositorio.carregarPlano(versao: $0, em: musica.projeto))
+            }
+            let trechos = try TrechosDeVersoesAB.calcular(linhaDeBase: planos[0], candidata: planos[1], compassosDoBuild: pedido.compassosDoBuild,
+                                                          compassosDoDrop: pedido.compassosDoDrop)
+            let base = try await renderV1(versao: musica.linhaDeBase, projeto: musica.projeto, eventos)
+            let candidata = try await renderV1(versao: musica.candidata, projeto: musica.projeto, eventos)
+            pares.append(ParAB(
+                musica: musica.rotulo,
+                linhaDeBase: ComponenteAB(origem: OrigemAB(perfil: "v1", plano: pedido.rotuloDaLinhaDeBase), versaoDoPlano: musica.linhaDeBase, arquivo: base,
+                                          trecho: trechos.linhaDeBase),
+                candidata: ComponenteAB(origem: OrigemAB(perfil: "v1", plano: pedido.rotuloDaCandidata), versaoDoPlano: musica.candidata, arquivo: candidata,
+                                        trecho: trechos.candidata)))
+        }
+        eventos.yield(.etapa("Medindo e igualando os trechos...", fracao: 0.9))
+        let id = UUID()
+        let sessao = try await PreparoAB.preparar(PedidoDeSessaoAB(tipo: pedido.tipo, semente: pedido.semente, pares: pares, repeticoes: pedido.repeticoes,
+                                                                   controles: pedido.controles),
+                                                  motor: motor, pasta: armazemAB.pasta(de: id), id: id)
+        try await armazemAB.salvar(sessao)
+        eventos.yield(.etapa("Sessão A/B pronta!", fracao: 1.0))
+        var resultado = ResultadoDoJob()
+        resultado.sessaoAB = id
+        return resultado
+    }
+
+    /// O `remix.wav` do render completo em v1 da versão do plano: o que o projeto já tem, ou um render novo dessa versão.
+    private func renderV1(versao: Int, projeto id: Projeto.ID, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
+        let projeto = try await repositorio.carregar(id)
+        func arquivo(_ render: RenderDoProjeto) throws -> URL? {
+            guard render.arquivos.contains("remix.wav") else { return nil }
+            let url = try repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id).appendingPathComponent("remix.wav")
+            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        }
+        for render in projeto.renders.reversed() where render.versaoDoPlano == versao && render.perfil == "v1" && render.secoes.isEmpty {
+            if let url = try arquivo(render) { return url }
+        }
+        var opcoes = OpcoesDoJob()
+        opcoes.versaoDoPlano = versao
+        let resultado = try await executar(.renderizar, projeto: id, opcoes: opcoes, eventos: eventos)
+        guard let render = resultado.render, let url = try arquivo(render) else { throw ErroDoMotor.interno("O render da versão \(versao) não deixou o remix.wav.") }
+        return url
+    }
+
     // MARK: Etapas
 
     private func gerarMusicaDeTeste(_ projeto: inout Projeto, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
@@ -398,6 +454,14 @@ public struct Pipeline: Sendable {
     private func gravarTexto(_ texto: String, em url: URL) throws {
         do { try Data(texto.utf8).write(to: url, options: .atomic) }
         catch { throw ErroDePersistencia.gravacao(arquivo: url.lastPathComponent, motivo: error.localizedDescription) }
+    }
+}
+
+private extension Array {
+    func asyncMap<T>(_ transformar: (Element) async throws -> T) async rethrows -> [T] {
+        var saida: [T] = []
+        for item in self { saida.append(try await transformar(item)) }
+        return saida
     }
 }
 

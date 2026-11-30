@@ -10,22 +10,25 @@ public struct OrigemAB: Codable, Hashable, Sendable {
     public var perfil: String?
     public var flags: [String]?
     public var python: String?
+    /// Quando a comparação é entre versões de plano no mesmo perfil (tarefa 31.2): o rótulo do plano, igual em todas as músicas da sessão.
+    public var plano: String?
 
-    public init(perfil: String? = nil, flags: [String]? = nil, python: String? = nil) {
+    public init(perfil: String? = nil, flags: [String]? = nil, python: String? = nil, plano: String? = nil) {
         self.perfil = perfil
         self.flags = flags.map { $0.sorted() }  // a ordem das flags não identifica a origem
         self.python = python
+        self.plano = plano
     }
 
     /// "v1", "v2 + F-GRAVE-DUCK" ou "Python 5be1a1ff…", para o resumo (nunca para a tela dos ensaios).
     public var descricao: String {
         if let python { return "Python (\(python))" }
-        let nome = perfil ?? "?"
+        let nome = (perfil ?? "?") + (plano.map { ", plano \($0)" } ?? "")
         guard let flags, !flags.isEmpty else { return nome }
         return nome + " + " + flags.joined(separator: " + ")
     }
 
-    enum CodingKeys: String, CodingKey { case perfil, flags, python }
+    enum CodingKeys: String, CodingKey { case perfil, flags, python, plano }
 }
 
 public struct ComparacaoAB: Codable, Hashable, Sendable {

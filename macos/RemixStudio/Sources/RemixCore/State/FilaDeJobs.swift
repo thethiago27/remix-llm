@@ -5,6 +5,8 @@ import Observation
 
 public enum AcaoDoJob: String, Codable, Sendable, CaseIterable {
     case completo, analisar, planejar, renderizar, separar, musicaDeTeste
+    /// Renders, medições e igualação de uma sessão A/B entre versões de plano (tarefa 31.2, Componente 13).
+    case prepararAB
 }
 
 public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
@@ -47,6 +49,10 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var separacao = OpcoesDaSeparacao()
     /// "Aplicar e renderizar" com o editor: o plano editado, ainda não validado.
     public var planoManual: JSONValor?
+    /// `renderizar`: o número da versão do plano a renderizar, em vez da versão atual do projeto (o preparo do A/B renderiza as que faltam).
+    public var versaoDoPlano: Int?
+    /// `prepararAB`: as músicas, as duas versões de plano de cada uma e a semente da sessão.
+    public var pedidoAB: PedidoDeVersoesAB?
 
     public init() {}
 }
@@ -105,6 +111,8 @@ public struct ResultadoDoJob: Sendable {
     public var relatorio: RelatorioCritica?
     public var render: RenderDoProjeto?
     public var projeto: Projeto?
+    /// `prepararAB`: a sessão A/B preparada no armazém.
+    public var sessaoAB: UUID?
 
     public init() {}
 }

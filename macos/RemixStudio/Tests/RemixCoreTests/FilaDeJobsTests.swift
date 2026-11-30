@@ -134,7 +134,7 @@ struct FilaDeJobsTests {
         #expect(opcoes.pedido == "remix house, 124 BPM, drop forte no refrão")
         #expect(opcoes.exportarMIDI && !opcoes.exportarStems && !opcoes.revisar && !opcoes.recalcularAnalise)
         #expect(opcoes.secoes.isEmpty && opcoes.promptExtra.isEmpty && opcoes.planoManual == nil)
-        #expect(Set(AcaoDoJob.allCases.map(\.rawValue)) == ["completo", "analisar", "planejar", "renderizar", "separar", "musicaDeTeste"])
+        #expect(Set(AcaoDoJob.allCases.map(\.rawValue)) == ["completo", "analisar", "planejar", "renderizar", "separar", "musicaDeTeste", "prepararAB"])
         #expect(Set(EstadoDoJob.allCases.map(\.rawValue)) == ["naFila", "executando", "concluido", "erro", "cancelado"])
     }
 }
