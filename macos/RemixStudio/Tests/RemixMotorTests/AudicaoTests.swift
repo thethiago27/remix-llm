@@ -36,6 +36,37 @@ func planoSemSirene(_ plano: JSONValor) -> JSONValor {
     }
 }
 
+/// O que o preparo da Fase 3 grava em `audicao/<musica>/`.
+let arquivosDaAudicaoDaFase3 = ["nativo_v1.wav", "python.wav", "analise.json", "plano.json", "stems-do-python"]
+
+/// Antes de gravar de novo os arquivos da Fase 3 em `audicao/<musica>/`: só eles saem (F6). Os da Fase 4 (`*_analise_nativa*`) e os da
+/// Fase 6 (`fase6_*`, `plano_sem_sirene.json`, `python_sem_sirene.wav`) ficam.
+func limparArquivosDaFase3(em pasta: URL) throws {
+    let fm = FileManager.default
+    for nome in arquivosDaAudicaoDaFase3 { try? fm.removeItem(at: pasta.appending(path: nome)) }
+    try fm.createDirectory(at: pasta.appending(path: "stems-do-python"), withIntermediateDirectories: true)
+}
+
+@Suite("Audição: limpeza da pasta de cada música")
+struct LimpezaDaAudicaoTests {
+    @Test("o preparo da Fase 3 apaga só os arquivos da Fase 3: os da Fase 4 e os sem sirene da Fase 6 ficam (numa pasta temporária)")
+    func soOsArquivosDaFase3() throws {
+        let fm = FileManager.default
+        let raiz = fm.temporaryDirectory.appending(path: "audicao-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: raiz) }
+        let pasta = raiz.appending(path: "guess", directoryHint: .isDirectory)
+        try fm.createDirectory(at: pasta.appending(path: "stems-do-python"), withIntermediateDirectories: true)
+        let daFase3 = ["nativo_v1.wav", "python.wav", "analise.json", "plano.json", "stems-do-python/vocals.wav"]
+        let outros = ["nativo_v1_analise_nativa.wav", "analise_nativa.json", "plano_sem_sirene.json", "python_sem_sirene.wav",
+                      "fase6_nativo_v1_completo.wav", "fase6_analise_nativa_stems_nativos.json"]
+        for nome in daFase3 + outros { try Data(nome.utf8).write(to: pasta.appending(path: nome)) }
+        try limparArquivosDaFase3(em: pasta)
+        for nome in outros { #expect(fm.fileExists(atPath: pasta.appending(path: nome).path), "\(nome) foi apagado") }
+        for nome in daFase3 { #expect(!fm.fileExists(atPath: pasta.appending(path: nome).path), "\(nome) ficou") }
+        #expect(try fm.contentsOfDirectory(atPath: pasta.appending(path: "stems-do-python").path).isEmpty)
+    }
+}
+
 @Suite("Audição da Fase 3 (REMIX_AUDICAO=1)", .serialized, .enabled(if: audicaoLigada && Referencias.locaisDisponiveis))
 struct AudicaoTests {
     static let pastaDeAudicao = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/RemixStudio/audicao", directoryHint: .isDirectory)
@@ -51,9 +82,7 @@ struct AudicaoTests {
             let r = try await motor.renderizar(analise: analise, plano: plano, stems: stems)
 
             let pasta = Self.pastaDeAudicao.appending(path: musica.chave, directoryHint: .isDirectory)
-            let fm = FileManager.default
-            try? fm.removeItem(at: pasta)
-            try fm.createDirectory(at: pasta.appending(path: "stems-do-python"), withIntermediateDirectories: true)
+            try limparArquivosDaFase3(em: pasta)
             let nativo = pasta.appending(path: "nativo_v1.wav"), python = pasta.appending(path: "python.wav")
             try await motor.gravarWAV(r.master, em: nativo, bits: 24)  // 24 bits, como a GUI grava o remix.wav
             try ligar(musica.repositorio.appending(path: ".stems/gui/jobs/\(musica.job)/remix.wav"), em: python)
