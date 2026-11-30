@@ -353,6 +353,26 @@
           "confirmada_em": "Hot & Sexy e a sintética (drums e bass), na rodada lenta da R5c (fase6-correcoes.md)",
           "data": "2026-11-29"
         },
+        "segmentos_contra_um": {
+          "achado": "A3",
+          "comparacao": "os 4 stems de 2 segmentos em paralelo contra os de 1 segmento, no mesmo trecho de 10 s (60 a 70 s do MP3, convertido para 44.100 Hz estéreo), somando stems e canais: SNR da diferença e nível = 10*log10(energia com 2 segmentos / energia com 1 segmento)",
+          "regra": "meta_snr = SNR observada em Guess - 10*log10(4) dB, arredondada para baixo em 0,1 dB; tolerância do nível = o maior entre 4 vezes o |nível| de Guess e o piso de 0,2 dB (o do render, como no nivel_pelo_mix), arredondada para cima em 0,1 dB",
+          "segmentos": [
+            2
+          ],
+          "fora": "4 e 8: cada segmento em paralelo aloca os buffers de um trecho de 7,8 s do demucs.cpp; em 10 s, 1 segmento pediu +3,0 GB e 2, +4,9 GB, e a máquina tinha 6 GB livres (4 e 8 pediriam cerca de 9 e 16 GB). Com 10 s, 8 pedidos também viram 6 efetivos",
+          "observado": {
+            "guess": {
+              "snr_db": 21.6,
+              "nivel_db": -0.008
+            }
+          },
+          "meta_snr_db": 15.5,
+          "tolerancia_nivel_db": 0.2,
+          "calibrada_em": "Guess, 60 a 70 s (SNR 21,60 dB, nível -0,008 dB)",
+          "confirmada_em": "Hot & Sexy, 60 a 70 s: SNR 16,91 dB, nível -0,099 dB",
+          "data": "2026-11-29"
+        },
         "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
         "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"
       },

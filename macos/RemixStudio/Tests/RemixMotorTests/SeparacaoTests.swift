@@ -118,6 +118,54 @@ struct SeparacaoComPesosTests {
             }
         }
     }
+
+    // A3: a junção dos segmentos em paralelo (`separacao.cpp`, o mesmo laço para qualquer número) contra 1 segmento, em 10 s de música real,
+    // pela SNR e pelo nível dos 4 stems juntos. Metas calibradas em Guess e confirmadas em Hot & Sexy (`segmentos_contra_um` no manifesto).
+    // Só 2 segmentos: cada segmento em paralelo aloca os buffers de um trecho de 7,8 s do demucs.cpp, seja qual for o tamanho do áudio.
+    // Medido em 10 s: 1 segmento, +3,0 GB; 2 segmentos, +4,9 GB. Pela mesma conta, 4 e 8 pediriam cerca de 9 e 16 GB, e a máquina tinha
+    // 6 GB livres (fase6-correcoes.md). Shortcut: com memória para isso, a lista vira [2, 4]; 8 também pede trechos de 12 s ou mais.
+    @Test("2 segmentos em paralelo dão os stems de 1 segmento, pela SNR e pelo nível, em 10 s de Guess (calibração) e de Hot & Sexy (confirmação)",
+          .enabled(if: MusicaReal.todas.allSatisfy(\.temMP3)), arguments: MusicaReal.todas.map(\.chave))
+    func segmentosContraUm(chave: String) async throws {
+        let musica = try #require(MusicaReal.todas.first { $0.chave == chave })
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let mix = try (try await mixDaSeparacao(try #require(try musica.mp3DoMix()), motor: motor)).recorte(inicio: 60, fim: 70)
+        let um = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: OpcoesDaSeparacao(segmentos: 1))
+        let metas = try manifestoDaSeparacao()["segmentos_contra_um"] as? [String: Any]
+        for segmentos in [2] {
+            let efetivos = try diagnosticar("separacao_segmentos_efetivos", #"{"amostras": \#(mix.amostras), "segmentos": \#(segmentos)}"#)["segmentos"] as? Int
+            #expect(efetivos == segmentos, "10 s com \(segmentos) segmentos pedidos rodam com \(String(describing: efetivos))")
+            let varios = try await motor.separar(mix, pesos: PesosLocais.url, opcoes: OpcoesDaSeparacao(segmentos: segmentos))
+            let (snr, nivel) = compararComUmSegmento(um, varios)
+            print(String(format: "SEGMENTOS %@ 60–70 s, %d contra 1: SNR %.2f dB, nível %+.3f dB", chave, segmentos, snr, nivel))
+            guard let metaDaSNR = metas?["meta_snr_db"] as? Double, let toleranciaDoNivel = metas?["tolerancia_nivel_db"] as? Double else {
+                Issue.record("sem segmentos_contra_um (meta_snr_db e tolerancia_nivel_db) no manifesto: \(chave), \(segmentos) segmentos, SNR \(snr) dB, nível \(nivel) dB")
+                continue
+            }
+            #expect(snr >= metaDaSNR, "\(chave), \(segmentos) contra 1 segmento: SNR \(snr) dB abaixo da meta \(metaDaSNR) dB")
+            #expect(abs(nivel) <= toleranciaDoNivel, "\(chave), \(segmentos) contra 1 segmento: nível \(nivel) dB, fora de ±\(toleranciaDoNivel) dB")
+        }
+    }
+}
+
+/// A SNR e o nível dos stems de `varios` segmentos contra os de 1 segmento, somando os 4 stems e os canais (A3): a SNR da diferença e
+/// 10·log10 da energia de `varios` sobre a de `um` (−6 dB é metade da amplitude).
+func compararComUmSegmento(_ um: StemsSeparados, _ varios: StemsSeparados) -> (snr: Double, nivel: Double) {
+    var sinal = 0.0, energia = 0.0, erro = 0.0
+    for (a, b) in zip([um.drums, um.bass, um.other, um.vocals], [varios.drums, varios.bass, varios.other, varios.vocals]) {
+        for c in 0..<a.canais {
+            let x = a.copiarCanal(c)
+            var y = b.copiarCanal(c)
+            sinal += produtoInterno(x, x)
+            energia += produtoInterno(y, y)
+            let n = min(x.count, y.count)
+            y.withUnsafeMutableBufferPointer { py in x.withUnsafeBufferPointer { px in
+                vDSP_vsub(px.baseAddress!, 1, py.baseAddress!, 1, py.baseAddress!, 1, vDSP_Length(n))  // y -= x
+            } }
+            erro += produtoInterno(y, y)
+        }
+    }
+    return (erro > 0 ? 10 * log10(sinal / erro) : .infinity, 10 * log10(energia / sinal))
 }
 
 /// Junta as frações do callback de progresso, que chega de outra thread.
