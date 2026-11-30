@@ -5,8 +5,8 @@ import Testing
 // Tarefa 30.4, Property 35 (parte da triagem): nos dois remixes de 27/11, as métricas nativas reproduzem os números da triagem de 28/11 dentro das
 // tolerâncias da Q1. A tolerância de cada grupo foi calibrada em "Guess" (4 vezes o maior erro observado, ou o piso) e só confirmada em "Hot & Sexy",
 // nunca no mesmo render; as duas ficam no manifesto (`tolerancias_definitivas.primitivas.metricas_v2_triagem_*`), com a origem.
-// Entradas: as da triagem, só leitura (os remix.wav e planos de `qualidade/jobs/`, os stems do Demucs do Python em `.stems/htdemucs/`, a análise
-// do cache do Python em "Guess" e `triagem-2026-11-28/analise_hot.json` em "Hot & Sexy", e os WAV do esticamento da triagem).
+// Entradas: as da triagem, só leitura (os remix.wav e planos de `qualidade/jobs/`, os stems do Demucs do Python, a análise
+// do cache do Python em "Guess" (os dois em `qualidade/entradas-2026-11-30/`) e `triagem-2026-11-28/analise_hot.json` em "Hot & Sexy", e os WAV do esticamento da triagem).
 
 /// Um número nativo ao lado do da triagem.
 struct Comparacao {

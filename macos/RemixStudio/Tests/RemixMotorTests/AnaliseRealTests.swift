@@ -9,18 +9,12 @@ import Testing
 // iguais em 90% e tom igual. Só roda com `.stems/referencias/` e os MP3 das sessões da GUI.
 
 extension MusicaReal {
-    /// O MP3 do mix: o arquivo das sessões da GUI cujo SHA-256 é o que o Python decodificou (`decodificacao.json`).
+    /// O MP3 do mix, da cópia conferida de `qualidade/entradas-2026-11-30/mp3/` (Q3): antes era o das sessões da GUI cujo SHA-256 bate com o da decodificação.
     func mp3DoMix() throws -> URL? {
         let info = try lerJSONExato(Referencias.local("\(chave)/decodificacao.json")) as! [String: Any]
-        let nome = info["arquivo"] as! String
-        let hash = info["sha256_mp3"] as! String
-        let sessoes = repositorio.appendingPathComponent(".stems/gui/sessoes")
-        for pasta in (try? FileManager.default.contentsOfDirectory(atPath: sessoes.path)) ?? [] {
-            let url = sessoes.appendingPathComponent(pasta).appendingPathComponent(nome)
-            guard let dados = try? Data(contentsOf: url) else { continue }
-            if SHA256.hash(data: dados).map({ String(format: "%02x", $0) }).joined() == hash { return url }
-        }
-        return nil
+        let relativo = "mp3/\(info["arquivo"] as! String)"
+        guard FileManager.default.fileExists(atPath: EntradasDaTriagem.raiz.appending(path: relativo).path) else { return nil }
+        return try EntradasDaTriagem.conferido(relativo)
     }
 
     var temMP3: Bool { ((try? mp3DoMix()) ?? nil) != nil }

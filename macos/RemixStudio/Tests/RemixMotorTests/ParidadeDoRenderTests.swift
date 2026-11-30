@@ -142,21 +142,28 @@ struct MusicaReal {
 
     var repositorio: URL { Referencias.versionadas.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() }
 
+    /// O plano da GUI de 27/11 desta música, na linha de base (`qualidade/jobs/<job>/plano.json`, igual ao de `.stems/gui/jobs/`).
+    var planoDoJob: URL { Referencias.local("qualidade/jobs/\(job)/plano.json") }
+
     var disponivel: Bool {
         FileManager.default.fileExists(atPath: Referencias.local("\(chave)/render/job_\(job).json").path)
-            && FileManager.default.fileExists(atPath: repositorio.appendingPathComponent(".stems/gui/jobs/\(job)/plano.json").path)
+            && FileManager.default.fileExists(atPath: planoDoJob.path)
             && (try? stems()) != nil
     }
 
+    /// Os stems do Demucs do Python desta música, da cópia conferida de `qualidade/entradas-2026-11-30/` (Q3): antes eram os de `.stems/htdemucs/`.
     func stems() throws -> URL {
-        let pasta = repositorio.appendingPathComponent(".stems/htdemucs")
-        let nome = try #require(try FileManager.default.contentsOfDirectory(atPath: pasta.path).first { $0.hasPrefix(pastaDosStems) })
+        let pasta = EntradasDaTriagem.raiz.appendingPathComponent("htdemucs")
+        guard let nome = try FileManager.default.contentsOfDirectory(atPath: pasta.path).first(where: { $0.hasPrefix(pastaDosStems) }) else {
+            throw EntradasDaTriagem.Ausente(o: "os stems de \(chave) em \(pasta.path)")
+        }
+        for wav in ["bass", "drums", "other", "vocals"] { _ = try EntradasDaTriagem.conferido("htdemucs/\(nome)/\(wav).wav") }
         return pasta.appendingPathComponent(nome)
     }
 
     func carregar(motor: MotorNativo) async throws -> (analise: Analise, plano: JSONValor, stems: StemsDoRender) {
         let analise = try Analise(json: LeitorJSON.ler(String(contentsOf: Referencias.local("\(chave)/analise/analise.json"), encoding: .utf8)))
-        let plano = try LeitorJSON.ler(String(contentsOf: repositorio.appendingPathComponent(".stems/gui/jobs/\(job)/plano.json"), encoding: .utf8))
+        let plano = try LeitorJSON.ler(String(contentsOf: planoDoJob, encoding: .utf8))
         let pasta = try stems()
         func carregar(_ nome: String) async throws -> AudioNativo {
             try await motor.converter(try await motor.decodificar(pasta.appendingPathComponent("\(nome).wav")), taxa: 44100, canais: 2)
