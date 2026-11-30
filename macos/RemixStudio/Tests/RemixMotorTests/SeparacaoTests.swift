@@ -290,30 +290,73 @@ func snrDaSoma(_ stems: [AudioNativo], mix: AudioNativo) -> Double {
     return erro > 0 ? 10 * log10(sinal / erro) : .infinity
 }
 
-/// O que a conferência mede numa música. Por stem: a SNR simples (`snr_db`) e a SNR com ganho (`snr_com_ganho_db`) contra a referência e o
-/// RMS (`rms_dbfs`). Em `soma`: a SNR do mix (o que a separação recebeu) contra a soma dos 4 stems nativos (`snr_contra_mix_db`).
+/// O nível de cada stem pelo mix (A2), em dB: com c, os ganhos de mínimos quadrados que refazem o mix com os stems (mix ≈ Σ c·stem),
+/// o nível é −20·log10(c). −6 dB quer dizer que o stem saiu com metade da amplitude que refaz o mix. Não depende da referência, que o
+/// Python reescalou. Um stem só de zeros fica fora do sistema (nan), e um ganho que não é positivo também dá nan.
+func niveisPeloMix(_ stems: [AudioNativo], mix: AudioNativo) -> [Double] {
+    let n = stems.count
+    var g = [[Double]](repeating: [Double](repeating: 0, count: n), count: n), b = [Double](repeating: 0, count: n)
+    for c in 0..<mix.canais {
+        let m = mix.copiarCanal(c), x = stems.map { $0.copiarCanal(c) }
+        for i in 0..<n {
+            b[i] += produtoInterno(x[i], m)
+            for j in i..<n { g[i][j] += produtoInterno(x[i], x[j]) }
+        }
+    }
+    let usados = (0..<n).filter { g[$0][$0] > 0 }
+    // eliminação de Gauss com pivô parcial no sistema dos stems com energia (4×4 no máximo)
+    var a = usados.map { i in usados.map { j in g[min(i, j)][max(i, j)] } + [b[i]] }
+    let k = usados.count
+    for col in 0..<k {
+        let pivo = (col..<k).max { abs(a[$0][col]) < abs(a[$1][col]) } ?? col
+        a.swapAt(col, pivo)
+        for linha in (col + 1)..<k {
+            let f = a[linha][col] / a[col][col]
+            for j in col...k { a[linha][j] -= f * a[col][j] }
+        }
+    }
+    var ganhos = [Double](repeating: .nan, count: k)
+    for linha in stride(from: k - 1, through: 0, by: -1) {
+        let resto = ((linha + 1)..<k).reduce(a[linha][k]) { $0 - a[linha][$1] * ganhos[$1] }
+        ganhos[linha] = resto / a[linha][linha]
+    }
+    var niveis = [Double](repeating: .nan, count: n)
+    for (posicao, i) in usados.enumerated() where ganhos[posicao] > 0 { niveis[i] = -20 * log10(ganhos[posicao]) }
+    return niveis
+}
+
+/// O que a conferência mede numa música. Por stem: a SNR simples (`snr_db`) e a SNR com ganho (`snr_com_ganho_db`) contra a referência, o
+/// RMS (`rms_dbfs`) e o nível pelo mix (`nivel_db`). Em `soma`: a SNR do mix (o que a separação recebeu) contra a soma dos 4 stems nativos
+/// (`snr_contra_mix_db`).
 func medirSeparacao(nativos: [String: AudioNativo], referencias: [String: AudioNativo], mix: AudioNativo) throws -> [String: [String: Double]] {
     var observado: [String: [String: Double]] = [:]
-    for nome in Stems.doDemucs {
-        let estimado = try #require(nativos[nome])
-        let (snr, comGanho) = snrDoStem(referencia: try #require(referencias[nome]), estimado: estimado)
-        observado[nome] = ["snr_db": snr, "snr_com_ganho_db": comGanho, "rms_dbfs": rmsDBFS(estimado)]
+    let estimados = try Stems.doDemucs.map { try #require(nativos[$0]) }
+    let niveis = niveisPeloMix(estimados, mix: mix)
+    for (k, nome) in Stems.doDemucs.enumerated() {
+        let (snr, comGanho) = snrDoStem(referencia: try #require(referencias[nome]), estimado: estimados[k])
+        observado[nome] = ["snr_db": snr, "snr_com_ganho_db": comGanho, "rms_dbfs": rmsDBFS(estimados[k]), "nivel_db": niveis[k]]
     }
-    observado["soma"] = ["snr_contra_mix_db": snrDaSoma(try Stems.doDemucs.map { try #require(nativos[$0]) }, mix: mix)]
+    observado["soma"] = ["snr_contra_mix_db": snrDaSoma(estimados, mix: mix)]
     return observado
 }
 
 /// As falhas de uma música contra o manifesto, uma frase por falha (vazio: passou). Valem para todo stem a energia mínima e, para a música,
-/// a soma dos 4 stems contra o mix; as metas de SNR valem para os stems fora de `nao_se_aplica`, que guarda o motivo de cada exceção.
+/// a soma dos 4 stems contra o mix; o nível pelo mix e as metas de SNR valem para os stems fora de `nao_se_aplica`, que guarda o motivo de
+/// cada exceção.
 func falhasDaSeparacao(_ musica: String, _ observado: [String: [String: Double]]) throws -> [String] {
     let separacao = try manifestoDaSeparacao()
     let naoSeAplica = (separacao["nao_se_aplica"] as? [String: [String: String]])?[musica] ?? [:]
     let pisoDoRMS = try #require((separacao["energia_minima"] as? [String: Any])?["rms_minimo_dbfs"] as? Double)
     let metaDaSoma = try #require((separacao["soma_dos_stems"] as? [String: Any])?["meta_db"] as? Double)
+    let toleranciaDoNivel = try #require((separacao["nivel_pelo_mix"] as? [String: Any])?["tolerancia_db"] as? Double)
     var falhas: [String] = []
     for nome in Stems.doDemucs {
         let rms = try #require(observado[nome]?["rms_dbfs"])
         if !(rms >= pisoDoRMS) { falhas.append("\(musica)/\(nome): mudo, RMS \(rms) dBFS abaixo do piso \(pisoDoRMS) dBFS") }
+    }
+    for nome in Stems.doDemucs where naoSeAplica[nome] == nil {
+        let nivel = try #require(observado[nome]?["nivel_db"])
+        if !(abs(nivel) <= toleranciaDoNivel) { falhas.append("\(musica)/\(nome): nível \(nivel) dB pelo mix, fora de ±\(toleranciaDoNivel) dB") }
     }
     let soma = try #require(observado["soma"]?["snr_contra_mix_db"])
     if !(soma >= metaDaSoma) { falhas.append("\(musica)/soma: o mix contra a soma dos 4 stems dá \(soma) dB, abaixo da meta \(metaDaSoma) dB") }
@@ -349,6 +392,24 @@ struct ConferenciaDaSeparacaoTests {
             nativos[nome] = mudo
             let falhas = try falhasDaSeparacao("sintetica", try medirSeparacao(nativos: nativos, referencias: stems, mix: mix))
             #expect(falhas.contains { $0.hasPrefix("sintetica/\(nome):") }, "\(nome) só de zeros passou na sintética: \(falhas)")
+        }
+    }
+
+    // Com as metas de Guess, onde os 4 stems têm nível conferido: a meta simples da bateria de lá (1,9 dB) aceita um stem com metade do ganho.
+    @Test("um stem com metade do ganho (−6 dB) reprova pelo nível, mesmo com a SNR com ganho perfeita, seja qual for o stem")
+    func stemComMetadeDoGanhoReprova() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, stems) = try await separacaoPerfeita(motor)
+        let perfeita = try falhasDaSeparacao("guess", try medirSeparacao(nativos: stems, referencias: stems, mix: mix))
+        #expect(perfeita.isEmpty, "\(perfeita)")
+        for nome in Stems.doDemucs {
+            let stem = try #require(stems[nome])
+            var nativos = stems
+            nativos[nome] = try stem.recorte(inicio: 0, fim: stem.duracao, ganhoDB: -20 * log10(2.0))
+            let medida = try medirSeparacao(nativos: nativos, referencias: stems, mix: mix)
+            #expect((medida[nome]?["snr_com_ganho_db"] ?? 0) > 100, "\(nome): só reescalado, a SNR com ganho fica perfeita")
+            let falhas = try falhasDaSeparacao("guess", medida)
+            #expect(falhas.contains { $0.hasPrefix("guess/\(nome): nível") }, "\(nome) com metade do ganho passou pelo nível: \(falhas)")
         }
     }
 

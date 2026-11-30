@@ -229,6 +229,25 @@
         "confirmada_em": "Hot & Sexy e a sintética, na rodada lenta da R5c (fase6-correcoes.md)",
         "data": "2026-11-29"
       },
+      "nivel_pelo_mix": {
+        "achado": "A2",
+        "comparacao": "nível de cada stem nativo pelo mix, em dB: com c, os ganhos de mínimos quadrados que refazem o mix com os 4 stems (mix ≈ Σ c·stem, os dois canais), nível = -20*log10(c); -6 dB é metade da amplitude. Não usa a referência, que o Python reescalou, e por isso vê o erro de nível que a SNR com ganho não vê",
+        "regra": "tolerância = o maior entre 4 vezes o maior |nível| observado em Guess e o piso de 0,2 dB, arredondada para cima em 0,1 dB; vale para os stems fora de nao_se_aplica",
+        "piso_db": 0.2,
+        "origem_do_piso": "a tabela 'Tolerâncias' do design não tem piso para a separação; o de 0,2 dB é o do render (LUFS por seção e por bus, 0,2 LU), onde o nível de cada stem entra",
+        "observado_db": {
+          "guess": {
+            "drums": -0.008,
+            "bass": 0.004,
+            "other": -0.241,
+            "vocals": -0.071
+          }
+        },
+        "tolerancia_db": 1.0,
+        "calibrada_em": "Guess, os stems nativos da 25.6 (o código da separação não mudou desde o 0291e92 e ela é determinística)",
+        "confirmada_em": "Hot & Sexy e a sintética (drums e bass), na rodada lenta da R5c (fase6-correcoes.md)",
+        "data": "2026-11-29"
+      },
       "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
       "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"
     },
