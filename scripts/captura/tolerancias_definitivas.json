@@ -171,9 +171,7 @@
       "metas_db": {
         "sintetica": {
           "drums": 14.2,
-          "bass": 8.9,
-          "other": -3.3,
-          "vocals": -6.1
+          "bass": 8.9
         },
         "guess": {
           "drums": 1.9,
@@ -191,9 +189,7 @@
       "metas_com_ganho_db": {
         "sintetica": {
           "drums": 14.2,
-          "bass": 9.1,
-          "other": -2.3,
-          "vocals": -6.1
+          "bass": 9.1
         },
         "guess": {
           "drums": 20.0,
@@ -207,6 +203,31 @@
           "other": 11.4,
           "vocals": 18.6
         }
+      },
+      "nao_se_aplica": {
+        "sintetica": {
+          "other": "A meta de SNR saiu (achado A1, decisão do conductor na R5c): na sintética o htdemucs põe pouco no other (observação da 25.6); a SNR observada (2,76 dB simples, 3,74 dB com ganho) menos 6 dB dava metas abaixo de 0 dB, e 0 dB é a nota exata de um stem mudo. No lugar valem a energia mínima e a soma dos 4 stems contra o mix.",
+          "vocals": "A meta de SNR saiu (achado A1, decisão do conductor na R5c): o htdemucs não reconhece a 'voz' do gerador como voz e deixa o vocals quase mudo (SNR de -0,01 dB simples e 0,00 dB com ganho); a meta antiga (-6,1 dB) passava um stem só de zeros. No lugar valem a energia mínima e a soma dos 4 stems contra o mix."
+        }
+      },
+      "energia_minima": {
+        "achado": "A1",
+        "comparacao": "RMS de cada stem nativo, somando os canais, em dBFS; vale para todo stem de toda música",
+        "rms_minimo_dbfs": -90.31,
+        "regra": "um degrau do PCM_16 (20*log10(1/32768) = -90,309 dBFS): abaixo dele o stem é silêncio num WAV de 16 bits, como os stems do Python. Não é calibrada: o vocals nativo da sintética fica legitimamente quase mudo, e um piso tirado de Guess ou de Hot & Sexy o reprovaria",
+        "data": "2026-11-29"
+      },
+      "soma_dos_stems": {
+        "achado": "A1",
+        "comparacao": "SNR em dB do mix que a separação recebeu (o MP3 ou o musica_teste.wav, decodificado e convertido para 44.100 Hz estéreo) contra a soma dos 4 stems nativos, somando os canais: um stem que some ou muda de nível tira a parte dele da soma",
+        "regra": "meta = SNR observada em Guess - 10*log10(4) dB, arredondada para baixo em 0,1 dB; uma meta só para todas as músicas",
+        "observado_db": {
+          "guess": 31.29
+        },
+        "meta_db": 25.2,
+        "calibrada_em": "Guess, os stems nativos da 25.6 (o código da separação não mudou desde o 0291e92 e ela é determinística); os 4 SNR por stem bateram com os do manifesto",
+        "confirmada_em": "Hot & Sexy e a sintética, na rodada lenta da R5c (fase6-correcoes.md)",
+        "data": "2026-11-29"
       },
       "observacao": "A SNR simples fica baixa onde o Python reescalou o stem para o pico 0,9901 (1/1,01): drums, bass, other e vocals de Guess; drums, other e vocals de Hot & Sexy. Os ganhos de mínimos quadrados medidos (0,717 a 0,995) batem com o reescalonamento previsto pelo pico do stem nativo (0,741 a 1,0). Com o ganho, a SNR fica entre 15,6 e 28,9 dB nas reais. Na sintética, o htdemucs não reconhece a 'voz' do gerador (SNR de cerca de 0 dB) e põe pouco no other.",
       "cobertura": "música sintética (108,8 s), Guess (143,4 s) e Hot & Sexy (189,5 s) inteiras (SeparacaoLentaTests, REMIX_TESTES_LENTOS=1); determinismo: duas execuções da sintética com 0 amostras diferentes"

@@ -1,3 +1,4 @@
+import Accelerate
 import CryptoKit
 import Foundation
 import RemixMotor
@@ -226,11 +227,15 @@ func snrDoStem(referencia: AudioNativo, estimado: AudioNativo) -> (snr: Double, 
     return (db(sinal, erro), db(sinal, max(erroComGanho, 0)))
 }
 
+/// O bloco `tolerancias_definitivas.primitivas.separacao` do manifesto.
+func manifestoDaSeparacao() throws -> [String: Any] {
+    let primitivas = (try Referencias.manifesto()["tolerancias_definitivas"] as? [String: Any])?["primitivas"] as? [String: Any]
+    return try #require(primitivas?["separacao"] as? [String: Any])
+}
+
 /// As metas calibradas do manifesto: `metas_db[musica][stem]` (SNR simples) ou `metas_com_ganho_db` (depois do ganho de mínimos quadrados).
 func metasDeSeparacao(_ chave: String = "metas_db") throws -> [String: [String: Double]] {
-    let manifesto = try Referencias.manifesto()
-    let primitivas = (manifesto["tolerancias_definitivas"] as? [String: Any])?["primitivas"] as? [String: Any]
-    return ((primitivas?["separacao"] as? [String: Any])?[chave] as? [String: [String: Double]]) ?? [:]
+    (try manifestoDaSeparacao()[chave] as? [String: [String: Double]]) ?? [:]
 }
 
 /// Acrescenta as SNR observadas de uma música ao `snr_observado.json` (para calibrar e registrar a meta).
@@ -241,18 +246,149 @@ func registrarObservado(_ musica: String, _ valores: [String: [String: Double]])
     try JSONSerialization.data(withJSONObject: tudo, options: [.prettyPrinted, .sortedKeys]).write(to: PastaDaFase6.observado, options: .atomic)
 }
 
-/// A SNR de cada stem nativo (lido do WAV float32) contra a referência; imprime e devolve os valores.
-func medirSNR(_ musica: String, referencias: [String: AudioNativo], nativos: Stems, motor: MotorNativo) async throws -> [String: [String: Double]] {
+/// Σ a[i]·b[i] em Double, em blocos de 65.536 amostras (o vDSP soma em float só dentro do bloco).
+func produtoInterno(_ a: [Float], _ b: [Float]) -> Double {
+    let n = min(a.count, b.count)
+    var total = 0.0
+    a.withUnsafeBufferPointer { pa in
+        b.withUnsafeBufferPointer { pb in
+            var inicio = 0
+            while inicio < n {
+                let k = min(1 << 16, n - inicio)
+                var parcial: Float = 0
+                vDSP_dotpr(pa.baseAddress! + inicio, 1, pb.baseAddress! + inicio, 1, &parcial, vDSP_Length(k))
+                total += Double(parcial)
+                inicio += k
+            }
+        }
+    }
+    return total
+}
+
+/// O RMS de todos os canais, em dBFS (−∞ para um áudio só de zeros).
+func rmsDBFS(_ a: AudioNativo) -> Double {
+    let energia = (0..<a.canais).reduce(0.0) { total, c in let x = a.copiarCanal(c); return total + produtoInterno(x, x) }
+    return 10 * log10(energia / Double(a.canais * a.amostras))
+}
+
+/// A SNR em dB do mix contra a soma dos stems, somando os canais: um stem que some ou muda de nível tira a parte dele da soma (A1).
+func snrDaSoma(_ stems: [AudioNativo], mix: AudioNativo) -> Double {
+    var sinal = 0.0, erro = 0.0
+    for c in 0..<mix.canais {
+        let m = mix.copiarCanal(c)
+        var resto = m
+        for stem in stems {
+            let x = stem.copiarCanal(c)
+            let n = min(resto.count, x.count)
+            resto.withUnsafeMutableBufferPointer { r in x.withUnsafeBufferPointer { px in
+                vDSP_vsub(px.baseAddress!, 1, r.baseAddress!, 1, r.baseAddress!, 1, vDSP_Length(n))  // resto -= x
+            } }
+        }
+        sinal += produtoInterno(m, m)
+        erro += produtoInterno(resto, resto)
+    }
+    return erro > 0 ? 10 * log10(sinal / erro) : .infinity
+}
+
+/// O que a conferência mede numa música. Por stem: a SNR simples (`snr_db`) e a SNR com ganho (`snr_com_ganho_db`) contra a referência e o
+/// RMS (`rms_dbfs`). Em `soma`: a SNR do mix (o que a separação recebeu) contra a soma dos 4 stems nativos (`snr_contra_mix_db`).
+func medirSeparacao(nativos: [String: AudioNativo], referencias: [String: AudioNativo], mix: AudioNativo) throws -> [String: [String: Double]] {
     var observado: [String: [String: Double]] = [:]
+    for nome in Stems.doDemucs {
+        let estimado = try #require(nativos[nome])
+        let (snr, comGanho) = snrDoStem(referencia: try #require(referencias[nome]), estimado: estimado)
+        observado[nome] = ["snr_db": snr, "snr_com_ganho_db": comGanho, "rms_dbfs": rmsDBFS(estimado)]
+    }
+    observado["soma"] = ["snr_contra_mix_db": snrDaSoma(try Stems.doDemucs.map { try #require(nativos[$0]) }, mix: mix)]
+    return observado
+}
+
+/// As falhas de uma música contra o manifesto, uma frase por falha (vazio: passou). Valem para todo stem a energia mínima e, para a música,
+/// a soma dos 4 stems contra o mix; as metas de SNR valem para os stems fora de `nao_se_aplica`, que guarda o motivo de cada exceção.
+func falhasDaSeparacao(_ musica: String, _ observado: [String: [String: Double]]) throws -> [String] {
+    let separacao = try manifestoDaSeparacao()
+    let naoSeAplica = (separacao["nao_se_aplica"] as? [String: [String: String]])?[musica] ?? [:]
+    let pisoDoRMS = try #require((separacao["energia_minima"] as? [String: Any])?["rms_minimo_dbfs"] as? Double)
+    let metaDaSoma = try #require((separacao["soma_dos_stems"] as? [String: Any])?["meta_db"] as? Double)
+    var falhas: [String] = []
+    for nome in Stems.doDemucs {
+        let rms = try #require(observado[nome]?["rms_dbfs"])
+        if !(rms >= pisoDoRMS) { falhas.append("\(musica)/\(nome): mudo, RMS \(rms) dBFS abaixo do piso \(pisoDoRMS) dBFS") }
+    }
+    let soma = try #require(observado["soma"]?["snr_contra_mix_db"])
+    if !(soma >= metaDaSoma) { falhas.append("\(musica)/soma: o mix contra a soma dos 4 stems dá \(soma) dB, abaixo da meta \(metaDaSoma) dB") }
+    // a SNR simples e a SNR depois do ganho de mínimos quadrados (o Python reescalou os stems que passavam de 0 dBFS)
+    for (campo, chaveDasMetas) in [("snr_db", "metas_db"), ("snr_com_ganho_db", "metas_com_ganho_db")] {
+        let metas = try metasDeSeparacao(chaveDasMetas)[musica] ?? [:]
+        for nome in Stems.doDemucs where naoSeAplica[nome] == nil {
+            let snr = try #require(observado[nome]?[campo])
+            guard let meta = metas[nome] else { falhas.append("\(musica)/\(nome): sem \(chaveDasMetas) no manifesto (observado \(snr) dB)"); continue }
+            if !(snr >= meta) { falhas.append("\(musica)/\(nome): \(campo) \(snr) dB abaixo da meta \(meta) dB") }
+        }
+    }
+    return falhas
+}
+
+/// 10 s do refrão da música de teste como uma separação perfeita: o mix e os stems do gerador, em estéreo.
+func separacaoPerfeita(_ motor: MotorNativo) async throws -> (mix: AudioNativo, stems: [String: AudioNativo]) {
+    let (mix, s) = try await trechoDaMusicaDeTeste(motor, segundos: 10)
+    return (mix, ["drums": s.drums, "bass": s.bass, "other": s.other, "vocals": s.vocals])
+}
+
+@Suite("Conferência da separação: um stem mudo ou no nível errado reprova (achados A1 e A2)")
+struct ConferenciaDaSeparacaoTests {
+    @Test("um stem só de zeros reprova na conferência da música sintética, seja qual for o stem; a separação perfeita passa")
+    func stemMudoReprova() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, stems) = try await separacaoPerfeita(motor)
+        let perfeita = try falhasDaSeparacao("sintetica", try medirSeparacao(nativos: stems, referencias: stems, mix: mix))
+        #expect(perfeita.isEmpty, "\(perfeita)")
+        let mudo = try AudioNativo.construir(canais: 2, amostras: mix.amostras, taxa: 44100) { _, _ in }
+        for nome in Stems.doDemucs {
+            var nativos = stems
+            nativos[nome] = mudo
+            let falhas = try falhasDaSeparacao("sintetica", try medirSeparacao(nativos: nativos, referencias: stems, mix: mix))
+            #expect(falhas.contains { $0.hasPrefix("sintetica/\(nome):") }, "\(nome) só de zeros passou na sintética: \(falhas)")
+        }
+    }
+
+    @Test("nenhuma meta de SNR do manifesto fica em 0 dB ou abaixo: 0 dB é a nota exata de um stem mudo, nas duas SNR")
+    func nenhumaMetaPassaUmStemMudo() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, stems) = try await separacaoPerfeita(motor)
+        let mudo = try AudioNativo.construir(canais: 2, amostras: mix.amostras, taxa: 44100) { _, _ in }
+        let nota = snrDoStem(referencia: try #require(stems["drums"]), estimado: mudo)
+        #expect(nota.snr == 0 && nota.comGanho == 0, "a SNR de um stem mudo: \(nota)")
+        for chave in ["metas_db", "metas_com_ganho_db"] {
+            for (musica, metas) in try metasDeSeparacao(chave) {
+                for (stem, meta) in metas { #expect(meta > 0, "\(chave).\(musica).\(stem) = \(meta) dB: um stem mudo passa") }
+            }
+        }
+    }
+}
+
+/// O que a separação recebe de um arquivo: decodificado e convertido para 44.100 Hz estéreo, como no `SeparadorNativo`.
+func mixDaSeparacao(_ arquivo: URL, motor: MotorNativo) async throws -> AudioNativo {
+    try await motor.converter(try await motor.decodificar(arquivo), taxa: 44100, canais: 2)
+}
+
+/// `medirSeparacao` dos stems nativos lidos dos WAV float32; imprime e devolve os valores.
+func medirSNR(_ musica: String, referencias: [String: AudioNativo], nativos: Stems, mix: AudioNativo, motor: MotorNativo) async throws -> [String: [String: Double]] {
+    var estimados: [String: AudioNativo] = [:]
     for nome in Stems.doDemucs {
         let referencia = try #require(referencias[nome])
         let estimado = try await motor.decodificar(nativos.caminho(nome))
         #expect(abs(estimado.amostras - referencia.amostras) <= 1152,
                 "\(musica)/\(nome): \(estimado.amostras) amostras nativas contra \(referencia.amostras) da referência")
-        let (snr, comGanho) = snrDoStem(referencia: referencia, estimado: estimado)
-        observado[nome] = ["snr_db": snr, "snr_com_ganho_db": comGanho]
-        print(String(format: "SEPARAÇÃO %@ %@: SNR %.2f dB (com ganho ajustado %.2f dB)", musica, nome, snr, comGanho))
+        estimados[nome] = estimado
     }
+    let observado = try medirSeparacao(nativos: estimados, referencias: referencias, mix: mix)
+    for nome in Stems.doDemucs {
+        let o = try #require(observado[nome])
+        print(String(format: "SEPARAÇÃO %@ %@: SNR %.2f dB (com ganho ajustado %.2f dB), RMS %.2f dBFS", musica, nome,
+                     o["snr_db"] ?? .nan, o["snr_com_ganho_db"] ?? .nan, o["rms_dbfs"] ?? .nan))
+    }
+    print(String(format: "SEPARAÇÃO %@: o mix contra a soma dos 4 stems, %.2f dB", musica, observado["soma"]?["snr_contra_mix_db"] ?? .nan))
     return observado
 }
 
@@ -305,7 +441,7 @@ struct SeparacaoLentaTests {
         #expect(diferentes == 0, "duas execuções da separação da música sintética diferem em \(diferentes) amostras")
         print("SEPARAÇÃO sintetica (\(String(format: "%.1f", mix.duracao)) s): \(t1) em memória, \(t2) pelo SeparadorNativo com gravação; \(diferentes) amostras diferentes entre as duas")
         try registrarObservado("sintetica", try await medirSNR("sintetica", referencias: ["drums": stems.drums, "bass": stems.bass, "other": stems.other,
-                                                                                       "vocals": stems.vocals], nativos: doArquivo, motor: motor))
+                                                                                       "vocals": stems.vocals], nativos: doArquivo, mix: entrada, motor: motor))
     }
 
     @Test("músicas reais: a separação nativa do MP3 contra os stems do Demucs do Python, stem por stem", arguments: MusicaReal.todas.map(\.chave))
@@ -324,7 +460,8 @@ struct SeparacaoLentaTests {
         }
         let referencias = try await referenciasDaSeparacao(chave, motor: motor)
         print("SEPARAÇÃO \(chave) (\(String(format: "%.1f", referencias["vocals"]!.duracao)) s): \(t) pelo SeparadorNativo, stems em \(try #require(nativos).pasta.path)")
-        try registrarObservado(chave, try await medirSNR(chave, referencias: referencias, nativos: try #require(nativos), motor: motor))
+        try registrarObservado(chave, try await medirSNR(chave, referencias: referencias, nativos: try #require(nativos),
+                                                         mix: try await mixDaSeparacao(mp3, motor: motor), motor: motor))
     }
 
     @Test("a SNR de cada stem separado (os de cima, em `audicao/fase6/caches`) está acima da meta calibrada no manifesto",
@@ -335,15 +472,8 @@ struct SeparacaoLentaTests {
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
         let nativos = Stems(pasta: PastaDaFase6.caches.pastaStemsNativos(chave: try chaveDaMusica(try arquivoDaMusicaSeparada(musica))))
         try #require(Stems.doDemucs.allSatisfy(nativos.tem), "\(musica): rode antes os testes de separação desta suíte")
-        let observado = try await medirSNR(musica, referencias: try await referenciasDaSeparacao(musica, motor: motor), nativos: nativos, motor: motor)
-        // a SNR simples e a SNR depois do ganho de mínimos quadrados (o Python reescalou os stems que passavam de 0 dBFS)
-        for (campo, chaveDasMetas) in [("snr_db", "metas_db"), ("snr_com_ganho_db", "metas_com_ganho_db")] {
-            let metas = try metasDeSeparacao(chaveDasMetas)[musica] ?? [:]
-            for nome in Stems.doDemucs {
-                let snr = try #require(observado[nome]?[campo])
-                guard let meta = metas[nome] else { Issue.record("\(musica)/\(nome): sem \(chaveDasMetas) no manifesto (observado \(snr) dB)"); continue }
-                #expect(snr >= meta, "\(musica)/\(nome): \(campo) \(snr) dB abaixo da meta \(meta) dB")
-            }
-        }
+        let observado = try await medirSNR(musica, referencias: try await referenciasDaSeparacao(musica, motor: motor), nativos: nativos,
+                                           mix: try await mixDaSeparacao(try arquivoDaMusicaSeparada(musica), motor: motor), motor: motor)
+        for falha in try falhasDaSeparacao(musica, observado) { Issue.record(Comment(rawValue: falha)) }
     }
 }

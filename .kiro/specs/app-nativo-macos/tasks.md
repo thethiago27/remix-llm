@@ -627,6 +627,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 - [~] 26. Checkpoint da Fase 6
   - Critério de saída: a música sintética e duas músicas reais separadas com SNR acima da meta calibrada, pipeline completo offline depois do download dos pesos, tempo e memória medidos e registrados, ABX sem distinção nas duas comparações de 25.8
+  - Regra nova (achado A1, R5c, decisão do conductor): na sintética, `other` e `vocals` não têm meta de SNR, porque as antigas ficavam abaixo de 0 dB e um stem mudo passava (o motivo está em `nao_se_aplica` no manifesto). No lugar, em todas as músicas, nenhum stem abaixo da energia mínima (um degrau do PCM_16) e o mix contra a soma dos 4 stems acima da meta calibrada em Guess (`soma_dos_stems`)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.6_
 
