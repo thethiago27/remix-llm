@@ -205,7 +205,8 @@ struct DetalhesDaTriagemTests {
             if d.baixo[origem].alternativo == pyin { iguais += 1 } else { print("DETALHES \(chave) baixo do compasso \(origem): nativo \(d.baixo[origem].alternativo), triagem \(pyin)") }
         }
         print("DETALHES \(chave): baixo do pYIN igual ao da triagem em \(iguais) de \(total) compassos")
-        #expect(Double(iguais) >= 0.95 * Double(total), "\(chave): baixo igual em \(iguais) de \(total)")
+        // M3 da R5b: o observado, e não 95% sem registro. O pYIN é determinístico: 40 de 40 compassos em "Guess" (a calibração) e 48 de 48 em "Hot & Sexy" (a confirmação)
+        #expect(iguais == total, "\(chave): baixo igual em \(iguais) de \(total) (observado: todos, em Guess e em Hot & Sexy)")
 
         for grupo in DetalhesDaTriagem.grupos {
             let doGrupo = c.filter { $0.grupo == grupo }
