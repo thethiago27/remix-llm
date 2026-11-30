@@ -179,6 +179,40 @@ struct CancelamentoTests {
                                                  analise: analise).detalhes.texto == esperado, "os detalhes depois dos cancelamentos diferem")
     }
 
+    @Test("os detalhes da análise cancelados direto no motor, logo depois de cada progresso, terminam como cancelados: é o motor que para, e não a Task depois dele (Q2)",
+          .enabled(if: MetricasDaTriagem.disponivel && MusicaReal.todas.allSatisfy { $0.disponivel }))
+    func detalharAnaliseDireto() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let job = try #require(MetricasDaTriagem.jobs.first)
+        let musica = try #require(MusicaReal.todas.first { $0.chave == job.chave })
+        let pasta = try job.pastaDosStems
+        let analise = try job.analise()
+        // tudo decodificado antes do laço: o cancelamento só pode pegar o `rm_detalhar_analise`, nunca a decodificação nem o `checkCancellation` do cache
+        let entrada = EntradaDaAnalise(mix: try await motor.decodificar(try #require(try musica.mp3DoMix())),
+                                       vocal: try await motor.decodificar(pasta.appendingPathComponent("vocals.wav")),
+                                       base: try await motor.decodificar(pasta.appendingPathComponent("bass.wav")),
+                                       harmonia: try await motor.decodificar(pasta.appendingPathComponent("other.wav")),
+                                       bateria: try await motor.decodificar(pasta.appendingPathComponent("drums.wav")))
+        let esperado = try await motor.detalharAnalise(entrada, analise: analise).texto
+        // as etapas do `detalhar` informam 0,15, 0,3, 0,45, 0,55, 0,75 e 1,0; o último corte cai depois do cálculo inteiro, e o motor ainda confere o job
+        let cortes = [0.15, 0.3, 0.45, 0.55, 0.75, 1.0]
+        var cancelados = 0
+        for corte in cortes {
+            let gatilho = GatilhoDeCancelamento(corte: corte)
+            let tarefa = Task { try await motor.detalharAnalise(entrada, analise: analise, progresso: { gatilho.ver($0) }) }
+            gatilho.guardar(tarefa)
+            do {
+                let r = try await tarefa.value
+                Issue.record("o cancelamento depois do progresso \(corte) foi ignorado: o motor devolveu os detalhes (\(r.texto.count) bytes)")
+            } catch is CancellationError {
+                // só vale o cancelamento que veio depois do progresso "detalhes da análise"
+                if gatilho.disparouEm != nil { cancelados += 1 } else { Issue.record("cancelado sem nenhum progresso dos detalhes (corte \(corte))") }
+            }
+        }
+        #expect(cancelados == cortes.count, "o motor parou em \(cancelados) de \(cortes.count) cancelamentos")
+        #expect(try await motor.detalharAnalise(entrada, analise: analise).texto == esperado, "os detalhes depois dos cancelamentos diferem")
+    }
+
     @Test("um job já cancelado nem começa: nada é calculado nem entra no cache")
     func canceladoAntesDeComecar() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
@@ -238,5 +272,35 @@ struct CancelamentoTests {
         let inexistente = pasta.appendingPathComponent("nao-existe/saida.wav")
         await #expect(throws: ErroDoMotor.self) { try await motor.gravarWAV(audio, em: inexistente, bits: 24) }
         #expect(try FileManager.default.contentsOfDirectory(atPath: pasta.path) == ["saida.wav"])
+    }
+}
+
+/// Cancela a `Task` na primeira vez que o progresso "detalhes da análise" chega ao corte, de dentro do callback do próprio motor.
+private final class GatilhoDeCancelamento: @unchecked Sendable {
+    private let trava = NSLock()
+    private let corte: Double
+    private var tarefa: Task<DetalhesDaAnalise, Error>?
+    private var pendente = false
+    private(set) var disparouEm: Double?
+
+    init(corte: Double) { self.corte = corte }
+
+    func guardar(_ t: Task<DetalhesDaAnalise, Error>) {
+        trava.lock()
+        tarefa = t
+        let atrasado = pendente
+        trava.unlock()
+        if atrasado { t.cancel() }
+    }
+
+    func ver(_ p: Progresso) {
+        guard p.etapa == "detalhes da análise", p.fracao >= corte else { return }
+        trava.lock()
+        guard disparouEm == nil else { trava.unlock(); return }
+        disparouEm = p.fracao
+        let t = tarefa
+        pendente = t == nil
+        trava.unlock()
+        t?.cancel()
     }
 }
