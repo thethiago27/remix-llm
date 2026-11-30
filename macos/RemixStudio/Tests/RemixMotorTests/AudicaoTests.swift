@@ -67,6 +67,63 @@ struct LimpezaDaAudicaoTests {
     }
 }
 
+/// O plano e o WAV do Python sem sirene de uma música (tarefa 25.8), da linha de base em `qualidade/sem-sirene-2026-11-29/` (só leitura),
+/// e não do cache de audição, que "Limpar caches" apaga e que não dá para refazer depois da Fase 7 (achados E3 e F3).
+enum CopiaSemSirene {
+    static let raiz = Referencias.local("qualidade/sem-sirene-2026-11-29")
+
+    struct Alterada: Error, CustomStringConvertible {
+        let arquivo: String, esperado: String, lido: String
+        var description: String { "\(arquivo): SHA-256 \(lido), o manifesto da linha de base diz \(esperado)" }
+    }
+
+    /// Cada arquivo conferido pelo SHA-256 do `manifesto.json` da pasta: o mesmo manifesto liga o WAV ao plano.
+    static func conferida(_ musica: String, raiz: URL = raiz) throws -> (plano: URL, wav: URL) {
+        let manifesto = try JSONSerialization.jsonObject(with: Data(contentsOf: raiz.appending(path: "manifesto.json"))) as? [String: Any]
+        let arquivos = manifesto?["arquivos"] as? [String: [String: Any]] ?? [:]
+        func conferido(_ nome: String) throws -> URL {
+            let relativo = "\(musica)/\(nome)"
+            let url = raiz.appending(path: relativo)
+            let esperado = arquivos[relativo]?["sha256"] as? String ?? "(fora do manifesto)"
+            let lido = GerenciadorDePesos.sha256(de: url) ?? "(arquivo ausente)"
+            guard lido == esperado else { throw Alterada(arquivo: url.path, esperado: esperado, lido: lido) }
+            return url
+        }
+        return (try conferido("plano_sem_sirene.json"), try conferido("python_sem_sirene.wav"))
+    }
+}
+
+@Suite("Audição da Fase 6: a cópia sem sirene da linha de base", .enabled(if: Referencias.locaisDisponiveis))
+struct CopiaSemSireneTests {
+    @Test("o preparo da Fase 6 lê o plano e o WAV sem sirene de qualidade/sem-sirene-2026-11-29/, conferidos pelo SHA-256 do manifesto de lá; um arquivo alterado reprova")
+    func daLinhaDeBase() throws {
+        let raiz = CopiaSemSirene.raiz
+        for musica in MusicaReal.todas {
+            let copia = try CopiaSemSirene.conferida(musica.chave)
+            #expect(copia.plano == raiz.appending(path: "\(musica.chave)/plano_sem_sirene.json"), "\(copia.plano.path)")
+            #expect(copia.wav == raiz.appending(path: "\(musica.chave)/python_sem_sirene.wav"), "\(copia.wav.path)")
+        }
+        // numa pasta temporária, com links para os arquivos de lá (só leitura): o plano de Guess trocado e o hash do WAV de Hot & Sexy trocado
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appending(path: "sem-sirene-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: tmp) }
+        for musica in MusicaReal.todas {
+            try fm.createDirectory(at: tmp.appending(path: musica.chave), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: tmp.appending(path: "\(musica.chave)/python_sem_sirene.wav"),
+                                      withDestinationURL: raiz.appending(path: "\(musica.chave)/python_sem_sirene.wav"))
+        }
+        try Data("{}".utf8).write(to: tmp.appending(path: "guess/plano_sem_sirene.json"))
+        try fm.createSymbolicLink(at: tmp.appending(path: "hot-sexy/plano_sem_sirene.json"), withDestinationURL: raiz.appending(path: "hot-sexy/plano_sem_sirene.json"))
+        var manifesto = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: raiz.appending(path: "manifesto.json"))) as? [String: Any])
+        var arquivos = try #require(manifesto["arquivos"] as? [String: [String: Any]])
+        arquivos["hot-sexy/python_sem_sirene.wav"]?["sha256"] = String(repeating: "0", count: 64)
+        manifesto["arquivos"] = arquivos
+        try JSONSerialization.data(withJSONObject: manifesto).write(to: tmp.appending(path: "manifesto.json"))
+        #expect(throws: CopiaSemSirene.Alterada.self) { try CopiaSemSirene.conferida("guess", raiz: tmp) }
+        #expect(throws: CopiaSemSirene.Alterada.self) { try CopiaSemSirene.conferida("hot-sexy", raiz: tmp) }
+    }
+}
+
 @Suite("Audição da Fase 3 (REMIX_AUDICAO=1)", .serialized, .enabled(if: audicaoLigada && Referencias.locaisDisponiveis))
 struct AudicaoTests {
     static let pastaDeAudicao = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/RemixStudio/audicao", directoryHint: .isDirectory)
@@ -161,7 +218,7 @@ struct AudicaoTests {
 
     // Tarefa 25.8: as sessões ABX da Fase 6, com a regra do usuário: nenhuma seção com "sirene". Os dois lados de cada sessão renderizam a
     // mesma cópia do plano do job sem "sirene" (`plano_sem_sirene.json`, gravada pelo `scripts/fase6_render_python_sem_sirene.py`, que também
-    // grava o lado Python renderizado de novo com a `.venv`). Por música:
+    // gravou o lado Python renderizado de novo com a `.venv`). Os dois arquivos vêm da linha de base (`CopiaSemSirene`), não do cache. Por música:
     // 1. "stems": mesmo plano e mesma análise (a do Python), render nativo v1 com os stems do Python contra render nativo v1 com os stems
     //    nativos (htdemucs-cpp, da tarefa 25.6, em `audicao/fase6/caches`);
     // 2. "completo": o Python (cópia sem sirene) contra o v1 inteiramente nativo (separação, análise e render).
@@ -177,13 +234,14 @@ struct AudicaoTests {
         for musica in MusicaReal.todas {
             let pasta = Self.pastaDeAudicao.appending(path: musica.chave, directoryHint: .isDirectory)
             let (analiseDoPython, planoDoJob, stemsDoPython) = try await musica.carregar(motor: motor)
+            let semSirene = try CopiaSemSirene.conferida(musica.chave)
             let copia = planoSemSirene(planoDoJob)
-            let gravadaPeloPython = try LeitorJSON.ler(String(contentsOf: pasta.appending(path: "plano_sem_sirene.json"), encoding: .utf8))
-            #expect(copia == gravadaPeloPython, "\(musica.chave): a cópia sem sirene do Python difere da do Swift")
+            let gravadaPeloPython = try LeitorJSON.ler(String(contentsOf: semSirene.plano, encoding: .utf8))
+            // F2: com cópias diferentes, nenhuma sessão é salva no armazém A/B
+            try #require(copia == gravadaPeloPython, "\(musica.chave): a cópia sem sirene do Python difere da do Swift")
             let plano = try Plano(json: copia)
             #expect(plano.secoes.allSatisfy { !$0.fx.contains(.sirene) })
-            let pythonSemSirene = pasta.appending(path: "python_sem_sirene.wav")
-            try #require(FileManager.default.fileExists(atPath: pythonSemSirene.path), "rode antes .venv/bin/python scripts/fase6_render_python_sem_sirene.py")
+            let pythonSemSirene = semSirene.wav
 
             // os stems nativos (os da 25.6 se já existem; senão, separa agora)
             let mp3 = try #require(try musica.mp3DoMix())
@@ -236,7 +294,7 @@ struct AudicaoTests {
                 #expect(preparada.ensaios.count == 2 * 3 + 2)
                 resumo.append(["musica": musica.chave, "job": musica.job, "comparacao": sessao.nome, "sessao_abx": id.uuidString, "semente": String(semente),
                                "trecho_build": "\(trechos.build.inicioS)-\(trechos.build.fimS) s", "trecho_drop": "\(trechos.drop.inicioS)-\(trechos.drop.fimS) s",
-                               "linha_de_base": sessao.base.1.path, "candidata": sessao.candidata.1.path, "plano": pasta.appending(path: "plano_sem_sirene.json").path])
+                               "linha_de_base": sessao.base.1.path, "candidata": sessao.candidata.1.path, "plano": semSirene.plano.path])
                 print("AUDIÇÃO FASE 6 \(musica.chave) \(sessao.nome): sessão ABX \(id.uuidString), semente \(semente), build \(trechos.build.inicioS)–\(trechos.build.fimS) s, drop \(trechos.drop.inicioS)–\(trechos.drop.fimS) s")
             }
         }
