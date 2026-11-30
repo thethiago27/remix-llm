@@ -23,6 +23,14 @@ enum PesosLocais {
     }()
 }
 
+extension PesosLocais {
+    /// B1: os testes pedidos por `REMIX_TESTES_LENTOS`, `REMIX_MEDIR` ou `REMIX_AUDICAO` ligam só pela variável; sem os pesos, reprovam alto
+    /// (a suíte normal continua desligando os seus sem os pesos, como combinado).
+    static func exigir() throws {
+        try #require(conferidos, "pesos ausentes ou com hash errado em \(url.path) (83.994.361 bytes e o SHA-256 do GerenciadorDePesos): a variável pediu testes que separam")
+    }
+}
+
 /// Os bits de cada canal de cada stem, para comparar duas separações sem tolerância.
 func bitsDosStems(_ s: StemsSeparados) -> [[[UInt32]]] {
     [s.drums, s.bass, s.other, s.vocals].map { a in (0..<a.canais).map { a.copiarCanal($0).map(\.bitPattern) } }
@@ -267,11 +275,12 @@ func arquivoDaMusicaSeparada(_ musica: String) throws -> URL {
     return try #require(try real.mp3DoMix())
 }
 
-@Suite("Separação de músicas inteiras contra os stems do Python (REMIX_TESTES_LENTOS=1)", .serialized,
-       .enabled(if: testesLentosLigados && PesosLocais.conferidos && Referencias.locaisDisponiveis))
+@Suite("Separação de músicas inteiras contra os stems do Python (REMIX_TESTES_LENTOS=1)", .serialized, .enabled(if: testesLentosLigados))
 struct SeparacaoLentaTests {
     @Test("música sintética: a mesma separação em duas execuções (em memória e pelo SeparadorNativo, em arquivo) e a SNR contra os stems do gerador")
     func sintetica() async throws {
+        try PesosLocais.exigir()
+        try Referencias.exigirLocais()
         let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 64)
         let (mix, stems) = try await motor.gerarMusicaDeTeste()
         let pasta = PastaDaFase6.raiz.appending(path: "sintetica", directoryHint: .isDirectory)
@@ -301,6 +310,8 @@ struct SeparacaoLentaTests {
 
     @Test("músicas reais: a separação nativa do MP3 contra os stems do Demucs do Python, stem por stem", arguments: MusicaReal.todas.map(\.chave))
     func real(chave: String) async throws {
+        try PesosLocais.exigir()
+        try Referencias.exigirLocais()
         let musica = try #require(MusicaReal.todas.first { $0.chave == chave })
         let mp3 = try #require(try musica.mp3DoMix())
         let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 64)
@@ -319,6 +330,8 @@ struct SeparacaoLentaTests {
     @Test("a SNR de cada stem separado (os de cima, em `audicao/fase6/caches`) está acima da meta calibrada no manifesto",
           arguments: ["sintetica"] + MusicaReal.todas.map(\.chave))
     func metas(musica: String) async throws {
+        try PesosLocais.exigir()
+        try Referencias.exigirLocais()
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
         let nativos = Stems(pasta: PastaDaFase6.caches.pastaStemsNativos(chave: try chaveDaMusica(try arquivoDaMusicaSeparada(musica))))
         try #require(Stems.doDemucs.allSatisfy(nativos.tem), "\(musica): rode antes os testes de separação desta suíte")

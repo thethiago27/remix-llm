@@ -124,12 +124,13 @@ struct CopiaSemSireneTests {
     }
 }
 
-@Suite("Audição da Fase 3 (REMIX_AUDICAO=1)", .serialized, .enabled(if: audicaoLigada && Referencias.locaisDisponiveis))
+@Suite("Audição da Fase 3 (REMIX_AUDICAO=1)", .serialized, .enabled(if: audicaoLigada))
 struct AudicaoTests {
     static let pastaDeAudicao = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/RemixStudio/audicao", directoryHint: .isDirectory)
 
     @Test("grava os renders nativo v1 e do Python de cada música e prepara uma sessão ABX por música")
     func prepararAudicao() async throws {
+        try Referencias.exigirLocais()
         let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
         let armazem = ArmazemAB()
         var resumo: [[String: String]] = []
@@ -177,6 +178,7 @@ struct AudicaoTests {
     // nativa de cada música. Grava `nativo_v1_analise_nativa.wav` e `analise_nativa.json` ao lado dos arquivos da Fase 3 e as sessões no `sessoes-fase4.json`.
     @Test("grava o render nativo v1 com a análise nativa e prepara uma sessão ABX por música (Fase 4)")
     func prepararAudicaoDaFase4() async throws {
+        try Referencias.exigirLocais()
         let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
         let armazem = ArmazemAB()
         var resumo: [[String: String]] = []
@@ -223,9 +225,10 @@ struct AudicaoTests {
     //    nativos (htdemucs-cpp, da tarefa 25.6, em `audicao/fase6/caches`);
     // 2. "completo": o Python (cópia sem sirene) contra o v1 inteiramente nativo (separação, análise e render).
     // Trechos: o último build e os 8 primeiros compassos do drop seguinte, pelos marcos, como nas Fases 3 e 4. Resumo em `sessoes-fase6.json`.
-    @Test("prepara as duas sessões ABX da Fase 6 por música (stems do Python contra nativos; Python contra v1 todo nativo), sem sirene",
-          .enabled(if: PesosLocais.conferidos))
+    @Test("prepara as duas sessões ABX da Fase 6 por música (stems do Python contra nativos; Python contra v1 todo nativo), sem sirene")
     func prepararAudicaoDaFase6() async throws {
+        try PesosLocais.exigir()
+        try Referencias.exigirLocais()
         let motor = MotorNativo(threads: ProcessInfo.processInfo.activeProcessorCount, cacheDeCompassosMB: 2048)
         let armazem = ArmazemAB()
         let pesos = GerenciadorDePesos(pasta: PastaDaFase6.raiz.appending(path: "Modelos"))

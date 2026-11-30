@@ -29,6 +29,11 @@ enum Referencias {
         return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] ?? [:]
     }
 
+    /// B1: para os testes que uma variável de ambiente pediu, faltar as referências locais reprova alto em vez de pular.
+    static func exigirLocais() throws {
+        try #require(locaisDisponiveis, "referências locais ausentes em \(locais.path) (sem manifesto-local.json): a variável pediu testes que precisam delas")
+    }
+
     /// A tolerância definitiva de uma primitiva, fixada no manifesto pela tarefa de porta (critério 47.2).
     static func toleranciaDefinitiva(_ primitiva: String) throws -> Double {
         let manifesto = try manifesto()

@@ -127,10 +127,11 @@ private func picoDeMemoriaMB() -> Double {
     return status == 0 ? Double(info.ri_lifetime_max_phys_footprint) / 1_048_576 : .nan
 }
 
-@Suite("Medição do render (REMIX_MEDIR=1)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["REMIX_MEDIR"] == "1" && Referencias.locaisDisponiveis))
+@Suite("Medição do render (REMIX_MEDIR=1)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["REMIX_MEDIR"] == "1"))
 struct MedicaoDoRenderTests {
     @Test("tempo e pico de memória do render completo, do preview e do re-render com cache quente, ao lado do Python")
     func medir() async throws {
+        try Referencias.exigirLocais()
         let base = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("linha-de-base-python.json"))) as? [String: Any])
         let python = try #require((base["medicoes"] as? [String: [String: Any]])?["render_real_guess_84_compassos"])
         print("MEDIÇÃO Python (Guess, 84 compassos): renderizar \(numero(python["renderizar_s"])) s, total \(numero(python["total_s"])) s, pico \(numero(python["phys_footprint_pico_bytes"]) / 1_048_576) MB")
@@ -158,9 +159,10 @@ struct MedicaoDoRenderTests {
         print("MEDIÇÃO nativo, preview de build_1+drop_1 com cache frio: \(tPreviewFrio)")
     }
 
-    @Test("tempo e pico de memória da separação (Fase 6, R5): 60 s de Guess com 1, 2, 4 e 8 segmentos e o BLAS com uma ou várias threads",
-          .enabled(if: PesosLocais.conferidos))
+    @Test("tempo e pico de memória da separação (Fase 6, R5): 60 s de Guess com 1, 2, 4 e 8 segmentos e o BLAS com uma ou várias threads")
     func medirSeparacao() async throws {
+        try PesosLocais.exigir()
+        try Referencias.exigirLocais()
         let base = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("linha-de-base-python.json"))) as? [String: Any])
         let python = try #require((base["medicoes"] as? [String: [String: Any]])?["separacao_real_guess"])
         print("MEDIÇÃO Python (separação de Guess inteira, 143 s, na GPU pelo MPS): \(numero(python["total_s"])) s, rss máximo \(numero(python["rss_max_bytes"]) / 1_048_576) MB")
@@ -187,6 +189,7 @@ struct MedicaoDoRenderTests {
 
     @Test("tempo e pico de memória da análise nativa das duas músicas reais, ao lado do Python (Fase 4)")
     func medirAnalise() async throws {
+        try Referencias.exigirLocais()
         let base = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("linha-de-base-python.json"))) as? [String: Any])
         let python = try #require((base["medicoes"] as? [String: [String: Any]])?["analise_real_guess"])
         print("MEDIÇÃO Python (análise de Guess): \(numero(python["total_s"])) s, pico \(numero(python["phys_footprint_pico_bytes"]) / 1_048_576) MB")
@@ -216,10 +219,11 @@ final class RedeDesligadaNoMotor: URLProtocol, @unchecked Sendable {
 }
 
 @Suite("Pipeline sem rede depois dos pesos (REMIX_TESTES_LENTOS=1)", .serialized,
-       .enabled(if: ProcessInfo.processInfo.environment["REMIX_TESTES_LENTOS"] == "1" && PesosLocais.conferidos))
+       .enabled(if: ProcessInfo.processInfo.environment["REMIX_TESTES_LENTOS"] == "1"))
 struct PipelineSemRedeTests {
     @Test("separação nativa, análise, regras, render, crítica e MIDI de 40 s da música de teste, sem nenhuma requisição de rede")
     func pipelineCompletoOffline() async throws {
+        try PesosLocais.exigir()
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("offline-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: raiz) }
