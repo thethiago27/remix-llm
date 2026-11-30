@@ -1,0 +1,24 @@
+// Os números calibráveis do motor (D28, tarefa 30.6): cada um tem uma definição só, aqui. `Recursos/Skills/limiares.json` os repete com origem e
+// data, e `rm_diagnostico("limiares_do_motor")` devolve os valores abaixo para um teste ligar o JSON ao que o motor usa de verdade. Os parâmetros de
+// método que espelham os scripts da triagem (janelas, hops, tamanhos de FFT, tabela de bandas, faixa do pYIN, grade de 8 compassos) não são limiares e ficam nos
+// arquivos que os usam.
+#pragma once
+
+namespace remix::calibraveis {
+
+// Detector de pausas da voz (`_DetectorDePausas` do Python, usado nos detalhes da análise): limiar abaixo do P95 do envelope de 10 ms e pausa mínima.
+inline constexpr double LIMIAR_DA_VOZ_DB = -24.0;
+inline constexpr double PAUSA_MINIMA_S = 0.12;
+// A faixa de presença da voz: o SMR por compasso e a banda `presenca_1600_4000`.
+inline constexpr double PRESENCA_DE_HZ = 1600.0;
+inline constexpr double PRESENCA_ATE_HZ = 4000.0;
+// Compasso sem voz ou sem camada nova (RMS abaixo de -80 dBFS) não tem choque.
+inline constexpr double RMS_MINIMO_DO_CHOQUE = 1e-4;
+// m6: a emenda não conta quando o redor da voz fica tantos dB abaixo do P95 do envelope.
+inline constexpr double VOZ_QUIETA_DB = 30.0;
+// m7: as janelas de 10 ms que entram na redução de ganho do limiter e no dono do grave, a até tantos dB do maior nível; e o corte do grave.
+inline constexpr double FAIXA_ATIVA_LIMITER_DB = 30.0;
+inline constexpr double FAIXA_ATIVA_GRAVE_DB = 10.0;
+inline constexpr double CORTE_DO_GRAVE_HZ = 120.0;
+
+}  // namespace remix::calibraveis

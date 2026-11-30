@@ -8,6 +8,7 @@
 #include <limits>
 #include <map>
 
+#include "comum/calibraveis.hpp"
 #include "comum/numerico.hpp"
 #include "dsp/filtros.hpp"
 #include "dsp/reamostragem.hpp"
@@ -26,17 +27,17 @@ constexpr double PISO_DB = 1e-12;            // o `+ 1e-12` do `db()` e do `rms_
 constexpr double PISO_ENVELOPE = 1e-9;       // o `+ 1e-9` do `envelope_db` da triagem (m6)
 constexpr double SILENCIO_DB = -120.0;       // abaixo disso, um bus não conta como ativo nem tem nível
 constexpr double JANELA_DO_GRAVE_S = 0.01;   // m7: janelas de 10 ms para o limiter e para o grave
-constexpr double FAIXA_ATIVA_LIMITER_DB = 30.0;
-constexpr double FAIXA_ATIVA_GRAVE_DB = 10.0;
-constexpr double CORTE_DO_GRAVE_HZ = 120.0;
+using calibraveis::CORTE_DO_GRAVE_HZ;
+using calibraveis::FAIXA_ATIVA_GRAVE_DB;
+using calibraveis::FAIXA_ATIVA_LIMITER_DB;
 constexpr double HOP_DO_ENVELOPE_S = 0.002;  // m6: envelope de 2 ms
 constexpr int PERTO_DA_EMENDA = 3;           // ±6 ms em blocos de 2 ms: slice(b - 3, b + 4)
 constexpr int AO_REDOR_INICIO = 8, AO_REDOR_FIM = 30;
-constexpr double VOZ_QUIETA_DB = 30.0;       // m6: a emenda não conta se o redor fica 30 dB abaixo do P95 do envelope
+using calibraveis::VOZ_QUIETA_DB;  // m6: a emenda não conta se o redor fica 30 dB abaixo do P95 do envelope
 constexpr int SR_DOS_ATAQUES = 22050;
 constexpr int HOP_DOS_ATAQUES = 64;          // m2: onset_strength com hop de 64
 constexpr int HOP_DO_CROMA = 512;
-constexpr double RMS_MINIMO_DO_CHOQUE = 1e-4;  // -80 dBFS: compasso sem voz ou sem camada nova não tem choque
+using calibraveis::RMS_MINIMO_DO_CHOQUE;  // -80 dBFS: compasso sem voz ou sem camada nova não tem choque
 constexpr int N_FFT_DO_FLUXO = 2048, HOP_DO_FLUXO = 512;
 constexpr double COMPASSOS_DO_BUILD = 2.0, ULTIMO_TEMPO = 0.25, COMPASSOS_DO_DROP = 4.0;  // m1: build sem o último tempo × 4 do drop
 
@@ -48,7 +49,7 @@ constexpr std::array<Banda, 6> BANDAS = {{{"sub_20_60", 20, 60},
                                           {"grave_60_120", 60, 120},
                                           {"medio_grave_120_500", 120, 500},
                                           {"medio_500_1600", 500, 1600},
-                                          {"presenca_1600_4000", 1600, 4000},
+                                          {"presenca_1600_4000", calibraveis::PRESENCA_DE_HZ, calibraveis::PRESENCA_ATE_HZ},
                                           {"agudo_4000_16000", 4000, 16000}}};
 
 json opcional(const std::optional<double> &v) { return v ? json(*v) : json(nullptr); }
@@ -464,7 +465,7 @@ void medirGrave(const EntradaDasMetricasDoRender &e, std::int64_t a, std::int64_
 json smrPorCompasso(const EntradaDasMetricasDoRender &e, const Audio &resto, std::int64_t a, std::int64_t b, int compassos) {
     const Audio *vocal = bus(e, "vocal");
     if (!vocal || resto.amostras == 0) return nullptr;
-    const auto sos = dsp::butter(4, {1600.0, 4000.0}, "bandpass", e.sr);
+    const auto sos = dsp::butter(4, {calibraveis::PRESENCA_DE_HZ, calibraveis::PRESENCA_ATE_HZ}, "bandpass", e.sr);
     const auto pv = filtrar(sos, mono(*vocal, a, b));
     const auto pr = filtrar(sos, mono(resto, a, b));
     const double compasso = 240.0 / e.plano->bpm * e.sr;

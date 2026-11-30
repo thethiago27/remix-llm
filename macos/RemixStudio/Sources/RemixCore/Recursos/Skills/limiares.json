@@ -1,0 +1,548 @@
+{
+  "versao": 1,
+  "criado_em": "2026-11-30",
+  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5.",
+  "limiares": [
+    {
+      "id": "L-VOZ-PAUSA-DB",
+      "tipo": "motor",
+      "valor": -24.0,
+      "unidade": "dB abaixo do P95 do envelope de 10 ms da voz",
+      "status": "herdado do Python",
+      "origem": "`_DetectorDePausas` do remixer em Python (o detector de pausas do render), portado nos detalhes da análise (analise/detalhes.cpp, tarefa 30.5)",
+      "data": "2026-11-29"
+    },
+    {
+      "id": "L-VOZ-PAUSA-MIN-S",
+      "tipo": "motor",
+      "valor": 0.12,
+      "unidade": "s",
+      "status": "definição da Q1",
+      "origem": "tarefa 30.5: frases e pausas da voz de pelo menos 120 ms (analise/detalhes.cpp)",
+      "data": "2026-11-29"
+    },
+    {
+      "id": "L-PRESENCA-DE-HZ",
+      "tipo": "motor",
+      "valor": 1600.0,
+      "unidade": "Hz",
+      "status": "herdado da triagem",
+      "origem": "faixa de presença da voz da triagem de 28/11 (m1 e m7: banda presenca_1600_4000 e SMR por compasso); metricas/v2/render.cpp",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-PRESENCA-ATE-HZ",
+      "tipo": "motor",
+      "valor": 4000.0,
+      "unidade": "Hz",
+      "status": "herdado da triagem",
+      "origem": "faixa de presença da voz da triagem de 28/11 (m1 e m7: banda presenca_1600_4000 e SMR por compasso); metricas/v2/render.cpp",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-CHOQUE-RMS-MIN",
+      "tipo": "motor",
+      "valor": 0.0001,
+      "unidade": "RMS linear (-80 dBFS)",
+      "status": "definição da Q1",
+      "origem": "tarefa 30.2: compasso sem voz ou sem camada nova com altura não tem choque por compasso (metricas/v2/render.cpp)",
+      "data": "2026-11-29"
+    },
+    {
+      "id": "L-EMENDA-VOZ-QUIETA-DB",
+      "tipo": "motor",
+      "valor": 30.0,
+      "unidade": "dB abaixo do P95 do envelope de 2 ms",
+      "status": "herdado da triagem",
+      "origem": "m6_esticamento.py da triagem de 28/11: a emenda não conta quando o redor da voz está 30 dB abaixo do P95",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-LIMITER-FAIXA-ATIVA-DB",
+      "tipo": "motor",
+      "valor": 30.0,
+      "unidade": "dB abaixo do maior nível de entrada da seção",
+      "status": "herdado da triagem",
+      "origem": "m7_render_curto.py da triagem de 28/11: janelas de 10 ms a até 30 dB do maior nível entram na redução de ganho do limiter",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-GRAVE-FAIXA-ATIVA-DB",
+      "tipo": "motor",
+      "valor": 10.0,
+      "unidade": "dB abaixo do maior nível do grave",
+      "status": "herdado da triagem",
+      "origem": "m7_render_curto.py da triagem de 28/11: kick e 808 contam como ativos a até 10 dB do maior nível do grave",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-GRAVE-CORTE-HZ",
+      "tipo": "motor",
+      "valor": 120.0,
+      "unidade": "Hz",
+      "status": "herdado da triagem",
+      "origem": "m7_render_curto.py da triagem de 28/11: o grave é o que fica abaixo de 120 Hz (passa-baixa Butterworth de 4ª ordem)",
+      "data": "2026-11-28"
+    },
+    {
+      "id": "L-DROP-IMPACTO-MIN-LU",
+      "tipo": "portao_suave",
+      "valor": -1.2419709781213801,
+      "unidade": "LU (Momentary do início do drop menos o do fim do build)",
+      "status": "a validar",
+      "metrica": "impacto.delta_momentary_lu dos drops",
+      "direcao": "minimo",
+      "quantil": 10,
+      "origem": "P10 de impacto.delta_momentary_lu dos drops nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy",
+        "im-your-girl-right"
+      ],
+      "nao_confirmado_em": [
+        "danceteria"
+      ],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 2,
+          "max": -1.474757465136527,
+          "min": -1.475571777154558,
+          "n": 2,
+          "p10": -1.4754903459527549,
+          "p50": -1.4751646211455425,
+          "p90": -1.47483889633833
+        },
+        "guess": {
+          "marcados": 1,
+          "max": 1.7257382173631868,
+          "min": -1.385318947488722,
+          "n": 3,
+          "p10": -1.2419709781213801,
+          "p50": -0.6685791006520123,
+          "p90": 1.246874753760147
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 0.2745768069387733,
+          "min": -1.1726320604788505,
+          "n": 3,
+          "p10": -1.1524939373546506,
+          "p50": -1.0719414448578508,
+          "p90": 0.005273156579448601
+        },
+        "im-your-girl-right": {
+          "marcados": 0,
+          "max": -0.12669018876286664,
+          "min": -0.1700767213291421,
+          "n": 2,
+          "p10": -0.16573806807251454,
+          "p50": -0.14838345504600436,
+          "p90": -0.1310288420194942
+        }
+      }
+    },
+    {
+      "id": "L-BUILD-MAIOR-QUE-DROP-LU",
+      "tipo": "portao_suave",
+      "valor": 0.917063903498703,
+      "unidade": "LU (Short-term p50 da seção antes do drop menos o do drop)",
+      "status": "a validar",
+      "metrica": "lufs_short_term.p50 da seção antes de cada drop menos o do drop",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de lufs_short_term.p50 da seção antes de cada drop menos o do drop nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy",
+        "danceteria",
+        "im-your-girl-right"
+      ],
+      "nao_confirmado_em": [],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 0,
+          "max": -0.7584332437681134,
+          "min": -0.8348725744204124,
+          "n": 2,
+          "p10": -0.8272286413551825,
+          "p50": -0.7966529090942629,
+          "p90": -0.7660771768333433
+        },
+        "guess": {
+          "marcados": 1,
+          "max": 1.0896252351236653,
+          "min": -2.3865296947423413,
+          "n": 3,
+          "p10": -1.8638600403941021,
+          "p50": 0.22681857699885377,
+          "p90": 0.917063903498703
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 0.35867707155276385,
+          "min": -0.11212359060266941,
+          "n": 3,
+          "p10": -0.09899902491012255,
+          "p50": -0.04650076213993515,
+          "p90": 0.27764150481422406
+        },
+        "im-your-girl-right": {
+          "marcados": 0,
+          "max": -3.064249811931992,
+          "min": -3.155644169414659,
+          "n": 2,
+          "p10": -3.1465047336663923,
+          "p50": -3.1099469906733255,
+          "p90": -3.0733892476802587
+        }
+      }
+    },
+    {
+      "id": "L-SMR-MIN-DB",
+      "tipo": "portao_suave",
+      "valor": -34.18879864567992,
+      "unidade": "dB (voz contra o resto em 1,6 a 4 kHz, por compasso)",
+      "status": "a validar",
+      "metrica": "smr_presenca_db_por_compasso",
+      "direcao": "minimo",
+      "quantil": 10,
+      "origem": "P10 de smr_presenca_db_por_compasso nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy",
+        "danceteria",
+        "im-your-girl-right"
+      ],
+      "nao_confirmado_em": [],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 0,
+          "max": 61.994652947060715,
+          "min": -25.463674549957158,
+          "n": 58,
+          "p10": -24.03291712330777,
+          "p50": 9.71296524097178,
+          "p90": 58.30241222992688
+        },
+        "guess": {
+          "marcados": 7,
+          "max": 16.068407272783926,
+          "min": -43.25915484962216,
+          "n": 69,
+          "p10": -34.18879864567992,
+          "p50": 1.8139091135834817,
+          "p90": 8.040906559783634
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 11.511631479819107,
+          "min": -2.5952797885565184,
+          "n": 69,
+          "p10": 0.23798787220994558,
+          "p50": 4.760630645039587,
+          "p90": 8.207830806870687
+        },
+        "im-your-girl-right": {
+          "marcados": 0,
+          "max": 59.23166820533072,
+          "min": -20.09421745648815,
+          "n": 57,
+          "p10": -11.843756482889374,
+          "p50": 8.978913201631354,
+          "p90": 59.2066146084492
+        }
+      }
+    },
+    {
+      "id": "L-SMR-FRACAO-MAX",
+      "tipo": "portao_suave",
+      "valor": 0.25,
+      "unidade": "fração dos compassos de uma seção com SMR abaixo de L-SMR-MIN-DB (seções com pelo menos 4 compassos medidos)",
+      "status": "a validar",
+      "metrica": "fração de smr_presenca_db_por_compasso abaixo de L-SMR-MIN-DB",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de fração de smr_presenca_db_por_compasso abaixo de L-SMR-MIN-DB nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy",
+        "danceteria",
+        "im-your-girl-right"
+      ],
+      "nao_confirmado_em": [],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 0,
+          "max": 0,
+          "min": 0,
+          "n": 5,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "guess": {
+          "marcados": 0,
+          "max": 0.25,
+          "min": 0,
+          "n": 8,
+          "p10": 0,
+          "p50": 0.041666666666666664,
+          "p90": 0.25
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 0,
+          "min": 0,
+          "n": 7,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "im-your-girl-right": {
+          "marcados": 0,
+          "max": 0,
+          "min": 0,
+          "n": 5,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        }
+      }
+    },
+    {
+      "id": "L-GRAVE-SOMA-MENOS-808-MAX-DB",
+      "tipo": "portao_suave",
+      "valor": 2.206061971209452,
+      "unidade": "dB (RMS do grave de kick e 808 juntos menos o do 808)",
+      "status": "a validar",
+      "metrica": "grave_soma_menos_808_db",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de grave_soma_menos_808_db nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy"
+      ],
+      "nao_confirmado_em": [
+        "danceteria",
+        "im-your-girl-right"
+      ],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 2,
+          "max": 2.7772280571340007,
+          "min": -1.5782035234224168e-08,
+          "n": 3,
+          "p10": 0.5554287227790503,
+          "p50": 2.7771436770233926,
+          "p90": 2.777211181111879
+        },
+        "guess": {
+          "marcados": 1,
+          "max": 2.238167572197707,
+          "min": 0.7520050924347039,
+          "n": 5,
+          "p10": 0.7646374912288458,
+          "p50": 1.479253151096115,
+          "p90": 2.206061971209452
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 1.1423404236525503,
+          "min": 0.07384393965600111,
+          "n": 6,
+          "p10": 0.3469188264623071,
+          "p50": 0.9716710619683209,
+          "p90": 1.1029319511324882
+        },
+        "im-your-girl-right": {
+          "marcados": 2,
+          "max": 3.5896066425204154,
+          "min": 2.5668170877679586e-07,
+          "n": 3,
+          "p10": 0.7179027621474472,
+          "p50": 3.5895127840104006,
+          "p90": 3.5895878708184124
+        }
+      }
+    },
+    {
+      "id": "L-CHOQUE-MAX",
+      "tipo": "portao_suave",
+      "valor": 0.1877556072383981,
+      "unidade": "fração da energia da voz em segundas menores das camadas novas, por compasso",
+      "status": "a validar",
+      "metrica": "choque_por_compasso",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de choque_por_compasso nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy",
+        "im-your-girl-right"
+      ],
+      "nao_confirmado_em": [
+        "danceteria"
+      ],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 20,
+          "max": 0.2277209855142505,
+          "min": 0.10476649188083523,
+          "n": 40,
+          "p10": 0.14020497107911364,
+          "p50": 0.1842726691712227,
+          "p90": 0.20417652375532816
+        },
+        "guess": {
+          "marcados": 6,
+          "max": 0.21447047303254632,
+          "min": 0.13974906696497535,
+          "n": 59,
+          "p10": 0.15649698539429555,
+          "p50": 0.1660028586537138,
+          "p90": 0.1877556072383981
+        },
+        "hot-sexy": {
+          "marcados": 4,
+          "max": 0.19081810185011974,
+          "min": 0.1366658934790036,
+          "n": 57,
+          "p10": 0.1449622918606683,
+          "p50": 0.16263139778984964,
+          "p90": 0.18384153550268195
+        },
+        "im-your-girl-right": {
+          "marcados": 10,
+          "max": 0.1986433061928511,
+          "min": 0.11867135390717634,
+          "n": 40,
+          "p10": 0.13470912578434377,
+          "p50": 0.1646225899131298,
+          "p90": 0.19399875142314296
+        }
+      }
+    },
+    {
+      "id": "L-EMENDA-QUEDA-MAX-DB",
+      "tipo": "portao_suave",
+      "valor": 12.86768860477313,
+      "unidade": "dB (queda mediana do envelope da voz nas emendas de compasso, em módulo)",
+      "status": "a validar",
+      "metrica": "-emendas_queda_db_mediana",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de -emendas_queda_db_mediana nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [
+        "hot-sexy"
+      ],
+      "nao_confirmado_em": [
+        "danceteria",
+        "im-your-girl-right"
+      ],
+      "sem_dados_em": [],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 2,
+          "max": 14.769521810162495,
+          "min": 3.992933318833943,
+          "n": 5,
+          "p10": 4.588442304452951,
+          "p50": 5.7516502045008195,
+          "p90": 14.769521805638325
+        },
+        "guess": {
+          "marcados": 1,
+          "max": 13.153303622355011,
+          "min": 1.8509400972415726,
+          "n": 8,
+          "p10": 2.2175228204827695,
+          "p50": 7.543226593873903,
+          "p90": 12.86768860477313
+        },
+        "hot-sexy": {
+          "marcados": 0,
+          "max": 11.748589973708633,
+          "min": 4.754617138347587,
+          "n": 7,
+          "p10": 5.10998150505994,
+          "p50": 6.3207995179201735,
+          "p90": 9.376566731789065
+        },
+        "im-your-girl-right": {
+          "marcados": 2,
+          "max": 14.29714413797694,
+          "min": 0.7803251218925809,
+          "n": 5,
+          "p10": 2.6809857853339683,
+          "p50": 5.743723741871099,
+          "p90": 14.29714413797694
+        }
+      }
+    },
+    {
+      "id": "L-GRADE-ATRASO-MAX-MS",
+      "tipo": "portao_suave",
+      "valor": 5.199999999999999,
+      "unidade": "ms (atraso da grade num bloco de 8 compassos com contraste de pelo menos 2, em módulo)",
+      "status": "a validar",
+      "metrica": "grade.blocos[].atraso_ms com contraste >= 2",
+      "direcao": "maximo",
+      "quantil": 90,
+      "origem": "P90 de grade.blocos[].atraso_ms com contraste >= 2 nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "data": "2026-11-30",
+      "calibrado_em": "guess",
+      "confirmado_em": [],
+      "nao_confirmado_em": [
+        "hot-sexy",
+        "danceteria"
+      ],
+      "sem_dados_em": [
+        "im-your-girl-right"
+      ],
+      "distribuicao": {
+        "danceteria": {
+          "marcados": 8,
+          "max": 11,
+          "min": 0,
+          "n": 15,
+          "p10": 1.4,
+          "p50": 6,
+          "p90": 9.6
+        },
+        "guess": {
+          "marcados": 1,
+          "max": 7,
+          "min": 1,
+          "n": 10,
+          "p10": 1.9,
+          "p50": 4,
+          "p90": 5.199999999999999
+        },
+        "hot-sexy": {
+          "marcados": 5,
+          "max": 11,
+          "min": 0,
+          "n": 10,
+          "p10": 1.8,
+          "p50": 5.5,
+          "p90": 9.2
+        }
+      }
+    }
+  ]
+}

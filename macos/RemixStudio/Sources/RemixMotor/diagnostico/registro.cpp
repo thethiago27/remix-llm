@@ -14,6 +14,7 @@ const Registro &registro() {
     static const Registro tabela = [] {
         Registro r;
         registrar_comum(r);
+        registrar_calibraveis(r);
         registrar_vendor(r);
         registrar_dsp(r);
         registrar_lufs(r);

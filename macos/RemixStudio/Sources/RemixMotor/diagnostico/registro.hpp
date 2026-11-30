@@ -28,6 +28,7 @@ using Registro = std::map<std::string, Primitiva>;  // ordem alfabética, estáv
 const Registro &registro();
 
 void registrar_comum(Registro &);
+void registrar_calibraveis(Registro &);
 void registrar_vendor(Registro &);
 void registrar_dsp(Registro &);
 void registrar_lufs(Registro &);

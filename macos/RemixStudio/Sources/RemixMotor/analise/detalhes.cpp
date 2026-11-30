@@ -7,6 +7,7 @@
 
 #include "analise/grade.hpp"
 #include "analise/harmonia.hpp"
+#include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
 #include "dsp/filtros.hpp"
@@ -32,8 +33,8 @@ constexpr double FMIN_DO_BAIXO = 28.0, FMAX_DO_BAIXO = 220.0;       // m4: pYIN 
 constexpr int QUADRO_DO_BAIXO = 4096, HOP_DO_BAIXO = 512;
 constexpr int QUADROS_MINIMOS_DO_BAIXO = 5;
 constexpr double HOP_DA_VOZ_S = 0.01;     // `_DetectorDePausas`: envelope de 10 ms
-constexpr double LIMIAR_DA_VOZ_DB = -24.0;  // e limiar 24 dB abaixo do P95
-constexpr double PAUSA_MINIMA_S = 0.12;
+using calibraveis::LIMIAR_DA_VOZ_DB;  // limiar 24 dB abaixo do P95
+using calibraveis::PAUSA_MINIMA_S;
 
 void verificar(const ContextoDaAnalise &ctx) {
     if (ctx.cancelamento) ctx.cancelamento->verificar();
