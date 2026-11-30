@@ -111,6 +111,8 @@ public struct ResultadoDoJob: Sendable {
     public var relatorio: RelatorioCritica?
     public var render: RenderDoProjeto?
     public var projeto: Projeto?
+    /// As métricas v2 do render do job (31.1), as mesmas do `metricas-v2.json` gravado ao lado do `render.json`.
+    public var metricasV2: MetricasV2?
     /// `prepararAB`: a sessão A/B preparada no armazém.
     public var sessaoAB: UUID?
 

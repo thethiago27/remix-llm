@@ -230,7 +230,8 @@ public struct Pipeline: Sendable {
         let harmonia = Self.precisaDaHarmonia(plano, revisaoComLLM: revisaoComLLM) ? try await carregarHarmonia(stems) : nil
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
-        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricas: true, limiteDeMemoriaMB: limiteDeMemoriaMB)
+        // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
+        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -290,6 +291,10 @@ public struct Pipeline: Sendable {
         try gravarTexto(EscritorJSON.escrever(relatorio.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("relatorio.json"))
         try gravarTexto(render.json, em: pasta.appendingPathComponent("render.json"))
         arquivos += ["plano.json", "relatorio.json", "render.json"]
+        if let metricasV2 = render.metricasV2 {
+            try gravarTexto(metricasV2.texto, em: pasta.appendingPathComponent("metricas-v2.json"))
+            arquivos.append("metricas-v2.json")
+        }
 
         let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
                                        perfil: "v1", flagsEfetivas: [], criadoEm: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
@@ -300,6 +305,7 @@ public struct Pipeline: Sendable {
         resultado.marcos = render.marcos
         resultado.duracaoS = (Double(render.master.amostras) / 44100 * 10).rounded() / 10
         resultado.relatorio = relatorio
+        resultado.metricasV2 = render.metricasV2
         resultado.render = registro
         resultado.projeto = projeto
         eventos.yield(.etapa("Remix pronto!", fracao: 1.0))

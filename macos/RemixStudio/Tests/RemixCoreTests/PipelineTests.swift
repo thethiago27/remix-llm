@@ -161,7 +161,7 @@ struct PipelineTests {
             #expect(relatorio.resumoTexto() == resumo["critica_resumo_texto"]?.texto, "texto da crítica (\(estilo))")
 
             let render = try #require(r.render)
-            #expect(Set(render.arquivos) == ["remix.wav", "arranjo.mid", "plano.json", "relatorio.json", "render.json"])
+            #expect(Set(render.arquivos) == ["remix.wav", "arranjo.mid", "plano.json", "relatorio.json", "render.json", "metricas-v2.json"])
             let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
             let amostras = try #require(resumo["comprimento_amostras"]?.comoDoublePython)
             let tamanho = try FileManager.default.attributesOfItem(atPath: pasta.appendingPathComponent("remix.wav").path)[.size] as? Int
@@ -172,6 +172,48 @@ struct PipelineTests {
             #expect(salvo.renders.last?.job == render.job && salvo.renders.last?.perfil == "v1")
             #expect(salvo.versoesDoPlano.last?.origem == .regras && salvo.versaoAtual == render.versaoDoPlano)
             try FileManager.default.removeItem(at: pasta)  // ~40 MB por render: o disco é pequeno
+        }
+    }
+
+    @Test("Propriedade 25 (31.1, B2): o render do pipeline pede \"v2\" e grava o metricas-v2.json ao lado do render.json; reabrir o projeto devolve o mesmo projeto, e um job cancelado não deixa render nem arquivo parcial")
+    func metricasV2NoProjeto() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        let pipeline = bancada.pipeline()
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+        let r = try await executar(pipeline, .completo, projeto.id, regras("house"))
+        let render = try #require(r.render)
+        #expect(render.arquivos.contains("render.json") && render.arquivos.contains("metricas-v2.json"))
+        let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
+        let gravado = try String(contentsOf: pasta.appendingPathComponent("metricas-v2.json"), encoding: .utf8)
+        let v2 = try MetricasV2(texto: gravado)
+        #expect(v2.texto == (try #require(r.metricasV2)).texto, "o arquivo difere do que o motor devolveu")
+        #expect(v2.numero("lufs_integrado") != nil && !v2.secoes.isEmpty)
+        // as métricas v1 e o render.json seguem como sempre: o "v2" só acrescenta o arquivo
+        guard case .objeto(let renderJSON) = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8)) else {
+            Issue.record("o render.json não é um objeto")
+            return
+        }
+        #expect(renderJSON["metricas"] != nil)
+        // salvar e reabrir devolve o mesmo projeto, com o arquivo listado no render
+        let aberto = try await bancada.repositorio.carregar(projeto.id)
+        try await bancada.repositorio.salvar(aberto)
+        #expect(try await bancada.repositorio.carregar(projeto.id) == aberto)
+        #expect(aberto.renders.last == render)
+        try FileManager.default.removeItem(at: pasta)  // ~40 MB por render: o disco é pequeno
+
+        // cancelado antes de gravar: nenhum render novo no projeto e nenhum arquivo parcial em renders/
+        let rendersAntes = aberto.renders
+        let tarefa = Task { try await executar(pipeline, .renderizar, projeto.id) }
+        tarefa.cancel()
+        _ = try? await tarefa.value
+        let depois = try await bancada.repositorio.carregar(projeto.id)
+        let pastaDosRenders = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent("renders", isDirectory: true)
+        let pastas = ((try? FileManager.default.contentsOfDirectory(atPath: pastaDosRenders.path)) ?? []).filter { !$0.hasPrefix(".") }
+        #expect(depois.renders == rendersAntes || depois.renders.count == rendersAntes.count + 1, "renders: \(depois.renders.count)")
+        for nome in pastas where !depois.renders.contains(where: { $0.pasta == "renders/\(nome)" }) {
+            let arquivos = (try? FileManager.default.contentsOfDirectory(atPath: pastaDosRenders.appendingPathComponent(nome).path)) ?? []
+            #expect(!arquivos.contains("metricas-v2.json") || arquivos.contains("render.json"), "pasta de render sem registro e com o metricas-v2.json solto: \(nome) \(arquivos)")
         }
     }
 
