@@ -70,14 +70,14 @@ struct ABITests {
         rm_audio_destruir(audio)
     }
 
-    @Test("função de fase futura devolve RM_ERRO_INTERNO com a mensagem 'não implementado'")
+    @Test("erro com mensagem: argumento ausente devolve RM_ERRO_ENTRADA, a mensagem e a saída nula")
     func erroComMensagem() {
-        // rm_detalhar_analise segue como stub até a Fase 8; quando ela chegar, troque por outra função ainda não implementada
+        // até a tarefa 30.5, o rm_detalhar_analise era o último stub ("não implementado"); com ele pronto, nenhuma função da ABI é stub
         var erro: OpaquePointer?
         var saida: OpaquePointer?
         let status = rm_detalhar_analise(nil, nil, nil, nil, &saida, &erro)
-        #expect(status == RM_ERRO_INTERNO)
-        #expect(consumir(erro).contains("não implementado: rm_detalhar_analise"))
+        #expect(status == RM_ERRO_ENTRADA && saida == nil)
+        #expect(consumir(erro) == "rm_detalhar_analise: argumento ausente.")
     }
 
     @Test("primitiva desconhecida e JSON inválido viram RM_ERRO_ENTRADA com mensagem")
