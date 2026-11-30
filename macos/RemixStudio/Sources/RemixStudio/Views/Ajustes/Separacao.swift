@@ -3,7 +3,7 @@ import RemixCore
 import SwiftUI
 
 /// Ajustes ▸ Separação (tarefa 25.5): situação dos pesos do htdemucs, baixar (com confirmação), verificar, apagar, apontar um arquivo
-/// local (com o hash fixado ou um registrado no VENDOR.md) e o número de threads da separação (segmentos em paralelo).
+/// local (com o hash fixado ou um registrado no VENDOR.md) e o número de partes da separação (segmentos em paralelo).
 struct AjustesSeparacaoView: View {
     @Environment(EstudioStore.self) private var estudio
     @AppStorage(PadroesDaSeparacao.segmentos) private var segmentos = OpcoesDaSeparacao.segmentosPadrao
@@ -40,10 +40,10 @@ struct AjustesSeparacaoView: View {
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
             Section("Desempenho") {
-                Picker("Threads da separação", selection: $segmentos) {
+                Picker("Partes da separação", selection: $segmentos) {
                     ForEach(OpcoesDaSeparacao.segmentosOferecidos, id: \.self) { Text("\($0)").tag($0) }
                 }
-                Text("A música é dividida em partes separadas em paralelo, uma por thread. Medido num M4 de 16 GB: 1 thread leva cerca de 2 s por segundo de música com 4 GB de memória; 4 threads, 1,6 s com 10 GB; 8 threads, 13,5 GB. Valores diferentes dão stems um pouco diferentes; o mesmo valor dá sempre os mesmos.")
+                Text("A música é dividida em partes separadas em paralelo. Medido num M4 de 16 GB: 1 parte leva cerca de 2 s por segundo de música com 4 GB de memória; 2 partes, 2 s com 6 GB; 4 partes, 1,6 s com 10 GB; 8 partes, 1,6 s com 13,6 GB. Valores diferentes dão stems um pouco diferentes; o mesmo valor dá sempre os mesmos.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
         }

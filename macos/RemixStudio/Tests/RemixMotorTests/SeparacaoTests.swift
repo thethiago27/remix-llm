@@ -170,6 +170,20 @@ struct SeparacaoEntradasTests {
         #expect(try efetivos(44100 * 4, 4) == 2)        // 4 s: 2 segmentos de 2 s
         #expect(try efetivos(100, 8) == 1)
     }
+
+    // H1: com 2 ou mais segmentos, as threads do Accelerate disputam com as dos segmentos (tabela da 25.7: 2 segmentos levam 150,4 s
+    // com o BLAS multithread e 122,7 s com o de uma thread; 8, 113,6 s contra 94,2 s); com 1 segmento, o multithread é 2,9 vezes mais rápido.
+    @Test("com 2 ou mais segmentos o BLAS roda numa thread só e com 1 segmento, multithread; o valor explícito vale e vai assim para o rm_separar")
+    func blasPeloNumeroDeSegmentos() {
+        for segmentos in OpcoesDaSeparacao.segmentosOferecidos {
+            let opcoes = OpcoesDaSeparacao(segmentos: segmentos)
+            #expect(opcoes.blasMultithread == (segmentos == 1), "\(segmentos) segmento(s)")
+            #expect(opcoes.json == #"{"segmentos": \#(segmentos), "blas_multithread": \#(segmentos == 1)}"#)
+        }
+        #expect(OpcoesDaSeparacao().blasMultithread, "o padrão do app (1 segmento) é multithread")
+        #expect(OpcoesDaSeparacao(segmentos: 4, blasMultithread: true).blasMultithread, "o valor explícito (a medição da 25.7) vale")
+        #expect(!OpcoesDaSeparacao(segmentos: 1, blasMultithread: false).blasMultithread)
+    }
 }
 
 // Tarefa 25.6 (REMIX_TESTES_LENTOS=1): a música sintética e as duas músicas reais separadas inteiras, com as opções padrão do app

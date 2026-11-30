@@ -6,6 +6,8 @@ internal import RemixMotor
 /// Segmentos diferentes dão stems um pouco diferentes (cada segmento é normalizado sozinho); o mesmo valor dá sempre os mesmos.
 /// Padrão medido na tarefa 25.7 (60 s de Guess, M4 com 16 GB): 1 segmento com o BLAS multithread levou 2,0 s por segundo de música
 /// com pico de 4,2 GB; 4 segmentos, 1,6 s/s com 9,5 a 10 GB; 8 segmentos, 1,6 a 1,9 s/s com 13,5 GB. O ganho de 20% não paga a memória.
+/// Sem valor explícito, o BLAS só é multithread com 1 segmento: com 2 ou mais, as threads do Accelerate disputam com as dos segmentos,
+/// e o BLAS de uma thread empata ou ganha (25.7: 2 segmentos, 122,7 s contra 150,4 s; 8 segmentos, 94,2 s contra 113,6 s).
 public struct OpcoesDaSeparacao: Sendable, Equatable, Codable {
     public static let segmentosOferecidos = [1, 2, 4, 8]
     public static let segmentosPadrao = 1
@@ -13,9 +15,9 @@ public struct OpcoesDaSeparacao: Sendable, Equatable, Codable {
     public var segmentos: Int
     public var blasMultithread: Bool
 
-    public init(segmentos: Int = OpcoesDaSeparacao.segmentosPadrao, blasMultithread: Bool = true) {
+    public init(segmentos: Int = OpcoesDaSeparacao.segmentosPadrao, blasMultithread: Bool? = nil) {
         self.segmentos = min(64, max(1, segmentos))
-        self.blasMultithread = blasMultithread
+        self.blasMultithread = blasMultithread ?? (self.segmentos == 1)
     }
 
     var json: String { #"{"segmentos": \#(segmentos), "blas_multithread": \#(blasMultithread)}"# }
