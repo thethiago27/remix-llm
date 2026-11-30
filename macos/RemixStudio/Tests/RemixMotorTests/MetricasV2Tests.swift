@@ -166,6 +166,32 @@ struct MetricasV2Tests {
         #expect(abs(st - drop) < 0.1)
     }
 
+    @Test("Δ fluxo: um drop que troca de espectro a cada semicolcheia dá Δ fluxo acima do mínimo registrado, e o build que troca dá abaixo do negativo; um Δ fluxo sempre 0 reprova")
+    func deltaFluxoComEspectroNovo() async throws {
+        // 4 compassos de build e 4 de drop a 120 BPM, no mesmo nível: de um lado dois tons fixos, do outro dois tons que mudam a cada semicolcheia
+        // (4 pares de frequências em rodízio). O fluxo relativo não depende do ganho; só a troca de espectro o levanta.
+        let compasso = 88200, passo = compasso / 16
+        let pares: [(Double, Double)] = [(220, 330), (262, 392), (196, 294), (247, 370)]
+        func misto(trocaNoDrop: Bool) throws -> AudioNativo {
+            try AudioNativo.construir(canais: 2, amostras: 8 * compasso, taxa: 44100) { canal, buffer in
+                for i in buffer.indices {
+                    let troca = (i >= 4 * compasso) == trocaNoDrop
+                    let (f1, f2) = troca ? pares[(i / passo) % pares.count] : pares[0]
+                    let fase = 0.7 * Double(canal)
+                    buffer[i] = Float(0.15 * sin(2 * .pi * f1 * Double(i) / 44100 + fase) + 0.15 * sin(2 * .pi * f2 * Double(i) / 44100 + fase))
+                }
+            }
+        }
+        let opcoes = OpcoesDeMedicao(metricas: [.impacto], secoes: [.init(nome: "build_1", compassos: 4), .init(nome: "drop_1", compassos: 4)], grade: .init(bpm: 120))
+        let novoNoDrop = try #require(try await motor.medir(misto(trocaNoDrop: true), opcoes: opcoes).numero(secao: "drop_1", "impacto", "delta_fluxo"))
+        let novoNoBuild = try #require(try await motor.medir(misto(trocaNoDrop: false), opcoes: opcoes).numero(secao: "drop_1", "impacto", "delta_fluxo"))
+        #expect(novoNoDrop > Self.minimoDoDeltaFluxo, "Δ fluxo do drop com espectro novo: \(novoNoDrop)")
+        #expect(novoNoBuild < -Self.minimoDoDeltaFluxo, "Δ fluxo do build com espectro novo: \(novoNoBuild)")
+    }
+
+    /// Mínimo do Δ fluxo com espectro novo neste sinal, registrado na Q1 da R5b: observado +0,123 (drop novo) e -0,136 (build novo), e 0,00 sem troca.
+    static let minimoDoDeltaFluxo = 0.05
+
     @Test("emendas: um afundamento de 4 ms em cada emenda de compasso aparece como queda de ~20 dB; sem ele, ~0 dB; com a voz quieta, não conta")
     func emendas() async throws {
         let compasso = 88200
@@ -279,6 +305,50 @@ struct MetricasV2DoRenderTests {
         }
     }
 
+    @Test("o choque por compasso é alto com a voz a meio tom do baixo e perto de 0 com a voz nas notas do acorde; um choque sempre 0 ou ausente reprova")
+    func choqueSintetico() async throws {
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
+        // 4 compassos em Dó maior (a análise da música sintética): baixo sintetizado na tônica (Dó2, classe 0), sem bateria nem harmonia originais
+        var secao = SecaoDoPlano(nome: "choque", compassos: 4)
+        secao.fonte = try #require(musica.analise.secoes.last).id
+        secao.vocal = .normal
+        secao.baixo.padrao = "x...x...x...x..."
+        let plano = Plano(bpm: 118, secoes: [secao])
+        func choque(voz hz: Double) async throws -> [Double] {
+            var stems = musica.stems
+            stems.vocal = try tons(segundos: Double(stems.vocal.amostras) / 44100, frequencias: [hz], amplitudes: [0.3])
+            let r = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: stems, opcoes: OpcoesDeRender(metricasV2: true))
+            let v2 = try #require(r.metricasV2)
+            let lista = try #require(v2.lista(secao: "choque", "choque_por_compasso"), "choque_por_compasso ausente numa seção com voz")
+            #expect(lista.count == 4)
+            return try lista.enumerated().map { try #require($1, "compasso \($0) sem choque (voz a \(hz) Hz)") }
+        }
+        // classes 1 (Ré♭4) e 11 (Si3) são vizinhas da tônica do baixo; 4 (Mi4) e 7 (Sol4) são notas do acorde de Dó
+        var aMeioTom: [Double] = [], noAcorde: [Double] = []
+        for (nome, hz) in [("Ré♭4", 277.18), ("Si3", 246.94)] {
+            let c = try await choque(voz: hz)
+            #expect(c.allSatisfy { $0 > Self.choqueMinimoAMeioTom }, "voz em \(nome): choque \(c) (esperado acima de \(Self.choqueMinimoAMeioTom))")
+            aMeioTom += c
+        }
+        for (nome, hz) in [("Mi4", 329.63), ("Sol4", 392.0)] {
+            let c = try await choque(voz: hz)
+            #expect(c.allSatisfy { $0 < Self.choqueMaximoNoAcorde }, "voz em \(nome): choque \(c) (esperado abaixo de \(Self.choqueMaximoNoAcorde))")
+            noAcorde += c
+        }
+        // a voz na própria tônica (Dó4) dá mais que as outras notas do acorde: o CQT espalha a energia de Dó para as classes vizinhas e o baixo tem harmônicos
+        let naTonica = try await choque(voz: 261.63)
+        #expect(naTonica.allSatisfy { $0 < Self.choqueMaximoNaTonica }, "voz em Dó4: choque \(naTonica) (esperado abaixo de \(Self.choqueMaximoNaTonica))")
+        #expect((aMeioTom.min() ?? 0) - (naTonica.max() ?? 1) > Self.folgaDoMeioTom, "o meio tom não se separa da tônica: \(aMeioTom) contra \(naTonica)")
+        #expect((aMeioTom.min() ?? 0) - (noAcorde.max() ?? 1) > Self.folgaDoMeioTom)
+    }
+
+    /// Registrados na Q1 da R5b com o observado (4 compassos cada): a meio tom 0,48 a 0,53; Mi4 0,07; Sol4 0,04; Dó4 (a própria tônica) 0,20.
+    /// Os limites são o observado com folga: não são tolerância contra o Python, porque a triagem não mediu o choque contínuo.
+    static let choqueMinimoAMeioTom = 0.4
+    static let choqueMaximoNoAcorde = 0.12
+    static let choqueMaximoNaTonica = 0.3
+    static let folgaDoMeioTom = 0.2
+
     @Test("em planos sorteados e com stems mudos, as métricas v2 do render respeitam a Propriedade 35 e os formatos do Modelo 8")
     func planosSorteados() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
@@ -288,21 +358,31 @@ struct MetricasV2DoRenderTests {
             let stems = rodada == 5 ? try musica.stemsSilenciosos() : musica.stems
             let r = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: stems, opcoes: OpcoesDeRender(metricasV2: true))
             let v2 = try #require(r.metricasV2)
+            let soa = rodada != 5  // a rodada 5 usa stems mudos: lá só o formato é conferido
             if let tp = v2.numero("true_peak_dbtp"), let pico = v2.numero("pico_amostra_dbfs") { #expect(tp >= pico) }
             #expect(v2.global["lra_lu"] == .nulo, "um plano de poucos compassos tem menos de 1 minuto")
             #expect(v2.secoes.count == plano.secoes.count)
             for (secao, s) in zip(plano.secoes, v2.secoes) {
                 let nome = secao.nome
+                let onde = "rodada \(rodada), seção \(nome)"
                 for q in ["p50", "p95", "max"] {
-                    if let gr = v2.numero(secao: nome, "limiter_reducao_db", q) { #expect(gr >= 0, "\(nome) \(q): \(gr)") }
+                    // com stems que soam, a redução de ganho do limiter existe em toda seção (M2 da revisão: antes passava com tudo nulo)
+                    let gr = v2.numero(secao: nome, "limiter_reducao_db", q)
+                    if soa { _ = try #require(gr, "limiter_reducao_db.\(q) ausente (\(onde))") }
+                    if let gr { #expect(gr >= 0, "\(onde) \(q): \(gr)") }
                 }
                 if let frac = v2.numero(secao: nome, "grave_kick_808_juntos_frac") { #expect(frac >= 0 && frac <= 1) }
-                if let parcela = v2.numero(secao: nome, "grave_parcela_do_pico") { #expect(parcela >= 0) }
+                let parcela = v2.numero(secao: nome, "grave_parcela_do_pico")
+                if soa { _ = try #require(parcela, "grave_parcela_do_pico ausente (\(onde))") }
+                if let parcela { #expect(parcela >= 0, "\(onde): parcela \(parcela)") }
+                if soa { _ = try #require(v2.lista(secao: nome, "smr_presenca_db_por_compasso"), "smr_presenca_db_por_compasso ausente (\(onde))") }
                 if let smr = v2.lista(secao: nome, "smr_presenca_db_por_compasso") {
                     #expect(smr.count == secao.compassos)
                 } else {
                     #expect(s["smr_presenca_db_por_compasso"] == .nulo)
                 }
+                // Q1: numa seção com voz a chave do choque existe (com null nos compassos sem camada nova), e nunca sai do intervalo [0, 1]
+                if soa && secao.vocal != .nenhum { _ = try #require(v2.lista(secao: nome, "choque_por_compasso"), "choque_por_compasso ausente numa seção com voz (\(onde))") }
                 if let choque = v2.lista(secao: nome, "choque_por_compasso") {
                     #expect(choque.count == secao.compassos)
                     for c in choque.compactMap({ $0 }) { #expect(c >= 0 && c <= 1, "choque \(c)") }
