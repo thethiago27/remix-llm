@@ -37,6 +37,23 @@ button { cursor: default; -webkit-appearance: none; appearance: none; }
 #maquete strong { font-weight: 650; }
 #maquete .grupo { display: flex; gap: 6px; align-items: center; }
 #maquete .nota { color: #555; font-size: 12px; }
+#menus {
+  display: flex; gap: 16px; align-items: center; margin: 0 auto 8px; max-width: 1480px; padding: 3px 12px; border-radius: 8px;
+  background: rgba(30,30,34,.55); color: #f2f2f7; font-size: 13px; position: relative; z-index: 20;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+#menus .menu { position: relative; }
+#menus .menu > button { border: 0; background: transparent; color: inherit; padding: 1px 6px; border-radius: 5px; }
+#menus .menu > button[aria-expanded="true"] { background: rgba(255,255,255,.22); }
+#menus .lista {
+  position: absolute; top: 24px; left: 0; min-width: 300px; padding: 5px; border-radius: 8px; background: rgba(40,40,44,.96);
+  box-shadow: 0 8px 30px rgba(0,0,0,.45); display: flex; flex-direction: column;
+}
+#menus .lista button { border: 0; background: transparent; color: #f2f2f7; text-align: left; padding: 4px 10px; border-radius: 5px; display: flex; justify-content: space-between; gap: 18px; }
+#menus .lista button:hover:not(:disabled) { background: #0a84ff; }
+#menus .lista button:disabled { opacity: .4; }
+#menus .lista hr { border: 0; border-top: 1px solid rgba(255,255,255,.15); margin: 4px 6px; width: calc(100% - 12px); }
+#menus .nota-menu { margin-left: auto; opacity: .6; font-size: 11.5px; }
 .seg { display: inline-flex; border: 1px solid rgba(0,0,0,.18); border-radius: 7px; overflow: hidden; }
 .seg button { border: 0; background: transparent; padding: 3px 10px; }
 .seg button + button { border-left: 1px solid rgba(0,0,0,.14); }
@@ -46,7 +63,7 @@ button { cursor: default; -webkit-appearance: none; appearance: none; }
 .janela {
   --lat: 232px;
   position: relative; margin: 0 auto; width: min(1480px, calc(100vw - 32px)); min-width: 1180px;
-  height: max(760px, calc(100vh - 92px)); max-height: 980px;
+  height: max(760px, calc(100vh - 140px)); max-height: 980px;
   display: grid; grid-template-rows: 52px 1fr 26px; border-radius: 12px; overflow: hidden;
   box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 22px 60px rgba(0,0,0,.45);
   background: var(--fundo); color: var(--texto);
@@ -297,6 +314,15 @@ input[type="range"] { width: 100%; accent-color: var(--acento); }
     </div>
   </div>
   <span class="nota">Dados de <span class="mono">exemplos/plano_funk.json</span>. Sem som. LUFS, análise e versões são de exemplo.</span>
+  <span class="nota"><b>O tema se escolhe depois, no app</b> (parada da task 3, com as barras de verdade). Aqui a chave só compara.</span>
+</div>
+
+<div id="menus" role="menubar" aria-label="Menus do app (de mentira)">
+  <b> Remix Studio</b><span>Arquivo</span><span>Editar</span>
+  <div class="menu"><button data-acao="menu" data-valor="visualizacao" aria-haspopup="true">Visualização</button><div class="lista oculto" id="menu-visualizacao" role="menu"></div></div>
+  <div class="menu"><button data-acao="menu" data-valor="editor" aria-haspopup="true">Editor</button><div class="lista oculto" id="menu-editor" role="menu"></div></div>
+  <span>Remix</span><span>Qualidade</span><span>Janela</span><span>Ajuda</span>
+  <span class="nota-menu">menus do macOS, de mentira: só Visualização e Editor abrem</span>
 </div>
 
 <div class="janela" id="janela" data-tema="sistema-claro">
@@ -316,11 +342,11 @@ input[type="range"] { width: 100%; accent-color: var(--acento); }
     <button class="bt forte" data-acao="ouvir" id="bt-ouvir" title="Renderiza só a seção escolhida e toca (⌘↩)">Ouvir seção <span class="tecla">⌘↩</span></button>
     <div class="espaco"></div>
     <div class="capsula" role="group" aria-label="Ações de hoje">
-      <button class="bt" title="Gerar remix completo (⌘R), botão de hoje" data-acao="hoje">✦ <span>Gerar</span></button>
-      <button class="bt" title="Só analisar, botão de hoje" data-acao="hoje">Analisar</button>
-      <button class="bt" title="Só planejar, botão de hoje" data-acao="hoje">Planejar</button>
-      <button class="bt" title="Renderizar (⇧⌘R), botão de hoje" data-acao="hoje">Renderizar</button>
-      <button class="bt" title="Cancelar (⌘.), botão de hoje" data-acao="hoje" disabled>Cancelar</button>
+      <button class="bt" title="Gerar remix completo (⌘R), botão de hoje: job do estúdio que troca o plano" data-acao="estudio" data-valor="Gerar remix completo">✦ <span>Gerar</span></button>
+      <button class="bt" title="Só analisar, botão de hoje: job do estúdio que não troca o plano" data-acao="estudio" data-valor="Só analisar">Analisar</button>
+      <button class="bt" title="Só planejar, botão de hoje: job do estúdio que troca o plano" data-acao="estudio" data-valor="Só planejar">Planejar</button>
+      <button class="bt" title="Renderizar (⇧⌘R), botão de hoje: renderiza a versão salva e troca o texto por ela" data-acao="estudio" data-valor="Renderizar">Renderizar</button>
+      <button class="bt" title="Cancelar (⌘.), botão de hoje" data-acao="cancelar-estudio" id="bt-cancelar-estudio" disabled>Cancelar</button>
       <button class="bt" title="Exportar: Remix WAV, MIDI, Plano JSON, Stems do remix" data-acao="hoje">Exportar ▾</button>
     </div>
   </header>
@@ -477,7 +503,9 @@ const estado = {
   mixer: Object.fromEntries(BUSES.map(b => [b, { db: 0, m: false, s: false }])), master: false, temStems: true, bus: "bateria",
   faixas: "render", aba: "grade", abaInsp: "secao", tema: "sistema", verOutro: false,
   versoes: [{ n: 1, origem: "regras", quando: "01/12 13:40" }, { n: 2, origem: "gemini", quando: "01/12 14:02" }],
+  versaoSalva: null, jobEstudio: null, copia: null, menu: null,
 };
+estado.versaoSalva = estado.texto; // a Forma Canônica da versão atual (no app, lida pelo repositório)
 // O render de referência (último render completo) foi feito com o plano inicial: as faixas "do render" não mudam com a edição.
 const REFERENCIA = { texto: estado.texto, secoes: planoInicial.secoes.map(s => ({ nome: s.nome, compassos: s.compassos })), porSecao: planoInicial.secoes.map(soaNoPlano), versao: 2 };
 
@@ -558,8 +586,63 @@ function linhasMudadas(antes, depois) {
   let ja = a.length - 1, jb = b.length - 1; while (ja >= i && jb >= i && a[ja] === b[jb]) { ja--; jb--; }
   return { de: i + 1, ate: Math.max(i + 1, jb + 1), total: b.length, iguais: b.length - Math.max(0, jb - i + 1) };
 }
+// ---------- Edições não salvas (R1-B1) ----------
+const naoSalvas = () => estado.jsonValido && canon(estado.plano) !== estado.versaoSalva;
+const oferta = () => estado.copia !== null && estado.copia !== estado.texto;
+function salvarVersao() {
+  if (estado.jobEstudio) { registrar("Salvar versão: espere o job do estúdio acabar."); tudo(); return; }
+  if (!estado.jsonValido) { registrar("Salvar versão: o JSON não abre; nada foi gravado."); tudo(); return; }
+  const v = validar(estado.plano);
+  if (v.erros.length) { registrar(`Salvar versão: ${v.erros.length} erro(s) na validação; nada foi gravado.`); tudo(); return; }
+  if (!naoSalvas()) { registrar("Salvar versão: o texto já é a versão atual."); tudo(); return; }
+  const n = estado.versoes.length + 1;
+  estado.versoes.push({ n, origem: "edicao", quando: "agora" });
+  estado.versaoSalva = canon(estado.plano);
+  registrar(`Versão ${String(n).padStart(4, "0")} salva (origem edicao); ela é a atual.`);
+  tudo();
+}
+function jobDoEstudio(nome) {
+  if (estado.jobEstudio) return;
+  const trocaTexto = nome !== "Só analisar";
+  if (naoSalvas()) { estado.copia = estado.texto; registrar("Edições não salvas guardadas numa cópia antes do job do estúdio."); }
+  estado.jobEstudio = { nome, prog: 0, etapa: "na fila" };
+  registrar(`Job do estúdio: ${nome}. Grade e inspector ficam só para leitura até ele acabar.`);
+  tudo();
+  const job = estado.jobEstudio;
+  let passo = 0;
+  const t = setInterval(() => {
+    if (estado.jobEstudio !== job) { clearInterval(t); return; }
+    passo++;
+    job.prog = Math.min(1, passo / 8);
+    job.etapa = passo < 8 ? (nome === "Renderizar" ? "Usando plano atual do projeto..." : "Carregando stems e renderizando áudio...") : "Remix pronto!";
+    if (passo >= 8) {
+      clearInterval(t);
+      estado.jobEstudio = null;
+      if (trocaTexto) {
+        // o concluir do estúdio troca o texto pelo plano do job (EstudioStore.swift:300); aqui, a versão atual
+        estado.texto = estado.versaoSalva; estado.plano = JSON.parse(estado.texto); estado.jsonValido = true; estado.rascunho = null;
+        registrar(`${nome} terminou: o estúdio trocou o texto pelo plano do job (a versão atual).`);
+      } else {
+        registrar(`${nome} terminou sem trocar o plano.`);
+      }
+      if (estado.copia !== null && !oferta()) estado.copia = null;
+    }
+    tudo();
+  }, 300);
+}
+function restaurar() {
+  if (!oferta()) return;
+  const antes = estado.texto, depois = estado.copia;
+  estado.copia = null;
+  estado.desfazer.push({ antes, depois, rotulo: "restaurar edições" }); estado.refazer = [];
+  registrar("Edições restauradas (⌘Z desfaz). Continuam não salvas até Salvar versão.");
+  aplicar(depois, "restaurar edições", antes);
+}
+function descartarCopia() { estado.copia = null; registrar("Cópia das edições descartada."); tudo(); }
+
 function editar(rotulo, mudar) {
-  if (!estado.jsonValido) return;
+  if (!estado.jsonValido || estado.jobEstudio) return;
+  if (estado.copia !== null && !oferta()) estado.copia = null; // cópia velha sai na próxima edição
   const antes = estado.texto, novo = structuredClone(estado.plano);
   mudar(novo);
   const depois = canon(novo);
@@ -654,8 +737,8 @@ function ouvirSecao() {
 }
 function iniciarJob(tipo, secao) {
   const s = estado.plano.secoes[secao];
-  estado.job = { tipo, secao, prog: 0, etapa: "na fila", cancelando: false, passo: 0 };
-  registrar(tipo === "preview" ? `Job do editor: preview da seção ${secao + 1} (${s.nome}), exportarStems ligado, exportarMIDI desligado.` : "Job do editor: render completo com stems (exportarMIDI desligado).");
+  estado.job = { tipo, secao, prog: 0, etapa: "na fila", cancelando: false, passo: 0, plano: canon(estado.plano) };
+  registrar(tipo === "preview" ? `Job do editor: preview da seção ${secao + 1} (${s.nome}), exportarStems ligado; exportarMIDI, recalcularAnalise e revisar desligados.` : "Job do editor: render completo com stems (exportarMIDI, recalcularAnalise e revisar desligados).");
   tudo();
   const job = estado.job;
   const t = setInterval(() => {
@@ -668,6 +751,13 @@ function iniciarJob(tipo, secao) {
     const [frac, texto] = ETAPAS[job.passo] || [1, null];
     job.prog = frac;
     if (texto) { job.etapa = texto; registrar(texto); }
+    if (job.passo === 3) {
+      // a versão é gravada antes do render (Pipeline.swift:201-205): fica mesmo se o job for cancelado depois
+      const n = estado.versoes.length + 1;
+      estado.versoes.push({ n, origem: "edicao", quando: "agora" });
+      estado.versaoSalva = job.plano;
+      registrar(`Versão ${String(n).padStart(4, "0")} do plano salva (origem edicao); ela fica mesmo se este job for cancelado.`);
+    }
     if (job.passo === 4 && tipo === "preview") registrar(`Preview parcial: 1/${estado.plano.secoes.length} seções (${s.nome}).`);
     job.passo++;
     if (job.passo >= ETAPAS.length) { clearInterval(t); concluir(job); }
@@ -676,9 +766,7 @@ function iniciarJob(tipo, secao) {
 }
 function concluir(job) {
   estado.job = null;
-  const n = estado.versoes.length + 1;
-  estado.versoes.push({ n, origem: "edicao", quando: "agora" });
-  registrar(`Versão ${String(n).padStart(4, "0")} do plano salva (origem edicao). Pasta nova em renders/.`);
+  registrar("Pasta nova em renders/<job>/ (o registro do editor guarda o job).");
   if (job.tipo === "preview") {
     estado.previews++;
     const s = estado.plano.secoes[job.secao];
@@ -762,8 +850,10 @@ function atualizarTempo() {
 
 function desenharInspector() {
   const trava = $("#insp-trava");
-  trava.classList.toggle("oculto", estado.jsonValido);
-  trava.innerHTML = estado.jsonValido ? "" : `<div><b class="erro">JSON inválido</b><br><span class="legenda">${esc(estado.erroJSON)}<br>Grade e inspector voltam quando o texto abrir.</span></div>`;
+  trava.classList.toggle("oculto", estado.jsonValido && !estado.jobEstudio);
+  trava.innerHTML = !estado.jsonValido
+    ? `<div><b class="erro">JSON inválido</b><br><span class="legenda">${esc(estado.erroJSON)}<br>Grade e inspector voltam quando o texto abrir.</span></div>`
+    : estado.jobEstudio ? `<div><b>Só leitura</b><br><span class="legenda">O estúdio está rodando um job (${esc(estado.jobEstudio.nome)}).${estado.copia !== null ? "<br>As edições não salvas estão guardadas numa cópia." : ""}</span></div>` : "";
   document.querySelectorAll('[data-acao="aba-insp"]').forEach(b => b.setAttribute("aria-selected", b.dataset.valor === estado.abaInsp));
   const p = estado.plano, s = p.secoes[estado.sel], ini = inicios()[estado.sel];
   const v = validar(p);
@@ -849,7 +939,10 @@ function desenharGrade() {
     }
     html += `</div>${deslig ? `<span class="legenda">desligada: o 1º clique cria 16 passos</span>` : ""}</div>`;
   }
-  html += `<div class="nota-grade">O clique só edita: cicla . → x → o → . (linha toda em . grava ""). Para ouvir, <b>Ouvir seção</b> (⌘↩). ${virada ? "Esta seção tem <b>virada</b>: no último compasso o motor troca o clap por um rufo." : ""}</div></div>`;
+  html += `<div class="nota-grade">O clique só edita: cicla . → x → o → . (linha toda em . grava ""). Para guardar, <b>Salvar versão</b> (⌘S); para ouvir, <b>Ouvir seção</b> (⌘↩). ${virada ? "Esta seção tem <b>virada</b>: no último compasso o motor troca o clap por um rufo." : ""}</div></div>`;
+  if (estado.jobEstudio) {
+    return `<div class="banner" style="margin:8px 14px 0">Só leitura: o estúdio está rodando um job (${esc(estado.jobEstudio.nome)}).${estado.copia !== null ? " As edições não salvas estão guardadas numa cópia." : ""}</div><div inert style="opacity:.45">${html}</div>`;
+  }
   return html;
 }
 
@@ -892,21 +985,19 @@ function medidores() {
 }
 
 function desenharJSON() {
-  const u = estado.ultima;
   return `<div class="json"><textarea id="json" class="mono" spellcheck="false" aria-label="Plano em JSON">${esc(estado.rascunho ?? estado.texto)}</textarea>
     <div class="lado"><div class="legenda">O painel Plano de hoje (PlanoView), sem edição: timeline clicável, editor, Formatar, Validar, "Aplicar e renderizar", avisos, histórico e Importar.</div>
       <div class="bts"><button class="bt borda" data-acao="formatar">Formatar</button><button class="bt borda" data-acao="validar">Validar</button>
         <button class="bt forte" data-acao="hoje">Aplicar e renderizar</button><button class="bt borda" data-acao="hoje">Importar plano JSON…</button></div>
       <div id="json-estado">${estado.jsonValido ? `<span class="ok">JSON abre.</span>` : `<span class="erro">${esc(estado.erroJSON)}</span>`}</div>
-      ${u ? `<div class="cartao"><b>Última edição:</b> ${esc(u.rotulo)}<br>Mudaram as linhas ${u.de}${u.ate > u.de ? `–${u.ate}` : ""} de ${u.total}; as outras ${u.iguais} ficaram iguais.${u.reformatou ? "<br><span class='aviso'>O texto não estava no formato do EscritorJSON: a edição reformatou, como o Formatar.</span>" : ""}</div>` : `<div class="cartao legenda">Edite na grade ou no inspector: só a linha do campo muda aqui.</div>`}
+      <div class="legenda">A digitação aqui usa o desfazer do próprio editor de texto; a pilha do editor (grade e inspector) não a guarda.</div>
       <details open><summary>Histórico de versões (${estado.versoes.length})</summary>${estado.versoes.slice().reverse().map(v => `<div class="mono">${String(v.n).padStart(4, "0")} ${v.origem} · ${v.quando}</div>`).join("")}</details></div></div>`;
 }
 function desenharLog() {
   const job = estado.job;
   return `<div class="log"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <b>Jobs deste projeto</b><span class="legenda">${job ? `${job.tipo === "preview" ? "Preview" : "Render com stems"} · ${Math.round(job.prog * 100)}% · ${esc(job.cancelando ? "cancelando" : job.etapa)}` : "Nenhum job rodando."}</span>
-      <div class="espaco"></div><span class="legenda">Previews do editor neste projeto: ${estado.previews} (cerca de ${estado.previews * 22} MB)</span>
-      <button class="bt borda" data-acao="limpar" ${estado.previews ? "" : "disabled"} title="No app: menu Editor ▸ Limpar previews deste projeto…">Limpar previews…</button></div>
+      <div class="espaco"></div><span class="legenda">Previews do editor neste projeto: ${estado.previews} (cerca de ${estado.previews * 65} MB, estimativa do design para 16 compassos) · para limpar: menu Editor ▸ Limpar previews deste projeto…</span></div>
     <ol>${estado.log.slice().reverse().map(l => `<li><time>${l.h}</time>${esc(l.t)}</li>`).join("") || `<li class="legenda">O log dos jobs aparece aqui (a mesma lista do painel Progresso de hoje).</li>`}</ol></div>`;
 }
 function desenharOutros(aba) {
@@ -954,8 +1045,12 @@ function desenharStatus() {
   $("#status").innerHTML = `
     ${job ? `<span><span class="marcador vivo"></span>${job.tipo === "preview" ? `Preview · seção ${job.secao + 1} (${esc(estado.plano.secoes[job.secao].nome)})` : "Render com stems"} · ${esc(job.cancelando ? "cancelando…" : job.etapa)}</span>
       <span class="barra-prog"><i style="width:${Math.round(job.prog * 100)}%"></i></span><span>${Math.round(job.prog * 100)}%</span>
-      <button class="bt borda" data-acao="cancelar-job">Cancelar</button>` : `<span><span class="marcador"></span>Pronto</span>`}
+      <button class="bt borda" data-acao="cancelar-job">Cancelar</button>` : estado.jobEstudio ? "" : `<span><span class="marcador"></span>Pronto</span>`}
+    ${estado.jobEstudio ? `<span><span class="marcador vivo"></span>Estúdio · ${esc(estado.jobEstudio.nome)} · ${esc(estado.jobEstudio.etapa)}</span>
+      <span class="barra-prog"><i style="width:${Math.round(estado.jobEstudio.prog * 100)}%"></i></span><button class="bt borda" data-acao="cancelar-estudio">Cancelar</button>` : ""}
     ${estado.pendente !== null ? `<span class="chip">1 preview pendente: seção ${estado.pendente + 1}</span>` : ""}
+    ${naoSalvas() ? `<span class="chip aviso">edições não salvas</span><button class="bt borda" data-acao="salvar" title="Salvar versão (⌘S): valida e grava uma versão edicao">Salvar versão ⌘S</button>` : ""}
+    ${oferta() ? `<span class="chip">edições guardadas antes do job</span><button class="bt forte" data-acao="restaurar">Restaurar edições</button><button class="bt borda" data-acao="descartar">Descartar</button>` : ""}
     <span class="espaco"></span>
     <span>Ouvindo: ${estado.fonte === "preview" && estado.preview ? `preview da seção ${estado.preview.secao + 1}` : "arranjo"}${estado.master ? " · Master" : ""}</span>
     <span>Stems: ${estado.temStems ? "sim" : "não"}</span>
@@ -963,7 +1058,24 @@ function desenharStatus() {
   const bt = $("#bt-ouvir"); bt.disabled = !estado.jsonValido || v.erros.length > 0;
 }
 
-function tudo() { desenharTimeline(); desenharInspector(); desenharBaixo(); desenharStatus(); atualizarTempo(); }
+function desenharMenus() {
+  const item = (acao, rotulo, atalho, ligado, valor = "") => `<button role="menuitem" data-acao="${acao}" ${valor ? `data-valor="${valor}"` : ""} ${ligado ? "" : "disabled"}><span>${rotulo}</span><span>${atalho}</span></button>`;
+  $("#menu-editor").innerHTML = item("salvar", "Salvar versão", "⌘S", naoSalvas() && !estado.jobEstudio)
+    + item("ouvir", "Ouvir seção", "⌘↩", estado.jsonValido)
+    + "<hr>" + item("restaurar", "Restaurar edições", "", oferta()) + item("descartar", "Descartar edições guardadas", "", oferta())
+    + "<hr>" + item("limpar", "Limpar previews deste projeto…", "", estado.previews > 0);
+  $("#menu-visualizacao").innerHTML = `<button disabled><span>Tema</span><span></span></button>`
+    + item("tema", (estado.tema === "sistema" ? "✓ " : "　") + "Seguir o sistema", "", true, "sistema")
+    + item("tema", (estado.tema === "escuro" ? "✓ " : "　") + "Escuro fixo", "", true, "escuro");
+  for (const nome of ["editor", "visualizacao"]) {
+    const aberto = estado.menu === nome;
+    $(`#menu-${nome}`).classList.toggle("oculto", !aberto);
+    document.querySelector(`[data-acao="menu"][data-valor="${nome}"]`).setAttribute("aria-expanded", String(aberto));
+  }
+  $("#bt-cancelar-estudio").disabled = !estado.jobEstudio;
+}
+
+function tudo() { desenharTimeline(); desenharInspector(); desenharBaixo(); desenharStatus(); desenharMenus(); atualizarTempo(); }
 
 // ---------- Tema ----------
 const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -974,7 +1086,7 @@ function aplicarTema() {
   $("#janela").dataset.tema = t;
   syncSeg("tema", estado.tema);
   $("#ver-outro").classList.toggle("oculto", estado.tema !== "sistema");
-  $("#tema-agora").textContent = estado.tema === "sistema" ? `agora: ${t === "sistema-escuro" ? "escuro" : "claro"}${estado.verOutro ? " (simulado)" : " (do macOS)"}, com vidro na barra` : "cinza escuro opaco, no estilo da Adobe";
+  $("#tema-agora").textContent = estado.tema === "sistema" ? `agora: ${t === "sistema-escuro" ? "escuro" : "claro"}${estado.verOutro ? " (simulado)" : " (do macOS)"}, com vidro na barra` : "cinza escuro, no estilo da Adobe; a barra é opaca aqui, mas no app pode sair de vidro escuro";
   if (estado.aba === "player") desenharOnda();
 }
 media.addEventListener("change", aplicarTema);
@@ -983,9 +1095,19 @@ function syncSeg(acao, valor) { document.querySelectorAll(`[data-acao="${acao}"]
 
 // ---------- Eventos ----------
 document.addEventListener("click", ev => {
-  const el = ev.target.closest("[data-acao]"); if (!el) return;
+  const el = ev.target.closest("[data-acao]");
+  if (estado.menu && !(el && el.dataset.acao === "menu")) { estado.menu = null; desenharMenus(); }
+  if (!el) return;
   const a = el.dataset.acao, v = el.dataset.valor;
   switch (a) {
+    case "menu": estado.menu = estado.menu === v ? null : v; desenharMenus(); break;
+    case "estudio": jobDoEstudio(v); break;
+    case "cancelar-estudio":
+      if (estado.jobEstudio) { estado.jobEstudio = null; if (estado.copia !== null && !oferta()) estado.copia = null; registrar("Cancelado (job do estúdio); o texto não mudou."); tudo(); }
+      break;
+    case "salvar": salvarVersao(); break;
+    case "restaurar": restaurar(); break;
+    case "descartar": descartarCopia(); break;
     case "tema": estado.tema = v; estado.verOutro = false; aplicarTema(); break;
     case "ver-outro": estado.verOutro = !estado.verOutro; aplicarTema(); break;
     case "faixas": estado.faixas = v; syncSeg("faixas", v); tudo(); break;
@@ -1060,8 +1182,9 @@ document.addEventListener("focusout", ev => {
   if (el.id !== "json") return;
   if (!estado.jsonValido) { estado.rascunho = el.value; return; }
   if (el.value !== estado.texto) {
+    // a digitação não entra na pilha do editor (Req 9.5); o próximo ⌘Z do editor vê o texto mudado por fora e esvazia a pilha (Req 9.4)
     const antes = estado.texto, depois = el.value;
-    estado.desfazer.push({ antes, depois, rotulo: "digitação no JSON" }); estado.refazer = [];
+    registrar("Digitação no JSON: o desfazer dela é o do próprio editor de texto.");
     aplicar(depois, "digitação no JSON", antes);
   }
 });
@@ -1069,9 +1192,12 @@ document.addEventListener("keydown", ev => {
   const alvo = ev.target, emTexto = alvo.closest && alvo.closest("input, textarea, select");
   const cmd = ev.metaKey || ev.ctrlKey;
   if (cmd && ev.key === "Enter") { ev.preventDefault(); ouvirSecao(); return; }
+  if (cmd && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); salvarVersao(); return; }
+  if (ev.key === "Escape" && estado.menu) { estado.menu = null; desenharMenus(); return; }
   if (cmd && (ev.key === "z" || ev.key === "Z") && !emTexto) { ev.preventDefault(); if (ev.shiftKey) refazer(); else desfazer(); return; }
   if (emTexto || cmd || ev.altKey) return;
-  if (ev.code === "Space") { if (alvo.closest("button")) return; ev.preventDefault(); tocar(); }
+  // espaço toca e para, também com o foco num passo da grade; o Return no passo cicla (o clique nativo do botão)
+  if (ev.code === "Space") { if (alvo.closest("button") && !alvo.closest(".p")) return; ev.preventDefault(); tocar(); }
   else if (ev.key === "ArrowLeft") { ev.preventDefault(); andar(-1); }
   else if (ev.key === "ArrowRight") { ev.preventDefault(); andar(1); }
   else if (ev.key === "m" || ev.key === "M") { estado.mixer[estado.bus].m = !estado.mixer[estado.bus].m; tudo(); }
