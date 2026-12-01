@@ -47,6 +47,72 @@ struct DiagnosticoTests {
         #expect(d.lufsIntegrado == nil)
     }
 
+    // Achado B4 da revisão do fecho da R5: o painel contra um arquivo real. É o `metricas-v2.json` do render v1 de Hot & Sexy
+    // (`renders/153c38a01d5f458d/` do projeto 63B82031), copiado na R5b para `qualidade/linha-de-base-v1-2026-11-30/hot-sexy/` com o SHA-256 no
+    // manifesto. A conferência campo a campo lê o mesmo arquivo pelo `JSONSerialization`, sem passar pelo `MetricasV2`.
+    @Test("o metricas-v2.json real do render 153c38a0 de Hot & Sexy monta o painel campo a campo: 9 seções, 84 compassos e null onde o arquivo traz null",
+          .enabled(if: Referencias.locaisDisponiveis))
+    func metricasReais() throws {
+        let pasta = Referencias.locais.appendingPathComponent("qualidade/linha-de-base-v1-2026-11-30", isDirectory: true)
+        let manifesto = try JSONSerialization.jsonObject(with: Data(contentsOf: pasta.appendingPathComponent("manifesto.json"))) as? [String: Any]
+        let entrada = try #require((manifesto?["arquivos"] as? [String: [String: Any]])?["hot-sexy/metricas-v2.json"])
+        #expect(entrada["job"] as? String == "153c38a01d5f458d")
+        let arquivo = pasta.appendingPathComponent("hot-sexy/metricas-v2.json")
+        #expect(GerenciadorDePesos.sha256(de: arquivo) == entrada["sha256"] as? String, "a cópia mudou desde a R5b")
+        let dados = try Data(contentsOf: arquivo)
+        let d = DiagnosticoDoRender(metricas: try MetricasV2(texto: String(decoding: dados, as: UTF8.self)))
+
+        let json = try #require(try JSONSerialization.jsonObject(with: dados) as? [String: Any])
+        let global = try #require(json["global"] as? [String: Any]), secoes = try #require(json["secoes"] as? [[String: Any]])
+        func numero(_ valor: Any?) -> Double? { (valor as? NSNumber)?.doubleValue }
+        func campo(_ objeto: [String: Any], _ chave: String, _ dentro: String) -> Double? { numero((objeto[chave] as? [String: Any])?[dentro]) }
+        func lista(_ objeto: [String: Any], _ chave: String) -> [Double?] { ((objeto[chave] as? [Any]) ?? []).map(numero) }
+        // os dois leitores podem diferir no último bit do double; o painel mostra 1 casa
+        func igual(_ a: Double?, _ b: Double?) -> Bool {
+            switch (a, b) {
+            case (nil, nil): return true
+            case let (x?, y?): return abs(x - y) <= 1e-9 * max(1, abs(y))
+            default: return false
+            }
+        }
+        func iguais(_ a: [Double?], _ b: [Double?]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { igual($0, $1) } }
+
+        #expect(igual(d.lufsIntegrado, numero(global["lufs_integrado"])) && d.lufsIntegrado != nil)
+        #expect(igual(d.truePeakDBTP, numero(global["true_peak_dbtp"])) && d.truePeakDBTP != nil)
+        #expect(igual(d.plrDB, numero(global["plr_db"])) && d.plrDB != nil)
+        #expect(igual(d.lraLU, numero(global["lra_lu"])) && d.lraLU != nil, "a música tem mais de 1 minuto")
+        #expect(d.secoes.map(\.nome) == secoes.map { $0["nome"] as? String ?? "" })
+        #expect(d.secoes.map(\.nome) == ["intro", "build_1", "drop_1", "break", "breque_1", "drop_2", "breque_2", "drop_3", "outro"])
+        for (s, o) in zip(d.secoes, secoes) {
+            #expect(igual(s.inicioS, numero(o["inicio_s"])) && igual(s.fimS, numero(o["fim_s"])) && s.compassos == o["compassos"] as? Int, "\(s.nome)")
+            #expect(igual(s.lufsIntegrado, numero(o["lufs_integrado"])) && s.lufsIntegrado != nil, "\(s.nome)")
+            #expect(igual(s.shortTermP50, campo(o, "lufs_short_term", "p50")) && s.shortTermP50 != nil, "\(s.nome)")
+            #expect(igual(s.limiterReducaoP95Db, campo(o, "limiter_reducao_db", "p95")) && s.limiterReducaoP95Db != nil, "\(s.nome)")
+            #expect(igual(s.graveParcelaDoPico, numero(o["grave_parcela_do_pico"])) && s.graveParcelaDoPico != nil, "\(s.nome)")
+            #expect(igual(s.emendasQuedaDb, numero(o["emendas_queda_db_mediana"])), "\(s.nome)")
+            #expect(igual(s.ataquesAtrasoP90Ms, campo(o, "voz_ataques_atraso_ms", "p90")), "\(s.nome)")
+            #expect(igual(s.impactoLU, campo(o, "impacto", "delta_momentary_lu")) && igual(s.impactoGraveDB, campo(o, "impacto", "delta_grave_db"))
+                    && igual(s.impactoFluxo, campo(o, "impacto", "delta_fluxo")), "\(s.nome)")
+            #expect(iguais(s.smrPorCompasso, lista(o, "smr_presenca_db_por_compasso")) && s.smrPorCompasso.count == s.compassos, "\(s.nome)")
+            #expect(iguais(s.choquePorCompasso, lista(o, "choque_por_compasso")), "\(s.nome)")
+        }
+        // o que o arquivo real tem de nulo: sem voz na intro e no outro (emendas, ataques e choque), impacto só nos drops
+        #expect(d.secoes.filter { $0.impactoLU != nil }.map(\.nome) == ["drop_1", "drop_2", "drop_3"])
+        #expect(d.secoes.filter { $0.emendasQuedaDb == nil && $0.ataquesAtrasoP90Ms == nil && $0.choquePorCompasso.isEmpty }.map(\.nome) == ["intro", "outro"])
+
+        // os compassos sobre a forma de onda: um por compasso de cada seção, em sequência, de 0 a 168 s
+        #expect(d.compassos.count == secoes.reduce(0) { $0 + ($1["compassos"] as? Int ?? 0) } && d.compassos.count == 84)
+        #expect(igual(d.compassos.first?.inicioS, 0) && igual(d.compassos.last?.fimS, 168))
+        #expect(zip(d.compassos, d.compassos.dropFirst()).allSatisfy { abs($1.inicioS - $0.fimS) < 1e-9 && $1.inicioS > $0.inicioS })
+        for s in d.secoes {
+            let daSecao = d.compassos.filter { $0.secao == s.nome }
+            #expect(daSecao.map(\.indiceNaSecao) == Array(0..<s.compassos), "\(s.nome)")
+            #expect(daSecao.allSatisfy { $0.inicioS >= s.inicioS - 1e-9 && $0.fimS <= s.fimS + 1e-9 }, "\(s.nome)")
+            #expect(iguais(daSecao.map(\.smrDb), s.smrPorCompasso), "\(s.nome)")
+            #expect(iguais(daSecao.map(\.choque), s.choquePorCompasso.isEmpty ? Array(repeating: nil, count: s.compassos) : s.choquePorCompasso), "\(s.nome)")
+        }
+    }
+
     @Test("as áreas de lint, verificador, skills e orçamento ficam vazias até a Q2 e a Q4")
     func areasPendentes() {
         #expect(DiagnosticoDoRender.areasPendentes.map(\.titulo) == ["Lint musical", "Verificador", "Skills", "Orçamento"])
