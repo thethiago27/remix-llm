@@ -55,6 +55,20 @@ A conferência R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2-
 | R2-M6 | Sai da maquete a menção a "projetos protegidos" | `maquete.html` |
 | Seção 4 | A nota "a task 2 só começa com a 33.2 no `main`" sai: a 33.2 já está no `main` (`8d67b26`). A task 1 começa com outro rebase, se o `main` andar | `tasks.md`, notas e 1 |
 
+## Respostas à R3
+
+O teste de novo da trava (R3, `/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r3-teste-da-trava.md`) e a decisão do condutor (2026-12-01, 17:04) mudaram:
+
+| Código | O que mudou | Onde |
+|---|---|---|
+| R3-I1 | No `parar_grupo`, primeiro a espera com `kill -0 -- "-$grupo"`, depois o KILL ao grupo, e só no fim o `wait "$filho"`: um comando que ignora o TERM não segura mais a trava. Caso 14 novo (o N1 da R3): 143 em menos de 18 s | `trava-build.sh`; `trava-build-teste.sh` |
+| R3-I2 | Antes do TERM, INT ao grupo e espera de até 5 s; depois TERM, com espera de até 10 s, e então KILL. O risco que sobra (um neto noutro grupo que ignora o INT) vai para as notas: as tasks não mandam TERM ao script, e um build lento demais vira `blocked` | `trava-build.sh`; `tasks.md`, notas; Riscos |
+| R3-I3 | A outra linha ainda pega a trava à mão: é implantação, fica com o condutor, como o R2-B2. Esta spec não muda | nenhum |
+| R3-M1 | O `grupo` é gravado na mesma linha do `filho=$!` | `trava-build.sh` |
+| R3-M2 | A linha do 143 diz "lê o log antes de rodar de novo": um comando morto por TERM também dá 143, e só o script escreve "recebi TERM" | `tasks.md`, tabela dos códigos; cabeçalho do `trava-build.sh` |
+| Testes | O `trava-build-teste.sh`, mais os testes da R2 e da R3 em cópias com a saída em `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/`; nenhum limite de tempo mudou. O N2 da R3 segue falhando (o risco do R3-I2) | `tasks.md`, "Teste da trava" |
+| Instalação | Só depois dos três testes: cópia para um arquivo temporário na mesma pasta, `chmod +x` e `mv`, nunca `cp` por cima; `cmp` igual à fonte | `/Users/thiagosouza/.remix-llm-trava/trava-build.sh`; `tasks.md` |
+
 ## Overview
 
 O editor troca o projeto aberto de duas colunas (`ProjetoView`) por uma área de trabalho no estilo da Adobe e acrescenta a timeline do arranjo, a grade de bateria, o inspector dos campos do plano e o mixer de escuta. O usuário clica, salva a versão quando quer, ouve a seção num preview e desfaz com ⌘Z. Nenhuma edição some sem aviso.
@@ -798,6 +812,7 @@ Não rodam no worktree sem preparo: as suítes de referências locais (só com `
 | A trava fica presa se o processo morrer com SIGKILL (R1-B2, R2-I2) | O script nunca apaga trava alheia: a próxima chamada sai com 91; o agente guarda o PID do script e trata "sem código e PID morto" como 91; ele pergunta ao condutor |
 | O `mkdir` da trava de verdade, em `/Users/thiagosouza`, pode ser negado no sandbox de uma chat (R2-B1) | O script sai com 94 e o erro do `mkdir`; a primeira chamada da 1.1 é um `true` pelo script |
 | A outra linha pega a pasta da trava sem o script e sem `pid:` no dono (R2-B2) | O condutor passa à outra linha o caminho fixo e o formato do dono; se no primeiro cruzamento uma linha sair com 91 em vez de esperar, `question` |
+| Um neto noutro grupo que ignora o INT segue vivo depois de um cancelamento, e a trava se solta com ele rodando (R3-I2, o N2 da R3) | O script manda INT, TERM e KILL ao grupo; as tasks não mandam TERM ao script; um build lento demais vira `blocked`, para o condutor decidir. Não foi conferido se o `swift test` para os próprios filhos com o INT |
 | O rascunho é gravado a cada mudança do texto, até a cada tecla no JSON (R2-I4) | Gravação atômica de um arquivo pequeno (o plano tem cerca de 10 KB); o teste confere ler, gravar e apagar |
 | O espaço e as setas podem ir para o lugar errado com outro painel em foco | `AtalhosDoEditor` mais a conferência à mão em cada painel de hoje |
 | `toolbarBackground` na janela do macOS 27 não foi conferido | A 2.5 confere antes da parada; a captura da task 3 mostra o que saiu |

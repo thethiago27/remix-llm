@@ -21,7 +21,8 @@
 #
 # Códigos de saída, também gravados em TRAVA_CODIGO:
 #   o do comando  o comando rodou com a trava, e a trava foi solta
-#   143           o script recebeu TERM: parou o grupo de processos do comando e soltou a trava
+#   143           o script recebeu TERM: mandou INT (até 5 s), TERM (até 10 s) e KILL ao grupo do comando, nessa ordem, e soltou a
+#                 trava; um comando que morreu sozinho por TERM também dá 143, e o log separa os dois ("recebi TERM")
 #   130           o script recebeu INT; só em primeiro plano, porque em segundo plano o sh herda o INT ignorado (regra do POSIX)
 #   90            a trava ficou ocupada além de TRAVA_LIMITE_S: o agente reporta blocked
 #   91            a trava tem dono sem PID ou com PID morto: nada é apagado; o agente reporta question
@@ -77,17 +78,30 @@ soltar() {
     fi
 }
 
-# Depois do TERM ao grupo: espera o grupo esvaziar por até 10 s; o que sobrar leva KILL, para a trava não se soltar com trabalho rodando.
+# Espera o grupo do comando esvaziar por até $1 s. No macOS, um zumbi não conta no `kill -0`, então o filho que já morreu e
+# ainda não teve `wait` não segura a espera.
+grupo_vazio_em() {
+    n=0
+    while kill -0 -- "-$grupo" 2>/dev/null && [ "$n" -lt "$1" ]; do sleep 1; n=$((n + 1)); done
+    ! kill -0 -- "-$grupo" 2>/dev/null
+}
+
+# Cancelamento em três passos (R3-I1, R3-I2): INT ao grupo e espera de até 5 s; TERM e espera de até 10 s; KILL. Só no fim o
+# `wait` do filho, para um comando que ignora o TERM não segurar a espera. Em segundo plano o comando herda o INT ignorado
+# (casos 3, 9 e 14 do teste): só para com ele quem instala o próprio tratador de INT, como o SwiftPM costuma fazer para parar os
+# próprios filhos, mesmo os de outro grupo (não conferido). Risco que sobra: um neto noutro grupo que ignora o INT pode seguir vivo.
 parar_grupo() {
     [ -n "$grupo" ] || return 0
-    kill -TERM -- "-$grupo" 2>/dev/null
-    [ -n "$filho" ] && wait "$filho" 2>/dev/null
-    n=0
-    while kill -0 -- "-$grupo" 2>/dev/null && [ "$n" -lt 10 ]; do sleep 1; n=$((n + 1)); done
-    if kill -0 -- "-$grupo" 2>/dev/null; then
-        log "o grupo $grupo não parou em 10 s com TERM; mando KILL"
-        kill -KILL -- "-$grupo" 2>/dev/null
+    kill -INT -- "-$grupo" 2>/dev/null
+    if ! grupo_vazio_em 5; then
+        log "o grupo $grupo não parou em 5 s com INT; mando TERM"
+        kill -TERM -- "-$grupo" 2>/dev/null
+        if ! grupo_vazio_em 10; then
+            log "o grupo $grupo não parou em 10 s com TERM; mando KILL"
+            kill -KILL -- "-$grupo" 2>/dev/null
+        fi
     fi
+    [ -n "$filho" ] && wait "$filho" 2>/dev/null
 }
 
 ao_sair() {
@@ -189,9 +203,8 @@ done
 # o comando ganha um grupo de processos próprio (set -m), para o TERM chegar também aos netos (swift-build, compilador, testes)
 set -m
 "$@" &
-filho=$!
+filho=$!; grupo=$filho  # na mesma linha, para fechar a janela em que um TERM acharia o grupo vazio (R3-M1)
 set +m
-grupo=$filho
 log "rodando (pid $filho): $*"
 log "grupo de processos do comando: $grupo"
 wait "$filho"

@@ -63,20 +63,21 @@ cat /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.codigo
 | 92 | uso errado do script, ou a pasta do `TRAVA_CODIGO` não existe (o comando não rodou): confere o comando |
 | 93 | o script pegou a trava e não gravou o dono (soltou de novo): confere o disco |
 | 94 | o script não consegue criar a trava (permissão, pasta-mãe, arquivo no lugar): `blocked`, com o erro do `mkdir` do log |
-| 143 | o script recebeu TERM, parou o grupo do comando e soltou a trava: roda de novo |
+| 143 | o script recebeu TERM: mandou INT ao grupo do comando e esperou até 5 s; o que sobrou levou TERM, com espera de até 10 s, e depois KILL; a trava foi solta. Um comando que morreu sozinho por TERM também dá 143: lê o log antes de rodar de novo ("recebi TERM" no log quer dizer que foi o script) |
 | 130 | INT, só quando o script roda em primeiro plano; em segundo plano o INT é ignorado |
 | sem arquivo de código e o PID guardado morto (`kill -0` diz "no such process") | o script morreu sem o `trap` (SIGKILL): trata como o 91, `question` com o dono |
 
 - Trava ocupada: o script espera de 2 em 2 min e escreve o dono no log a cada espera. Na primeira espera, o agente manda `progress` com o dono.
 - No primeiro cruzamento com a outra linha, se uma das duas sair com 91 em vez de esperar, o agente manda `question` ao condutor, com o dono e o log (R2-B2).
+- Risco conhecido (R3-I2): um neto noutro grupo que ignora o INT pode seguir vivo depois de um cancelamento; por isso as tasks não mandam TERM ao script, e um build lento demais vira `blocked`, para o condutor decidir.
 - `REMIX_REFERENCIAS_LOCAIS` aponta para as referências do `main`, só para leitura.
 - O primeiro build no worktree compila o motor inteiro. Leva minutos e cerca de 1 GB em `.build` (R0, P2).
 - Por subtask: os testes `Editor*` e o `swift build` do app. No fim de cada task: o alvo `RemixCoreTests` inteiro, uma vez. Na task 11: a suíte inteira, uma vez.
 - Cada relatório diz que suítes não rodaram: as de referências locais sem o manifesto, as lentas (`REMIX_TESTES_LENTOS=1`) e as de medição (`REMIX_MEDIR=1`), quando for o caso.
 
-**Teste da trava (2026-12-01, 16:29 a 16:35).** Só travas temporárias, só comandos simples (nada de `swift`). A trava de verdade, `/Users/thiagosouza/.remix-llm-compilando`, existia nessa hora, era da outra linha e não foi tocada.
+**Teste da trava (2026-12-01: de 16:29 a 16:35 na R2, de 17:18 a 17:23 na R3).** Só travas temporárias, só comandos simples (nada de `swift`). A trava de verdade, `/Users/thiagosouza/.remix-llm-compilando`, não foi tocada; às 16:29 ela existia e era da outra linha.
 
-`trava-build-teste.sh` (nesta pasta), na fonte e depois na cópia de uso, com as travas em `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-teste/`: 14 de 14 ok nas duas.
+`trava-build-teste.sh` (nesta pasta), com as travas em `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-teste/`: na R2, 14 de 14 ok na fonte e na cópia de uso; na R3, 15 de 15 ok na fonte e, depois da instalação, na cópia de uso (casos 1 a 14; o 12 tem duas conferências).
 
 | Caso | Esperado | Resultado |
 |---|---|---|
@@ -93,6 +94,9 @@ cat /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.codigo
 | 11. A pasta-mãe da trava não existe | 94, "No such file" no log | ok |
 | 12. A trava de X é apagada e Y a pega | X não solta a de Y; Y solta a própria no fim | ok, 2 de 2 |
 | 13. A pasta do `TRAVA_CODIGO` não existe | 92, sem pegar a trava e sem rodar o comando | ok |
+| 14. TERM no script; o comando ignora o TERM (o N1 da R3) | 143 em menos de 18 s, "mando KILL" no log, trava solta | ok: 15 s na fonte, 16 s na cópia de uso |
+
+Nos casos 3, 9 e 14, o INT ao grupo não para nada: o comando, lançado em segundo plano, herda o INT ignorado. O log diz "não parou em 5 s com INT; mando TERM", e cada um desses casos leva 5 s a mais.
 
 O teste da R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2/trava-r2-teste.sh`), numa cópia com a pasta de saída trocada para `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-r2/` (o resto igual), para não sobrescrever os resultados da R2:
 
@@ -111,7 +115,19 @@ O teste da R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2/trav
 | J. Comando que não existe | 127 | 127 |
 | K. TERM durante a espera | 143, a trava do outro intacta | igual |
 
-Não testado: o `mkdir` na trava de verdade dentro do sandbox de outra chat (a 1.1 faz isso com um `true`), o `swift test` sob TERM, o SIGKILL além do caso E e os padrões de 120 s e 3600 s (os testes usam 1 s e 3 s). O `ps` e o `pgrep` são bloqueados no sandbox dos agentes, então o script usa `kill -0` e só conta como morto o "no such process".
+Na R3 (17:19 a 17:20), a mesma cópia deu o mesmo resultado nos 12 casos, e nenhum limite de tempo mudou. Só o caso C passa pela espera do INT: o código sai 5 s depois do TERM, e o teste espera até 10 s.
+
+O teste da R3 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r3/trava-r3-teste.sh`), numa cópia com a pasta de saída trocada para `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-r3/` e o `S` apontado para a fonte, porque a cópia de uso só foi instalada depois dos três testes. Nenhum limite de tempo mudou.
+
+| Caso | Antes (R3, 16:57) | Agora (17:20) |
+|---|---|---|
+| N1. O comando ignora o TERM | 143 só 28 s depois do TERM; a trava seguia pega 15 s depois | 143 em 16 s, depois do INT, do TERM e do KILL; aos 15 s a trava ainda está pega, como se espera com 5 s + 10 s |
+| N2. O neto abre grupo próprio | 143, trava solta, neto vivo | igual: o neto segue vivo (o risco conhecido das notas) |
+| N3 a N9 | ok | ok (N8: 0 1 127 137 143; N7: 0 de 3) |
+
+**Instalação (R3, 17:21).** Só depois dos três testes: cópia da fonte para um arquivo temporário em `/Users/thiagosouza/.remix-llm-trava/`, `chmod +x` e `mv` por cima de `trava-build.sh`, nunca `cp` direto. O `cmp` com a fonte deu iguais (8374 bytes, sha256 `58993ef42259b65b644cd4df9d101e4d478ca112e8aa0ac4021900c16a15f023`).
+
+Não testado: o `mkdir` na trava de verdade dentro do sandbox de outra chat (a 1.1 faz isso com um `true`), o `swift test` sob INT e TERM (se o SwiftPM para os próprios filhos com o INT), o SIGKILL além do caso E e os padrões de 120 s e 3600 s (os testes usam 1 s e 3 s). O `ps` e o `pgrep` são bloqueados no sandbox dos agentes, então o script usa `kill -0` e só conta como morto o "no such process".
 
 **Commits.**
 

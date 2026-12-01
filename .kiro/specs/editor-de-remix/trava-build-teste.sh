@@ -153,5 +153,19 @@ morto "$p" && [ ! -d "$TRAVA_DIR" ] && [ ! -f "$BASE/t13-rodou" ] && grep -q "pa
 conferir "13 pasta do código que falta (sai antes, sem rodar)" 92 92 $?
 rm -f "$BASE/t13-rodou"
 
+# 14. TERM no script com um comando que ignora o TERM (o caso N1 da R3): INT, TERM e KILL ao grupo; 143 em menos de 18 s
+limpar_trava "$TRAVA_DIR"
+TRAVA_CODIGO="$BASE/t14.codigo" nohup "$SCRIPT" sh -c 'trap "" TERM; sleep 30' > "$BASE/t14.log" 2>&1 &
+p=$!
+sleep 2
+t0=$(date +%s)
+kill -TERM "$p"
+n=0
+while [ ! -f "$BASE/t14.codigo" ] && [ "$n" -lt 150 ]; do sleep 0.2; n=$((n + 1)); done  # olhar a cada 0,2 s, para medir bem
+r=$(cat "$BASE/t14.codigo" 2>/dev/null || echo sem-codigo)
+t1=$(date +%s)
+dt=$((t1 - t0))
+[ ! -d "$TRAVA_DIR" ] && [ "$dt" -lt 18 ] && grep -q "mando KILL" "$BASE/t14.log"; conferir "14 comando que ignora o TERM ($dt s do TERM ao código)" 143 "$r" $?
+
 echo "falhas: $falhas"
 exit "$falhas"
