@@ -4,7 +4,7 @@
 
 O plano entrega o editor de nível A em fatias que se podem ver: primeiro a área de trabalho com a timeline só de leitura, o tema e uma parada para o usuário; depois a grade com "Salvar versão" e o rascunho, o inspector, o preview, o mixer, os atalhos, a limpeza e o fecho. Cada fatia começa pelos tipos puros do RemixCore, com teste vermelho antes do verde, e termina na tela, conferida à mão.
 
-Os comandos rodam em `/Users/thiagosouza/remix-llm-ui/macos/RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a essa pasta. A base é o `main` em `77e8094` (rebase de 2026-12-01, 16:27, com a 33.1 a 33.4 da outra linha), no branch `ui/editor-nivel-a`. Tasks da outra spec são citadas pelo número.
+Os comandos rodam em `/Users/thiagosouza/remix-llm-ui/macos/RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a essa pasta. A base é o `main` em `253f543` (rebase da task 1, 2026-12-01, 19:27, com a R9 e a 33.5 a 33.8 da outra linha), no branch `ui/editor-nivel-a`. Tasks da outra spec são citadas pelo número.
 
 As marcas `_Requirements:_` ficam em inglês, como na spec `app-nativo-macos`. Tarefas marcadas **Parada para o usuário** só avançam com uma resposta do usuário, que chega pelo condutor. O agente não simula a resposta.
 
@@ -234,7 +234,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
 - [ ] 4. Grade de passos, desfazer, "Salvar versão" e o rascunho
   - [ ] 4.1 Medir o preview de uma seção
     - Teste: `Tests/RemixCoreTests/EditorMedicaoDoPreviewTests.swift`, ligado por `.enabled(if: REMIX_MEDIR == "1")`, como `Tests/RemixMotorTests/MedicaoTests.swift:130`
-    - Na música de teste, um `renderizar` com `planoManual`, `secoes` de uma seção de 8 compassos e de uma de 16, `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise` e `revisar` desligados, pelo `Pipeline` (o mesmo caminho de `Tests/RemixCoreTests/PipelineTests.swift:331`); registra o tempo do job e o tamanho da pasta do render
+    - Na música de teste, um `renderizar` com `planoManual`, `secoes` de uma seção de 8 compassos e de uma de 16, `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise` e `revisar` desligados, pelo `Pipeline` (o mesmo caminho de `Tests/RemixCoreTests/PipelineTests.swift:381`); registra o tempo do job e o tamanho da pasta do render
     - O relatório traz os números, que trocam a estimativa de 65 MB do design. Se o preview de 16 compassos passar de 10 s, a task reporta `question` ao condutor antes da task 6, com a medida
     - _Requirements: 7.1_
   - [ ] 4.2 `EdicaoDoPlano`
@@ -250,7 +250,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - Ciclo `.` → `x` → `o` → `.`; `""` vira 16 passos com o clique aplicado; tudo `.` vira `""`
     - 16 → 32 repete o compasso; 32 → 16 fica com A; `""` não muda
     - `celulas` com 16 e 32 colunas, `repete` nas colunas B de uma linha de 16, `desligada` para `""`
-    - Todo padrão que sai passa em `padraoValido` (`Validacao.swift:307-314`)
+    - Todo padrão que sai passa em `padraoValido` (`Validacao.swift:325-332`)
     - _Requirements: 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
   - [ ] 4.4 `HistoricoDoEditor`
     - Tipo: `Sources/RemixCore/Editor/HistoricoDoEditor.swift`. Teste: `Tests/RemixCoreTests/EditorHistoricoTests.swift`
@@ -268,7 +268,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
   - [ ] 4.6 Telas da grade, do desfazer, do salvar e do rascunho
     - `Sources/RemixStudio/Editor/GradeDePassosView.swift`: as quatro linhas, botão 16/32, colunas A e B, linha desligada, aviso de `virada`, nota de que o clique só edita, rolagem horizontal com os nomes fixos (R1-M15); cada passo é um elemento com foco, toque e Return, com traço de botão
     - Ligação com o `UndoManager` da janela, com o nome no menu Editar; abrir outro projeto esvazia a pilha
-    - Ponte: `salvarVersaoDoEditor()` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções e as flags efetivas como o pipeline (`Pipeline.swift:124, 205-208`) (R2-M4); `textoDaVersaoAtual()`; `rascunhoDoProjeto()`, `gravarRascunho` e `apagarRascunho` com `editor/rascunho.json` (R2-I4)
+    - Ponte: `salvarVersaoDoEditor()` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções e as flags efetivas como o pipeline (`Pipeline.swift:127, 208-211`) (R2-M4); `textoDaVersaoAtual()`; `rascunhoDoProjeto()`, `gravarRascunho` e `apagarRascunho` com `editor/rascunho.json` (R2-I4)
     - O `EditorDoRemix` liga a `GuardaDasEdicoes` às mudanças do `textoDoPlano` (as dele com `origem: .editor`) e à abertura do projeto
     - `ComandosDoEditor.swift`: o menu Editor com "Salvar versão" (⌘S), "Restaurar edições" e "Descartar edições guardadas", e o `@FocusedValue` do `EditorDoRemix`, que a 6.3 e a 9.2 usam depois (R1-M7)
     - Barra de status: "edições não salvas", o botão "Salvar versão" e a oferta "Restaurar edições" / "Descartar"
@@ -290,7 +290,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
   - [ ] 5.1 `CamposDoInspector`
     - Tipo: `Sources/RemixCore/Editor/CamposDoInspector.swift`. Teste: `Tests/RemixCoreTests/EditorInspectorTests.swift`
     - Propriedade com `validarPlano` (R1-M9): para `bpm`, `transpor_semitons`, `swing`, `baixo.volume` e `loop_compassos`, o valor na borda que o controle aceita passa, e o valor logo fora reprova; sem análise, `bpm` não tem limites e fica só para leitura
-    - `temDrums` e `temHarmonia` pelos stems, como `Validacao.swift:141-147`
+    - `temDrums` e `temHarmonia` pelos stems, como `Validacao.swift:153-159`
     - `alternarEfeito`: liga no fim, desliga tirando, a ordem dos outros fica, efeito fora da lista é recusado
     - Motivos de só leitura para `nome`, `compassos`, `baixo.graus`, `chops`, `sintes`, `tom` e `justificativa`
     - _Requirements: 5.2, 5.4, 5.8, 5.10, 5.11, 5.14_

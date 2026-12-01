@@ -619,7 +619,7 @@ function jobDoEstudio(nome) {
       clearInterval(t);
       estado.jobEstudio = null;
       if (trocaTexto) {
-        // o concluir do estúdio troca o texto pelo plano do job (EstudioStore.swift:300); aqui, a versão atual
+        // o concluir do estúdio troca o texto pelo plano do job (EstudioStore.swift:303); aqui, a versão atual
         estado.texto = estado.versaoSalva; estado.plano = JSON.parse(estado.texto); estado.jsonValido = true; estado.rascunho = null;
         registrar(`${nome} terminou: o estúdio trocou o texto pelo plano do job (a versão atual).`);
       } else {
@@ -752,7 +752,7 @@ function iniciarJob(tipo, secao) {
     job.prog = frac;
     if (texto) { job.etapa = texto; registrar(texto); }
     if (job.passo === 3) {
-      // a versão é gravada antes do render (Pipeline.swift:201-205): fica mesmo se o job for cancelado depois
+      // a versão é gravada antes do render (Pipeline.swift:204-208): fica mesmo se o job for cancelado depois
       const n = estado.versoes.length + 1;
       estado.versoes.push({ n, origem: "edicao", quando: "agora" });
       estado.versaoSalva = job.plano;

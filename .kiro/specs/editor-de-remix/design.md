@@ -87,7 +87,7 @@ O que é novo:
 
 A maquete (`maquete.html`, nesta pasta) mostra a janela inteira com os dados de `exemplos/plano_funk.json`.
 
-Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `77e8094` (rebase de 2026-12-01, 16:27, com a 33.1 a 33.4 da outra linha). Tasks da outra spec são citadas pelo número.
+Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `253f543` (rebase da task 1, 2026-12-01, 19:27, com a R9 e a 33.5 a 33.8 da outra linha). Tasks da outra spec são citadas pelo número.
 
 ## Base conferida no código
 
@@ -96,35 +96,35 @@ Cada linha abaixo foi conferida no worktree `ui/editor-nivel-a` em 2026-12-01, e
 | # | Fato | Prova |
 |---|---|---|
 | F1 | O projeto aberto é o `ProjetoView`, duas colunas de `Cartao` num `HSplitView`, com o arrastar da música | `Views/Shell/JanelaPrincipalView.swift:103-138`; `Theme/Tema.swift:17-29` |
-| F2 | O texto do plano é `textoDoPlano`; `secoesDoPlano` lê o JSON inteiro a cada acesso | `State/EstudioStore.swift:35, 406-409` |
+| F2 | O texto do plano é `textoDoPlano`; `secoesDoPlano` lê o JSON inteiro a cada acesso | `State/EstudioStore.swift:37, 412-415` |
 | F3 | `ObjetoJSON` guarda a ordem das chaves; atribuir a chave existente mantém a posição; chave nova vai para o fim | `Sources/RemixCore/Models/JSONValor.swift:1-35` |
 | F4 | `JSONValor` distingue `.inteiro` de `.real`; `atualizando` só anda por chaves de objeto, não por índice de lista | `JSONValor.swift:53-62, 82-87` |
 | F5 | `EscritorJSON.escrever(_, indentacao: 2)` é o `json.dumps(valor, ensure_ascii=False, indent=2)` do Python, com o `repr` de float (`1.0`) | `Sources/RemixCore/Utils/EscritorJSON.swift:1-6` |
 | F6 | `LeitorJSON.ler` falha com linha e coluna; o editor de hoje já mostra isso | `Sources/RemixCore/Utils/LeitorJSON.swift:14`; `Sources/RemixCore/State/Estudio.swift:50-58` |
-| F7 | `Plano(json:)` ignora chaves desconhecidas; `paraDict()` grava todos os campos com os padrões, na ordem do dataclass | `Sources/RemixCore/Models/Plano.swift:88, 232-261` |
-| F8 | Os limites estão em `LimitesDoPlano`; o padrão é 16 ou 32 de `x`, `o`, `.`, ou `""`; uma linha só de `.` conta como base | `Sources/RemixCore/Planejamento/Validacao.swift:18-33, 233, 307-314` |
+| F7 | `Plano(json:)` ignora chaves desconhecidas; `paraDict()` grava todos os campos com os padrões, na ordem do dataclass | `Sources/RemixCore/Models/Plano.swift:109, 265-298` |
+| F8 | Os limites estão em `LimitesDoPlano`; o padrão é 16 ou 32 de `x`, `o`, `.`, ou `""`; uma linha só de `.` conta como base | `Sources/RemixCore/Planejamento/Validacao.swift:18-33, 251, 325-332` |
 | F9 | `x` vale ganho 1,0 e `o` vale 0,45; o padrão de 32 alterna os compassos A e B | `Sources/RemixMotor/render/renderizador.cpp:221`; `Sources/RemixMotor/render/grade.cpp:19-25` |
 | F10 | kick, clap, hat e perc tocam no bus `bateria`; `virada` troca o clap do último compasso por um rufo; `rolo_de_caixa` também vai à `bateria` | `Sources/RemixMotor/render/programacao_render.cpp:55-73` |
 | F11 | Só entram os buses que soam: os instrumentais com `temSom`, depois `vocal` e `fx` | `renderizador.cpp:520-542, 574-575` |
 | F12 | `lufs_por_bus` vem por seção, com `null` só para trecho menor que 0,5 s ou sem medida; um bus quase mudo pode vir com -52 a -58 LUFS (R1-M2) | `Sources/RemixMotor/metricas/v2/render.cpp:634-638` |
 | F13 | O bus `fx` recebe `impacto`, `sirene` e `riser`; os filtros varrem só a soma `musica`; a pausa silencia tudo | `Sources/RemixMotor/render/mix.cpp:236-275` |
-| F14 | Os stems só saem com `exportarStems`, em 24 bits, em `renders/<job>/stems/<bus>.wav`; o padrão é desligado e há testes que fixam isso | `Sources/RemixCore/State/Pipeline.swift:238, 293-298`; `Sources/RemixCore/State/FilaDeJobs.swift:40-41`; `Tests/RemixCoreTests/FilaDeJobsTests.swift:135`; `Tests/RemixCoreTests/PersistenciaTests.swift:155` |
+| F14 | Os stems só saem com `exportarStems`, em 24 bits, em `renders/<job>/stems/<bus>.wav`; o padrão é desligado e há testes que fixam isso | `Sources/RemixCore/State/Pipeline.swift:241, 341-346`; `Sources/RemixCore/State/FilaDeJobs.swift:40-41`; `Tests/RemixCoreTests/FilaDeJobsTests.swift:135`; `Tests/RemixCoreTests/PersistenciaTests.swift:155` |
 | F15 | O master acrescenta passa-alta de 28 Hz, compressor, ganho para o alvo, limiter, compensação de até 4 dB e corte em 0,99; o alvo é -8 LUFS no funk e -10 nos outros | `Sources/RemixMotor/render/master.cpp:35, 43-44, 62-77`; `renderizador.cpp:567` |
-| F16 | `renderizar` com `planoManual` valida, grava uma versão `edicao` e ela vira a atual; a versão é gravada antes do render, então um preview cancelado já gravou a dele | `Pipeline.swift:171-174, 197-209, 238`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:201-238` |
-| F17 | Cada render que termina cria `renders/<job>/` e entra em `projeto.renders` com `secoes` igual ao filtro | `Pipeline.swift:282-312` |
-| F18 | O preview parcial aceita índice a partir de 1 ou nome e conserva bpm, kit, tom e swing | `Sources/RemixCore/Models/Plano+Filtro.swift:9-27`; `Pipeline.swift:220-228` |
-| F19 | O preparo do A/B chama de "render completo" o v1 com `secoes` vazio e `remix.wav` no disco; o editor usa `secoes` vazio e `remix.wav` no disco, de qualquer perfil | `Pipeline.swift:361-368` |
-| F20 | A fila roda um job por vez, na ordem; cancelar um job na fila o marca cancelado; o que roda tem a `Task` cancelada; `atual` é público | `FilaDeJobs.swift:153-194` |
-| F21 | No `EstudioStore`, `enfileirar`, `concluir`, `carregarRender`, `precisaDosPesos` e `pastaDoRender` são `private`; `fila`, `repositorio`, `caches`, `opcoes`, `player`, `ocupado`, `executar` e `recarregar` não são | `EstudioStore.swift:11-24, 70, 75, 239, 258, 264, 292, 335, 453` |
-| F22 | O `concluir` do estúdio troca o texto do plano pelo plano do job e abre o render do job; ao abrir o projeto, abre `renders.last`, que pode ser um preview; o "Renderizar" da barra usa a versão salva, e não o texto | `EstudioStore.swift:239-248, 300, 306, 327`; `Pipeline.swift:175` |
+| F16 | `renderizar` com `planoManual` valida, grava uma versão `edicao` e ela vira a atual; a versão é gravada antes do render, então um preview cancelado já gravou a dele | `Pipeline.swift:174-177, 200-212, 241`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:201-238` |
+| F17 | Cada render que termina cria `renders/<job>/` e entra em `projeto.renders` com `secoes` igual ao filtro | `Pipeline.swift:330-364` |
+| F18 | O preview parcial aceita índice a partir de 1 ou nome e conserva bpm, kit, tom e swing | `Sources/RemixCore/Models/Plano+Filtro.swift:9-27`; `Pipeline.swift:223-231` |
+| F19 | O preparo do A/B chama de "render completo" o v1 com `secoes` vazio e `remix.wav` no disco; o editor usa `secoes` vazio e `remix.wav` no disco, de qualquer perfil | `Pipeline.swift:414-422` |
+| F20 | A fila roda um job por vez, na ordem; cancelar um job na fila o marca cancelado; o que roda tem a `Task` cancelada; `atual` é público | `FilaDeJobs.swift:157-198` |
+| F21 | No `EstudioStore`, `enfileirar`, `concluir`, `carregarRender`, `precisaDosPesos` e `pastaDoRender` são `private`; `fila`, `repositorio`, `caches`, `opcoes`, `player`, `ocupado`, `executar` e `recarregar` não são | `EstudioStore.swift:11-24, 72, 77, 242, 261, 267, 295, 339, 459` |
+| F22 | O `concluir` do estúdio troca o texto do plano pelo plano do job e abre o render do job; ao abrir o projeto, abre `renders.last`, que pode ser um preview; o "Renderizar" da barra usa a versão salva, e não o texto | `EstudioStore.swift:242-251, 303, 310, 331`; `Pipeline.swift:178` |
 | F23 | O repositório é um `actor`; a versão salva vira a atual; a chamada curta `salvarVersaoDoPlano(_:origem:em:)` grava perfil v1 sem flags, e a longa recebe `perfil` e `flagsEfetivas` | `RepositorioDeProjetos.swift:28-31, 37, 201-238` |
 | F24 | O player de hoje são dois `AVAudioPlayer`; o `PlayerView` lê a posição a cada 0,1 s | `Sources/RemixCore/Audio/Player.swift:34-75`; `Views/Player/PlayerView.swift:54` |
-| F25 | `REMIX_ESTUDIO_RAIZ` aponta projetos e caches para outra pasta; `REMIX_AB_RAIZ` aponta as sessões A/B | `EstudioStore.swift:51-56`; `Sources/RemixStudio/Store/AppStore.swift:15-17` |
+| F25 | `REMIX_ESTUDIO_RAIZ` aponta projetos e caches para outra pasta; `REMIX_AB_RAIZ` aponta as sessões A/B | `EstudioStore.swift:53-58`; `Sources/RemixStudio/Store/AppStore.swift:15-17` |
 | F26 | Atalhos de hoje: ⌘O, ⌘R, ⇧⌘R, ⌘. e ⇧⌘B; a janela do A/B usa letras sem modificador e ⌘↩ nela mesma; os botões da barra só se desligam com job do estúdio | `Views/Shell/Comandos.swift:12-18, 51-63`; `RemixStudioApp.swift:58`; `Views/AB/ABEnsaioView.swift:63, 143` |
 | F27 | O app não tem alvo de teste; a lógica das telas mora no RemixCore | `Package.swift:60-69`; `Estudio.swift:3` |
-| F28 | "Recalcular análise" faz o job refazer a análise inteira e gravar o cache; projeto novo começa no planejador Automático | `Pipeline.swift:146-151`; `FilaDeJobs.swift:30` |
-| F29 | Desde a 33.2, `OpcoesDoJob` tem `perfil` (v1 por padrão), e o pipeline grava a versão com o `perfil` e as flags efetivas calculadas pelo catálogo do motor | `FilaDeJobs.swift:57`; `Pipeline.swift:124, 205-208` |
-| F30 | Trocam o texto sem job: fechar o projeto (`fechar` zera o texto), "Importar plano JSON…" e "Usar esta" | `EstudioStore.swift:92-102, 384-403` |
+| F28 | "Recalcular análise" faz o job refazer a análise inteira e gravar o cache; projeto novo começa no planejador Automático | `Pipeline.swift:149-154`; `FilaDeJobs.swift:30` |
+| F29 | Desde a 33.2, `OpcoesDoJob` tem `perfil` (v1 por padrão), e o pipeline grava a versão com o `perfil` e as flags efetivas calculadas pelo catálogo do motor | `FilaDeJobs.swift:57`; `Pipeline.swift:127, 208-211` |
+| F30 | Trocam o texto sem job: fechar o projeto (`fechar` zera o texto), "Importar plano JSON…" e "Usar esta" | `EstudioStore.swift:94-105, 390-409` |
 
 ## Decisões aplicadas
 
@@ -195,10 +195,10 @@ extension EstudioStore {
 }
 ```
 
-- `enfileirarDoEditor` recebe as opções montadas por `OpcoesDoEditor` (RemixCore, com teste) e põe `separacao = PadroesDaSeparacao.opcoes()`, que mora no app (`EstudioStore.swift:540`), como o `enfileirar` de hoje (`EstudioStore.swift:270`). Depois chama `fila.enfileirar(.renderizar, projeto:, opcoes:)`. Ela não chama `salvarOpcoes`, então o `projeto.json` guarda as opções do usuário, e não as do job. Ela recusa com `ErroDoEditor` quando os stems não estão prontos, para um clique de preview nunca começar uma separação.
-- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:384-393`), com outra origem e o perfil: `EditorDoPlano.verificar` com a análise e os stems, e então a chamada longa `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, planejador: "edicao", transporte: nil, modelo: nil, skills: [], perfil: opcoes.perfil.nome, flagsEfetivas: flags, em: id)`, com `flags` calculadas como o pipeline faz (`Pipeline.swift:124`), e `recarregar()`. A chamada curta gravaria v1 (F23). Sem análise, ela recusa com "Analise a música (Só analisar)". Depois de gravar, apaga o rascunho.
-- `rascunhoDoProjeto`, `gravarRascunho` e `apagarRascunho` usam `pastaDoProjeto` (`EstudioStore.swift:71`) e o `RascunhoDoEditor` do RemixCore, que lê e grava o arquivo.
-- `stemsProntosParaPreview` refaz a conta de `precisaDosPesos` (`EstudioStore.swift:258-262`), que é `private`: com `opcoes.separador == .stemsProntos`, os stems do projeto; senão, `caches.buscarStems(chave:pastaDoProjeto:)` diferente de `nil`.
+- `enfileirarDoEditor` recebe as opções montadas por `OpcoesDoEditor` (RemixCore, com teste) e põe `separacao = PadroesDaSeparacao.opcoes()`, que mora no app (`EstudioStore.swift:546`), como o `enfileirar` de hoje (`EstudioStore.swift:273`). Depois chama `fila.enfileirar(.renderizar, projeto:, opcoes:)`. Ela não chama `salvarOpcoes`, então o `projeto.json` guarda as opções do usuário, e não as do job. Ela recusa com `ErroDoEditor` quando os stems não estão prontos, para um clique de preview nunca começar uma separação.
+- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:390-399`), com outra origem e o perfil: `EditorDoPlano.verificar` com a análise e os stems, e então a chamada longa `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, planejador: "edicao", transporte: nil, modelo: nil, skills: [], perfil: opcoes.perfil.nome, flagsEfetivas: flags, em: id)`, com `flags` calculadas como o pipeline faz (`Pipeline.swift:127`), e `recarregar()`. A chamada curta gravaria v1 (F23). Sem análise, ela recusa com "Analise a música (Só analisar)". Depois de gravar, apaga o rascunho.
+- `rascunhoDoProjeto`, `gravarRascunho` e `apagarRascunho` usam `pastaDoProjeto` (`EstudioStore.swift:73`) e o `RascunhoDoEditor` do RemixCore, que lê e grava o arquivo.
+- `stemsProntosParaPreview` refaz a conta de `precisaDosPesos` (`EstudioStore.swift:261-265`), que é `private`: com `opcoes.separador == .stemsProntos`, os stems do projeto; senão, `caches.buscarStems(chave:pastaDoProjeto:)` diferente de `nil`.
 
 ## Layout
 
@@ -353,7 +353,7 @@ Controles:
 | `bpm` | campo numérico | `razaoDoBPM` vezes o BPM da análise; aviso fora de `razaoConfortavelDoBPM` |
 | `kit` | segmentado | `LimitesDoPlano.kits` |
 | `transpor_semitons` | stepper | `transposicaoMaxima` |
-| `swing` | slider de 0 a 0,4, passo 0,05 | o limite de `validar` (`Validacao.swift:70-71`) |
+| `swing` | slider de 0 a 0,4, passo 0,05 | o limite de `validar` (`Validacao.swift:82-83`) |
 
 O teste dos limites é uma propriedade com `validarPlano` (R1-M9): para cada campo numérico, o valor na borda do controle passa, e o valor logo fora reprova.
 

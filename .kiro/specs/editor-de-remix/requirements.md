@@ -12,7 +12,7 @@ Fontes desta spec:
 2. A revisão do plano R0 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r0-revisao-do-plano.md`), citada pelos códigos dela (B1 a B3, I1 a I9, M1 a M9).
 3. A revisão da spec R1 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r1-revisao-da-spec.md`), citada como R1-B1 a R1-M18, e a conferência R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2-conferencia-da-spec.md`), citada como R2-B1 a R2-M6, com as decisões do condutor sobre elas (2026-12-01, 15:47 e 16:25). O `design.md` abre com as tabelas "Respostas à R1" e "Respostas à R2".
 4. O inventário de capacidades da spec `app-nativo-macos` (`.kiro/specs/app-nativo-macos/design.md:1320-1364`).
-5. O código do `main` em `77e8094` (2026-12-01), conferido no worktree `ui/editor-nivel-a`.
+5. O código do `main` em `253f543` (2026-12-01; rebase da task 1 às 19:27, com as citações de linha refeitas), conferido no worktree `ui/editor-nivel-a`.
 
 Convenções deste documento:
 
@@ -29,7 +29,7 @@ Convenções deste documento:
 - **Editor**: o conjunto novo de views em `Sources/RemixStudio/Editor/` e de tipos puros em `Sources/RemixCore/Editor/`.
 - **Área de Trabalho**: o layout novo do projeto aberto, no lugar do `ProjetoView` de duas colunas (`Views/Shell/JanelaPrincipalView.swift:103-138`).
 - **Painéis de Hoje**: `FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, `AnaliseView`, `CriticaView`, `DiagnosticoView`, `PlanoView`, `PlayerView` e `ProgressoView`, usados sem edição.
-- **Texto do Plano**: `EstudioStore.textoDoPlano` (`EstudioStore.swift:35`), o mesmo texto que o `PlanoView` mostra no `TextEditor` (`Views/Plano/PlanoView.swift:16`).
+- **Texto do Plano**: `EstudioStore.textoDoPlano` (`EstudioStore.swift:37`), o mesmo texto que o `PlanoView` mostra no `TextEditor` (`Views/Plano/PlanoView.swift:16`).
 - **Forma Canônica**: a saída de `EscritorJSON.escrever(_, indentacao: 2)` (`Sources/RemixCore/Utils/EscritorJSON.swift:1-6`), que é o `json.dumps(valor, ensure_ascii=False, indent=2)` do Python, com a ordem das chaves.
 - **Versão Atual**: a versão do plano que o projeto marca como atual (`projeto.versaoAtual`), lida pelo repositório.
 - **Edições Não Salvas**: o estado em que a Forma Canônica do Texto do Plano difere da Forma Canônica da Versão Atual.
@@ -37,7 +37,7 @@ Convenções deste documento:
 - **Timeline do Arranjo**: a régua, os blocos das seções e as faixas por bus, no centro da Área de Trabalho.
 - **Bloco de Seção**: o retângulo de uma seção do plano na timeline.
 - **Faixa de Bus**: uma linha da timeline para um dos buses do render: `bateria`, `baixo`, `harmonia`, `chops`, `sintes`, `vocal` e `fx` (`Sources/RemixCore/State/Pipeline.swift:50`).
-- **Render de Referência**: o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco (`RenderDoProjeto`, `Sources/RemixCore/Models/Projeto.swift:219-230`).
+- **Render de Referência**: o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco (`RenderDoProjeto`, `Sources/RemixCore/Models/Projeto.swift:217-229`).
 - **Preview**: um render do Editor com `secoes` igual ao índice de uma seção (a partir de 1).
 - **Job do Editor**: um job da `FilaDeJobs` que o Editor criou: um Preview ou um render completo com stems.
 - **Grade de Passos**: a grade de kick, clap, hat e perc da seção escolhida.
@@ -65,7 +65,7 @@ _Deriva de: E1, E11; I4, I9; R1-M4, R1-M12, R1-B1; `Views/Shell/JanelaPrincipalV
 6. THE Inspector e o painel de baixo SHALL poder ser escondidos e mostrados; THE App SHALL guardar na cena só qual painel está aberto, e não o tamanho das divisórias.
 7. WHEN o usuário arrasta um arquivo para a janela, THE App SHALL abrir a música como hoje (`JanelaPrincipalView.swift:132-136`).
 8. WHILE nenhum projeto está aberto, THE App SHALL mostrar a tela vazia de hoje, com "Novo projeto" e "Música de teste".
-9. THE barra de status SHALL mostrar o job que roda na `FilaDeJobs` (`FilaDeJobs.atual`, `Sources/RemixCore/State/FilaDeJobs.swift:153`), de qualquer origem, com etapa e porcentagem, o Preview pendente quando houver, "edições não salvas" quando houver, o Render de Referência e o resultado da validação do Texto do Plano.
+9. THE barra de status SHALL mostrar o job que roda na `FilaDeJobs` (`FilaDeJobs.atual`, `Sources/RemixCore/State/FilaDeJobs.swift:157`), de qualquer origem, com etapa e porcentagem, o Preview pendente quando houver, "edições não salvas" quando houver, o Render de Referência e o resultado da validação do Texto do Plano.
 10. THE botão Cancelar da barra de status SHALL aparecer só para o job do Estúdio (`EstudioStore.cancelar`) ou para um Job do Editor.
 11. THE abas Player, Crítica e Diagnóstico SHALL dizer de que render são (o `job` e se é completo ou preview), e a timeline SHALL dizer qual é o Render de Referência, porque podem ser renders diferentes.
 
@@ -73,7 +73,7 @@ _Deriva de: E1, E11; I4, I9; R1-M4, R1-M12, R1-B1; `Views/Shell/JanelaPrincipalV
 
 **User Story:** Como usuário, quero ver o arranjo como blocos ao longo dos compassos, com régua, cabeça de leitura, seleção e zoom, para achar e escolher a seção que vou editar.
 
-_Deriva de: E2; I6, M6, M8; R1-M3; `Views/Plano/PlanoView.swift:106-133`; `EstudioStore.swift:406-409`; `Sources/RemixMotor/render/mix.cpp:236-243`._
+_Deriva de: E2; I6, M6, M8; R1-M3; `Views/Plano/PlanoView.swift:106-133`; `EstudioStore.swift:412-415`; `Sources/RemixMotor/render/mix.cpp:236-243`._
 
 #### Acceptance Criteria
 
@@ -93,11 +93,11 @@ _Deriva de: E2; I6, M6, M8; R1-M3; `Views/Plano/PlanoView.swift:106-133`; `Estud
 
 **User Story:** Como usuário, quero uma faixa por bus que soa no render, para ver em que seções cada parte toca.
 
-_Deriva de: E2; M5; R1-M1, R1-M2; `Sources/RemixMotor/metricas/v2/render.cpp:634-638`; `Sources/RemixMotor/render/renderizador.cpp:519-575`; `Sources/RemixMotor/render/programacao_render.cpp:55-73`; `Sources/RemixMotor/render/mix.cpp:236-262`; `Pipeline.swift:361-368`._
+_Deriva de: E2; M5; R1-M1, R1-M2; `Sources/RemixMotor/metricas/v2/render.cpp:634-638`; `Sources/RemixMotor/render/renderizador.cpp:519-575`; `Sources/RemixMotor/render/programacao_render.cpp:55-73`; `Sources/RemixMotor/render/mix.cpp:236-262`; `Pipeline.swift:414-422`._
 
 #### Acceptance Criteria
 
-1. THE Editor SHALL usar como Render de Referência o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco. Ao contrário do preparo do A/B (`Pipeline.swift:361-368`), o perfil não importa.
+1. THE Editor SHALL usar como Render de Referência o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco. Ao contrário do preparo do A/B (`Pipeline.swift:414-422`), o perfil não importa.
 2. WHERE o Render de Referência tem `metricas-v2.json`, THE Timeline do Arranjo SHALL mostrar uma Faixa de Bus para cada bus que aparece em `lufs_por_bus`, na ordem `bateria`, `baixo`, `harmonia`, `chops`, `sintes`, `vocal`, `fx`.
 3. THE Faixa de Bus SHALL mostrar o LUFS do bus em cada seção e SHALL mostrar como silêncio o `null` e todo valor abaixo de -45 LUFS (quase silêncio, R1-M2).
 4. IF o projeto não tem Render de Referência, ou ele não tem `metricas-v2.json`, ou as seções do `metricas-v2.json` (nome e compassos, na ordem) não batem com as do Texto do Plano, THEN THE Timeline do Arranjo SHALL estimar as faixas pelo plano, com traço e legenda diferentes das faixas medidas.
@@ -109,7 +109,7 @@ _Deriva de: E2; M5; R1-M1, R1-M2; `Sources/RemixMotor/metricas/v2/render.cpp:634
 
 **User Story:** Como usuário, quero clicar nos passos de kick, clap, hat e perc da seção, para mudar a batida sem escrever JSON.
 
-_Deriva de: E3; I1, M7; R1-M15; `Sources/RemixCore/Recursos/Prompts/schema_plano.json:138-156`; `Sources/RemixCore/Planejamento/Validacao.swift:233, 307-314`; `Sources/RemixMotor/render/grade.cpp:19-25`; `Sources/RemixMotor/render/renderizador.cpp:221`; `RemixStudioApp.swift:32`._
+_Deriva de: E3; I1, M7; R1-M15; `Sources/RemixCore/Recursos/Prompts/schema_plano.json:138-156`; `Sources/RemixCore/Planejamento/Validacao.swift:251, 325-332`; `Sources/RemixMotor/render/grade.cpp:19-25`; `Sources/RemixMotor/render/renderizador.cpp:221`; `RemixStudioApp.swift:32`._
 
 #### Acceptance Criteria
 
@@ -129,7 +129,7 @@ _Deriva de: E3; I1, M7; R1-M15; `Sources/RemixCore/Recursos/Prompts/schema_plano
 
 **User Story:** Como usuário, quero editar num painel os campos do formato do plano, na seção e no plano inteiro, dentro dos limites da validação, para ajustar o arranjo sem errar o JSON.
 
-_Deriva de: E4; I2; R1-M9, R1-M16; `Validacao.swift:18-33, 56-110, 112-239`; `schema_plano.json`; `Sources/RemixCore/Models/JSONValor.swift:21-35`._
+_Deriva de: E4; I2; R1-M9, R1-M16; `Validacao.swift:18-33, 65-122, 124-257`; `schema_plano.json`; `Sources/RemixCore/Models/JSONValor.swift:21-35`._
 
 #### Acceptance Criteria
 
@@ -142,7 +142,7 @@ _Deriva de: E4; I2; R1-M9, R1-M16; `Validacao.swift:18-33, 56-110, 112-239`; `sc
 7. THE Editor SHALL manter o tipo JSON do valor que existia (inteiro continua inteiro quando o valor novo é inteiro); para um campo que falta, SHALL usar o tipo do schema (`transpor_semitons` e `loop_compassos` inteiros; `swing` e `baixo.volume` reais).
 8. WHEN o usuário liga um efeito, THE Editor SHALL pô-lo no fim de `fx`; WHEN desliga, SHALL tirá-lo; a ordem dos outros SHALL ficar.
 9. WHILE `vocal` não é `loop`, THE controle `loop_compassos` SHALL ficar desligado e mostrar o valor guardado, se houver.
-10. IF o projeto não tem `drums` entre os stems, THEN THE controle `bateria_original` SHALL ficar desligado com o motivo; IF não tem `harmonia`, `other` nem `instrumental`, THEN o mesmo vale para `harmonia_original` (`Validacao.swift:141-147`).
+10. IF o projeto não tem `drums` entre os stems, THEN THE controle `bateria_original` SHALL ficar desligado com o motivo; IF não tem `harmonia`, `other` nem `instrumental`, THEN o mesmo vale para `harmonia_original` (`Validacao.swift:153-159`).
 11. WHILE o projeto não tem análise, THE controles que dependem dela (`fonte` e os limites de `bpm`) SHALL ficar só para leitura, com "Analise a música (Só analisar)".
 12. THE sliders SHALL gravar ao soltar, e os campos de texto ao apertar Return ou ao perder o foco, uma edição por gesto.
 13. WHEN o Texto do Plano muda, THE Inspector SHALL mostrar os erros e os avisos de `validarPlano` para a análise e os stems do projeto.
@@ -152,7 +152,7 @@ _Deriva de: E4; I2; R1-M9, R1-M16; `Validacao.swift:18-33, 56-110, 112-239`; `sc
 
 **User Story:** Como usuário, quero que editar um passo ou um campo mude só aquele valor no plano, para não perder campos que o app ainda não conhece.
 
-_Deriva de: E5; I2; R1-B1; `Sources/RemixCore/Models/Plano.swift:85-90, 230-261`; `JSONValor.swift:1-35`; `EscritorJSON.swift`; `Sources/RemixCore/State/Estudio.swift:50-61`._
+_Deriva de: E5; I2; R1-B1; `Sources/RemixCore/Models/Plano.swift:106-114, 262-298`; `JSONValor.swift:1-35`; `EscritorJSON.swift`; `Sources/RemixCore/State/Estudio.swift:50-61`._
 
 #### Acceptance Criteria
 
@@ -168,7 +168,7 @@ _Deriva de: E5; I2; R1-B1; `Sources/RemixCore/Models/Plano.swift:85-90, 230-261`
 
 **User Story:** Como usuário, quero ouvir só a seção que editei, com um botão e um atalho, para conferir a mudança em segundos sem esperar o remix inteiro.
 
-_Deriva de: E6; B3, I6, P3; R1-I4, R1-M10, R1-M18; R2-M4; `FilaDeJobs.swift:29-59, 156-178`; `Pipeline.swift:124, 146-151, 171-209, 220-228, 238, 282-312`; `EstudioStore.swift:264-316`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:201-238`; `Sources/RemixMotor/render/master.cpp:62`._
+_Deriva de: E6; B3, I6, P3; R1-I4, R1-M10, R1-M18; R2-M4; `FilaDeJobs.swift:29-61, 160-182`; `Pipeline.swift:127, 149-154, 174-212, 223-231, 241, 330-364`; `EstudioStore.swift:267-320`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:201-238`; `Sources/RemixMotor/render/master.cpp:62`._
 
 #### Acceptance Criteria
 
@@ -183,7 +183,7 @@ _Deriva de: E6; B3, I6, P3; R1-I4, R1-M10, R1-M18; R2-M4; `FilaDeJobs.swift:29-5
 9. THE Editor SHALL avisar que o Preview é masterizado sozinho: o alvo de LUFS do master e os ganhos relativos de harmonia, chops e sintes olham só a seção (`master.cpp:62`; `renderizador.cpp:528, 535, 542`), então ela pode soar diferente dentro do remix.
 10. WHEN o Preview termina bem, THE Editor SHALL trocar o transporte para a fonte Preview e tocar desde o começo da seção, num player próprio do Editor (um `PlayerDoEstudio` só dele até a task 7, e o Mixer de Escuta depois); a Timeline do Arranjo SHALL continuar mostrando o Render de Referência.
 11. WHILE a fonte é Preview, THE cabeça de leitura SHALL andar dentro do Bloco de Seção, posta pelos marcos do `render.json` do Preview e pelo começo da seção no arranjo.
-12. THE Job do Editor SHALL NOT passar pelo `concluir` do Estúdio (`EstudioStore.swift:292-316`): ele não troca o Texto do Plano nem o render aberto pelo Estúdio.
+12. THE Job do Editor SHALL NOT passar pelo `concluir` do Estúdio (`EstudioStore.swift:295-320`): ele não troca o Texto do Plano nem o render aberto pelo Estúdio.
 13. WHEN um Job do Editor termina, THE Editor SHALL recarregar o projeto (`EstudioStore.recarregar`) para o histórico de versões e a lista de renders ficarem em dia.
 14. IF `OpcoesDoJob` ganha um campo novo, THEN um teste SHALL reprovar até o campo ter uma decisão escrita nas opções do Job do Editor (copiar ou trocar), com uma mensagem que diz o que fazer.
 
@@ -191,7 +191,7 @@ _Deriva de: E6; B3, I6, P3; R1-I4, R1-M10, R1-M18; R2-M4; `FilaDeJobs.swift:29-5
 
 **User Story:** Como usuário, quero ouvir cada bus sozinho ou sem ele, ao vivo, e trocar para o master no mesmo ponto, para entender o que cada parte faz na seção.
 
-_Deriva de: E7; B1, M4, M9, P1; R1-M13; `Pipeline.swift:238, 293-298`; `renderizador.cpp:557-569`; `master.cpp:35, 43-44, 62-77`; `mix.cpp:236-243, 270-275`; `Sources/RemixCore/Audio/Player.swift:31-75`._
+_Deriva de: E7; B1, M4, M9, P1; R1-M13; `Pipeline.swift:241, 341-346`; `renderizador.cpp:557-569`; `master.cpp:35, 43-44, 62-77`; `mix.cpp:236-243, 270-275`; `Sources/RemixCore/Audio/Player.swift:31-75`._
 
 #### Acceptance Criteria
 
@@ -256,7 +256,7 @@ _Deriva de: E9; M2; R1-M5; `PlanoView.swift:106-133`._
 
 **User Story:** Como usuário, quero apagar os previews e os stems que o editor criou, para não encher o disco.
 
-_Deriva de: E10; M3, P2; R1-I3, R1-M11; `Pipeline.swift:282-312`._
+_Deriva de: E10; M3, P2; R1-I3, R1-M11; `Pipeline.swift:330-364`._
 
 #### Acceptance Criteria
 
@@ -320,19 +320,19 @@ _Deriva de: I3, P4; `Package.swift:60-69`; `Estudio.swift:3`._
 
 **User Story:** Como usuário, quero salvar a versão quando eu quiser e nunca perder uma edição sem aviso, mesmo quando um job, um "Usar esta", um "Importar", a troca de projeto ou o fim do app trocam o plano.
 
-_Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.swift:70, 102, 239-248, 300, 384-403`; `Pipeline.swift:124, 175, 205-208`; `RepositorioDeProjetos.swift:28-31, 201-238`; `Views/Shell/Comandos.swift:12-18, 61`._
+_Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.swift:72, 105, 242-251, 303, 390-409`; `Pipeline.swift:127, 178, 208-211`; `RepositorioDeProjetos.swift:28-31, 201-238`; `Views/Shell/Comandos.swift:12-18, 61`._
 
 #### Acceptance Criteria
 
 1. WHILE há Edições Não Salvas, THE barra de status SHALL mostrar "edições não salvas".
-2. WHEN o usuário escolhe "Salvar versão" (⌘S, no menu Editor e na barra de status), THE Editor SHALL validar o Texto do Plano com `EditorDoPlano.verificar` e, aprovado, gravar uma versão `.edicao` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções do projeto e as flags efetivas dele, como o pipeline faz (`Pipeline.swift:124, 205-208`), e não pela curta, que grava v1 (`RepositorioDeProjetos.swift:28-31`); a versão salva SHALL virar a Versão Atual.
+2. WHEN o usuário escolhe "Salvar versão" (⌘S, no menu Editor e na barra de status), THE Editor SHALL validar o Texto do Plano com `EditorDoPlano.verificar` e, aprovado, gravar uma versão `.edicao` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções do projeto e as flags efetivas dele, como o pipeline faz (`Pipeline.swift:127, 208-211`), e não pela curta, que grava v1 (`RepositorioDeProjetos.swift:28-31`); a versão salva SHALL virar a Versão Atual.
 3. IF o Texto do Plano não passa na validação, THEN "Salvar versão" SHALL NOT gravar nada e SHALL mostrar os erros.
 4. THE Editor SHALL NOT salvar sozinho a cada edição; "Ouvir seção" continua gravando a versão dele, como diz o Requisito 7.8.
 5. WHILE um job do Estúdio está na fila ou roda (`EstudioStore.ocupado`), THE Grade de Passos e o Inspector SHALL ficar só para leitura, com o motivo na tela ("o estúdio está rodando um job").
 6. WHILE há Edições Não Salvas, THE Editor SHALL gravar a Cópia das Edições em `editor/rascunho.json`, dentro da pasta do projeto, a cada mudança do Texto do Plano, venha ela da grade, do inspector ou da digitação no JSON (avançado).
 7. WHEN o Texto do Plano é trocado por fora do Editor (o fim de um job do Estúdio, "Usar esta", "Importar plano JSON…") e o rascunho difere do texto novo, THE Editor SHALL oferecer "Restaurar edições" e "Descartar" na barra de status e no menu Editor.
 8. WHEN o usuário escolhe "Restaurar edições", THE Editor SHALL pôr de volta o texto do rascunho como um passo da Pilha do Editor; "Descartar" SHALL apagar o rascunho.
-9. WHEN o usuário aperta "Renderizar" (⇧⌘R) com Edições Não Salvas, THE render SHALL usar a Versão Atual, como hoje (`Pipeline.swift:175`), e as edições SHALL ficar no rascunho, para nada se perder.
+9. WHEN o usuário aperta "Renderizar" (⇧⌘R) com Edições Não Salvas, THE render SHALL usar a Versão Atual, como hoje (`Pipeline.swift:178`), e as edições SHALL ficar no rascunho, para nada se perder.
 10. THE mecanismo SHALL usar só arquivos dos donos desta linha; IF ele precisar de outro arquivo (por exemplo `Comandos.swift` ou `EstudioStore.swift`), THEN a spec diz a linha e o motivo, e a task para com `question`.
 11. WHEN "Salvar versão" grava, THE Editor SHALL apagar o rascunho; WHEN o próprio Editor deixa o texto igual à Versão Atual (desfazer tudo, um Preview que gravou a versão), THE Editor SHALL apagar o rascunho também.
 12. WHEN o projeto abre (também depois de trocar de projeto ou de reabrir o app) e o rascunho existe e difere do Texto do Plano, THE Editor SHALL oferecer "Restaurar edições"; IF o rascunho é igual ao texto, THEN o Editor SHALL apagá-lo sem perguntar.
