@@ -640,40 +640,49 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Trocar a fixture `remixer/web_ui.html` de `Tests/RemixCoreTests/EstudioTests.swift` por cópia em `.stems/referencias/` e fazer o teste falhar se ela faltar (B3 da revisão do fecho da R5)
       - Feito em 2026-12-01 (R6a): cópia em `.stems/referencias/gui/web_ui.html` com o SHA-256 no `manifesto.json` da pasta; o teste `chipsDaGUI` lê só dela e reprova sem a cópia ou com outro hash. Num clone sem `.stems/referencias/`, não roda, como as outras suítes de referências locais
     - _Requirements: 50.2_
-  - [~] 27.2 Conferência do critério para apagar o Python
+  - [x] 27.2 Conferência do critério para apagar o Python
     - Conferir os checkpoints 3, 8, 12, 17, 20, 24 e 26, a tabela de 27.1, as referências locais em `.stems/referencias/` e os pesos com hash, a tag `python-referencia` no commit com o Python e as fixtures, as sessões ABX aprovadas (16.5, 19.11 e 25.9) e a linha de base de qualidade em `.stems/referencias/qualidade/`
     - Conferir também as cópias dos planos sem "sirene" e dos renders do Python deles (`plano_sem_sirene.json` e `python_sem_sirene.wav` de "Guess" e de "Hot & Sexy", da 25.8) em `.stems/referencias/qualidade/sem-sirene-2026-11-29/`, com o `manifesto.json` de SHA-256, e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`; depois da Fase 7, esses renders não podem ser refeitos
     - Relatar ao usuário o que falta; nenhuma remoção começa com item pendente
+    - Feito em 2026-12-01 (Fase 7, só leitura): checkpoints 3, 8, 12, 17, 20 e 24 `[x]`; a tabela da 27.1 tem os mesmos 67 nomes dos `def test_`; os 308 arquivos dos 6 manifestos de `.stems/referencias/` e os dois pesos (`Modelos/` e `.stems/referencias/pesos/`, `72b17c42…`, o hash fixado) conferem pelo SHA-256; a tag `python-referencia` aponta para `456e01b`, com `remixer/`, `tests/`, `scripts/captura/`, `Tests/Referencias/` e o `uv.lock` (só neste clone: o `origin` não tem tags); ABX da 16.5 e da 19.11 aprovados; os 4 arquivos sem sirene e a linha de base conferem; 11 sessões em `AB/`. Pendentes quando a remoção começou: 25.9 e 26 (as sessões de Guess `68CB9DFE` e `70DED7C5`, sem resposta), 27.3 e 27.4. O usuário autorizou remover o Python por completo mesmo assim (2026-12-01). Detalhes em `.kiro/reports/fase7-relatorio.md`
     - _Requirements: 50.2_
   - [~] 27.3 **Parada para o usuário:** conferência do inventário de capacidades
     - O usuário confere no app cada linha do inventário do Componente 7 e diz quais funcionam; o agente registra a resposta e trata o que falhar antes da remoção
+    - Pendente (2026-12-01): é do usuário e espera a integração da UI do editor; a remoção do Python seguiu antes, com a autorização dele
     - _Requirements: 50.2_
   - [~] 27.4 **Parada para o usuário:** cópia de segurança
     - O usuário confirma que `.stems/referencias/` e os pesos ggml (baixados e gerados) têm cópia de segurança, por exemplo no Time Machine
     - A cópia inclui `.stems/referencias/qualidade/sem-sirene-2026-11-29/` (planos sem "sirene" e renders do Python deles) e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`
+    - Pulada pelo usuário em 2026-12-01: sem cópia. O que saiu do git volta pelos commits da Fase 7 (`.kiro/reports/fase7-relatorio.md`, "Como desfazer"); `.stems/`, os pesos e `AB/` não foram tocados
     - _Requirements: 50.2_
 
-- [ ] 28. Fase 7 · Remover o Python
-  - [~] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
+- [x] 28. Fase 7 · Remover o Python
+  - [x] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
     - O agente lista o que será apagado, pede confirmação de cada pasta e só apaga depois do sim
     - Antes da remoção: a cópia de `scripts/captura/copiar_entradas_da_triagem.py` fica em `.stems/referencias/qualidade/entradas-2026-11-30/`, com o SHA-256 no `manifesto.json` da pasta, e o `EntradasDaTriagemTests` reprova sem ela (B7 da revisão do fecho da R5, feito em 2026-12-01 na R6a)
+    - Feito em 2026-12-01: o usuário autorizou remover o Python por completo, direto, por pasta, com `git rm` e um commit local por pasta, sem cópia. Antes de cada pasta, o grep não achou uso de Python nem da pasta em `macos/` (`.build/tmp/fase7/prova-*.log`), e o `swift build` e os testes da área passaram. Commits `49af07c` (`remixer/`, 20 arquivos), `f514199` (`scripts/`, 22) e `9591767` (`tests/`, 7). Antes, `e0c0ac7` tirou de uma mensagem de teste o pedido de rodar `scripts/captura/copiar_entradas_da_triagem.py`
     - _Requirements: 50.3_
-  - [~] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
+  - [x] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
     - Mesma regra: lista, confirmação de cada item e só então a remoção
+    - Feito em 2026-12-01: commit `31f7a11` (os 3 arquivos); `remix_llm.egg-info/` (não rastreado, 6 arquivos) foi para o Lixo
     - _Requirements: 50.3_
-  - [~] 28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`
+  - [x] 28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`
     - Mesma regra; `.stems/`, `exemplos/` e `.env` ficam fora da remoção
+    - Feito em 2026-12-01: os 27.010 arquivos e links não rastreados (`.venv/` com 1,2 GB, os dois caches, os 5 `__pycache__/` e dois `.DS_Store` das pastas que saíram), listados antes no relatório, foram para `~/.Trash/remix-llm-python-2026-12-01/`, sem `rm -rf`; as pastas vazias saíram com `rmdir`
     - _Requirements: 50.3, 50.4_
-  - [~] 28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`
+  - [x] 28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`
     - O agente mostra o diff, mantém as regras de `.stems/`, de áudio, de segredos e do SwiftPM e só grava depois da confirmação
+    - Feito em 2026-12-01: commit `cda4b33`, com o diff no relatório; ficaram as regras de `.stems/`, de áudio e modelos, de segredos e do SwiftPM, conferidas com `git check-ignore`
     - _Requirements: 50.3_
-  - [~] 28.5 README reescrito em pt-BR (`README.md`)
+  - [x] 28.5 README reescrito em pt-BR (`README.md`)
     - O app, como construir e rodar (`swift build`, `swift test` e `swift run RemixStudio` em `macos/RemixStudio`), onde ficam projetos, caches e pesos, a tag `python-referencia` para recriar o ambiente antigo pelo `uv.lock`, as licenças (Rubber Band GPL, código portado do pedalboard GPL-3.0 e do JUCE AGPLv3, resultado GPL) e o uso pessoal sem App Sandbox nem hardened runtime
+    - Feito em 2026-12-01: commit `cbe2edf`
     - _Requirements: 50.3, 54.1, 54.2_
 
-- [~] 29. Checkpoint da Fase 7
+- [x] 29. Checkpoint da Fase 7
   - `swift build` e `swift test` passam num clone limpo sem Python; nenhum arquivo do repositório depende de `remixer/` nem da `.venv`; `.stems/`, `exemplos/` e `.env` continuam intactos
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Fechado em 2026-12-01: `git clone` local do `cbe2edf` (1.332 arquivos rastreados, nenhum `.py`, sem `pyproject.toml`, `requirements.txt`, `uv.lock`, `.venv` nem `__pycache__`), com o `.stems/` do repositório por link para rodarem as mesmas suítes. `swift build` do zero em 35,5 s; `swift test --disable-sandbox` uma vez, das 14:47:00 às 15:00:20: motor com 233 testes em 59 suítes (575,0 s) e núcleo com 193 em 39 (206,0 s), 0 falhas, 17 pulados, todos das 6 suítes ligadas por variável. Em `macos/`, o grep não acha uso de Python, de `remixer/`, `scripts/`, `tests/` nem da `.venv`: sobram menções de procedência em comentários, títulos de teste e no manifesto. `.stems/` (337 arquivos), a pasta do app (167) e `exemplos/` (7) têm os mesmos SHA-256 de antes, e o `.env` o mesmo tamanho, data e inode. Seguem abertos 25.9 e 26 (Guess), 27.3 e 27.4 (`.kiro/reports/fase7-relatorio.md`)
   - _Requirements: 50.3, 50.4_
 
 ### Q1: métricas v2 e linha de base A/B
