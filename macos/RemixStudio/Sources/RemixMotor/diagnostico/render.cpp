@@ -1,4 +1,4 @@
-// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso).
+// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags).
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -10,6 +10,7 @@
 #include "diagnostico/registro.hpp"
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
+#include "render/flags/flags.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
 
@@ -301,6 +302,22 @@ void registrar_render(Registro &r) {
         const std::vector<double> anterior = p.value("anterior", std::vector<double>{});
         c.saida = {{"notas", resolverNotasCamada(analise, tom, secao.sintes.at(p.at("camada").get<std::size_t>()), secao, fonte,
                                                  p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
+    };
+
+    // flags::resolver com um catálogo sintético (tarefa 33.1), porque o catálogo do motor nasce vazio.
+    // {"opcoes": {"perfil"?, "flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta}]} -> {"perfil", "flags_efetivas", "avisos"}
+    r["resolver_flags"] = [](Contexto &c) {
+        flags::Catalogo catalogo;
+        for (const auto &item : c.parametros.at("catalogo")) {
+            flags::DefinicaoDeFlag definicao;
+            definicao.id = item.at("id").get<std::string>();
+            if (item.contains("ignorar")) {
+                definicao.motivoParaIgnorar = [motivo = item.at("ignorar").get<std::string>()](const flags::ContextoDasFlags &) { return motivo; };
+            }
+            catalogo.push_back(std::move(definicao));
+        }
+        const auto resolvidas = flags::resolver(c.parametros.value("opcoes", json::object()), catalogo, {});
+        c.saida = {{"perfil", resolvidas.perfil}, {"flags_efetivas", resolvidas.efetivas}, {"avisos", resolvidas.avisos}};
     };
 }
 

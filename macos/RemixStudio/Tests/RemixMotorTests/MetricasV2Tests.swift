@@ -256,7 +256,7 @@ struct MetricasV2Tests {
         #expect(medir(#"{"secoes": [{"nome": "a", "compassos": 1}]}"#) == (RM_ERRO_ENTRADA, "rm_medir_audio: 'secoes' precisa de 'grade'."))
         #expect(medir(#"{"grade": {"bpm": 0}}"#).0 == RM_ERRO_ENTRADA)
         #expect(medir(#"{"grade": {"bpm": 120}, "secoes": [{"nome": "a", "compassos": 0}]}"#).0 == RM_ERRO_ENTRADA)
-        #expect(VersaoDoMotor.abi == 3)
+        #expect(VersaoDoMotor.abi == 4)  // 3 desde a 30.3 (o Modelo 8 aqui); 4 desde a 33.1 (catálogo de flags e perfil no render.json)
     }
 }
 

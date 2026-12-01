@@ -1,11 +1,13 @@
 // rm_renderizar e o acesso ao resultado (tarefa 15.5): lê a análise, o plano e as opções, confere as invariantes mínimas e chama o
-// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`.
+// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`, mais o perfil, as flags
+// efetivas e os avisos delas (Modelo 7, tarefa 33.1).
 #include <cmath>
 #include <string>
 
 #include "comum/erros.hpp"
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
+#include "render/flags/flags.hpp"
 #include "render/renderizador.hpp"
 
 namespace {
@@ -17,7 +19,7 @@ constexpr int TAXA_DO_RENDER = 44100;
 
 struct OpcoesLidas {
     remix::OpcoesDoRender render;
-    bool temPerfil = false;
+    json pedido;  // o opcoes_render.json inteiro: "perfil" e "flags" só se resolvem com o plano e os stems (flags::resolver)
 };
 
 OpcoesLidas lerOpcoes(const char *texto) {
@@ -31,6 +33,7 @@ OpcoesLidas lerOpcoes(const char *texto) {
         }
     }
     if (!j.is_object()) throw ErroDeEntrada("opcoes_render.json precisa ser um objeto.");
+    lidas.pedido = j;
     try {
         if (j.contains("taxa") && j.at("taxa").get<int>() != TAXA_DO_RENDER) {
             throw ErroDeEntrada("O render só aceita a taxa de 44.100 Hz.");
@@ -49,10 +52,6 @@ OpcoesLidas lerOpcoes(const char *texto) {
             } else {
                 throw ErroDeEntrada("opcoes_render.json: 'metricas' aceita true, false ou \"v2\", não " + m.dump() + ".");
             }
-        }
-        if (j.contains("perfil")) {
-            lidas.temPerfil = true;
-            if (j.at("perfil").get<std::string>() != "v1") throw ErroDeEntrada("O perfil v2 do render ainda não existe.");
         }
         if (j.contains("limite_de_memoria_mb")) {
             lidas.render.limiteDeMemoriaBytes = j.at("limite_de_memoria_mb").get<std::uint64_t>() * 1024ULL * 1024ULL;
@@ -104,7 +103,10 @@ json paraJSON(const remix::ResultadoDoRender &r, const OpcoesLidas &opcoes) {
     json saida = {{"fim_musical", r.fimMusical}, {"lufs_alvo", r.lufsAlvo}, {"duracao_amostras", r.audio.amostras},
                   {"marcos", std::move(marcos)}, {"buses", r.nomesDosBuses}};
     if (opcoes.render.metricas) saida["metricas"] = remix::paraJSON(r.metricas);
-    if (opcoes.temPerfil) saida["flags_efetivas"] = json::array();
+    // Sempre presentes (Requisito 36.5): sem "perfil" no pedido, o render é o v1 e diz isso
+    saida["perfil"] = opcoes.render.flags.perfil;
+    saida["flags_efetivas"] = opcoes.render.flags.efetivas;
+    saida["avisos"] = opcoes.render.flags.avisos;
     return saida;
 }
 
@@ -117,7 +119,7 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (!motor || !render || !analise_json || !plano_json || !stems) throw ErroDeEntrada("rm_renderizar: argumento ausente.");
         const auto analise = remix::lerAnaliseJSON(analise_json);
         const auto plano = remix::lerPlanoJSON(plano_json);
-        const auto opcoes = lerOpcoes(opcoes_json);
+        auto opcoes = lerOpcoes(opcoes_json);
         conferirEntrada(analise, plano, *stems);
 
         remix::EntradaDoRender entrada;
@@ -126,6 +128,7 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (stems->bateria) entrada.stems.bateria = {stems->bateria->id, &stems->bateria->audio};
         if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
         for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
+        opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada});
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;
@@ -159,3 +162,11 @@ extern "C" const RMAudio *rm_render_bus(const RMRender *render, const char *nome
     return it == render->buses.end() ? nullptr : it->second.get();
 }
 extern "C" void rm_render_destruir(RMRender *render) noexcept { delete render; }
+
+extern "C" RMStatus rm_catalogo_de_flags(RMTexto **catalogo_json, RMTexto **erro) noexcept {
+    return remix::proteger(erro, [&] {
+        if (!catalogo_json) throw ErroDeEntrada("rm_catalogo_de_flags: argumento ausente.");
+        *catalogo_json = nullptr;  // se faltar memória no meio, a saída fica nula, como nas outras funções
+        *catalogo_json = new RMTexto(remix::flags::paraJSON(remix::flags::catalogo()).dump());
+    });
+}
