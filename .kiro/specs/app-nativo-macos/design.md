@@ -1687,8 +1687,10 @@ public struct FlagDoMotor: Codable, Sendable, Identifiable {
 }
 
 public struct Verificador: Sendable {
-    public func verificar(_ metricas: MetricasV2, plano: JSONValor, analise: Analise,
-                          detalhes: DetalhesDaAnalise, limiares: Limiares) -> RelatorioDoVerificador
+    // 33.6: o master entra como `SinalDoMaster` (tamanho e amostras finitas), o plano é o renderizado já decodificado, e sem detalhes da
+    // análise o portão do atraso da grade não roda; um limiar que falta no limiares.json é erro
+    public func verificar(_ metricas: MetricasV2, master: SinalDoMaster, plano: Plano, analise: Analise,
+                          detalhes: DetalhesDaAnalise?, limiares: Limiares) throws -> RelatorioDoVerificador
     public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise,
                         stems: Set<String>?) -> (plano: JSONValor, reparos: [ReparoAplicado])?
 }
@@ -2063,13 +2065,14 @@ Entrada de `FONTES.md` (uma por fonte):
 ```
 
 ```json
-{"aprovado": false,
- "portoes": [{"id": "V-BUILD-MAIS-ALTO", "tipo": "suave", "secoes": [3, 4], "valor": 1.04, "limiar": "V-BUILD-DROP-LU",
-              "reparo": "tirar sirene do build_1"}],
+{"aprovado": false, "divida": 0.13,
+ "portoes": [{"id": "V-BUILD-MAIS-ALTO", "tipo": "suave", "secoes": [3, 4], "valor": 1.04, "limiar": "L-BUILD-MAIOR-QUE-DROP-LU",
+              "valor_do_limiar": 0.92, "situacao": "reprovado"}],
  "rodadas_de_reparo": 1, "reparos_aplicados": [{"portao": "V-BUILD-MAIS-ALTO", "edicao": "/secoes/2/fx: -sirene"}]}
 ```
 
 **Validation Rules**: severidades do lint são `forte`, `aviso` e `sugestao`, e nenhuma bloqueia; `skill` aponta um título existente no `SKILL.md` citado; portões são `duro` ou `suave`; cada reparo cita a edição do plano em forma de caminho JSON.
+- Feito na 33.6: `situacao` é `reprovado` ou `aviso`. Um portão cujo limiar está "a validar" só avisa, não reprova o render nem entra na `divida` (B1 da revisão do fecho da R5); é o caso de todos os portões suaves até a escuta da 31.5. `limiar` é o id em `limiares.json` (os portões duros leem `L-TETO-DBFS`, `L-PICO-FOLGA-DB`, `L-TRUE-PEAK-MARGEM-DB` e `L-VOZ-MIN-LUFS`, do tipo `portao_duro`), e `valor_do_limiar` o número com que o portão comparou. A `divida` soma, nos portões suaves que reprovaram, a violação dividida pelo módulo do limiar. As seções contam de 1, como nas mensagens do validador. A sugestão de reparo por portão não entrou no relatório: os `reparos_aplicados` dizem o que mudou.
 
 ### Modelo 12: sessão A/B
 
@@ -2839,8 +2842,8 @@ public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise, pedido: 
 ### Função 14: `Verificador.verificar` e `Verificador.reparar`
 
 ```swift
-public func verificar(_ metricas: MetricasV2, plano: JSONValor, analise: Analise,
-                      detalhes: DetalhesDaAnalise, limiares: Limiares) -> RelatorioDoVerificador
+public func verificar(_ metricas: MetricasV2, master: SinalDoMaster, plano: Plano, analise: Analise,
+                      detalhes: DetalhesDaAnalise?, limiares: Limiares) throws -> RelatorioDoVerificador
 public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise,
                     stems: Set<String>?) -> (plano: JSONValor, reparos: [ReparoAplicado])?
 ```

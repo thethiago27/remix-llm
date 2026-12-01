@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "criado_em": "2026-11-30",
-  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5.",
+  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5: até lá, o verificador só avisa com eles e nunca reprova o render (B1 da revisão do fecho da R5); os do tipo 'portao_duro' são os do verificador que reprovam sempre (tarefa 33.6).",
   "limiares": [
     {
       "id": "L-VOZ-PAUSA-DB",
@@ -543,6 +543,42 @@
           "p90": 9.2
         }
       }
+    },
+    {
+      "id": "L-TETO-DBFS",
+      "tipo": "portao_duro",
+      "valor": -1.0,
+      "unidade": "dBFS (o teto do limiter do master)",
+      "status": "herdado do Python",
+      "origem": "o BrickwallLimiter do master com teto de -1 dBFS e true peak (render/master.cpp), porta do master do render.py; os 4 renders v1 da linha de base dão pico de -1,0000003 dBFS",
+      "data": "2026-12-01"
+    },
+    {
+      "id": "L-PICO-FOLGA-DB",
+      "tipo": "portao_duro",
+      "valor": 0.01,
+      "unidade": "dB acima de L-TETO-DBFS que o pico de amostra do master pode ter (o arredondamento do float)",
+      "status": "definição da Q2",
+      "origem": "tarefa 33.6 (portão duro do pico de amostra, Componente 12): folga para o arredondamento do float de 32 bits, muito abaixo de qualquer clipping audível",
+      "data": "2026-12-01"
+    },
+    {
+      "id": "L-TRUE-PEAK-MARGEM-DB",
+      "tipo": "portao_duro",
+      "valor": 1.0,
+      "unidade": "dB acima de L-TETO-DBFS que o true peak do master pode ter",
+      "status": "definição da Q2",
+      "origem": "tarefa 33.6 (portão duro do true peak, Componente 12): o teto mais 1 dB é 0 dBTP, o clipping da conversão; os 4 renders v1 da linha de base têm true peak de -0,86 a -0,76 dBTP (true peak 4x das métricas v2)",
+      "data": "2026-12-01"
+    },
+    {
+      "id": "L-VOZ-MIN-LUFS",
+      "tipo": "portao_duro",
+      "valor": -70.0,
+      "unidade": "LUFS do bus vocal na seção (abaixo disso, ou nulo, a seção sai sem voz)",
+      "status": "definição da Q2",
+      "origem": "tarefa 33.6 (portão duro da seção que pede voz e sai sem voz, Componente 12): o gate absoluto de -70 LKFS do BS.1770, o mesmo do LUFS das métricas v2; abaixo dele, a medição devolve nulo",
+      "data": "2026-12-01"
     }
   ]
 }

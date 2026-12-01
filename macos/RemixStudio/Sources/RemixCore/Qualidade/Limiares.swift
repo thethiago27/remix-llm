@@ -2,7 +2,8 @@ import Foundation
 
 // Tarefa 30.6, D28 e Requisito 45: todo número calibrável do motor, do lint e do verificador mora em `Recursos/Skills/limiares.json`, com origem e data.
 // Os do tipo "motor" são os que o C++ usa hoje (`comum/calibraveis.hpp`); um teste liga cada um ao valor que o motor devolve em `limiares_do_motor`.
-// Os do tipo "portao_suave" saem da distribuição medida nos renders v1 da linha de base e valem como "a validar" até a escuta da 31.5.
+// Os do tipo "portao_suave" saem da distribuição medida nos renders v1 da linha de base e valem como "a validar" até a escuta da 31.5; os do tipo
+// "portao_duro" são os do verificador que reprovam sempre (tarefa 33.6).
 
 public enum ErroDosLimiares: Error, Equatable, Sendable, LocalizedError {
     case ausente
@@ -17,7 +18,7 @@ public enum ErroDosLimiares: Error, Equatable, Sendable, LocalizedError {
 }
 
 public struct Limiares: Sendable, Equatable {
-    public enum Tipo: String, Sendable, Equatable { case motor, portaoSuave = "portao_suave" }
+    public enum Tipo: String, Sendable, Equatable { case motor, portaoSuave = "portao_suave", portaoDuro = "portao_duro" }
 
     public struct Entrada: Sendable, Equatable {
         public let id: String
@@ -70,9 +71,12 @@ public struct Limiares: Sendable, Equatable {
         self.entradas = entradas
     }
 
+    /// Onde fica o `limiares.json` do bundle (`Recursos/Skills/`).
+    public static var urlDoBundle: URL? { Bundle.module.url(forResource: "limiares", withExtension: "json", subdirectory: "Skills") }
+
     /// O `limiares.json` do bundle (`Recursos/Skills/`).
     public static func doBundle() throws -> Limiares {
-        guard let url = Bundle.module.url(forResource: "limiares", withExtension: "json", subdirectory: "Skills") else { throw ErroDosLimiares.ausente }
+        guard let url = urlDoBundle else { throw ErroDosLimiares.ausente }
         return try Limiares(json: try LeitorJSON.ler(String(contentsOf: url, encoding: .utf8)))
     }
 
@@ -86,4 +90,5 @@ public struct Limiares: Sendable, Equatable {
 
     public var doMotor: [Entrada] { entradas.filter { $0.tipo == .motor } }
     public var portoesSuaves: [Entrada] { entradas.filter { $0.tipo == .portaoSuave } }
+    public var portoesDuros: [Entrada] { entradas.filter { $0.tipo == .portaoDuro } }
 }
