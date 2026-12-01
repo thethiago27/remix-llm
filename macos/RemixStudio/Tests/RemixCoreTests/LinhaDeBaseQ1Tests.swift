@@ -199,7 +199,7 @@ struct LinhaDeBaseQ1Tests {
             let p = try await L.projeto(de: m)
             let etiqueta = m.temJob ? L.etiquetaDoPythonSemSirene : L.versaoDeEscuta(p, estilo: L.estiloDaBase)
             let numero = try #require(L.versao(p, etiqueta), "\(m.rotulo): sem a versão '\(etiqueta)' (rode o passo3Planos)")
-            let jaTem = p.renders.contains { $0.versaoDoPlano == numero && $0.perfil == "v1" && $0.secoes.isEmpty && $0.arquivos.contains("metricas-v2.json") }
+            let jaTem = p.renders.contains { $0.versaoDoPlano == numero && $0.perfil == "v2" && $0.flagsEfetivas.isEmpty && $0.secoes.isEmpty && $0.arquivos.contains("metricas-v2.json") }
             if !jaTem {
                 var opcoes = OpcoesDoJob()
                 opcoes.versaoDoPlano = numero
@@ -208,7 +208,7 @@ struct LinhaDeBaseQ1Tests {
                 print("Q1P2 \(m.rotulo): render v1 do plano \(numero) em \(Int(Date().timeIntervalSince(inicio))) s, \(r.render?.pasta ?? "?")")
             }
             let depois = try await L.repositorio.carregar(p.id)
-            let render = try #require(depois.renders.last { $0.versaoDoPlano == numero && $0.perfil == "v1" && $0.arquivos.contains("metricas-v2.json") })
+            let render = try #require(depois.renders.last { $0.versaoDoPlano == numero && $0.perfil == "v2" && $0.flagsEfetivas.isEmpty && $0.arquivos.contains("metricas-v2.json") })
             resumo[m.rotulo] = ["projeto": p.id.uuidString, "versao_do_plano": numero, "etiqueta": etiqueta, "render": render.pasta, "job": render.job]
         }
         try L.salvarResumo("renders-da-linha-de-base.json", resumo)

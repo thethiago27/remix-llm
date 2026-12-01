@@ -1,0 +1,212 @@
+{
+  "origem": "Impressões do render sem flags no commit 9c6096b (o último antes da 33.1), gravadas em 01/12/2026 às 16:56 (-04) pela R9 com um teste temporário, nunca comitado, num worktree desse commit: os casos da antiga Propriedade 27 (PerfilV1Tests): os 8 planos de teste da paridade e 6 planos sorteados (Sorteio 0x33_03), 2 também com stems mudos, todos os buses e \"metricas\": \"v2\". audio: SHA-256 de \"<canais>x<amostras>\" seguido dos floats de cada canal; render_json: SHA-256 do render.json sem \"perfil\", \"flags_efetivas\" e \"avisos\", lido pelo LeitorJSON e reescrito pelo EscritorJSON sem indentação; metricas_v2: SHA-256 do metricas-v2.json.",
+  "commit": "9c6096b",
+  "casos": {
+    "completo_house": {
+      "audio": {
+        "master": "bd8e592dce881069ad7cfdd80ac82c034d746097b82081760c4bf0eb3ca17145",
+        "baixo": "31979e89abe05ccff69da47d7da0828bdb3e9406cfa496ac5fff1a034e95221f",
+        "bateria": "ea0e3729ba24ad102e772241848c120d59887cfb1c69fc6f920aed10e685b9f0",
+        "chops": "7a7bbc0d287c0eb7eb0b7204a392a99b10656f6ceb8e514761df9086a459dedd",
+        "fx": "3359f9858c594117901cacf4459e2d5027c908ca0349ef6e2fe1ca34d93302df",
+        "harmonia": "788482e207c1498f3bd643a7d4b430b78eec00fc5bb4180cc1a6a023d7eaf00f",
+        "sintes": "dbcf794b8b1ebd2aba6857522455820d3fc8a5dbfc50aef21398d151d6cb24e4",
+        "vocal": "66dcc4dc5a33d021febe7bf45495d0235b219b910d032419e9f83ce3e9516fcd"
+      },
+      "render_json": "001c4f35c659415ca87f6a1e1bbed8aa1c3eb9d9aacd94a8b92982aca5aa9073",
+      "metricas_v2": "1bd2828b41f9cd1d0829dc8bc9b7b14f91a2177b67915bb9b9a0fd919fd8066d"
+    },
+    "completo_funk": {
+      "audio": {
+        "master": "9ce9d90f3440940f9321ba5532f23c284abbc4a8a5b48d6520a12b6ac1ce4e3d",
+        "baixo": "90538e46549fec45460dbe979ba97a774b1d46fd3a0c5d42cb8ff3dfd94c36dd",
+        "bateria": "329f64beb5fa4d213c1d2bdd02e4def71a3076b1bd3fa9afa9c23ba944286e69",
+        "chops": "078fcb3d9beb4eec4ca4ca5caedc1c60bb5446774e63cd156bcb9c2adeef8001",
+        "fx": "bb8615cbbd01166a9e02b6c62737e41c9c1c43ef5ad15dcaa5d014c27332fc46",
+        "harmonia": "6c33d9ac5a17e8d164675eadcf660d07a084c3f025a9305312e2392d4f3c1893",
+        "vocal": "c879c7e15dce3b7903605ca50d0522bcc0590f25ef650b0f1ae65e6fd14b3da9"
+      },
+      "render_json": "b5322bd5fcd57a14afb9c4c937340758ecf583fb31b1d4a3a50883fe5cf56a66",
+      "metricas_v2": "807bf68e47fce5437df5ab256bd7a6d5223acb74e0054b95afb5d82b5a44eb8b"
+    },
+    "regras_house": {
+      "audio": {
+        "master": "589c6a9463fd79b17805bec03a8971aaccdaca18b85ad2cb0a380ff726a0ce3d",
+        "baixo": "74e9bc9b1c962632de5b9e8971e149338466df88d44bdb1cb630a51e64ab2d04",
+        "bateria": "2904e64a01c2fb917a8345e270d6ea071ee10704674cc61fede9618c27591407",
+        "fx": "c8571d74ba6d05e48a73f4d4bb4e08138a54c4c18cd9b345bc64c03aa172393a",
+        "harmonia": "3e24336080c4ec231e77eb2ef4aca1696157875a2f8155410ee14a0030130274",
+        "vocal": "a4f7a158f41d04edaa3376eef82b5c2c36978b6e5660b1b9fd3b07d906e469cf"
+      },
+      "render_json": "7fa49c631da2459966c9fcb0b3b3ca5d7bd3eebaafd9d12613ebee18844eda1d",
+      "metricas_v2": "4904a87ac69ae75777aee34eef70d84224528ece580f603b7ab52e351bead3e6"
+    },
+    "regras_funk": {
+      "audio": {
+        "master": "def390e518e86852e0ec6c087c1097c8c73b11c426efe4686645277b0ea8988e",
+        "baixo": "9ca308fe97c893274a75743ac21d9bea36353e141a61e41600fe2c3608df9ac0",
+        "bateria": "225a3092f7c500f41e00d6ce87fdd4baa35203aa7e0b2d3ba5b96dcb75482a0d",
+        "fx": "ba1c9bcdee62892aaad52c1c453f1de38e0ec08a3f9563e32e0abf8cf967aad7",
+        "harmonia": "43890e07eed816fc7fd969bd3fcd44fd4c027c1f8416fb2988b50061c2a7b92f",
+        "vocal": "b0542ec6cc8267d0416c8c0a1b3b803cc59434318c35d68f40f9d4cd6c9937a3"
+      },
+      "render_json": "de0f6fb54cedf826ca02b5ae92c26e5e8a669dc6ef10e66e1a9a3a4bceb4c557",
+      "metricas_v2": "8c17cffbc85bfe4b90bfa91bccff52f2389d2aecb1322a6a77dbfb1d39fa07a8"
+    },
+    "regras_garage": {
+      "audio": {
+        "master": "1b63b2f6c4751dca69ab67c8066e21e8c244f0549773f9efb42d0516a44ae84e",
+        "baixo": "f5a9a79d1ab5ccf180ea521b126c5586db691ca4ee5075e5b1bd5208c00d93eb",
+        "bateria": "17d8cb5e568ace99cdf5ab6b1b979044d5bd085598a5e130c353efe657582e79",
+        "chops": "d514006466aff16346fde654f3fdec238a35e7264669faed91b8f643e25288af",
+        "fx": "091f57f4516bbd0eac573148bd9fe3a5d7b2edc7c7c41eada6cfcd47e0ef3c43",
+        "harmonia": "0dd20dc5c3ca0cbf7a32a661970f1ddab1f76eb42376b9abc75f7604f6dc230b",
+        "vocal": "704b4e0d192b0923abb3171e4e63ac788018c1257f9b5084b95f862ebf11f675"
+      },
+      "render_json": "f8c846a5b7ea67668d3465b9d12354f76666d5e888f736de356aedd34c5955d3",
+      "metricas_v2": "6cfeca9c1f17d839429a5d109fdefd6e6bd708da986d2b146558c19a486185c2"
+    },
+    "regras_big_room": {
+      "audio": {
+        "master": "f2f689086ed387b681ead356847e9925d3c72cc82f0e5754648be8831a0cb076",
+        "baixo": "f4370296148bfa29ba76b49c1269d13171edc4b2289bacee70a4e0d0890b1bdb",
+        "bateria": "c50415194e01803786492f7e54e208f2b18728cd043d168f0311f2bf774eda2c",
+        "fx": "6949d9ab248e91bcd921f98e02969d8b2a0e24bfa9e66d76f034b2be07ab490e",
+        "sintes": "60145590475af6576dd7938f8a37b47b304c135ffe37ea0889a0c77d20e806e9",
+        "vocal": "1ce293550d2f1e273841677e69b4b520d35c005709c6770f96b00091816b1b5c"
+      },
+      "render_json": "afb45c41d850e866e26569ede3e3afdb316e261feda77b81b9373b7d4f969d66",
+      "metricas_v2": "5d1fb75a355c2a6dc4eab86b3fe3c2a604543b95046a5703fdc02fb834d6c100"
+    },
+    "regras_brazilian_bass": {
+      "audio": {
+        "master": "d6e47de17d1b775a57ad55830cf37ca8c01e4232ef19f45046197ec5b4c636b6",
+        "baixo": "85eddc9bd4682c585ab451c507634b4151a36f281e254097a0f256732fb913bb",
+        "bateria": "6e7b3c922b3deb9be943762d8c5762b68276cb356a8d66624031b56229a14b42",
+        "chops": "9831147fd357f4ef0f57e6dfc8b7db6aa08dfa7dfbc6e85497abfc176ee9c879",
+        "fx": "6949d9ab248e91bcd921f98e02969d8b2a0e24bfa9e66d76f034b2be07ab490e",
+        "harmonia": "9c7e1026f2466067d5ef9a57bc40f81151ebd2f8593ebe46864d91c2c68e56d3",
+        "sintes": "a4c0fa53f659ba1759111b4c1888f505e7fee22f81e840f4d064959f42814e5a",
+        "vocal": "3ddaaeac5597ebb07aaa82c4eb1098feed46b6ac1d6488c2fe38e6ac438a17bc"
+      },
+      "render_json": "48f8c860a055051a40441cfa445e039f1dd3ba64a49e1228690299756831ed70",
+      "metricas_v2": "34bb64f859ccacdc63de4e4e91cc1cf8fd0a1517c697ca9b764bdb6695a4cc01"
+    },
+    "regras_piano_house": {
+      "audio": {
+        "master": "9f0210e1509d18a6f5629b690c799ef7ffbae94e56dadb557ec97cc4c03d0af5",
+        "baixo": "b0353f08d59a2ced4ef601d69f6c74d6a098eb77a0f958e17eb0504c3e404032",
+        "bateria": "b840141a5e393a08ad7b89bc9b95027c916f0e42294a7516a1dbf0c35e0c995b",
+        "fx": "3816fa8e20bd2f27dfa156bc1efaf9adf8a86622126da5f94632f0724a4eb068",
+        "sintes": "c6156231821300b124be00139fcced67eac49dec0e729034b72cd4f3d05b5c02",
+        "vocal": "5bba5d92da7b2394d9ac2e504c040d11742a28bc727c1595c595159254050946"
+      },
+      "render_json": "56137ad317d40caab7d8635ca7d9c8360c0fff43a48d1629d392afb6c5883b22",
+      "metricas_v2": "e4d7ddb741ba2d20f8b98efbb12eac643330658776bae6cb7f467d44095d16b2"
+    },
+    "plano sorteado 0 com stems reais": {
+      "audio": {
+        "master": "e7a088cfcf825d351f34d7364a17c430baf2909db695fd4b9cb7803eb1b26602",
+        "baixo": "bc1ca3f912971bcae88ff6b2cdcfe7d5a5824c64b0846b693757a1d4d616c060",
+        "bateria": "97af8f411cbca910b7bbaf97288c85a7dd2cfbba606c0be9b5b6e612e36ad306",
+        "fx": "636ac3c1b006ba8ff89a54b684b3971c518e41a42a60074b4d3bf65b61c9689a",
+        "harmonia": "aac0db288a1d395a2e2893fa738d2b0628dbfbe3ab182d7c7c0db740768e86ae",
+        "sintes": "ab115dcd8700cacdfb30969426f7b8077a666e77379e7b65d5260c677837eef3",
+        "vocal": "ae93ea63fa5660a3e4ed3f77de4039f68e907ab6b77dd2e56ccd36a5733892f8"
+      },
+      "render_json": "368ac89cc13a7f20a3519be4f459e556e5bb9f03c0cc01a39bfd16c9089777a7",
+      "metricas_v2": "dd03c1360c8b374f9e88304f9d9fb8913ad12d218325dc33df885d2cd697264f"
+    },
+    "plano sorteado 0 com stems mudos": {
+      "audio": {
+        "master": "4ceafc7ae6cfaae2702305137fd5232c66faad450309428a4072abda8dde7833",
+        "baixo": "bc1ca3f912971bcae88ff6b2cdcfe7d5a5824c64b0846b693757a1d4d616c060",
+        "bateria": "97af8f411cbca910b7bbaf97288c85a7dd2cfbba606c0be9b5b6e612e36ad306",
+        "fx": "ce1921cec6f632889b76748c6b79593ca60edc46ba37ec9ba42450c988dadaeb",
+        "sintes": "ab115dcd8700cacdfb30969426f7b8077a666e77379e7b65d5260c677837eef3"
+      },
+      "render_json": "a52cae33bb5d81e24bdb3142e316c7e9d9684b7af520f8d8cd35bfa122dc7021",
+      "metricas_v2": "fc4bf393c528f5b383d6c723aa278f15bbcc13b9fbc5bb71996140cd678d436e"
+    },
+    "plano sorteado 1 com stems reais": {
+      "audio": {
+        "master": "ca609f5b5d3dd192aae726241a39cf1babc6e090dc7a66969f0756ddb9a431ca",
+        "baixo": "5a652ca83df8f0a66b171a6ed873b0073dbff6440345119263686c05ed133c52",
+        "bateria": "4f69aaee8f7146a18a72b9f9c050cf2e9891eb76f342ff5195e630f09573d5d4",
+        "chops": "98b9d63d13ee1f98c7031fbf60fbfd8c1d5d9f4a474d4e554c8a690aaf538865",
+        "fx": "4f9e9e44a727a6bbedfd41bec9e316ccbe0d6c70a053c384919ca284c6fe506c",
+        "harmonia": "2802571e695f1c657ca84ff42605c67fa546951f85a7c972cfb53ffb19f5d82d",
+        "sintes": "2d8ce1f0268f476f3e781355ae998ba20947b91f23ae67a5e5285d15eabc4f9c",
+        "vocal": "2cdab9fccdd2b7040e40d1a20a648070b488f1920bb3590be06706b12e9001c3"
+      },
+      "render_json": "da9434590bfad569d50a3b2c39e3736ae76fe3a015624fbb816992ee7ecc4e07",
+      "metricas_v2": "d43101eff11ac265e74f9b0f570a81e5e531003c8938ee8de6d57af5db5edc64"
+    },
+    "plano sorteado 1 com stems mudos": {
+      "audio": {
+        "master": "7b0de76298e8f147c1376ed0cc827ff39c438ab53aa7396352f55ec108ee6c2b",
+        "baixo": "5a652ca83df8f0a66b171a6ed873b0073dbff6440345119263686c05ed133c52",
+        "bateria": "4f69aaee8f7146a18a72b9f9c050cf2e9891eb76f342ff5195e630f09573d5d4",
+        "fx": "3ea1a92e283b369603b44ea46f2530aa2417790641ef8c87d53b81b195b12ec6",
+        "sintes": "2d8ce1f0268f476f3e781355ae998ba20947b91f23ae67a5e5285d15eabc4f9c"
+      },
+      "render_json": "c74dcac4b609ff2770790aa90d1f96556c8f8b248c4364fedd5c3c6f7c5a4ace",
+      "metricas_v2": "2a6369e5ba619be94c81231ec6b6779d8a359078c52607bbc6fc06c1ecebc5d0"
+    },
+    "plano sorteado 2 com stems reais": {
+      "audio": {
+        "master": "8ee3d7961f3be2cd1d0611c1048d394afe75be4d0e2b73fc85f87168d25d4b67",
+        "baixo": "221b81906934f5023f2ded35205ec2732e1baa49296fcc71e4360d0ae59c4b94",
+        "bateria": "cd81e477c9fc975cd3fda876167c59a6ac21fcbf76c7f2229a543149d925a507",
+        "chops": "661f147bf3ba3d1b59f3aa2f9449312f35f3386d7f0215039455a41b79210a41",
+        "fx": "85c6b14e07159515bd3003b607624ef85a3b92be35a1a6b64e9362b8d8fc7f36",
+        "harmonia": "46390792bee4061977972a05e580141d80849d627098637ccf23fdc68df421b9",
+        "sintes": "9bf4dcaa92733691690f595de74ba232f783eac18e15fdcb8780a1169bc2c2ce",
+        "vocal": "8db7b3f8725d3bb31cc3fbab6a0d75e30a18f8add415dc2eee8250c45f765275"
+      },
+      "render_json": "e813f5e7074927f32bed2a4e8a15707417e01d6ce21d41f9e56aa666bcaefe9e",
+      "metricas_v2": "a69686890bf3cb02076e70a9806726131b7c410edc49d028d2fa4668e51c8775"
+    },
+    "plano sorteado 3 com stems reais": {
+      "audio": {
+        "master": "107a56aeffc193c208e58591b6af84c3b0a7865c7a67bb201c873cd9e798eeaa",
+        "baixo": "5564484f7d9b79070c74988bbec276aa5ccc233d28c9c9565ad0e5583926f5c5",
+        "bateria": "75ec7afe56d95a7d4d3fcc625a2238f6436b81b6ffa09fd2036a5dcc083e24eb",
+        "fx": "e4c2aa32a6d1a5b95fb6251894fd80e1cdc066fae4a588c3a53faeeeefe5d7c7",
+        "harmonia": "664cc32ec20509b2f8d925fb6f06724acdabc292810ec464910b765564363dd6",
+        "sintes": "9e095c7daab37cf2996b8bd39dec5ed005ba4c541778dd04501472ac71de6fed",
+        "vocal": "38adc140c3c3bb2d366909d481e2b5d9b8b7d88441d03398e0ea0eb05ace42d9"
+      },
+      "render_json": "8eb81ad6fafef93707c23269d50f006c027618372790292fc82a727500882434",
+      "metricas_v2": "e67d322e1f0b3f325e84b59ca787ec9ecded81aa79736ddf1c6f315f859ba2a3"
+    },
+    "plano sorteado 4 com stems reais": {
+      "audio": {
+        "master": "d90d481923147b9c8c71238bcc71ad7a4aff9ef35ea20015fa1c819460ce83b4",
+        "baixo": "b41b533f0f3b89f2d22db4218ae947a28954318db876aadc7a859fcfda664a71",
+        "bateria": "59bf95d52a4ef7b154c3259ce769f0b78b32712253c26858c69a5084ce3b17b5",
+        "chops": "7aec52d3969b5f1e3f2c4dcf9b5195de3f28f1754b219c7c4b2c599b34149d39",
+        "fx": "f3d227175d056a537344004e936a0a47bcb5439041e2155ecdc912728dd04a54",
+        "harmonia": "bb728b466414892aaaaee1502fc258305a3bb0736636ef5a0392b0390d08b488",
+        "sintes": "a14afa3b6cdf4e1934fdce7d912f4f6200c89c68cda1238bfdafd33ad230b071",
+        "vocal": "1a9af69a4d3b4d442f5214ddb5f4101610daca349bf532f7b6ba02fdf5e0dded"
+      },
+      "render_json": "be65cd538b9a927acb6b561c37ce72ef75f8c08c83c4b42136d13c9ec331e168",
+      "metricas_v2": "3866f141193b6ad5e21daea5b51148ca6ed0af38f6835107117eba0b079b908a"
+    },
+    "plano sorteado 5 com stems reais": {
+      "audio": {
+        "master": "b8cb642c9e637a861babe34399c98117dfd15ed134fa4a0cd453ab1126c1aabd",
+        "baixo": "9e8a765c24053c95a49fa3cb927c9ea4c543be545b671410418f7122281dee1a",
+        "bateria": "6f0db9158c43b3a8501b13b467030db7d147c219788215a8feda04643fb81ff9",
+        "chops": "2bd1852349329315f5ec837a582c111d97dfbdd6fb06aee08ca35e3eef2edb0a",
+        "fx": "72927c74ec1a00fa1675b4b97792b06d9c1690f4305d94be7f82dbe2759ded68",
+        "harmonia": "28e559601acda295359178fecf252e860f9550de7df1e82329a92850ebe7ee64",
+        "sintes": "8730e1c6d6d438f6115fa923e637946f585e9d4928111cc2a2759f53e658835e",
+        "vocal": "db830a986d8b1fedc59e135ae664ab1e610c3f08546c8dd3764c2bd46ae4979b"
+      },
+      "render_json": "1b880193b60cd7ef4c7af2401c339bf742999707015058a4f1dad8b82ac4f99f",
+      "metricas_v2": "5bf3463393c91c6887ceaa2d22b647e3566bea29b099bcb396268074b92c4646"
+    }
+  }
+}

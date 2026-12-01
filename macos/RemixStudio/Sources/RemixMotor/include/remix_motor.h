@@ -96,11 +96,11 @@ const char *rm_render_metricas_v2(const RMRender *render) RM_NOEXCEPT;
 const RMAudio *rm_render_master(const RMRender *render) RM_NOEXCEPT;
 const RMAudio *rm_render_bus(const RMRender *render, const char *nome) RM_NOEXCEPT;  // NULL se ausente
 void rm_render_destruir(RMRender *render) RM_NOEXCEPT;
-// Perfis e flags (D22, Modelo 7, ABI 4). O opcoes_json do rm_renderizar aceita "perfil" ("v1" ou "v2"; sem ele, "v1") e "flags" (ids do
-// catálogo abaixo). Flag desconhecida é RM_ERRO_ENTRADA nos dois perfis; no "v1" a lista não liga nada; no "v2", a flag sem o pré-requisito
-// fica de fora, com o aviso "Flag <id> ignorada: <motivo>.". O render.json traz sempre "perfil", "flags_efetivas" (na ordem do catálogo) e
-// "avisos". O catálogo: {"flags": [{"id": "F-GRAVE-DUCK", "sintomas": [3], "buses": ["baixo", "master"], "altera_analise": false,
-// "estado": "experimental"}]}, na ordem de registro; "estado" é "experimental", "aprovada" ou "padrao_do_v2".
+// Flags (D22, Modelo 7, ABI 5). O motor tem um perfil só desde a ABI 5: o opcoes_json do rm_renderizar aceita "flags" (ids do catálogo
+// abaixo), e "perfil" é RM_ERRO_ENTRADA. Flag desconhecida é RM_ERRO_ENTRADA; a flag sem o pré-requisito fica de fora, com o aviso
+// "Flag <id> ignorada: <motivo>.". O render.json traz sempre "flags_efetivas" (na ordem do catálogo) e "avisos". O catálogo:
+// {"flags": [{"id": "F-GRAVE-DUCK", "sintomas": [3], "buses": ["baixo", "master"], "altera_analise": false, "estado": "experimental"}]},
+// na ordem de registro; "estado" é "experimental", "aprovada" ou "padrao_do_v2".
 RMStatus rm_catalogo_de_flags(RMTexto **catalogo_json, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, const char *caminho,
                           RMTexto **erro) RM_NOEXCEPT;
@@ -118,7 +118,7 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
                         const RMAudio *entrada, RMTexto **saida_json, RMAudio **saida_audio,
                         RMTexto **erro) RM_NOEXCEPT;
 
-// Fases de qualidade (D22). Não alteram o JSON da análise v1 nem o render do perfil v1.
+// Fases de qualidade (D22). Não alteram o JSON da análise v1 nem o render sem flags.
 // Detalhes da análise (Modelo 8): frases e pausas da voz, margem do tom, trava da grade,
 // força do grave por tempo, afinação de referência e baixo com segundo estimador.
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,

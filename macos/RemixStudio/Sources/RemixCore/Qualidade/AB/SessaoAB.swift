@@ -5,12 +5,12 @@ import Foundation
 
 public enum TipoDeSessaoAB: String, Codable, Sendable { case abx, preferencia }
 
-/// De onde vem um estímulo: o perfil do render nativo (`v1`, `v2` e as flags) ou o render do Python (id do job).
+/// De onde vem um estímulo: as flags do render nativo (e o perfil, nas sessões de antes da R9) ou o render do Python (id do job).
 public struct OrigemAB: Codable, Hashable, Sendable {
     public var perfil: String?
     public var flags: [String]?
     public var python: String?
-    /// Quando a comparação é entre versões de plano no mesmo perfil (tarefa 31.2): o rótulo do plano, igual em todas as músicas da sessão.
+    /// Quando a comparação é entre versões de plano com as mesmas flags (tarefa 31.2): o rótulo do plano, igual em todas as músicas da sessão.
     public var plano: String?
 
     public init(perfil: String? = nil, flags: [String]? = nil, python: String? = nil, plano: String? = nil) {
@@ -20,12 +20,13 @@ public struct OrigemAB: Codable, Hashable, Sendable {
         self.plano = plano
     }
 
-    /// "v1", "v2 + F-GRAVE-DUCK" ou "Python 5be1a1ff…", para o resumo (nunca para a tela dos ensaios).
+    /// "sem flags", "F-GRAVE-DUCK", "v2 + F-GRAVE-DUCK" ou "Python 5be1a1ff…", com ", plano <rótulo>" quando há, para o resumo (nunca para a
+    /// tela dos ensaios). As sessões de antes da R9 dizem o perfil ("v1" ou "v2"); as novas dizem só as flags, porque o perfil v1 saiu.
     public var descricao: String {
         if let python { return "Python (\(python))" }
-        let nome = (perfil ?? "?") + (plano.map { ", plano \($0)" } ?? "")
-        guard let flags, !flags.isEmpty else { return nome }
-        return nome + " + " + flags.joined(separator: " + ")
+        var partes = perfil.map { [$0] } ?? []
+        if let flags, !flags.isEmpty { partes += flags } else if perfil == nil { partes.append("sem flags") }
+        return partes.joined(separator: " + ") + (plano.map { ", plano \($0)" } ?? "")
     }
 
     enum CodingKeys: String, CodingKey { case perfil, flags, python, plano }

@@ -750,24 +750,30 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ### Q2: motor v2 de grave, mix e master
 
+> **Perfil único** (decisão do usuário em 01/12/2026, R9): o app não tem público, então o perfil `v1` saiu do motor, do Swift, do `projeto.json` e da interface; não há mais campo `perfil` nem seletor v1/v2, só a lista de flags. A linha de base do A/B de cada flag é o render sem flags, e a Propriedade 27, renomeada, prende esse render às impressões do render de antes da Q2 (commit `9c6096b`). As tarefas 33.1 a 33.4 abaixo foram feitas com os dois perfis (R8) e ajustadas na R9; as notas de cada uma dizem o que mudou. Projetos, versões e renders gravados com `"perfil": "v1"` abrem sem migração. O formato 2 do plano (33.5) é o formato padrão: um plano sem `formato` é lido como formato 2. Relatório: `.kiro/reports/q2-r9-relatorio.md`.
+
 - [ ] 33. Q2 · Perfis, flags, formato 2 e verificador
   - [x] 33.1 Perfis e flags no motor (`Sources/RemixMotor/render/flags/`, `ponte/render.cpp`)
     - `perfil`, `flags` e `metricas` no `opcoes_json`; com `perfil: "v1"`, a lista de flags é ignorada; flag desconhecida devolve `RM_ERRO_ENTRADA`; `render.json` com o perfil e as `flags_efetivas`
     - Desvios em funções separadas, chamadas só no v2; catálogo de flags com registro por arquivo; flag sem pré-requisito desligada com o aviso "Flag <id> ignorada: <motivo>."
     - Feito em 2026-12-01 (R8, ABI 4): `render/flags/flags.hpp`, `catalogo.cpp` (registro explícito: cada flag é um `render/flags/<flag>.cpp` com os desvios e um `registrar_<flag>`, mais uma linha na lista) e `resolucao.cpp` (`flags::resolver`). O catálogo nasce vazio; a primeira flag é a F-GRAVE-DUCK (34.1). `perfil` aceita só "v1" e "v2", e `flags` só uma lista de textos. Flag fora do catálogo é `RM_ERRO_ENTRADA` também no v1 e sem perfil, porque "nunca ignorada em silêncio" vale nos dois perfis; no v1 a lista não liga nada. O `render.json` traz sempre `perfil`, `flags_efetivas` (na ordem do catálogo) e `avisos`; a flag sem o pré-requisito (`motivoParaIgnorar`) fica de fora, com o aviso. `rm_catalogo_de_flags` devolve o catálogo. Os desvios só rodam por `FlagsDoRender::ligada`, sempre falso no v1. Com o catálogo vazio, a resolução com flags conhecidas e com pré-requisito é testada num catálogo sintético, pelo `rm_diagnostico("resolver_flags")` (`FlagsDoMotorTests`)
+    - R9 (01/12/2026): o perfil saiu (ABI 5). `perfil` no `opcoes_render.json` é `RM_ERRO_ENTRADA` ("opcoes_render.json: 'perfil' saiu; o motor tem um perfil só, e as correções vão em 'flags'."), o `render.json` traz só `flags_efetivas` e `avisos`, e as flags pedidas valem sempre (`FlagsDoMotorTests`)
     - _Requirements: 36.1, 36.2, 36.5, 36.6_
   - [x] 33.2 Perfis e flags no Swift e na interface (`Sources/RemixCore/Qualidade/Perfis.swift`, `Sources/RemixStudio/Views/`)
     - `PerfilDoMotor`, `FlagDoMotor` (id, sintomas, buses alterados, `alteraAnalise` e estado), `perfil` e `flags` no `OpcoesDoJob`; Saída com o perfil e a lista de flags com sintoma-alvo e estado; Ajustes ▸ Qualidade com o perfil padrão, que fica `v1` até a Q5
     - A versão do plano e o render registram o perfil e as flags efetivas
     - Feito em 2026-12-01 (R8): `Qualidade/Perfis.swift` (`PerfilDoMotor`, `FlagDoMotor`, `EstadoDaFlag` e os nomes dos 6 sintomas) e `MotorNativo.catalogoDeFlags()`. `OpcoesDoJob.perfil` é um `PerfilDoMotor`, com as flags, e vai ao `projeto.json` como `perfil` e `flags`; projetos e versões de antes da Q2 abrem no v1 sem flags. `OpcoesDeRender.perfil` manda os dois campos ao motor, e o `ResultadoDoRender` traz o perfil, as flags efetivas e os avisos. O pipeline confere o perfil e as flags antes de separar e planejar (uma flag fora do catálogo não gasta o planejamento), grava no render o que o motor usou e na versão do plano o perfil do job e as flags efetivas do perfil (v1: nenhuma; v2: as escolhidas, na ordem do catálogo; o pré-requisito só o render confere, e nenhuma flag da Q2 tem um), e põe no log os avisos das flags desligadas. A Saída (`Views/Direcao/DirecaoView.swift`) escolhe v1 ou v2 e, no v2, as flags com o sintoma-alvo e o estado, mais as que saíram do catálogo, para desligar; Ajustes ▸ Qualidade (`Views/Ajustes/AjustesView.swift`) mostra o perfil padrão v1, travado até a Q5. Testes em `PerfisTests` e `PipelineTests` (`perfilDoJob`). As telas compilam, mas ninguém as abriu: não há teste de interface
+    - R9 (01/12/2026): `PerfilDoMotor` saiu; `Qualidade/Perfis.swift` virou `Qualidade/Flags.swift`, com `FlagDoMotor.efetivas` e `FlagDoMotor.foraDoCatalogo`. `OpcoesDoJob.flags` e `OpcoesDeRender.flags` no lugar do perfil; o `projeto.json` e a versão do plano não gravam mais `perfil` e ignoram o que já está gravado; um render antigo com `"perfil": "v1"` abre como `"v2"` (`RenderDoProjeto.perfilNativo`). A Saída só tem a lista de flags, e Ajustes ▸ Qualidade não tem mais o perfil padrão. O `prepararAB` usa renders sem flags e grava a origem `{"flags": []}` (`FlagsDoJobTests`, `PipelineTests.flagsDoJob`, `PreparoDeVersoesABJobTests`)
     - _Requirements: 31.4, 36.4_
-  - [x] 33.3 Teste de propriedade do perfil v1 (`Tests/RemixMotorTests/PerfilV1Tests.swift`)
-    - **Property 27: O perfil v1 é a paridade**
+  - [x] 33.3 Teste de propriedade do render sem flags (`Tests/RemixMotorTests/SemFlagsTests.swift`; até a R9, `PerfilV1Tests.swift`)
+    - **Property 27: Sem flags, o render é o de antes da Q2** (até a R9, "O perfil v1 é a paridade")
+    - R9 (01/12/2026, decisão do usuário): `PerfilV1Tests` saiu com o perfil v1, e a propriedade foi renomeada, sem melhorar número nenhum. Nos mesmos casos (os 8 planos de teste da paridade e 6 sorteados, 2 também com stems mudos), o render sem flags dá, bit a bit, o mesmo master e os mesmos buses, o mesmo `render.json` fora das chaves da Q2 e o mesmo `metricas-v2.json` do commit `9c6096b`, o último antes da 33.1. As impressões foram gravadas num worktree desse commit por um teste temporário e ficam em `Tests/Impressoes/render-antes-da-q2.json`. A suíte passou antes da remoção (contra o motor da R8) e depois dela
     - Feito em 2026-12-01 (R8): nos 8 planos de teste da paridade (com os stems de `ParidadeDoRenderTests`) e em 6 planos sorteados, 2 deles também com stems mudos, o v1 com cada lista de flags do catálogo (nenhuma, cada uma e todas) dá o mesmo SHA-256 do master e de cada bus, o mesmo `render.json` e o mesmo `metricas-v2.json` do render sem `perfil`. Com o catálogo vazio, a lista é só a vazia; um mutante (o v1 ligando as flags pedidas, com duas flags que mudam o vocal) reprova em todos os renders que soam (`.build/tmp/r8/33.3-33.4-mutante-vermelho.log`). A segunda frase da propriedade (o plano formato 2 no v1, com o aviso dos campos ignorados) depende do formato 2: a 33.5 precisa acrescentar esse caso a esta suíte
-    - **Validates: Requirements 36.1, 36.2**
+    - **Validates: Requirements 36.1, 36.2** (reescritos na R9)
   - [x] 33.4 Teste de propriedade do isolamento das flags (`Tests/RemixMotorTests/IsolamentoDasFlagsTests.swift`)
     - **Property 28: Cada flag só altera o que declara**
     - Parametrizado pelo catálogo: cada flag nova entra na suíte sem editar o teste
+    - R9 (01/12/2026): a comparação passou a ser contra o render sem flags, e o teste "o v2 sem flags devolve o v1" saiu, porque a Propriedade 27 cobre o render sem flags
     - Feito em 2026-12-01 (R8): o v2 sem flags devolve o v1 (o mesmo áudio bit a bit, o `render.json` igual fora do perfil e as mesmas métricas v2) em 3 planos de teste e 4 sorteados, 1 com stems mudos; e cada flag do catálogo sem `alteraAnalise`, sozinha no v2, deixa iguais os buses que não declara, ou, desligada por falta de pré-requisito, devolve o v1 com o aviso. Com o catálogo vazio, a parte por flag não tem caso até a 34.1; com um mutante de duas flags, a que muda o vocal sem declarar reprova nos 6 planos que soam, e a que declara passa (o mesmo log)
     - **Validates: Requirements 36.3**
   - [~] 33.5 Formato 2 do plano (`Sources/RemixCore/Planejamento/Validacao.swift`, `Sources/RemixCore/Models/Plano.swift`, `Sources/RemixMotor/ponte/dominio.*`)
@@ -795,7 +801,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - **Property 29: Compatibilidade do formato do plano**
     - **Validates: Requirements 37.1, 37.4**
   - [~] 34.3 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-DUCK`
-    - O agente prepara a sessão de preferência (`v1` contra `v1` + flag, 4 músicas, 3 repetições) e para; o usuário faz a sessão
+    - O agente prepara a sessão de preferência (sem flags contra com a flag, 4 músicas, 3 repetições) e para; o usuário faz a sessão
     - Com o resumo, o agente propõe aprovar ou manter `experimental` ou remover, pela regra de decisão, e grava o estado no catálogo depois da confirmação do usuário
     - _Requirements: 44.7, 49.3_
   - [~] 34.4 `F-GRAVE-SAT-MULTIBANDA` (`Sources/RemixMotor/render/flags/grave_sat.*`)
@@ -935,7 +941,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Os planos de 27/11 são casos dourados
     - **Validates: Requirements 41.1, 41.2, 41.5**
   - [~] 39.3 Ferramentas locais (`Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`)
-    - `obter_schema_plano` (v1 ou v2 pelo perfil), `carregar_skill` (orçamento de skills e aviso de skill já carregada), `inspecionar_analise` com os 5 aspectos, `lint_musical` e `registrar_plano` (validação e resumo do lint)
+    - `obter_schema_plano` (o schema do plano formato 2), `carregar_skill` (orçamento de skills e aviso de skill já carregada), `inspecionar_analise` com os 5 aspectos, `lint_musical` e `registrar_plano` (validação e resumo do lint)
     - Argumentos validados contra enum ou formato fechado; recusa com o formato esperado, sem lançar erro; saídas em JSON pt-BR com unidades no nome do campo e identificadores no lugar de caminhos
     - _Requirements: 39.1, 39.2, 39.4, 53.4, 53.5_
   - [~] 39.4 Ferramentas do motor, orçamento e registro (`Sources/RemixCore/Qualidade/Ferramentas/`)
@@ -995,17 +1001,17 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 - [ ] 43. Q5 · Consolidação
   - [~] 43.1 Teste das flags aprovadas juntas (`Tests/RemixMotorTests/CombinacaoDeFlagsTests.swift`)
-    - Com todas as flags aprovadas ligadas, os buses fora da união dos `busesAlterados` ficam iguais aos do `v1`, e a Propriedade 27 continua passando
+    - Com todas as flags aprovadas ligadas, os buses fora da união dos `busesAlterados` ficam iguais aos do render sem flags, e a Propriedade 27 continua passando
     - _Requirements: 36.1, 49.6_
   - [~] 43.2 **Parada para o usuário:** A/B do conjunto
-    - O agente prepara duas sessões: `v2` com todas as flags aprovadas contra `v1`, e `v2` com o planejador v2 contra `v1` com o clássico (a segunda pode reaproveitar os planos de 41.4, ou pedir novas sessões reais com autorização)
+    - O agente prepara duas sessões: com todas as flags aprovadas contra sem flags, e com as flags aprovadas e o planejador v2 contra sem flags com o clássico (a segunda pode reaproveitar os planos de 41.4, ou pedir novas sessões reais com autorização)
     - O usuário faz as sessões; o agente registra os resumos trazidos por ele
     - _Requirements: 44.7, 49.6_
   - [~] 43.3 Revisão dos limiares (`Sources/RemixCore/Recursos/Skills/limiares.json`)
     - Atualizar os limiares calibráveis com os resultados das sessões, com origem e data novas
     - _Requirements: 45.1_
   - [~] 43.4 Promoção do v2 (`Sources/RemixCore/Qualidade/`, `Sources/RemixCore/State/Pipeline.swift`)
-    - Só se 43.2 aprovou: flags aprovadas viram `padraoDoV2`, o `v2` vira o perfil padrão e o modo Automático passa a usar o planejador v2; o `v1` e o planejador clássico continuam selecionáveis para A/B
+    - Só se 43.2 aprovou: flags aprovadas viram `padraoDoV2` e ficam ligadas por padrão, e o modo Automático passa a usar o planejador v2; desligar as flags e o planejador clássico continuam possíveis para A/B
     - _Requirements: 49.6_
 
 - [~] 44. Checkpoint da Q5

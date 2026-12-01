@@ -1,4 +1,4 @@
-// O perfil e as flags de um render, resolvidos contra o catálogo (Modelo 7, Error Scenario 21, tarefa 33.1).
+// As flags de um render, resolvidas contra o catálogo (Modelo 7, Error Scenario 21, tarefa 33.1; perfil único desde a R9).
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -13,11 +13,7 @@ bool FlagsDoRender::ligada(std::string_view id) const { return std::find(efetiva
 FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, const ContextoDasFlags &contexto) {
     FlagsDoRender resolvidas;
     if (opcoes.contains("perfil")) {
-        const auto &perfil = opcoes.at("perfil");
-        if (!perfil.is_string() || (perfil.get<std::string>() != "v1" && perfil.get<std::string>() != "v2")) {
-            throw ErroDeEntrada("opcoes_render.json: 'perfil' aceita \"v1\" ou \"v2\", não " + perfil.dump() + ".");
-        }
-        resolvidas.perfil = perfil.get<std::string>();
+        throw ErroDeEntrada("opcoes_render.json: 'perfil' saiu; o motor tem um perfil só, e as correções vão em 'flags'.");
     }
     std::vector<std::string> pedidas;
     if (opcoes.contains("flags")) {
@@ -33,7 +29,6 @@ FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, c
             pedidas.push_back(id);
         }
     }
-    if (resolvidas.perfil == "v1") return resolvidas;  // Propriedade 27: no v1 nenhum desvio roda, com qualquer lista de flags do catálogo
     for (const auto &definicao : catalogo) {
         if (std::ranges::find(pedidas, definicao.id) == pedidas.end()) continue;
         const std::string motivo = definicao.motivoParaIgnorar ? definicao.motivoParaIgnorar(contexto) : std::string();

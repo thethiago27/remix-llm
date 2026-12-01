@@ -15,7 +15,7 @@ Como o Python será apagado, a Fase 1 captura referências da música sintética
 Os dois últimos remixes (funk de baile a 120 BPM, gerados em 27/11) soaram ruins em seis frentes: vocal fora do tempo, desafinação, grave embolado ou distorcido, artefatos na voz, arranjo repetitivo sem tensão e mixagem sem espaço para a voz. O usuário escolheu tratar isso dentro desta reescrita. O motor é portado fiel, com os problemas de hoje, e as correções entram depois da paridade de cada etapa, cada uma atrás de uma flag e aprovada por A/B cego. A melhora só aparece no meio da reescrita. A triagem de 28/11 (seção "Qualidade: triagem dos remixes atuais") mediu parte das causas e deixou o resto como hipótese, com a forma de medir.
 
 O trabalho de qualidade tem quatro partes:
-- **Motor v2.** O perfil `v1` é o motor portado, congelado e coberto pelos testes de paridade. O perfil `v2` é o `v1` mais um conjunto de flags, uma por correção (D22, Componente 12).
+- **Motor v2.** O motor tem um perfil só: o motor portado mais um conjunto de flags, uma por correção (D22, Componente 12). O render sem flags é o motor portado, coberto pelos testes de paridade e pelas impressões do render de antes da Q2 (Propriedade 27), e é a linha de base do A/B de cada flag. Até 01/12/2026 havia um perfil `v1` congelado e um `v2` com as flags; o usuário tirou o `v1` nessa data (R9), porque o app não tem público. Neste documento, onde um trecho antigo ainda diz render `v1` como linha de base ou lado do ABX, leia render sem flags.
 - **LLM v2.** Um planejador novo, com skills de produção no formato `SKILL.md`, ferramentas para inspecionar a análise, um lint musical do plano, prévia renderizada com métricas e um verificador pós-render com laço de reparo (D24 a D26, Componentes 10 a 12). O planejador atual continua disponível como linha de base.
 - **Medição.** Métricas novas no motor (loudness Momentary e Short-term, redução de ganho do limiter, dono do grave, voz contra camadas em 1,6–4 kHz, emendas do esticamento, choque harmônico por compasso, deriva da grade) servem de diagnóstico e de portão, nunca de nota de qualidade (D28).
 - **A/B cego no app**, para um único ouvinte: ABX para aprovar a paridade ("soa igual ao Python") e preferência pareada repetida para aprovar cada correção (D27, Componente 13).
@@ -63,7 +63,7 @@ graph TD
     subgraph MOTOR["RemixMotor (C++20 atrás de uma ABI C)"]
         ABI["remix_motor.h (extern C, JSON e handles)"]
         AN["Análise (porta do librosa) e detalhes v2"]
-        RE["Render, chops, síntese, efeitos (perfil v1 e flags v2)"]
+        RE["Render, chops, síntese, efeitos (sem flags e com flags)"]
         ME["Métricas (LUFS v1 e métricas v2) e MIDI"]
         SE["Separação (demucs.cpp)"]
         DSP["DSP comum: FFT vDSP, filtros, soxr, PCG64"]
@@ -106,7 +106,7 @@ Regras de dependência:
 - Nenhum código Swift importa C++. O único cabeçalho visível ao Swift é `remix_motor.h`, em C puro.
 - Todo texto em português que o LLM lê nasce no Swift. O C++ produz números, áudio e bytes de MIDI.
 - As ferramentas do LLM v2, o lint e o verificador ficam em `Qualidade/`, no Swift, e chamam o motor pela mesma ABI. Nenhuma ferramenta executa código vindo do LLM.
-- O perfil `v1` do motor não depende de nada em `Qualidade/`. Desligar todas as flags devolve o comportamento da paridade.
+- O render sem flags não depende de nada em `Qualidade/` e é o comportamento da paridade.
 
 ### Estrutura do repositório
 
@@ -329,7 +329,7 @@ sequenceDiagram
     participant MO as MotorNativo
     participant VR as Verificador
 
-    PI->>P2: planejar(análise, detalhes, pedido, stems, perfil)
+    PI->>P2: planejar(análise, detalhes, pedido, stems, flags)
     P2->>G: instrução de sistema com o catálogo de skills, ferramentas v2 e pedido
     loop até esgotar o orçamento ou cumprir o critério de parada
         G-->>P2: function_call
@@ -369,7 +369,7 @@ sequenceDiagram
     participant MO as MotorNativo
     participant D as Disco
 
-    U->>AB: escolhe a comparação (ex.: v1 contra v1 + F-GRAVE-DUCK)
+    U->>AB: escolhe a comparação (ex.: sem flags contra com F-GRAVE-DUCK)
     AB->>SA: preparar(músicas, versões, trechos, repetições)
     SA->>MO: renderiza as versões que faltam e mede a loudness de cada trecho
     SA->>SA: iguala a loudness só com atenuação e sorteia ordem e lados
@@ -536,6 +536,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Contexto: o usuário escolheu portar fiel, com os problemas de hoje, e corrigir depois da paridade, com audição A/B. A triagem achou causas prováveis em várias etapas (análise, esticamento, render, master e planejamento), então cada correção precisa ser comparável sozinha.
 - Alternativas: (A) um motor 2 inteiro, trocado de uma vez; (B) correções direto no código portado, sem chave; (C) perfil `v1` congelado e perfil `v2` igual ao `v1` mais flags independentes.
 - Escolha: (C). Cada correção é uma `FlagDoMotor` com identificador, sintoma-alvo, etapas e buses que pode alterar e estado (`experimental`, `aprovada` ou `padrão do v2`). O perfil `v1` desliga todas e é o único usado nos testes de paridade. Uma flag só vira padrão do `v2` depois de passar no A/B (D27).
+- Atualização de 01/12/2026 (R9, decisão do usuário): o app não tem público, então o perfil `v1` saiu e o motor tem um perfil só. O `opcoes_render.json` não aceita mais `perfil`, o `render.json` não o registra, e a interface só tem a lista de flags. A linha de base do A/B de cada flag é o render sem flags, que a Propriedade 27 prende às impressões do render de antes da Q2. Projetos, versões e renders gravados com `"perfil": "v1"` abrem sem migração: o render lido como o perfil único.
 - Custo: o motor ganha ramos condicionais, e combinações de flags precisam de teste. A Propriedade 28 limita o efeito de cada flag aos buses declarados, e a fase Q5 testa as flags aprovadas juntas.
 
 **D23. Formato do plano versionado, com campos novos opcionais.**
@@ -573,7 +574,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 
 **D29. A remoção do Python fica logo depois da paridade.**
 - Alternativas: (A) remover depois da Fase 6 e das aprovações por ABX, como no plano original; (B) esperar o fim das fases de qualidade.
-- Escolha: (A). Depois da paridade, o perfil `v1` nativo é a linha de base de qualquer música nova, e as fases de qualidade comparam `v2` com `v1`, sem precisar do Python. As referências e os WAV do Python ficam em `.stems/referencias/`, e a tag `python-referencia` permite recriar a `.venv` pelo `uv.lock` se faltar algum intermediário. Os scripts da triagem de 28/11 entram na captura da Fase 1, para que os números deles fiquem guardados como referência local.
+- Escolha: (A). Depois da paridade, o render nativo sem flags é a linha de base de qualquer música nova, e as fases de qualidade comparam cada flag contra ele, sem precisar do Python. As referências e os WAV do Python ficam em `.stems/referencias/`, e a tag `python-referencia` permite recriar a `.venv` pelo `uv.lock` se faltar algum intermediário. Os scripts da triagem de 28/11 entram na captura da Fase 1, para que os números deles fiquem guardados como referência local.
 - Custo: experimentos rápidos em Python, como a triagem de 28/11, deixam de existir sem voltar à tag. Depois da Fase 7, eles são feitos com o motor nativo e as flags.
 - Ordem de execução (decisão do usuário em 2026-11-29, às 16:50): a Q1 e a Q2 vêm antes da Fase 7, logo depois do checkpoint 24 e das tarefas 25.1 a 25.8, sem esperar o checkpoint 26; a Fase 7 vem depois da Q2, da 25.9 e do 26, e a Q3 a Q5 vêm depois dela. A escolha (A) continua valendo para o que a remoção exige; só a posição dela no plano mudou. O `tasks.md` registra a ordem na nota "Ordem de execução" e no grafo de dependências. Os requisitos não mudam.
 
@@ -838,7 +839,7 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
                         const RMAudio *entrada, RMTexto **saida_json, RMAudio **saida_audio,
                         RMTexto **erro);
 
-// Fases de qualidade (D22). Não alteram o JSON da análise v1 nem o render do perfil v1.
+// Fases de qualidade (D22). Não alteram o JSON da análise v1 nem o render sem flags.
 // Detalhes da análise (Modelo 8): frases e pausas da voz, margem do tom, trava da grade,
 // força do grave por tempo, afinação de referência e baixo com segundo estimador.
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
@@ -861,7 +862,7 @@ RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const 
 - `rm_job_cancelar` pode ser chamado de qualquer thread, a qualquer momento e quantas vezes for preciso.
 - O callback de progresso roda na thread do motor ou num worker. Ele precisa retornar rápido e não pode chamar a ABI.
 - Saídas parciais não existem. Arquivos são gravados num temporário e renomeados, e um job cancelado não deixa handles nem arquivos pela metade.
-- `opcoes_json` do render aceita também `perfil` (`"v1"` ou `"v2"`), `flags` (lista de identificadores) e `metricas` (`"v1"` ou `"v2"`). Sem esses campos, o render é o do perfil `v1` com as métricas v1. Com `perfil: "v1"`, a lista de flags é ignorada (Propriedade 27). O `render.json` registra o perfil e as flags efetivas.
+- `opcoes_json` do render aceita também `flags` (lista de identificadores) e `metricas` (`true`, `false` ou `"v2"`). Sem esses campos, o render sai sem flags, com as métricas v1, igual ao de antes da Q2 (Propriedade 27). Desde a ABI 5 (R9) o motor tem um perfil só, e `perfil` no `opcoes_json` é `RM_ERRO_ENTRADA`. O `render.json` registra as flags efetivas e os avisos.
 - `rm_detalhar_analise` e `rm_medir_audio` só leem. Os detalhes da análise ficam num JSON à parte, então o JSON da análise v1 e o cache dela continuam iguais aos do Python.
 - `rm_diagnostico` aceita nomes como `"onset_strength"`, `"chroma_cqt"`, `"pyin"`, `"butter_sosfiltfilt"`, `"pcg64_normal"`, `"time_stretch"`, `"compressor"`, `"lufs"` e `"eco_plano"`. A tabela fica em `diagnostico/`, e cada entrada tem uma fixture correspondente.
 
@@ -940,7 +941,7 @@ public actor MotorNativo {
 | `analise/` | `analise.py` | `analisar` inteiro: grade de compassos, BPM pelo compasso, pente de semicolcheias, seções por novidade, rótulos, energia, vocal, baixo, acordes e tom (Krumhansl-Kessler). Nas fases de qualidade, também os detalhes da análise (Modelo 8), que não têm equivalente no Python |
 | `efeitos/` | pedalboard 0.9.26, JUCE `ddaa091` | Compressor, Reverb, LadderFilter, IIR de 1ª ordem, Delay, Distortion, Gain, BrickwallLimiter, Oversampling, `CadeiaOffline` (blocos de 8.192, reset e latência) |
 | `sintese/` | `sintese.py`, `instrumentos.py` | Kits house e funk, `nota_808`, `nota_de_baixo`, `nota_slap`, supersaw (PolyBLEP), pluck, piano, órgão, `caixa_de_rolo`, `impacto`, `sirene`, `ruido_branco` |
-| `render/` | `render.py` | `Grade`, `DetectorDePausas`, `Renderizador` (vocal, bateria original, harmonia, bateria programada, rolo de caixa, baixo, sintes, chops, sidechain, efeitos de seção, tratamento do vocal, master), `resolver_nota_baixo`, `resolver_notas_camada`, condução de vozes. No perfil `v2`, os pontos de desvio das flags (Componente 12) |
+| `render/` | `render.py` | `Grade`, `DetectorDePausas`, `Renderizador` (vocal, bateria original, harmonia, bateria programada, rolo de caixa, baixo, sintes, chops, sidechain, efeitos de seção, tratamento do vocal, master), `resolver_nota_baixo`, `resolver_notas_camada`, condução de vozes. Com flags, os pontos de desvio delas (Componente 12) |
 | `chops/` | `chops.py` | `BancoDeSilabas` (pYIN numa passagem, `fundamental` contra erro de oitava, afinação com Rubber Band e formantes) |
 | `metricas/` | pyloudnorm 0.2.0, `critica.py` | `lufsIntegrado`, LUFS por seção (mix, vocal, base), pico em dBFS, fração de vocal exposto. Métricas v2 (Modelo 8): Momentary e Short-term com o mesmo filtro K, true peak sobreamostrado, LRA, redução de ganho do limiter, dono do grave, voz contra o resto em 1,6–4 kHz, queda nas emendas, ataques da voz contra a grade, choque por compasso e impacto do drop |
 | `midi/` | `midi.py` | SMF formato 1, TPQN 480, mesma ordem de eventos e de faixas |
@@ -1003,7 +1004,7 @@ Audio timeStretch(const Audio& entrada, double taxa, double fator, double semito
 - Somar buses e camadas na mesma ordem do Python (por exemplo, as camadas de sinte seguem a ordem de inserção do `dict`), sem contêineres desordenados nos caminhos de saída.
 - Reproduzir o arredondamento do Python: `round`/`np.round` com `std::nearbyint` (meio-para-par) e `int()` com truncamento.
 - Respeitar `Cancelamento` e publicar `Progresso` nos pontos de verificação.
-- No perfil `v1`, nenhum caminho novo é executado. Os desvios das flags ficam em funções separadas, chamadas só quando a flag está ligada no perfil `v2`.
+- Sem flags, nenhum caminho novo é executado. Os desvios das flags ficam em funções separadas, chamadas só quando a flag está ligada.
 
 ### Componente 4: planejamento (`RemixCore/Planejamento`)
 
@@ -1038,7 +1039,7 @@ public struct PlanejadorGeminiV2: PlanejadorRevisor {
                 orcamento: OrcamentoV2 = .padrao)
     /// Igual a planejar(_:pedido:stems:), mas recebe os detalhes da análise e devolve o registro da sessão.
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise, pedido: String,
-                           stems: Set<String>?, perfil: PerfilDoMotor) async throws -> ResultadoDoPlanejamentoV2
+                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>) async throws -> ResultadoDoPlanejamentoV2
 }
 
 public struct ResultadoValidacao: Sendable, Equatable {
@@ -1245,8 +1246,7 @@ public enum EstadoDoJob: String, Codable, Sendable { case naFila, executando, co
 
 public struct OpcoesDoJob: Codable, Sendable {
     public var planejador: TipoDePlanejador        // .automatico, .gemini (clássico), .geminiV2, .regras
-    public var perfil: PerfilDoMotor               // .v1 (padrão até a fase Q5) ou .v2
-    public var flags: Set<FlagDoMotor.ID>          // só valem com perfil .v2
+    public var flags: Set<FlagDoMotor.ID>          // as correções do motor, que tem um perfil só desde a R9
     public var verificar: Bool                     // verificador pós-render com reparo (padrão true no .geminiV2)
     public var orcamentoV2: OrcamentoV2?           // nil = OrcamentoV2.padrao
     public var modelo: String?
@@ -1297,7 +1297,7 @@ No planejador v2, a faixa de planejamento (55–72%) inclui as prévias, e o pro
 - Manter um job do motor por vez (D4). Um job pode ficar na fila enquanto outro termina.
 - O modo Automático continua escolhendo o planejador clássico quando há chave, até a fase Q5 decidir o contrário. O `.geminiV2` é escolhido explicitamente.
 - Com `.geminiV2`, calcular os detalhes da análise uma vez por análise (em cache, como a análise) antes de planejar, e rodar o verificador com reparo depois do render quando `verificar` estiver ligado (Algoritmo 10). O resultado do job traz os achados do lint, o relatório do verificador e o registro da sessão do LLM.
-- Gravar no `render.json` e na versão do plano o perfil, as flags efetivas, o planejador, o transporte, o modelo e as skills usadas, para que qualquer render possa entrar num A/B depois.
+- Gravar no `render.json` e na versão do plano as flags efetivas, o planejador, o transporte, o modelo e as skills usadas, para que qualquer render possa entrar num A/B depois.
 
 ### Componente 7: app SwiftUI (`RemixStudio`)
 
@@ -1310,11 +1310,11 @@ Telas:
 - **Barra de ferramentas e menu Remix**: Gerar remix completo (⌘R), Só analisar, Só planejar, Renderizar (⌘⇧R), Cancelar (⌘.) e Exportar (remix WAV, MIDI, plano JSON, stems do remix).
 - **Ajustes** (`Settings`): Gemini (chave no Keychain: definir, substituir, remover, importar de `.env` e testar com `GET /v1beta/models`; modelo e raciocínio padrão), Separação (pesos: situação, baixar, verificar, apagar; número de threads) e Armazenamento (pastas, tamanho dos caches, limpar caches, importar dados do remix-llm em Python).
 - **Qualidade** (fases Q, Componentes 10 a 13):
-  - Coluna de configuração: o Planejador ganha "Gemini v2 (skills e ferramentas)", e a Saída ganha o perfil do motor (`v1` ou `v2`) e a lista de flags, cada uma com o sintoma-alvo e o estado (`experimental`, `aprovada`, `padrão do v2`).
+  - Coluna de configuração: o Planejador ganha "Gemini v2 (skills e ferramentas)", e a Saída ganha a lista de flags, cada uma com o sintoma-alvo e o estado (`experimental`, `aprovada`, `padrão do v2`), sem seletor de perfil.
   - Painel **Diagnóstico**: métricas v2 por seção e por compasso sobre a forma de onda, achados do lint com link para a skill, relatório do verificador com os reparos aplicados, skills carregadas e consumo do orçamento do LLM.
   - Tela **A/B** (janela própria): escolha da comparação, preparo, ensaios cegos com troca sincronizada entre X e Y, notas por sintoma e resumo estatístico depois de revelar os rótulos.
   - Visualizador de skills (só leitura): corpo, referências, marcas de evidência e fontes com a situação de cada uma.
-  - Ajustes ▸ Qualidade: perfil padrão, transporte e `store` do Gemini (com o prazo de retenção), áudio experimental para o LLM (desligado por padrão, com o aviso de privacidade), orçamento do v2 e apagar interações guardadas no servidor.
+  - Ajustes ▸ Qualidade: transporte e `store` do Gemini (com o prazo de retenção), áudio experimental para o LLM (desligado por padrão, com o aviso de privacidade), orçamento do v2 e apagar interações guardadas no servidor.
 - **AppDelegate** com `setActivationPolicy(.regular)`, como no AutoMix, para o app aparecer no Dock sem bundle.
 
 **Inventário de capacidades** (CLI e GUI → app):
@@ -1414,7 +1414,7 @@ public func assinaturaDaAnalise(mix: URL, vocal: URL?, base: URL?, harmonia: URL
 - Keychain: item `kSecClassGenericPassword` com serviço `RemixStudio.Gemini` e conta `GEMINI_API_KEY`, no keychain de login.
 - Importação dos dados Python (Ajustes ▸ Armazenamento, com confirmação): copia `.stems/htdemucs/*` para `stems/htdemucs/` e transforma cada sessão de `.stems/gui/sessoes` com música em um projeto, trazendo os `plano.json` dos jobs como versões "importado". As análises do Python não são reaproveitadas pelo app, porque a assinatura nativa é outra. Elas servem como referência nos testes.
 - A importação traz também os `remix.wav` dos jobs como renders "Python (linha de base)", ligados à versão do plano e ao projeto da música certa. Os dois jobs de 27/11 viram a primeira linha de base do A/B (Componente 13): `5be1a1ff214444f2` no projeto de "Guess" e `e1358f4eed6c4985` no de "Hot & Sexy". Quando o job não diz a música, a importação compara um trecho do render salvo com um render curto do plano em cada candidata, como na triagem, e pede confirmação.
-- Cada versão do plano guarda, além da origem, o planejador, o transporte, o modelo e as skills usadas (nome, versão e hash). Cada render guarda o perfil e as flags efetivas.
+- Cada versão do plano guarda, além da origem, o planejador, o transporte, o modelo e as skills usadas (nome, versão e hash). Cada render guarda as flags efetivas.
 
 ### Componente 9: separação e pesos (`RemixCore/Audio`, `RemixMotor/separacao`)
 
@@ -1569,7 +1569,7 @@ public enum ErroDeSkill: Error, Sendable, Equatable {
 
 | Ferramenta | Parâmetros | Saída | Custo |
 |---|---|---|---|
-| `obter_schema_plano` | nenhum | Schema da música, v1 ou v2 conforme o perfil (texto JSON) | Local |
+| `obter_schema_plano` | nenhum | Schema da música e do plano formato 2 (texto JSON) | Local |
 | `carregar_skill` | `nome` (enum do catálogo), `referencia` (opcional, enum dos arquivos da skill) | `{"nome", "versao", "conteudo"}` | Local; orçamento de skills |
 | `inspecionar_analise` | `aspecto` (`secoes`, `frases_vocais`, `harmonia`, `confianca` ou `esticamento`), `secoes` (opcional, ids), `bpm_alvo` (só em `esticamento`) | JSON do aspecto (Modelo 8) | Local |
 | `lint_musical` | `plano_json` (texto) | `{"achados": [...], "resumo": {...}}` (Modelo 11) | Local |
@@ -1615,7 +1615,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
 
 public struct FerramentasV2: Sendable {
     public init(motor: MotorNativo, skills: CatalogoDeSkills, audioExperimental: Bool)
-    public func declaracoes(perfil: PerfilDoMotor) -> [DeclaracaoDeFerramenta]
+    public func declaracoes(flags: Set<FlagDoMotor.ID>) -> [DeclaracaoDeFerramenta]
     public func executar(_ chamada: ChamadaDeFuncao, contexto: ContextoDaSessaoV2,
                          orcamento: inout ConsumoDoOrcamento) async throws -> ResultadoDeFerramenta
 }
@@ -1675,11 +1675,7 @@ public struct ResultadoDeFerramenta: Sendable {
 **Interface**:
 
 ```swift
-public struct PerfilDoMotor: Codable, Sendable, Equatable {
-    public var nome: String                    // "v1" ou "v2"
-    public var flags: Set<FlagDoMotor.ID>      // vazio no v1
-    public static let v1 = PerfilDoMotor(nome: "v1", flags: [])
-}
+// Sem `PerfilDoMotor` desde a R9: o job e o render levam só `flags: Set<FlagDoMotor.ID>`.
 
 public struct FlagDoMotor: Codable, Sendable, Identifiable {
     public let id: String                      // "F-GRAVE-DUCK"
@@ -1698,7 +1694,7 @@ public struct Verificador: Sendable {
 ```
 
 **Responsibilities**:
-- Garantir que o perfil `v1` não passe por nenhum desvio das flags (Propriedade 27) e que cada flag só altere os buses declarados (Propriedade 28).
+- Garantir que o render sem flags não passe por nenhum desvio e continue igual ao de antes da Q2 (Propriedade 27), e que cada flag só altere os buses declarados (Propriedade 28).
 - Rodar no máximo 2 rodadas de reparo determinístico por render. Depois disso, o planejador v2 recebe o relatório se ainda houver orçamento; o clássico nunca recebe.
 - Entregar o render mesmo reprovado nos portões suaves, com os achados no painel Diagnóstico. Um portão duro reprovado vira erro do job.
 
@@ -1707,8 +1703,8 @@ public struct Verificador: Sendable {
 **Purpose**: decidir paridade e qualidade pelo ouvido de um único ouvinte, com cegueira e controles (D27).
 
 **Tipos de sessão**:
-- **ABX (paridade)**: para cada música e versão, X é sorteado entre A (render do Python) e B (render nativo `v1`). O ouvinte diz se X é A ou B. Aprovação: o número de acertos não é significativamente maior que o acaso (binomial unilateral, α = 0,05). Como "não distinguiu" não prova igualdade, a paridade também exige as tolerâncias numéricas.
-- **Preferência pareada (qualidade)**: A é a linha de base (o `v1` ou o Python) e B é a candidata (uma flag, o planejador v2, uma versão de skill). Cada ensaio mostra X e Y, com lados sorteados. O ouvinte escolhe o melhor no geral e dá uma nota comparativa por sintoma, de −2 (X muito melhor) a +2 (Y muito melhor), com 0 para sem diferença.
+- **ABX (paridade)**: para cada música e versão, X é sorteado entre A (render do Python) e B (render nativo sem flags). O ouvinte diz se X é A ou B. Aprovação: o número de acertos não é significativamente maior que o acaso (binomial unilateral, α = 0,05). Como "não distinguiu" não prova igualdade, a paridade também exige as tolerâncias numéricas.
+- **Preferência pareada (qualidade)**: A é a linha de base (o render sem flags ou o Python) e B é a candidata (uma flag, o planejador v2, uma versão de skill). Cada ensaio mostra X e Y, com lados sorteados. O ouvinte escolhe o melhor no geral e dá uma nota comparativa por sintoma, de −2 (X muito melhor) a +2 (Y muito melhor), com 0 para sem diferença.
 
 **Preparo**:
 - Trechos: com o mesmo plano, a mesma faixa de amostras nas duas versões (por exemplo, o último build e os 8 primeiros compassos do drop seguinte). Com planos diferentes, trechos do mesmo papel (último build e começo do drop, break), com a mesma duração.
@@ -1717,7 +1713,7 @@ public struct Verificador: Sendable {
 - Repetições: cada par aparece R vezes (padrão 3), metade com cada lado. Dois ensaios de controle por sessão mostram o mesmo estímulo dos dois lados, para medir viés de lado e consistência.
 - Músicas: padrão de 4, as que já existem nas sessões locais ("Guess", "Hot & Sexy", "Danceteria" e "I'm your girl right"). "Danceteria" e "I'm your girl right" só entram depois da separação nativa ou com stems prontos.
 
-**Linha de base**: os dois remixes de 27/11 entram como o primeiro conjunto. Eles servem ao ABX contra o `v1` nativo dos mesmos planos (paridade) e como linha de base das primeiras sessões de qualidade.
+**Linha de base**: os dois remixes de 27/11 entram como o primeiro conjunto. Eles servem ao ABX contra o render nativo sem flags dos mesmos planos (paridade) e como linha de base das primeiras sessões de qualidade.
 
 **Resumo estatístico** (Algoritmo 11): por comparação e por sintoma, o número de vitórias da candidata, a proporção com intervalo de 95% de Clopper-Pearson e o p da binomial exata unilateral (empates fora). Também mostra a consistência entre repetições, o viés de lado nos controles e, quando houver, a concordância dos vereditos de áudio do LLM com o ouvinte. Referência para o tamanho da sessão (cálculo exato da binomial com p = 0,5): com 8 ensaios, são precisas 7 vitórias para p ≤ 0,05 (p ≈ 0,035); com 12, 10 vitórias (p ≈ 0,019); com 16, 12 vitórias (p ≈ 0,038).
 
@@ -1960,12 +1956,12 @@ O C++ lê o mesmo JSON com as mesmas regras de padrão do `Plano.de_dict`. A ent
 
 ```json
 {"taxa": 44100, "buses": ["vocal", "baixo", "bateria"], "metricas": "v2",
- "perfil": "v2", "flags": ["F-GRAVE-DUCK", "F-MASTER-DINAMICO"],
+ "flags": ["F-GRAVE-DUCK", "F-MASTER-DINAMICO"],
  "previa": {"secoes": "build_1,drop_1", "max_compassos": 32}}
 ```
 
 **Validation Rules**:
-- `perfil` é `"v1"` ou `"v2"`; sem ele, vale `"v1"`. Com `"v1"`, `flags` é ignorada e o `render.json` registra `"flags_efetivas": []`.
+- Sem `flags`, o render sai sem flags e o `render.json` registra `"flags_efetivas": []`. `perfil` é `RM_ERRO_ENTRADA` desde a R9, quando o perfil `v1` saiu por decisão do usuário.
 - Cada flag existe no catálogo do motor. Uma flag desconhecida é `RM_ERRO_ENTRADA`, nunca ignorada em silêncio.
 - `previa.max_compassos` limita o preview pedido pelas ferramentas do v2; acima dele, o Swift recusa antes de chamar o motor.
 
@@ -2079,8 +2075,8 @@ Entrada de `FONTES.md` (uma por fonte):
 ```json
 {
   "id": "3B7A…", "tipo": "preferencia", "semente": 914371, "criada_em": "2026-12-10T20:11:00Z",
-  "comparacao": {"linha_de_base": {"perfil": "v1"}, "candidata": {"perfil": "v2", "flags": ["F-GRAVE-DUCK"]}},
-  "estimulos": [{"id": "e1", "musica": "Guess", "versao_do_plano": 1, "origem": {"perfil": "v1"},
+  "comparacao": {"linha_de_base": {"flags": []}, "candidata": {"flags": ["F-GRAVE-DUCK"]}},
+  "estimulos": [{"id": "e1", "musica": "Guess", "versao_do_plano": 1, "origem": {"flags": []},
                  "trecho": {"inicio_s": 32.0, "fim_s": 56.0}, "lufs": -8.9, "ganho_db": -0.3}],
   "ensaios": [{"indice": 1, "x": "e2", "y": "e1", "repeticao": 1, "controle": false,
                "resposta": {"preferido": "x", "sintomas": {"grave": 2, "voz": 0, "tempo": 0, "afinacao": 0, "artefatos": 0, "arranjo": 1},
@@ -2433,7 +2429,7 @@ extension PlanejadorGeminiV2 {
     func executarSessaoV2(_ ctx: ContextoDaSessaoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let chave = try cofre.chaveGemini()
         let instrucao = Prompts.sistemaV2 + skills.resumoParaInstrucao()      // bytes estáveis por versão do bundle
-        let declaracoes = ferramentas.declaracoes(perfil: ctx.perfil)
+        let declaracoes = ferramentas.declaracoes(flags: ctx.flags)
         var historico = HistoricoDaSessao(guardarNoServidor: ajustes.guardarNoServidor)
         historico.anexarEntrada(.entradaDoUsuario(texto: Prompts.pedidoV2(ctx)))
         var consumo = ConsumoDoOrcamento(limites: orcamento)
@@ -2473,7 +2469,7 @@ extension PlanejadorGeminiV2 {
 }
 ```
 
-**Preconditions:** a chave existe; o catálogo de skills foi carregado e validado; `ctx` traz análise, detalhes, stems, perfil e o orçamento; o áudio só é declarado como ferramenta se o modo experimental estiver ligado.
+**Preconditions:** a chave existe; o catálogo de skills foi carregado e validado; `ctx` traz análise, detalhes, stems, flags e o orçamento; o áudio só é declarado como ferramenta se o modo experimental estiver ligado.
 
 **Postconditions:**
 - Nenhum limite do orçamento é ultrapassado (Propriedade 32).
@@ -2490,13 +2486,13 @@ extension PlanejadorGeminiV2 {
 
 ```swift
 public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: DetalhesDaAnalise?,
-                        stems: Set<String>?, perfil: PerfilDoMotor, limiares: Limiares) -> [AchadoDoLint] {
+                        stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares) -> [AchadoDoLint] {
     guard validarPlano(dados, analise: analise, stems: stems).ok, let plano = try? Plano(json: dados) else {
         return []                                    // o lint só opina sobre planos válidos
     }
     var achados: [AchadoDoLint] = []
     for regra in RegrasDoLint.todas {                // ordem fixa por identificador
-        achados += regra.avaliar(plano, analise, detalhes, perfil, limiares)
+        achados += regra.avaliar(plano, analise, detalhes, flags, limiares)
     }
     return achados.sorted { ($0.severidade, $0.primeiraSecao, $0.regra) < ($1.severidade, $1.primeiraSecao, $1.regra) }
 }
@@ -2810,7 +2806,7 @@ RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise 
 
 ```swift
 public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: DetalhesDaAnalise?,
-                        stems: Set<String>?, perfil: PerfilDoMotor, limiares: Limiares) -> [AchadoDoLint]
+                        stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares) -> [AchadoDoLint]
 ```
 
 **Preconditions:** nenhuma; a função é total.
@@ -2827,7 +2823,7 @@ public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: Detalhes
 
 ```swift
 public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise, pedido: String,
-                       stems: Set<String>?, perfil: PerfilDoMotor) async throws -> ResultadoDoPlanejamentoV2
+                       stems: Set<String>?, flags: Set<FlagDoMotor.ID>) async throws -> ResultadoDoPlanejamentoV2
 ```
 
 **Preconditions:** a chave existe; o catálogo de skills é válido; `detalhes` é da mesma análise.
@@ -2940,25 +2936,25 @@ func chromaCqtIgualAoLibrosa() async throws {
 ```
 
 ```swift
-// 5. Fases de qualidade: o mesmo plano de 27/11 em v1 e em v1 + uma flag, com métricas v2 e lint.
+// 5. Fases de qualidade: o mesmo plano de 27/11 sem flags e com uma flag, com métricas v2 e lint.
 let dados = try projeto.versaoDoPlano(1)                       // o plano importado do job 5be1a1ff214444f2
 let achados = lintMusical(dados, analise: analise, detalhes: detalhes, stems: stems.disponiveis(),
-                          perfil: .v1, limiares: .doBundle)
+                          flags: [], limiares: .doBundle)
 // esperado nesse plano: L-EMPILHAMENTO, L-BUILDS-IGUAIS, L-KICK-808, L-ROLO-E-BREQUE, L-FRASE-8, ...
 let base = try await motor.renderizar(analise: analise, plano: dados, stems: stemsDoRender,
-                                      opcoes: .init(buses: .todos, metricas: .v2, perfil: .v1)) { _ in }
+                                      opcoes: .init(buses: .todos, metricas: .v2)) { _ in }
 let candidata = try await motor.renderizar(analise: analise, plano: dados, stems: stemsDoRender,
                                            opcoes: .init(buses: .todos, metricas: .v2,
-                                                         perfil: .init(nome: "v2", flags: ["F-GRAVE-DUCK"]))) { _ in }
+                                                         flags: ["F-GRAVE-DUCK"])) { _ in }
 #expect(candidata.buses["vocal"] == base.buses["vocal"])        // Propriedade 28: a flag só mexe no grave e no master
 ```
 
 ```swift
-// 6. Sessão de preferência A/B: v1 contra v1 + F-GRAVE-DUCK em 4 músicas, 3 repetições.
+// 6. Sessão de preferência A/B: sem flags contra com F-GRAVE-DUCK em 4 músicas, 3 repetições.
 let pedido = PedidoDeSessaoAB(tipo: .preferencia, semente: .aleatoria(),
                               musicas: ["Guess", "Hot & Sexy", "Danceteria", "I'm your girl right"],
-                              linhaDeBase: .perfil(.v1),
-                              candidata: .perfil(.init(nome: "v2", flags: ["F-GRAVE-DUCK"])),
+                              linhaDeBase: .flags([]),
+                              candidata: .flags(["F-GRAVE-DUCK"]),
                               trechos: .ultimoBuildEInicioDoDrop(compassosDeDrop: 8), repeticoes: 3)
 let id = store.fila.enfileirar(.prepararAB, projeto: projeto.id, opcoes: .init(pedidoAB: pedido))
 // A tela A/B toca X e Y, registra as respostas e, depois de revelar, mostra resumir(sessao).
@@ -3130,15 +3126,15 @@ Para toda operação do motor e todo instante de cancelamento, o job termina com
 
 **Validates: Requirements 28.4, 28.5**
 
-### Property 27: O perfil v1 é a paridade
+### Property 27: Sem flags, o render é o de antes da Q2
 
-Para todo plano e todos os stems, o render com `perfil: "v1"` e qualquer lista de flags é idêntico, bit a bit, ao render sem os campos `perfil` e `flags`, e passa em todas as propriedades de paridade (6 a 19 e 24). Para todo plano formato 2, o render `v1` é igual ao render do mesmo plano sem os campos v2, e o aviso lista exatamente os campos ignorados.
+Renomeada em 01/12/2026 (R9), quando o usuário tirou o perfil `v1` (antes: "O perfil v1 é a paridade"). Para todo plano e todos os stems, o render sem flags é idêntico, bit a bit (master, cada bus, `render.json` fora das chaves da Q2 e `metricas-v2.json`), ao render do motor de antes da Q2 (commit `9c6096b`), cujas impressões ficam em `Tests/Impressoes/render-antes-da-q2.json`, e passa em todas as propriedades de paridade (6 a 19 e 24). É a guarda contra regressão da linha de base do A/B de cada flag; nenhum número foi melhorado. Para todo plano formato 2, o render sem flags é igual ao render do mesmo plano sem os campos v2, e o aviso lista exatamente os campos ignorados.
 
 **Validates: Requirements 36.1, 36.2**
 
 ### Property 28: Cada flag só altera o que declara
 
-Para toda flag `f` sem `alteraAnalise` e todo plano válido, os buses fora de `f.busesAlterados` são idênticos, bit a bit, entre o render `v1` e o render `v2` com só `f` ligada. Para toda flag, desligar todas no `v2` devolve o render `v1`.
+Para toda flag `f` sem `alteraAnalise` e todo plano válido, os buses fora de `f.busesAlterados` são idênticos, bit a bit, entre o render sem flags e o render com só `f` ligada. Uma flag que o motor desliga por faltar o pré-requisito devolve o render sem flags inteiro, com o aviso. (Até a R9, a comparação era contra o render `v1`.)
 
 **Validates: Requirements 36.3**
 
@@ -3250,11 +3246,11 @@ As metas abaixo são iniciais. Na primeira porta de cada primitiva, o erro obser
 3. **Registrar empates.** Se uma decisão discreta muda porque um valor está a menos de ε de um limiar (por exemplo, a margem da terça de 0,03 ou o limiar de novidade) e a referência está do outro lado, o caso entra em `empates.json` (música, compasso, etapa, valores e limiar). O teste aceita os dois resultados só para os casos registrados.
 4. **Trocar a implementação antes do limiar.** Uma divergência sistemática que a porta não resolve, como a energia de croma deslocada por outro reamostrador, leva primeiro a trocar a implementação (por exemplo, voltar ao soxr), não a mexer no limiar.
 5. **Mudar um limiar só com registro.** Um limiar muda apenas com uma entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior que a anterior em todas elas e aprovação do usuário por audição. Os números do Python continuam sendo a referência.
-6. **Não corrigir defeito herdado na porta.** Se a porta reproduz um comportamento ruim do Python (por exemplo, as quedas nas emendas do esticamento ou o 808 sem sidechain no funk), isso é paridade, não defeito. A correção vira uma flag (D22), e o perfil `v1` continua igual ao Python.
+6. **Não corrigir defeito herdado na porta.** Se a porta reproduz um comportamento ruim do Python (por exemplo, as quedas nas emendas do esticamento ou o 808 sem sidechain no funk), isso é paridade, não defeito. A correção vira uma flag (D22), e o render sem flags continua igual ao Python.
 
 ### Aprovação por audição na porta fiel
 
-Aprovar a porta fiel quer dizer "soa igual ao Python", não "soa bem". Os critérios de audição das Fases 3, 4 e 6 usam o ABX da tela A/B (Componente 13): para cada música real e cada versão de plano escolhida, o ouvinte compara o render do Python com o render nativo `v1` do mesmo plano. A etapa passa quando o ouvinte não distingue os dois acima do acaso e as tolerâncias numéricas da tabela acima também passam. Se o ouvinte distingue, a diferença é tratada como defeito da porta e investigada pela cascata, mesmo que o nativo pareça melhor. Melhorar é trabalho das fases de qualidade.
+Aprovar a porta fiel quer dizer "soa igual ao Python", não "soa bem". Os critérios de audição das Fases 3, 4 e 6 usam o ABX da tela A/B (Componente 13): para cada música real e cada versão de plano escolhida, o ouvinte compara o render do Python com o render nativo sem flags do mesmo plano. A etapa passa quando o ouvinte não distingue os dois acima do acaso e as tolerâncias numéricas da tabela acima também passam. Se o ouvinte distingue, a diferença é tratada como defeito da porta e investigada pela cascata, mesmo que o nativo pareça melhor. Melhorar é trabalho das fases de qualidade.
 
 ### Conflito com o `.gitignore`
 
@@ -3370,7 +3366,7 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 
 **Condition**: NaN ou infinito no master, comprimento errado, pico acima do teto, true peak acima do teto mais a margem, ou seção que pede voz e sai sem voz.
 **Response**: o job termina com "O render reprovou num portão duro (<portão>, seção <n>)." e o log guarda o plano e as opções, como no Error Scenario 12.
-**Recovery**: é defeito do motor ou de uma flag. Desligar a flag recém-ligada é o primeiro passo; com o perfil `v1`, o caso vira teste de regressão.
+**Recovery**: é defeito do motor ou de uma flag. Desligar a flag recém-ligada é o primeiro passo; sem flags, o caso vira teste de regressão.
 
 ### Error Scenario 19: áudio recusado pelo Gemini
 
@@ -3404,7 +3400,7 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
   - Ferramentas do v2: formato de cada saída, recusas e orçamento, com motor e transporte simulados (Propriedade 32).
   - Verificador: portões e reparos sobre métricas geradas (Propriedade 33).
   - A/B: sorteio, igualação, cegueira e estatística (Propriedade 34), incluindo a cauda binomial exata contra uma tabela calculada (8, 12 e 16 ensaios).
-- Fases de qualidade, em `RemixMotorTests`: perfil `v1` contra os testes de paridade com qualquer lista de flags (Propriedade 27), isolamento de cada flag (Propriedade 28), métricas v2 com sinais sintéticos (Propriedade 35) e um teste por flag com o sinal que ela deve mudar (por exemplo, kick e 808 juntos para `F-GRAVE-DUCK`).
+- Fases de qualidade, em `RemixMotorTests`: o render sem flags contra as impressões do render de antes da Q2 (Propriedade 27), isolamento de cada flag (Propriedade 28), métricas v2 com sinais sintéticos (Propriedade 35) e um teste por flag com o sinal que ela deve mudar (por exemplo, kick e 808 juntos para `F-GRAVE-DUCK`).
 
 ### Property-Based Testing Approach
 
@@ -3501,7 +3497,7 @@ As fases de qualidade (Q1 a Q5) começam assim que a etapa que cada uma corrige 
 |---|---|---|
 | **1. Commit inicial e referências** | Commit do Python como está (o repositório não tem commits) e tag `python-referencia`; `scripts/capturar_referencias.py`; fixtures versionadas e referências locais; pesos ggml gerados localmente com o conversor do demucs.cpp e comparados com o SHA-256 do Hugging Face; linha de base de desempenho do Python | Os 67 testes pytest passam. A captura roda duas vezes com resultado igual (ou com as diferenças registradas). O manifesto lista versões e hashes. O orçamento de tamanho das fixtures é respeitado. O usuário confirmou o commit, que não inclui `.env`, `.claude/settings.local.json` nem `.stems/` |
 | **2. Pacote, C++ e base de DSP** | `macos/RemixStudio` com todos os alvos; Rubber Band 3.3.0 e libsoxr vendorizados; ABI C mínima; `Audio`, PCG64, soma pareada, arredondamento; FFT vDSP, STFT, `butter`, `sosfilt`, `sosfiltfilt`, `lfilter`; LUFS; gravador WAV; leitor `.npy`; leitor e escritor JSON compatíveis com o Python; PropertyBased | `swift build` e `swift test` passam num clone limpo, sem rede além da resolução do PropertyBased. As fixtures de PCG64, filtros, LUFS e síntese passam nas tolerâncias. O spike responde R3 (soxr), R10 (scanner do SwiftPM) e o efeito de `-O2` no debug. Leitura de MP3 pelo AVFoundation comparada com a referência do libsndfile (R2) |
-| **3. Render nativo com a análise do Python** | Efeitos (JUCE e pedalboard), BrickwallLimiter, wrapper do Rubber Band, síntese completa, render, chops (com onset, pYIN e reamostragem já portados), métricas, MIDI, `rm_renderizar`, `rm_exportar_midi`; testes de audição | Na música sintética e em todos os planos de teste: MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais. Propriedades 13, 14, 17 e 18 passam. No ABX, o usuário não distingue o render do Python do render nativo `v1` em duas músicas reais renderizadas com as análises do Python, incluindo os dois planos de 27/11. Isso aprova "soa igual ao Python", não "soa bem" |
+| **3. Render nativo com a análise do Python** | Efeitos (JUCE e pedalboard), BrickwallLimiter, wrapper do Rubber Band, síntese completa, render, chops (com onset, pYIN e reamostragem já portados), métricas, MIDI, `rm_renderizar`, `rm_exportar_midi`; testes de audição | Na música sintética e em todos os planos de teste: MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais. Propriedades 13, 14, 17 e 18 passam. No ABX, o usuário não distingue o render do Python do render nativo sem flags em duas músicas reais renderizadas com as análises do Python, incluindo os dois planos de 27/11. Isso aprova "soa igual ao Python", não "soa bem" |
 | **4. Análise nativa** | Portas do librosa restantes (beat e tempo, CQT e croma, tuning, MFCC, HPSS, autocorrelação), `rm_analisar`, `rm_harmonia_do_instrumental`, cache de análise | Na música sintética, as saídas discretas são iguais às da referência (Propriedade 19). Nas músicas reais, as metas de concordância são atingidas ou os empates estão registrados. Nenhum limiar mudou sem uma entrada em `docs/decisoes-limiares.md`. O render com a análise nativa passa nos critérios da Fase 3, inclusive o ABX |
 | **5. App SwiftUI e planejamento em Swift** | Primeiro a tela A/B com ABX (Componente 13); depois modelos, `validarPlano`, `schemaParaAnalise`, `resumoParaLLM`, regras, `julgarCritica`, cliente Gemini pela Interactions API (D12), Keychain, `Pipeline`, `FilaDeJobs`, projetos, player, todas as telas, música de teste, importação dos dados do Python (com os `remix.wav` dos jobs como linha de base) | Toda linha do inventário de capacidades está implementada. Paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24). Uma sessão real com o Gemini gera um plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e o loop de revisão funciona. O `gemini-3.7-flash` responde pela Interactions API ou tem decisão registrada (D12). A estatística do ABX passa nos testes (Propriedade 34) |
 | **6. Separação com demucs.cpp** | `CDemucs` com os patches, `rm_separar`, `GerenciadorDePesos`, paralelismo por segmentos, cancelamento | A música sintética e duas músicas reais são separadas, com SNR contra os stems do Python acima da meta calibrada. O pipeline completo funciona offline depois do download dos pesos. Tempo e memória medidos e registrados. No ABX, o usuário não distingue o remix com stems do Python do remix com stems nativos, no mesmo plano |
@@ -3511,11 +3507,11 @@ Fases de qualidade. "Melhora em A/B" quer dizer a regra de decisão do Component
 
 | Fase | Depende de | Entregas | Critério de saída |
 |---|---|---|---|
-| **Q1. Métricas v2 e linha de base** | F3 e a tela A/B da F5 | Métricas v2 no motor (Modelo 8), `rm_medir_audio`, `rm_detalhar_analise`, painel Diagnóstico, `limiares.json` inicial, sessões A/B da linha de base: os dois remixes de 27/11 contra o `v1` nativo dos mesmos planos (ABX) e o primeiro A/B de preferência em que o ouvinte dá notas por sintoma aos renders atuais | As métricas nativas reproduzem os números da triagem dentro das tolerâncias registradas (Propriedade 35). O ABX da linha de base passa. Os limiares iniciais dos portões suaves estão registrados com a distribuição medida. O usuário revisou o ranking de sintomas da linha de base |
+| **Q1. Métricas v2 e linha de base** | F3 e a tela A/B da F5 | Métricas v2 no motor (Modelo 8), `rm_medir_audio`, `rm_detalhar_analise`, painel Diagnóstico, `limiares.json` inicial, sessões A/B da linha de base: os dois remixes de 27/11 contra o render nativo sem flags dos mesmos planos (ABX) e o primeiro A/B de preferência em que o ouvinte dá notas por sintoma aos renders atuais | As métricas nativas reproduzem os números da triagem dentro das tolerâncias registradas (Propriedade 35). O ABX da linha de base passa. Os limiares iniciais dos portões suaves estão registrados com a distribuição medida. O usuário revisou o ranking de sintomas da linha de base |
 | **Q2. Motor v2: grave, mix e master** | Q1 | Flags `F-GRAVE-DUCK`, `F-GRAVE-SAT-MULTIBANDA`, `F-MASTER-DINAMICO`, `F-VOZ-POR-SECAO`, `F-FX-SEM-SUB` e `F-BREQUE-COM-CAUDA`; campos v2 `grave` e `breque`, se as flags precisarem; verificador e reparos determinísticos | Cada flag passa sozinha nas Propriedades 27 e 28 e melhora em A/B o seu sintoma-alvo (3, 5 ou 6), sem piora nos outros. Flag que não melhora fica `experimental` ou sai, com o resumo guardado |
 | **Q3. Motor v2: voz e análise** | Q1 e F4 | Flags `F-ESTICAR-CONTINUO`, `F-ESTICAR-OPCOES`, `F-CHOPS-LIMITE`, `F-SWING-VOCAL`, `F-GRADE-LOCAL`, `F-BAIXO-ROBUSTO`, `F-TOM-CONFIANCA` e, se alguma música precisar, `F-AFINACAO-REFERENCIA` | Mesmo critério da Q2 para os sintomas 1, 2 e 4. `F-GRADE-LOCAL` é aprovada sozinha antes de entrar em combinações |
-| **Q4. LLM v2** | Q1 e F5; as ferramentas que leem detalhes v2 entram quando a Q3 os entrega | Conferência das fontes (`FONTES.md`) antes de qualquer skill sair do rascunho; as 12 skills; `PROMPT_SISTEMA_V2`; ferramentas do Componente 11; lint; `PlanejadorGeminiV2`; áudio experimental (opcional) | Toda regra das skills passa na política de evidência (Propriedade 31). Propriedades 30, 32 e 36 passam. No A/B entre o planejador clássico e o v2, com o mesmo perfil de motor, o v2 melhora o sintoma 5 sem piora nos outros. O resumo mostra a concordância dos vereditos de áudio do LLM com o ouvinte, se o modo experimental foi usado |
-| **Q5. Consolidação** | Q2, Q3 e Q4 | A/B do `v2` com todas as flags aprovadas juntas, e do conjunto `v2` + planejador v2, contra o `v1` com o planejador clássico; revisão dos limiares; decisão do modo Automático | O conjunto melhora em A/B cada sintoma que as flags aprovadas tratam, sem piora nos outros. Só então o `v2` vira o perfil padrão e o modo Automático passa a usar o planejador v2. O `v1` e o planejador clássico continuam selecionáveis para A/B |
+| **Q4. LLM v2** | Q1 e F5; as ferramentas que leem detalhes v2 entram quando a Q3 os entrega | Conferência das fontes (`FONTES.md`) antes de qualquer skill sair do rascunho; as 12 skills; `PROMPT_SISTEMA_V2`; ferramentas do Componente 11; lint; `PlanejadorGeminiV2`; áudio experimental (opcional) | Toda regra das skills passa na política de evidência (Propriedade 31). Propriedades 30, 32 e 36 passam. No A/B entre o planejador clássico e o v2, com as mesmas flags do motor, o v2 melhora o sintoma 5 sem piora nos outros. O resumo mostra a concordância dos vereditos de áudio do LLM com o ouvinte, se o modo experimental foi usado |
+| **Q5. Consolidação** | Q2, Q3 e Q4 | A/B do render com todas as flags aprovadas juntas, e do conjunto flags aprovadas + planejador v2, contra o render sem flags com o planejador clássico; revisão dos limiares; decisão do modo Automático | O conjunto melhora em A/B cada sintoma que as flags aprovadas tratam, sem piora nos outros. Só então as flags aprovadas ficam ligadas por padrão e o modo Automático passa a usar o planejador v2. Desligar as flags e o planejador clássico continuam possíveis para A/B |
 
 ### Critério para apagar o Python
 
@@ -3526,7 +3522,7 @@ Todos os itens precisam ser verdadeiros:
 3. A tabela de rastreio dos 67 testes pytest está completa.
 4. Existem fora da `.venv`, e com cópia de segurança (por exemplo, Time Machine), as referências locais em `.stems/referencias/` e os pesos ggml (baixados e gerados localmente).
 5. A tag `python-referencia` existe e aponta para o commit com o Python e as fixtures.
-6. O ABX passou em pelo menos duas músicas reais, com análise e separação nativas: o usuário não distinguiu o remix nativo `v1` do remix do Python no mesmo plano. Isso aprova "soa igual ao Python", não "soa bem"; a qualidade é das fases Q.
+6. O ABX passou em pelo menos duas músicas reais, com análise e separação nativas: o usuário não distinguiu o remix nativo sem flags do remix do Python no mesmo plano. Isso aprova "soa igual ao Python", não "soa bem"; a qualidade é das fases Q.
 7. A linha de base de qualidade (os dois jobs de 27/11 e as saídas dos scripts da triagem) está em `.stems/referencias/qualidade/`, com cópia de segurança.
 8. O usuário confirmou a remoção.
 

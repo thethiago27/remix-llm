@@ -94,7 +94,7 @@ private func gerarProjetoAleatorio(semente: UInt64) -> Projeto {
             versaoDoPlano: max(1, min(max(1, versoes.count), idx + 1)),
             secoes: g.escolher(["", "intro,drop", "build"]),
             arquivos: arquivos,
-            perfil: g.escolher(["v1", "v2"]),
+            perfil: g.escolher(["v2", "python"]),  // "v1" abre como "v2" desde a R9, então não volta igual
             flagsEfetivas: flags,
             rotulo: g.escolher([nil, "Python (linha de base)", "v2 teste"]),
             criadoEm: g.sorte(0.6) ? dataUTC() : nil
@@ -154,7 +154,7 @@ struct PersistenciaTests {
         #expect(projeto.opcoes.bpmAlvo == 124)
         #expect(projeto.opcoes.exportarMidi == true && projeto.opcoes.exportarStems == false)
         #expect(projeto.versoesDoPlano.count == 1 && projeto.versoesDoPlano[0].origem == .gemini)
-        #expect(projeto.renders.count == 1 && projeto.renders[0].perfil == "v1")
+        #expect(projeto.renders.count == 1 && projeto.renders[0].perfil == "v2")  // sem "perfil", o render nativo, que desde a R9 se chama v2
 
         let raiz = try pastaTemporariaPersistencia()
         defer { try? FileManager.default.removeItem(at: raiz) }

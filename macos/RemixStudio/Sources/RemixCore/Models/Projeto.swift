@@ -74,8 +74,8 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
     public var exportarStems: Bool
     public var recalcularAnalise: Bool
     public var separador: String
-    /// O perfil do motor e as flags do v2 (tarefa 33.2); `nil` nos projetos de antes da Q2, que abrem no v1 sem flags.
-    public var perfil: String?
+    /// As flags do motor escolhidas (tarefa 33.2); `nil` nos projetos de antes da Q2, que abrem sem flags. O "perfil" que a R8 gravava aqui
+    /// saiu na R9 (o motor tem um perfil só): o decodificador ignora a chave nos projetos que a têm.
     public var flags: [String]?
 
     public init(
@@ -92,7 +92,6 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         exportarStems: Bool = false,
         recalcularAnalise: Bool = false,
         separador: String = "htdemucs-cpp",
-        perfil: String? = nil,
         flags: [String]? = nil
     ) {
         self.planejador = planejador
@@ -108,7 +107,6 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         self.exportarStems = exportarStems
         self.recalcularAnalise = recalcularAnalise
         self.separador = separador
-        self.perfil = perfil
         self.flags = flags
     }
 
@@ -126,7 +124,6 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         case exportarStems = "exportar_stems"
         case recalcularAnalise = "recalcular_analise"
         case separador
-        case perfil
         case flags
     }
 }
@@ -158,8 +155,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     public var transporte: String?
     public var modelo: String?
     public var skills: [SkillRegistrada]
-    /// O perfil do motor e as flags efetivas do job que criou a versão (tarefa 33.2).
-    public var perfil: String
+    /// As flags efetivas do job que criou a versão (tarefa 33.2). O "perfil" que a R8 gravava saiu na R9; as versões que o têm abrem igual.
     public var flagsEfetivas: [String]
     public var criadoEm: Date
 
@@ -171,7 +167,6 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         transporte: String? = nil,
         modelo: String? = nil,
         skills: [SkillRegistrada] = [],
-        perfil: String = "v1",
         flagsEfetivas: [String] = [],
         criadoEm: Date
     ) {
@@ -182,7 +177,6 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.transporte = transporte
         self.modelo = modelo
         self.skills = skills
-        self.perfil = perfil
         self.flagsEfetivas = flagsEfetivas
         self.criadoEm = criadoEm
     }
@@ -195,7 +189,6 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case transporte
         case modelo
         case skills
-        case perfil
         case flagsEfetivas = "flags_efetivas"
         case criadoEm = "criado_em"
     }
@@ -209,7 +202,6 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         transporte = try c.decodeIfPresent(String.self, forKey: .transporte)
         modelo = try c.decodeIfPresent(String.self, forKey: .modelo)
         skills = try c.decodeIfPresent([SkillRegistrada].self, forKey: .skills) ?? []
-        perfil = try c.decodeIfPresent(String.self, forKey: .perfil) ?? "v1"
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
@@ -224,10 +216,14 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
     public var secoes: String
     /// Caminhos relativos à pasta do render (ex.: `"remix.wav"`, `"stems/vocals.wav"`).
     public var arquivos: [String]
+    /// De onde veio o render: `perfilNativo` ("v2") para o motor nativo ou "python" para os importados.
     public var perfil: String
     public var flagsEfetivas: [String]
     public var rotulo: String?
     public var criadoEm: Date?
+
+    /// O motor nativo tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e os renders dele se chamam "v2".
+    public static let perfilNativo = "v2"
 
     public init(
         job: String,
@@ -235,7 +231,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         versaoDoPlano: Int,
         secoes: String = "",
         arquivos: [String] = [],
-        perfil: String = "v1",
+        perfil: String = RenderDoProjeto.perfilNativo,
         flagsEfetivas: [String] = [],
         rotulo: String? = nil,
         criadoEm: Date? = nil
@@ -270,7 +266,9 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         versaoDoPlano = try c.decode(Int.self, forKey: .versaoDoPlano)
         secoes = try c.decodeIfPresent(String.self, forKey: .secoes) ?? ""
         arquivos = try c.decodeIfPresent([String].self, forKey: .arquivos) ?? []
-        perfil = try c.decodeIfPresent(String.self, forKey: .perfil) ?? "v1"
+        // "v1", dos renders de antes da R9, é o mesmo motor sem flags (Propriedade 27): abre como o perfil único, sem mudar o arquivo
+        let lido = try c.decodeIfPresent(String.self, forKey: .perfil) ?? Self.perfilNativo
+        perfil = lido == "v1" ? Self.perfilNativo : lido
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         rotulo = try c.decodeIfPresent(String.self, forKey: .rotulo)
         criadoEm = try c.decodeIfPresent(Date.self, forKey: .criadoEm)

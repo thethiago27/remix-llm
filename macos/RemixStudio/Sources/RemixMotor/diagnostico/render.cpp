@@ -305,7 +305,7 @@ void registrar_render(Registro &r) {
     };
 
     // flags::resolver com um catálogo sintético (tarefa 33.1), porque o catálogo do motor nasce vazio.
-    // {"opcoes": {"perfil"?, "flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta}]} -> {"perfil", "flags_efetivas", "avisos"}
+    // {"opcoes": {"flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta}]} -> {"flags_efetivas", "avisos"}
     r["resolver_flags"] = [](Contexto &c) {
         flags::Catalogo catalogo;
         for (const auto &item : c.parametros.at("catalogo")) {
@@ -317,7 +317,7 @@ void registrar_render(Registro &r) {
             catalogo.push_back(std::move(definicao));
         }
         const auto resolvidas = flags::resolver(c.parametros.value("opcoes", json::object()), catalogo, {});
-        c.saida = {{"perfil", resolvidas.perfil}, {"flags_efetivas", resolvidas.efetivas}, {"avisos", resolvidas.avisos}};
+        c.saida = {{"flags_efetivas", resolvidas.efetivas}, {"avisos", resolvidas.avisos}};
     };
 }
 

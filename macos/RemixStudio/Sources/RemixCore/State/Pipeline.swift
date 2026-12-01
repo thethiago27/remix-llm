@@ -119,9 +119,9 @@ public struct Pipeline: Sendable {
         if acao == .prepararAB { return try await prepararAB(opcoes.pedidoAB, eventos) }
         var projeto = try await repositorio.carregar(id)
         if acao == .musicaDeTeste { return try await gerarMusicaDeTeste(&projeto, eventos) }
-        // o perfil e as flags conferidos antes da separação e do planejamento (33.2): uma flag fora do catálogo só falharia no render
-        let usaPerfil = acao == .completo || acao == .planejar || acao == .renderizar
-        let flagsDaVersao = try usaPerfil ? opcoes.perfil.flagsEfetivas(catalogo: MotorNativo.catalogoDeFlags()) : []
+        // as flags conferidas antes da separação e do planejamento (33.2): uma flag fora do catálogo só falharia no render
+        let usaFlags = acao == .completo || acao == .planejar || acao == .renderizar
+        let flagsDaVersao = try usaFlags ? FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags()) : []
 
         let pastaDoProjeto = repositorio.pasta(de: id)
         guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
@@ -204,7 +204,7 @@ public struct Pipeline: Sendable {
         if let origem {
             let versao = try await repositorio.salvarVersaoDoPlano(dados, origem: origem, planejador: llm == nil ? origem.rawValue : "gemini",
                                                                    transporte: llm == nil ? nil : TipoDeTransporte.interactions.rawValue,
-                                                                   modelo: llm?.modelo, skills: [], perfil: opcoes.perfil.nome,
+                                                                   modelo: llm?.modelo, skills: [],
                                                                    flagsEfetivas: flagsDaVersao, em: id)
             numeroDaVersao = versao.numero
         }
@@ -236,7 +236,7 @@ public struct Pipeline: Sendable {
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
         let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                            perfil: opcoes.perfil)
+                                            flags: opcoes.flags)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -265,7 +265,7 @@ public struct Pipeline: Sendable {
                 dados = revisado
                 numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisado, origem: .revisao, planejador: "gemini",
                                                                            transporte: TipoDeTransporte.interactions.rawValue,
-                                                                           modelo: llm.modelo, skills: [], perfil: opcoes.perfil.nome,
+                                                                           modelo: llm.modelo, skills: [],
                                                                            flagsEfetivas: flagsDaVersao, em: id).numero
             } catch is CancellationError {
                 throw CancellationError()
@@ -307,7 +307,7 @@ public struct Pipeline: Sendable {
         }
 
         let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
-                                       perfil: render.perfil, flagsEfetivas: render.flagsEfetivas,
+                                       perfil: RenderDoProjeto.perfilNativo, flagsEfetivas: render.flagsEfetivas,
                                        criadoEm: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
         projeto = try await repositorio.atualizar(id) { $0.renders.append(registro) }
 
@@ -325,7 +325,7 @@ public struct Pipeline: Sendable {
 
     // MARK: Preparo do A/B (tarefa 31.2)
 
-    /// Renderiza no perfil v1, um por vez, as versões de plano que ainda não têm render completo, e prepara a sessão (recorte, medição, igualação e sorteio).
+    /// Renderiza sem flags, um por vez, as versões de plano que ainda não têm render completo, e prepara a sessão (recorte, medição, igualação e sorteio).
     private func prepararAB(_ pedido: PedidoDeVersoesAB?, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
         guard let pedido, !pedido.musicas.isEmpty else { throw ErroDePreparoAB.pedidoInvalido("O pedido da sessão A/B não tem nenhuma música.") }
         var pares: [ParAB] = []
@@ -336,13 +336,13 @@ public struct Pipeline: Sendable {
             }
             let trechos = try TrechosDeVersoesAB.calcular(linhaDeBase: planos[0], candidata: planos[1], compassosDoBuild: pedido.compassosDoBuild,
                                                           compassosDoDrop: pedido.compassosDoDrop)
-            let base = try await renderV1(versao: musica.linhaDeBase, projeto: musica.projeto, eventos)
-            let candidata = try await renderV1(versao: musica.candidata, projeto: musica.projeto, eventos)
+            let base = try await renderSemFlags(versao: musica.linhaDeBase, projeto: musica.projeto, eventos)
+            let candidata = try await renderSemFlags(versao: musica.candidata, projeto: musica.projeto, eventos)
             pares.append(ParAB(
                 musica: musica.rotulo,
-                linhaDeBase: ComponenteAB(origem: OrigemAB(perfil: "v1", plano: pedido.rotuloDaLinhaDeBase), versaoDoPlano: musica.linhaDeBase, arquivo: base,
+                linhaDeBase: ComponenteAB(origem: OrigemAB(flags: [], plano: pedido.rotuloDaLinhaDeBase), versaoDoPlano: musica.linhaDeBase, arquivo: base,
                                           trecho: trechos.linhaDeBase),
-                candidata: ComponenteAB(origem: OrigemAB(perfil: "v1", plano: pedido.rotuloDaCandidata), versaoDoPlano: musica.candidata, arquivo: candidata,
+                candidata: ComponenteAB(origem: OrigemAB(flags: [], plano: pedido.rotuloDaCandidata), versaoDoPlano: musica.candidata, arquivo: candidata,
                                         trecho: trechos.candidata)))
         }
         eventos.yield(.etapa("Medindo e igualando os trechos...", fracao: 0.9))
@@ -357,15 +357,16 @@ public struct Pipeline: Sendable {
         return resultado
     }
 
-    /// O `remix.wav` do render completo em v1 da versão do plano: o que o projeto já tem, ou um render novo dessa versão.
-    private func renderV1(versao: Int, projeto id: Projeto.ID, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
+    /// O `remix.wav` do render completo sem flags da versão do plano: o que o projeto já tem, ou um render novo dessa versão.
+    private func renderSemFlags(versao: Int, projeto id: Projeto.ID, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
         let projeto = try await repositorio.carregar(id)
         func arquivo(_ render: RenderDoProjeto) throws -> URL? {
             guard render.arquivos.contains("remix.wav") else { return nil }
             let url = try repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id).appendingPathComponent("remix.wav")
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
-        for render in projeto.renders.reversed() where render.versaoDoPlano == versao && render.perfil == "v1" && render.secoes.isEmpty {
+        for render in projeto.renders.reversed() where render.versaoDoPlano == versao && render.perfil == RenderDoProjeto.perfilNativo
+            && render.flagsEfetivas.isEmpty && render.secoes.isEmpty {
             if let url = try arquivo(render) { return url }
         }
         var opcoes = OpcoesDoJob()

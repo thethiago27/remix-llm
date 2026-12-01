@@ -1,4 +1,4 @@
-// O catálogo das flags do perfil v2 (tarefa 33.1). O registro é explícito, como o do diagnóstico (diagnostico/registro.cpp), porque
+// O catálogo das flags do motor (tarefa 33.1). O registro é explícito, como o do diagnóstico (diagnostico/registro.cpp), porque
 // inicializadores estáticos de bibliotecas estáticas podem ser descartados pelo linker. Uma flag nova é um arquivo render/flags/<flag>.cpp
 // com os desvios e um `void registrar_<flag>(Catalogo &)`, a declaração dele aqui e uma linha na lista abaixo. O catálogo começa vazio;
 // a primeira flag é a F-GRAVE-DUCK (tarefa 34.1).

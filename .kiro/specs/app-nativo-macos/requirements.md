@@ -8,7 +8,7 @@ Os requisitos abaixo derivam do `design.md` desta mesma spec e cobrem três bloc
 
 1. **Paridade fiel ao Python**, aceita por tolerâncias explícitas contra referências capturadas antes de o Python ser apagado.
 2. **App nativo**, cobrindo cada opção da CLI e cada recurso da GUI web de hoje, mais jobs com progresso e cancelamento, persistência em `~/Library` e Keychain.
-3. **Qualidade depois da paridade**: métricas v2, perfis `v1`/`v2` com flags, planejador v2 com skills, ferramentas e lint, verificador com reparos, e teste A/B cego para um único ouvinte.
+3. **Qualidade depois da paridade**: métricas v2, um motor de perfil único com flags (o perfil `v1` saiu em 01/12/2026, por decisão do usuário), planejador v2 com skills, ferramentas e lint, verificador com reparos, e teste A/B cego para um único ouvinte.
 
 Pontos de revisão que o usuário não respondeu são tratados como aceitos, conforme o pedido desta fase: exatidão numérica e JSON compatível (D11, D16), loudness por porta do pyloudnorm (D9), Swift 6 e Swift Testing (D4, D5), UVR fora de escopo (D13), transporte pela Interactions API com `store=false` por padrão e `generateContent` só de reserva (D12), e remoção do Python logo depois da paridade (D29).
 
@@ -46,7 +46,7 @@ Convenções deste documento:
 - **Sessão A/B**: `SessaoAB`, uma sessão cega de ABX ou de preferência pareada.
 - **Captura de Referências**: o script `scripts/capturar_referencias.py` da Fase 1.
 - **Plano**: o arranjo do remix em JSON, formato v1 (sem `formato`) ou formato 2 (`"formato": 2`).
-- **Perfil do Motor**: `PerfilDoMotor`, `v1` (paridade, sem flags) ou `v2` (com flags).
+- **Perfil do Motor**: até 01/12/2026, `v1` (paridade, sem flags) ou `v2` (com flags). Desde então o motor tem um perfil só, e o que muda o render são as flags; o render sem flags é a linha de base do A/B.
 - **Flag do Motor**: `FlagDoMotor`, uma correção de qualidade com identificador, sintoma-alvo, buses afetados e estado.
 - **Referência**: um valor capturado do Python na Fase 1, usado como verdade nos testes de paridade.
 
@@ -481,7 +481,7 @@ _Deriva de: Componente 7 (Ajustes), Componente 8, Componente 5 (teste da chave).
 1. THE App SHALL oferecer em Ajustes ▸ Gemini definir, substituir, remover, importar de `.env` e testar a chave (via `GET /v1beta/models`), além do modelo e do raciocínio padrão.
 2. THE App SHALL oferecer em Ajustes ▸ Separação a situação dos pesos, baixar, verificar, apagar e o número de threads.
 3. THE App SHALL oferecer em Ajustes ▸ Armazenamento as pastas, o tamanho dos caches, limpar caches e importar os dados do remix-llm em Python.
-4. WHERE as fases de qualidade estão ativas, THE App SHALL oferecer em Ajustes ▸ Qualidade o perfil padrão, o transporte e o `store` do Gemini, o áudio experimental (desligado por padrão, com o aviso de privacidade), o orçamento do v2 e apagar as interações guardadas no servidor.
+4. WHERE as fases de qualidade estão ativas, THE App SHALL oferecer em Ajustes ▸ Qualidade o transporte e o `store` do Gemini, o áudio experimental (desligado por padrão, com o aviso de privacidade), o orçamento do v2 e apagar as interações guardadas no servidor.
 
 ### Requirement 32: Persistência de projetos e caches em ~/Library
 
@@ -547,17 +547,19 @@ _Deriva de: D28, Componente 1 (`rm_detalhar_analise`, `rm_medir_audio`), Compone
 
 ### Requirement 36: Perfis do motor e flags de correção
 
-**User Story:** Como usuário, quero um perfil `v1` congelado e um perfil `v2` com correções atrás de flags independentes, para comparar cada correção sozinha sem perder a paridade.
+**User Story:** Como usuário, quero correções atrás de flags independentes num motor de perfil único, com o render sem flags preso ao de antes da Q2, para comparar cada correção sozinha sem perder a paridade.
+
+Mudança de 01/12/2026 (R9, decisão do usuário): o app não tem público, então o perfil `v1` saiu. Os critérios 1 e 2 deixaram de falar do `v1` e passaram a falar do render sem flags; o 3 compara contra o render sem flags.
 
 _Deriva de: D22, Componente 12, Modelo 7, Property 27, Property 28, Error Scenario 21._
 
 #### Acceptance Criteria
 
-1. WHEN renderiza com `perfil: "v1"` e qualquer lista de flags, THE Motor SHALL produzir um resultado idêntico, bit a bit, ao render sem os campos `perfil` e `flags`.
-2. WHILE o perfil é `v1`, THE Motor SHALL não executar nenhum caminho das flags e SHALL passar em todas as propriedades de paridade.
-3. WHEN renderiza com uma única flag `f` sem `alteraAnalise` no perfil `v2`, THE Motor SHALL manter idênticos, bit a bit, os buses fora de `f.busesAlterados` em relação ao render `v1`.
+1. WHEN renderiza sem flags, THE Motor SHALL produzir um resultado idêntico, bit a bit, ao render do motor de antes da Q2 nos mesmos planos e stems; e SHALL recusar o campo `perfil` com `RM_ERRO_ENTRADA`.
+2. WHILE nenhuma flag está ligada, THE Motor SHALL não executar nenhum caminho das flags e SHALL passar em todas as propriedades de paridade.
+3. WHEN renderiza com uma única flag `f` sem `alteraAnalise`, THE Motor SHALL manter idênticos, bit a bit, os buses fora de `f.busesAlterados` em relação ao render sem flags.
 4. THE Motor SHALL representar cada flag como `FlagDoMotor` com identificador, sintomas-alvo, buses alterados, `alteraAnalise` e estado (`experimental`, `aprovada` ou `padraoDoV2`).
-5. WHEN a lista de flags inclui uma flag desconhecida, THE Motor SHALL devolver `RM_ERRO_ENTRADA`, nunca ignorá-la em silêncio; e SHALL registrar no `render.json` o perfil e as flags efetivas.
+5. WHEN a lista de flags inclui uma flag desconhecida, THE Motor SHALL devolver `RM_ERRO_ENTRADA`, nunca ignorá-la em silêncio; e SHALL registrar no `render.json` as flags efetivas.
 6. IF uma flag precisa de algo ausente (por exemplo, `F-GRADE-LOCAL` sem detalhes da análise), THEN THE Motor SHALL desligar a flag para aquele render, registrar "Flag <id> ignorada: <motivo>." e usar as flags efetivas no A/B.
 
 ### Requirement 37: Formato 2 do plano
@@ -717,7 +719,7 @@ _Deriva de: "Tolerâncias", "O que fazer quando a análise em C++ divergir", "Ap
 3. WHEN a análise em C++ diverge, THE App SHALL localizar a primeira etapa fora da tolerância pela cascata e corrigir a porta nela, nunca numa etapa posterior.
 4. WHEN uma decisão discreta muda por um valor a menos de ε de um limiar, THE App SHALL registrar o caso em `empates.json` e aceitar os dois resultados só para os casos registrados.
 5. THE App SHALL mudar um limiar apenas com uma entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior e aprovação do usuário por audição.
-6. WHEN a porta reproduz um comportamento ruim do Python, THE App SHALL tratá-lo como paridade e corrigi-lo apenas por uma flag do perfil `v2`, mantendo o perfil `v1` igual ao Python.
+6. WHEN a porta reproduz um comportamento ruim do Python, THE App SHALL tratá-lo como paridade e corrigi-lo apenas por uma flag, mantendo o render sem flags igual ao Python.
 
 ### Requirement 48: Fases de paridade (1 a 7)
 
@@ -748,7 +750,7 @@ _Deriva de: "Plano de migração" (tabela das Fases Q1 a Q5), D22, D27._
 3. WHEN uma flag é avaliada nas Q2 e Q3, THE App SHALL exigir que ela passe sozinha nas Propriedades 27 e 28 e melhore em A/B o seu sintoma-alvo sem piora nos outros, deixando `experimental` ou removendo a flag que não melhora.
 4. THE App SHALL aprovar `F-GRADE-LOCAL` sozinha antes de combiná-la com outras flags.
 5. THE App SHALL cumprir o critério da Q4 (toda regra das skills passando na política de evidência, Propriedades 30, 32 e 36 passando, e o planejador v2 melhorando o sintoma 5 em A/B sem piora nos outros).
-6. THE App SHALL só tornar o `v2` o perfil padrão e o modo Automático usar o planejador v2 depois do A/B da Q5 com as flags aprovadas juntas e o planejador v2 contra a linha de base, mantendo o `v1` e o planejador clássico selecionáveis.
+6. THE App SHALL só ligar por padrão as flags aprovadas e fazer o modo Automático usar o planejador v2 depois do A/B da Q5 com as flags aprovadas juntas e o planejador v2 contra a linha de base (o render sem flags com o planejador clássico), mantendo desligar as flags e o planejador clássico possíveis.
 
 ### Requirement 50: Remoção do Python e confirmações do usuário
 

@@ -1,9 +1,11 @@
 import Foundation
 
-// Tarefa 33.2 (D22, Componente 12, Requisitos 31.4 e 36.4): o perfil do motor e as flags de correção do perfil v2, como o catálogo do
-// motor as declara (`MotorNativo.catalogoDeFlags`).
+// Tarefa 33.2 (D22, Componente 12, Requisitos 31.4 e 36.4): as flags de correção do motor, como o catálogo dele as declara
+// (`MotorNativo.catalogoDeFlags`). Desde a R9 (decisão do usuário em 01/12/2026) o motor tem um perfil só: o perfil v1 saiu, e a linha de
+// base do A/B de cada flag é o render sem flags.
 
-/// O estado de uma flag: nasce `experimental`, vira `aprovada` depois do A/B dela e `padrão do v2` na Q5 (Componente 13).
+/// O estado de uma flag: nasce `experimental`, vira `aprovada` depois do A/B dela e `padrão do v2` na Q5 (Componente 13). O nome "padrão do v2"
+/// ficou do tempo dos dois perfis: é a flag que a Q5 liga por padrão.
 public enum EstadoDaFlag: String, Codable, Sendable, CaseIterable {
     case experimental, aprovada
     case padraoDoV2 = "padrao_do_v2"
@@ -17,7 +19,7 @@ public enum EstadoDaFlag: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Uma flag de correção do perfil v2, como o motor a declara.
+/// Uma flag de correção do motor, como ele a declara.
 public struct FlagDoMotor: Codable, Sendable, Identifiable, Equatable {
     public let id: String
     /// Os sintomas-alvo, de 1 a 6, na ordem da triagem.
@@ -51,33 +53,17 @@ public struct FlagDoMotor: Codable, Sendable, Identifiable, Equatable {
     }
 }
 
-/// O perfil de um render: `v1` (a paridade, sem flag nenhuma) ou `v2` (o v1 mais as flags escolhidas).
-public struct PerfilDoMotor: Codable, Sendable, Equatable, Hashable {
-    public var nome: String
-    public var flags: Set<FlagDoMotor.ID>
-
-    public static let v1 = PerfilDoMotor(nome: "v1")
-
-    public init(nome: String, flags: Set<FlagDoMotor.ID> = []) {
-        self.nome = nome
-        self.flags = flags
-    }
-
-    /// As flags que valem neste perfil, na ordem do catálogo, como o motor as resolve: nenhuma no v1 e as escolhidas no v2. Perfil fora de
-    /// "v1" e "v2" e flag fora do catálogo são erros, com a mensagem do motor, nos dois perfis. O pré-requisito de uma flag o motor só confere
-    /// no render, que guarda as efetivas dele; nenhuma flag da Q2 tem pré-requisito.
-    public func flagsEfetivas(catalogo: [FlagDoMotor]) throws -> [FlagDoMotor.ID] {
-        guard nome == "v1" || nome == "v2" else {
-            throw ErroDoMotor.entrada("opcoes_render.json: 'perfil' aceita \"v1\" ou \"v2\", não \"\(nome)\".")
-        }
-        if let desconhecida = foraDoCatalogo(catalogo).first { throw ErroDoMotor.entrada("Flag desconhecida: \(desconhecida).") }
-        guard nome == "v2" else { return [] }
-        return catalogo.map(\.id).filter(flags.contains)
+extension FlagDoMotor {
+    /// As flags escolhidas que valem, na ordem do catálogo, como o motor as resolve. Flag fora do catálogo é erro, com a mensagem do motor.
+    /// O pré-requisito de uma flag o motor só confere no render, que guarda as efetivas dele; nenhuma flag da Q2 tem pré-requisito.
+    public static func efetivas(_ escolhidas: Set<ID>, catalogo: [FlagDoMotor]) throws -> [ID] {
+        if let desconhecida = foraDoCatalogo(escolhidas, catalogo: catalogo).first { throw ErroDoMotor.entrada("Flag desconhecida: \(desconhecida).") }
+        return catalogo.map(\.id).filter(escolhidas.contains)
     }
 
     /// As flags escolhidas que o catálogo do motor não tem (por exemplo, uma removida depois do A/B), em ordem alfabética.
-    public func foraDoCatalogo(_ catalogo: [FlagDoMotor]) -> [FlagDoMotor.ID] {
+    public static func foraDoCatalogo(_ escolhidas: Set<ID>, catalogo: [FlagDoMotor]) -> [ID] {
         let conhecidas = Set(catalogo.map(\.id))
-        return flags.filter { !conhecidas.contains($0) }.sorted()
+        return escolhidas.filter { !conhecidas.contains($0) }.sorted()
     }
 }

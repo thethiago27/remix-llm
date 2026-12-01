@@ -73,7 +73,7 @@ struct OpcoesDoRender {
     bool metricas = true;
     bool metricasV2 = false;                  // `"metricas": "v2"`: as métricas v1 de sempre e, à parte, o metricas-v2.json (tarefa 30.3)
     std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
-    flags::FlagsDoRender flags;               // o perfil e as flags efetivas (tarefa 33.1); o padrão é o v1, sem flags
+    flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
 };
 
 struct ContextoDoRender {

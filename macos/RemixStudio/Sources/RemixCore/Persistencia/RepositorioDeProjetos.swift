@@ -18,16 +18,15 @@ public protocol RepositorioDeProjetos: Sendable {
         transporte: String?,
         modelo: String?,
         skills: [SkillRegistrada],
-        perfil: String,
         flagsEfetivas: [String],
         em id: Projeto.ID
     ) async throws -> VersaoDoPlano
 }
 
 public extension RepositorioDeProjetos {
-    /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills; perfil v1, sem flags).
+    /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills, sem flags).
     func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
-        try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [], perfil: PerfilDoMotor.v1.nome,
+        try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [],
                                       flagsEfetivas: [], em: id)
     }
 }
@@ -205,7 +204,6 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         transporte: String? = nil,
         modelo: String? = nil,
         skills: [SkillRegistrada] = [],
-        perfil: String = PerfilDoMotor.v1.nome,
         flagsEfetivas: [String] = [],
         em id: Projeto.ID
     ) throws -> VersaoDoPlano {
@@ -230,7 +228,6 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             transporte: transporte,
             modelo: modelo,
             skills: skills,
-            perfil: perfil,
             flagsEfetivas: flagsEfetivas,
             criadoEm: agora
         )

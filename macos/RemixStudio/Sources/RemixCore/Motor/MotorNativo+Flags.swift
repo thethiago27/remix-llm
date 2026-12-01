@@ -2,7 +2,7 @@ import Foundation
 internal import RemixMotor
 
 extension MotorNativo {
-    /// O catálogo de flags do motor (`rm_catalogo_de_flags`, ABI 4), na ordem de registro. Não depende de um motor criado.
+    /// O catálogo de flags do motor (`rm_catalogo_de_flags`, desde a ABI 4), na ordem de registro. Não depende de um motor criado.
     public static func catalogoDeFlags() throws -> [FlagDoMotor] {
         var texto: OpaquePointer?
         var erro: OpaquePointer?

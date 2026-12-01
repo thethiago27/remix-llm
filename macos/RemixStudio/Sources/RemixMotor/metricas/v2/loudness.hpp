@@ -1,5 +1,5 @@
 // Loudness v2 (tarefa 30.1, Modelo 8): Momentary de 0,4 s e Short-term de 3 s sem gate, com o filtro K da porta do pyloudnorm
-// (EBU Tech 3341); true peak sobreamostrado 4× só nas métricas v2 (no perfil v1, o true peak existe só no detector do limiter);
+// (EBU Tech 3341); true peak sobreamostrado 4× só nas métricas v2 (no render sem flags, o true peak existe só no detector do limiter);
 // LRA pela EBU Tech 3342, nulo com menos de 1 minuto; e PLR (true peak menos o LUFS integrado). Os métodos são os da triagem de
 // 28/11 (`m1_remixes.py`), para a Propriedade 35 comparar número com número.
 #pragma once

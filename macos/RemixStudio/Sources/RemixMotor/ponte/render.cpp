@@ -1,6 +1,6 @@
 // rm_renderizar e o acesso ao resultado (tarefa 15.5): lê a análise, o plano e as opções, confere as invariantes mínimas e chama o
-// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`, mais o perfil, as flags
-// efetivas e os avisos delas (Modelo 7, tarefa 33.1).
+// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`, mais as flags efetivas e
+// os avisos delas (Modelo 7, tarefa 33.1).
 #include <cmath>
 #include <string>
 
@@ -19,7 +19,7 @@ constexpr int TAXA_DO_RENDER = 44100;
 
 struct OpcoesLidas {
     remix::OpcoesDoRender render;
-    json pedido;  // o opcoes_render.json inteiro: "perfil" e "flags" só se resolvem com o plano e os stems (flags::resolver)
+    json pedido;  // o opcoes_render.json inteiro: "flags" só se resolve com o plano e os stems (flags::resolver)
 };
 
 OpcoesLidas lerOpcoes(const char *texto) {
@@ -103,8 +103,7 @@ json paraJSON(const remix::ResultadoDoRender &r, const OpcoesLidas &opcoes) {
     json saida = {{"fim_musical", r.fimMusical}, {"lufs_alvo", r.lufsAlvo}, {"duracao_amostras", r.audio.amostras},
                   {"marcos", std::move(marcos)}, {"buses", r.nomesDosBuses}};
     if (opcoes.render.metricas) saida["metricas"] = remix::paraJSON(r.metricas);
-    // Sempre presentes (Requisito 36.5): sem "perfil" no pedido, o render é o v1 e diz isso
-    saida["perfil"] = opcoes.render.flags.perfil;
+    // Sempre presentes (Requisito 36.5); "perfil" saiu na R9, com o perfil v1
     saida["flags_efetivas"] = opcoes.render.flags.efetivas;
     saida["avisos"] = opcoes.render.flags.avisos;
     return saida;

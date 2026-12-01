@@ -3,8 +3,9 @@ import RemixMotor
 import Testing
 @testable import RemixCore
 
-// Tarefa 33.1 (D22, Modelo 7, Requisitos 36.1, 36.2, 36.5 e 36.6): "perfil" e "flags" no opcoes_render.json, o catálogo de flags do motor
-// (`rm_catalogo_de_flags`, ABI 4) e o render.json com o perfil, as flags efetivas e os avisos. O catálogo do motor só ganha a primeira flag
+// Tarefa 33.1 (D22, Modelo 7, Requisitos 36.5 e 36.6): "flags" no opcoes_render.json, o catálogo de flags do motor (`rm_catalogo_de_flags`)
+// e o render.json com as flags efetivas e os avisos. Desde a R9 (decisão do usuário em 01/12/2026) o motor tem um perfil só: o perfil v1
+// saiu, "perfil" no opcoes_render.json é erro e o render.json não traz mais "perfil" (ABI 5). O catálogo do motor só ganha a primeira flag
 // na 34.1; até lá, os casos com flags conhecidas e com pré-requisito usam um catálogo sintético pelo `rm_diagnostico("resolver_flags")`,
 // que roda a mesma resolução do render.
 
@@ -53,40 +54,29 @@ private func resolver(_ opcoes: String) throws -> [String: Any] {
 /// Os nomes que um item de `buses` do catálogo pode ter: os buses do render, o master e o MIDI (as flags do baixo e do tom, Componente 12).
 private let busesConhecidos: Set<String> = ["baixo", "bateria", "chops", "fx", "harmonia", "sintes", "vocal", "master", "midi"]
 
-@Suite("Perfis e flags no motor (tarefa 33.1)", .serialized)
+@Suite("Flags no motor (tarefa 33.1, perfil único desde a R9)", .serialized)
 struct FlagsDoMotorTests {
-    @Test("sem perfil e sem flags, o render.json registra o perfil v1, nenhuma flag efetiva e nenhum aviso")
-    func semPerfil() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let r = try renderizarCru(musica, try planoCurto(musica), opcoes: #"{"taxa": 44100}"#)
-        #expect(r.status == RM_OK, Comment(rawValue: r.erro))
-        #expect(r.json["perfil"] as? String == "v1")
-        #expect(r.json["flags_efetivas"] as? [String] == [])
-        #expect(r.json["avisos"] as? [String] == [])
-    }
-
-    @Test("o perfil v2 sem flags renderiza e registra o v2; o v1 e a lista vazia registram o v1")
-    func perfisAceitos() async throws {
+    @Test("sem flags, o render.json registra nenhuma flag efetiva e nenhum aviso, e não tem mais \"perfil\"")
+    func semFlags() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
         let plano = try planoCurto(musica)
-        for (opcoes, perfil) in [(#"{"perfil": "v2"}"#, "v2"), (#"{"perfil": "v2", "flags": []}"#, "v2"), (#"{"perfil": "v1", "flags": []}"#, "v1"),
-                                 (#"{"flags": []}"#, "v1")] {
+        for opcoes in [#"{"taxa": 44100}"#, #"{"flags": []}"#] {
             let r = try renderizarCru(musica, plano, opcoes: opcoes)
             #expect(r.status == RM_OK, "\(opcoes): \(r.erro)")
-            #expect(r.json["perfil"] as? String == perfil, "\(opcoes)")
+            #expect(r.json["perfil"] == nil, "\(opcoes): o render.json ainda traz \"perfil\"")
             #expect(r.json["flags_efetivas"] as? [String] == [], "\(opcoes)")
             #expect(r.json["avisos"] as? [String] == [], "\(opcoes)")
         }
     }
 
-    @Test("perfil fora de \"v1\" e \"v2\" é RM_ERRO_ENTRADA com a mensagem, antes de renderizar")
+    @Test("\"perfil\" saiu do opcoes_render.json: qualquer valor, \"v1\" e \"v2\" também, é RM_ERRO_ENTRADA com a mensagem, antes de renderizar")
     func perfilRecusado() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
         let plano = try planoCurto(musica)
-        for valor in [#""v3""#, #""V2""#, #""""#, "2", "null", "[]"] {
-            let r = try renderizarCru(musica, plano, opcoes: #"{"perfil": \#(valor)}"#)
+        for valor in [#""v1""#, #""v2""#, #""v3""#, "2", "null", "[]"] {
+            let r = try renderizarCru(musica, plano, opcoes: #"{"perfil": \#(valor), "flags": []}"#)
             #expect(r.status == RM_ERRO_ENTRADA, "perfil = \(valor) passou")
-            #expect(r.erro == "opcoes_render.json: 'perfil' aceita \"v1\" ou \"v2\", não \(valor).", Comment(rawValue: r.erro))
+            #expect(r.erro == "opcoes_render.json: 'perfil' saiu; o motor tem um perfil só, e as correções vão em 'flags'.", Comment(rawValue: r.erro))
         }
     }
 
@@ -95,52 +85,48 @@ struct FlagsDoMotorTests {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
         let plano = try planoCurto(musica)
         for valor in [#""F-GRAVE-DUCK""#, "[1]", "{}", "null", #"[["F-A"]]"#] {
-            let r = try renderizarCru(musica, plano, opcoes: #"{"perfil": "v2", "flags": \#(valor)}"#)
+            let r = try renderizarCru(musica, plano, opcoes: #"{"flags": \#(valor)}"#)
             #expect(r.status == RM_ERRO_ENTRADA, "flags = \(valor) passou")
             #expect(r.erro == "opcoes_render.json: 'flags' precisa ser uma lista de identificadores, não \(valor).", Comment(rawValue: r.erro))
         }
     }
 
-    @Test("flag desconhecida é RM_ERRO_ENTRADA no v2, no v1 e sem perfil: nunca é ignorada em silêncio")
+    @Test("flag desconhecida é RM_ERRO_ENTRADA: nunca é ignorada em silêncio")
     func flagDesconhecida() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let plano = try planoCurto(musica)
-        for opcoes in [#"{"perfil": "v2", "flags": ["F-NAO-EXISTE"]}"#, #"{"perfil": "v1", "flags": ["F-NAO-EXISTE"]}"#, #"{"flags": ["F-NAO-EXISTE"]}"#] {
-            let r = try renderizarCru(musica, plano, opcoes: opcoes)
-            #expect(r.status == RM_ERRO_ENTRADA, "\(opcoes) passou")
-            #expect(r.erro == "Flag desconhecida: F-NAO-EXISTE.", Comment(rawValue: r.erro))
-        }
+        let r = try renderizarCru(musica, try planoCurto(musica), opcoes: #"{"flags": ["F-NAO-EXISTE"]}"#)
+        #expect(r.status == RM_ERRO_ENTRADA, "a flag desconhecida passou")
+        #expect(r.erro == "Flag desconhecida: F-NAO-EXISTE.", Comment(rawValue: r.erro))
     }
 
-    @Test("catálogo sintético: no v2 as flags efetivas saem na ordem do catálogo e sem repetição; no v1 e sem perfil, nenhuma")
+    @Test("catálogo sintético: as flags pedidas valem, na ordem do catálogo e sem repetição; sem flags, nenhuma")
     func resolverEfetivas() throws {
-        let v2 = try resolver(#"{"perfil": "v2", "flags": ["F-B", "F-A", "F-B"]}"#)
-        #expect(v2["perfil"] as? String == "v2")
-        #expect(v2["flags_efetivas"] as? [String] == ["F-A", "F-B"])
-        #expect(v2["avisos"] as? [String] == [])
-        for opcoes in [#"{"perfil": "v1", "flags": ["F-A", "F-C"]}"#, #"{"flags": ["F-A"]}"#, "{}"] {
-            let v1 = try resolver(opcoes)
-            #expect(v1["perfil"] as? String == "v1", "\(opcoes)")
-            #expect(v1["flags_efetivas"] as? [String] == [], "\(opcoes)")
-            #expect(v1["avisos"] as? [String] == [], "\(opcoes): o v1 não liga nenhuma flag, então não tem pré-requisito a avisar")
+        let r = try resolver(#"{"flags": ["F-B", "F-A", "F-B"]}"#)
+        #expect(r["perfil"] == nil)
+        #expect(r["flags_efetivas"] as? [String] == ["F-A", "F-B"])
+        #expect(r["avisos"] as? [String] == [])
+        for opcoes in [#"{"flags": []}"#, "{}"] {
+            let semFlags = try resolver(opcoes)
+            #expect(semFlags["flags_efetivas"] as? [String] == [], "\(opcoes)")
+            #expect(semFlags["avisos"] as? [String] == [], "\(opcoes)")
         }
     }
 
-    @Test("catálogo sintético: no v2, a flag sem o pré-requisito fica fora das efetivas, com o aviso \"Flag <id> ignorada: <motivo>.\"")
+    @Test("catálogo sintético: a flag sem o pré-requisito fica fora das efetivas, com o aviso \"Flag <id> ignorada: <motivo>.\"")
     func resolverPreRequisito() throws {
-        let r = try resolver(#"{"perfil": "v2", "flags": ["F-C", "F-A"]}"#)
+        let r = try resolver(#"{"flags": ["F-C", "F-A"]}"#)
         #expect(r["flags_efetivas"] as? [String] == ["F-A"])
         #expect(r["avisos"] as? [String] == ["Flag F-C ignorada: a análise não tem os detalhes."])
     }
 
-    @Test("catálogo sintético: a flag desconhecida também é RM_ERRO_ENTRADA, nos dois perfis")
+    @Test("catálogo sintético: a flag desconhecida também é RM_ERRO_ENTRADA, e \"perfil\" também")
     func resolverDesconhecida() {
-        for perfil in ["v1", "v2"] {
+        for (opcoes, mensagem) in [(#"{"flags": ["F-A", "F-Z"]}"#, "Flag desconhecida: F-Z."),
+                                   (#"{"perfil": "v1", "flags": ["F-A"]}"#, "opcoes_render.json: 'perfil' saiu; o motor tem um perfil só, e as correções vão em 'flags'.")] {
             var erro: OpaquePointer?
-            let status = rm_diagnostico_para_teste("resolver_flags",
-                                                   #"{"opcoes": {"perfil": "\#(perfil)", "flags": ["F-A", "F-Z"]}, "catalogo": \#(catalogoSintetico)}"#, &erro)
-            #expect(status == Int32(RM_ERRO_ENTRADA.rawValue), "perfil \(perfil)")
-            #expect(consumir(erro) == "Flag desconhecida: F-Z.", "perfil \(perfil)")
+            let status = rm_diagnostico_para_teste("resolver_flags", #"{"opcoes": \#(opcoes), "catalogo": \#(catalogoSintetico)}"#, &erro)
+            #expect(status == Int32(RM_ERRO_ENTRADA.rawValue), "\(opcoes)")
+            #expect(consumir(erro) == mensagem, "\(opcoes)")
         }
     }
 
@@ -170,8 +156,8 @@ struct FlagsDoMotorTests {
         #expect(consumir(erro) == "rm_catalogo_de_flags: argumento ausente.")
     }
 
-    @Test("a ABI está na versão 4: o catálogo de flags e o perfil, as flags efetivas e os avisos no render.json")
+    @Test("a ABI está na versão 5: o catálogo de flags, e o render.json com as flags efetivas e os avisos, sem \"perfil\"")
     func versaoDaABI() {
-        #expect(rm_versao_abi() == 4)
+        #expect(rm_versao_abi() == 5)
     }
 }

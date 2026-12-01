@@ -1,5 +1,5 @@
 // BrickwallLimiter e Oversampling 4× (porta do pedalboard 0.9.26 e JUCE ddaa091).
-// No perfil v1, o detector true peak existe exclusivamente aqui.
+// No render sem flags, o detector true peak existe exclusivamente aqui.
 #pragma once
 
 #include <cstddef>

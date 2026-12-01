@@ -1,6 +1,7 @@
-// Perfis e flags do motor (D22, Componente 12, Modelo 7, tarefa 33.1). O perfil v1 é o motor portado, sem desvio nenhum; o v2 é o v1 mais as
-// flags pedidas. Cada flag mora num arquivo próprio, render/flags/<flag>.cpp, com os desvios dela em funções separadas, que o render só chama
-// quando `FlagsDoRender::ligada` diz sim (nunca no v1), e com um `registrar_<flag>(Catalogo &)`, que catalogo.cpp chama.
+// Flags do motor (D22, Componente 12, Modelo 7, tarefa 33.1). Desde a R9 (decisão do usuário em 01/12/2026) o motor tem um perfil só: o
+// perfil v1 saiu, e o render sem flags, que é o motor portado sem desvio nenhum, é a linha de base do A/B de cada flag (Propriedade 27).
+// Cada flag mora num arquivo próprio, render/flags/<flag>.cpp, com os desvios dela em funções separadas, que o render só chama quando
+// `FlagsDoRender::ligada` diz sim, e com um `registrar_<flag>(Catalogo &)`, que catalogo.cpp chama.
 #pragma once
 
 #include <functional>
@@ -44,17 +45,16 @@ const Catalogo &catalogo();
 // {"flags": [{"id", "sintomas", "buses", "altera_analise", "estado"}]}: o JSON do rm_catalogo_de_flags.
 nlohmann::json paraJSON(const Catalogo &catalogo);
 
-// O perfil e as flags de um render, já resolvidos contra o catálogo.
+// As flags de um render, já resolvidas contra o catálogo.
 struct FlagsDoRender {
-    std::string perfil = "v1";
-    std::vector<std::string> efetivas;  // na ordem do catálogo; sempre vazia no v1
+    std::vector<std::string> efetivas;  // na ordem do catálogo; vazia sem flags
     std::vector<std::string> avisos;    // "Flag <id> ignorada: <motivo>."
 
     bool ligada(std::string_view id) const;
 };
 
-// Lê "perfil" e "flags" do opcoes_render.json (Modelo 7). Perfil fora de "v1" e "v2", "flags" que não é uma lista de textos e flag fora do
-// catálogo são ErroDeEntrada nos dois perfis: uma flag nunca é ignorada em silêncio. No v1, a lista não liga nada; no v2, a flag cujo
+// Lê "flags" do opcoes_render.json (Modelo 7). "flags" que não é uma lista de textos e flag fora do catálogo são ErroDeEntrada: uma flag
+// nunca é ignorada em silêncio. "perfil" também é ErroDeEntrada, para quem ainda pede o v1 não receber outro render sem saber. A flag cujo
 // pré-requisito falta fica fora das efetivas, com o aviso.
 FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, const ContextoDasFlags &contexto);
 

@@ -169,7 +169,7 @@ struct PipelineTests {
             let midi = try Data(contentsOf: pasta.appendingPathComponent("arranjo.mid"))
             #expect(midi == (try Data(contentsOf: Referencias.versionada("midi/sintetica/regras_\(estilo).mid"))), "MIDI (\(estilo))")
             let salvo = try await bancada.repositorio.carregar(projeto.id)
-            #expect(salvo.renders.last?.job == render.job && salvo.renders.last?.perfil == "v1")
+            #expect(salvo.renders.last?.job == render.job && salvo.renders.last?.perfil == "v2")
             #expect(salvo.versoesDoPlano.last?.origem == .regras && salvo.versaoAtual == render.versaoDoPlano)
             try FileManager.default.removeItem(at: pasta)  // ~40 MB por render: o disco é pequeno
         }
@@ -217,34 +217,27 @@ struct PipelineTests {
         }
     }
 
-    @Test("33.2: o perfil e as flags do job ficam no render.json, no render e na versão do plano; flag fora do catálogo para o job antes de planejar")
-    func perfilDoJob() async throws {
+    @Test("33.2, perfil único desde a R9: as flags do job ficam no render.json, no render e na versão do plano, sem \"perfil\"; flag fora do catálogo para o job antes de planejar")
+    func flagsDoJob() async throws {
         let bancada = try Bancada()
         defer { bancada.apagar() }
         let pipeline = bancada.pipeline()
         let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
 
-        var v2 = regras("house")
-        v2.perfil = PerfilDoMotor(nome: "v2")
-        let r = try await executar(pipeline, .completo, projeto.id, v2)
+        let r = try await executar(pipeline, .completo, projeto.id, regras("house"))
         let render = try #require(r.render)
         #expect(render.perfil == "v2" && render.flagsEfetivas.isEmpty)
         let salvo = try await bancada.repositorio.carregar(projeto.id)
         let versao = try #require(salvo.versoesDoPlano.last)
-        #expect(versao.numero == render.versaoDoPlano && versao.perfil == "v2" && versao.flagsEfetivas.isEmpty)
+        #expect(versao.numero == render.versaoDoPlano && versao.flagsEfetivas.isEmpty)
         let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
         let renderJSON = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8))
-        #expect(renderJSON.objeto?["perfil"]?.texto == "v2" && renderJSON.objeto?["flags_efetivas"]?.lista == [])
+        #expect(renderJSON.objeto?["perfil"] == nil && renderJSON.objeto?["flags_efetivas"]?.lista == [] && renderJSON.objeto?["avisos"]?.lista == [])
         try FileManager.default.removeItem(at: pasta)  // ~40 MB por render: o disco é pequeno
-
-        // o padrão do job é o v1
-        let padrao = try #require(try await executar(pipeline, .renderizar, projeto.id).render)
-        #expect(padrao.perfil == "v1" && padrao.flagsEfetivas.isEmpty)
-        try FileManager.default.removeItem(at: bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(padrao.pasta, isDirectory: true))
 
         // uma flag fora do catálogo para o job antes da separação e do planejamento: nenhuma versão nova e nenhum render novo
         var desconhecida = regras("house")
-        desconhecida.perfil = PerfilDoMotor(nome: "v2", flags: ["F-NAO-EXISTE"])
+        desconhecida.flags = ["F-NAO-EXISTE"]
         let antes = try await bancada.repositorio.carregar(projeto.id)
         let eventos = Eventos()
         await #expect(throws: ErroDoMotor.entrada("Flag desconhecida: F-NAO-EXISTE.")) {

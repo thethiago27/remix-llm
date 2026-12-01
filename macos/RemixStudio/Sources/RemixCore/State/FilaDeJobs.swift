@@ -25,7 +25,7 @@ public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
     case demucsNativo, stemsProntos
 }
 
-/// As opções de um job, com os campos da paridade com a CLI e a GUI (os do perfil v2 entram nas fases Q).
+/// As opções de um job, com os campos da paridade com a CLI e a GUI (as flags do motor entram nas fases Q).
 public struct OpcoesDoJob: Sendable, Equatable {
     public var planejador: TipoDePlanejador = .automatico
     public var modelo: String?
@@ -53,8 +53,8 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var versaoDoPlano: Int?
     /// `prepararAB`: as músicas, as duas versões de plano de cada uma e a semente da sessão.
     public var pedidoAB: PedidoDeVersoesAB?
-    /// Saída ▸ Perfil do motor (tarefa 33.2): o v1, que é a paridade, ou o v2 com as flags escolhidas.
-    public var perfil = PerfilDoMotor.v1
+    /// Saída ▸ Flags do motor (tarefa 33.2): as correções escolhidas. O motor tem um perfil só desde a R9; sem flags, é a linha de base do A/B.
+    public var flags: Set<FlagDoMotor.ID> = []
 
     public init() {}
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-// Tarefa 31.2: o pedido de uma sessão A/B entre versões de plano no perfil v1 e os trechos do mesmo papel que o preparo recorta.
+// Tarefa 31.2: o pedido de uma sessão A/B entre versões de plano sem flags e os trechos do mesmo papel que o preparo recorta.
 
 /// Uma música do pedido: o projeto e as duas versões do plano que se comparam nela.
 public struct MusicaDeVersoesAB: Sendable, Equatable {
@@ -18,7 +18,7 @@ public struct MusicaDeVersoesAB: Sendable, Equatable {
     }
 }
 
-/// O `OpcoesDoJob.pedidoAB` do job `prepararAB`: as versões de plano de cada música, sempre no perfil v1 (as flags e o perfil v2 entram na Q2).
+/// O `OpcoesDoJob.pedidoAB` do job `prepararAB`: as versões de plano de cada música, sempre sem flags (o A/B das flags é da Q2).
 public struct PedidoDeVersoesAB: Sendable, Equatable {
     public var tipo: TipoDeSessaoAB
     public var semente: UInt64

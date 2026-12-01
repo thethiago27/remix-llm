@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-// Tarefa 31.2: o preparo do A/B como job (`AcaoDoJob.prepararAB`), só com versões de plano no perfil v1. O job renderiza pelo `MotorNativo`, um por vez, as
+// Tarefa 31.2: o preparo do A/B como job (`AcaoDoJob.prepararAB`), só com versões de plano sem flags (o perfil v1 saiu na R9). O job renderiza pelo `MotorNativo`, um por vez, as
 // versões que faltam, e entrega a `PreparoAB` os trechos do mesmo papel (o último build e o começo do drop, ou o break) com a mesma duração nos dois lados.
 
 private func plano(bpm: Double, _ secoes: [(String, Int)]) -> Plano {
@@ -70,7 +70,7 @@ struct TrechosDeVersoesABTests {
 
 @Suite("Preparo do A/B como job (tarefa 31.2)", .serialized)
 struct PreparoDeVersoesABJobTests {
-    @Test("o job renderiza só as versões de plano que faltam, no perfil v1, e grava uma sessão com trechos do mesmo papel e a mesma duração; rodar de novo não renderiza de novo")
+    @Test("o job renderiza só as versões de plano que faltam, sem flags, e grava uma sessão com trechos do mesmo papel e a mesma duração; rodar de novo não renderiza de novo")
     func renderizaOQueFalta() async throws {
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("preparo-ab-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: raiz) }
@@ -108,18 +108,19 @@ struct PreparoDeVersoesABJobTests {
         let sessao = try await armazem.carregar(id)
         #expect(sessao.tipo == .preferencia && sessao.semente == 7 && sessao.estimulos.count == 2)
         let base = sessao.estimulos[0], candidata = sessao.estimulos[1]
-        #expect(base.origem == OrigemAB(perfil: "v1", plano: "regras house") && candidata.origem == OrigemAB(perfil: "v1", plano: "regras garage"))
+        #expect(base.origem == OrigemAB(flags: [], plano: "regras house") && candidata.origem == OrigemAB(flags: [], plano: "regras garage"))
+        #expect(base.origem.descricao == "sem flags, plano regras house")
         #expect(base.versaoDoPlano == 1 && candidata.versaoDoPlano == 2)
         #expect(abs(base.trecho.duracaoS - candidata.trecho.duracaoS) < 1e-9 && base.trecho.duracaoS >= PreparoAB.duracaoMinimaS)
         #expect(abs(base.lufsIgualado - candidata.lufsIgualado) <= PreparoAB.toleranciaLU)
         #expect(sessao.estimulos.allSatisfy { $0.ganhoDB <= 0 })
 
         let depois = try await repositorio.carregar(projeto.id)
-        #expect(depois.renders.map(\.versaoDoPlano).sorted() == [1, 2] && depois.renders.allSatisfy { $0.perfil == "v1" && $0.secoes.isEmpty })
+        #expect(depois.renders.map(\.versaoDoPlano).sorted() == [1, 2] && depois.renders.allSatisfy { $0.perfil == "v2" && $0.flagsEfetivas.isEmpty && $0.secoes.isEmpty })
 
         let segundo = try await rodar(.prepararAB, projeto.id, opcoes)
         #expect(segundo.sessaoAB != nil && segundo.sessaoAB != id)
-        #expect(try await repositorio.carregar(projeto.id).renders == depois.renders, "a segunda rodada renderizou de novo uma versão que já tinha render v1")
+        #expect(try await repositorio.carregar(projeto.id).renders == depois.renders, "a segunda rodada renderizou de novo uma versão que já tinha render sem flags")
         #expect(await armazem.listar().count == 2)
     }
 }

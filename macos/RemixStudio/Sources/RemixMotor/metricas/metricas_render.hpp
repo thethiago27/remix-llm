@@ -1,4 +1,4 @@
-// Métricas v1 do render (perfil v1): números brutos do `critica.analisar_render`, sem arredondamento nem problemas.
+// Métricas v1 do render (as de antes da Q1): números brutos do `critica.analisar_render`, sem arredondamento nem problemas.
 // O Swift monta o `RelatorioCritica` a partir deles (`julgarCritica`).
 #pragma once
 
