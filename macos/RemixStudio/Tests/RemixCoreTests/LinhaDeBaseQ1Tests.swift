@@ -5,7 +5,8 @@ import Testing
 // Tarefas 31.3 e 31.4 (R5b): os 4 projetos da linha de base no armazém REAL do app (`~/Library/Application Support/RemixStudio/Projetos/`), os stems e a análise
 // nativos de "Danceteria" e "I'm your girl right", os planos pelas regras (house a 124 BPM e um segundo preset), os renders v1 com "v2" e as sessões A/B novas.
 // Escreve dados do usuário, então só roda com `REMIX_Q1_PARTE2=1`, um passo por vez (`--filter LinhaDeBaseQ1Tests/passo2Separar`), nunca na suíte normal.
-// Cada passo pode rodar de novo sem duplicar nada. Não toca nos projetos que já existiam nem nas sessões A/B que já existiam; não usa o Keychain nem a rede
+// Cada passo pode rodar de novo sem duplicar nada: o passo 6 reaproveita a sessão que já atende o pedido (`sessaoExistente`, B2 da revisão do fecho da R5).
+// Não toca nos projetos que já existiam nem nas sessões A/B que já existiam; não usa o Keychain nem a rede
 // (os pesos são os que o app já tem em `Modelos/`, e sem eles o passo reprova em vez de baixar).
 
 private let ligada = ProcessInfo.processInfo.environment["REMIX_Q1_PARTE2"] == "1"
@@ -266,9 +267,18 @@ struct LinhaDeBaseQ1Tests {
             let candidata = try #require(L.versao(p, L.versaoDeEscuta(p, estilo: L.estiloDoPar)), "\(m.rotulo): sem o plano \(L.estiloDoPar)")
             musicas.append(MusicaDeVersoesAB(projeto: p.id, rotulo: m.rotulo, linhaDeBase: base, candidata: candidata))
         }
+        let pedido = PedidoDeVersoesAB(tipo: .preferencia, semente: 20_261_130, musicas: musicas, rotuloDaLinhaDeBase: "regras \(L.estiloDaBase) \(Int(L.bpm)) BPM",
+                                       rotuloDaCandidata: "regras \(L.estiloDoPar) \(Int(L.bpm)) BPM", repeticoes: 3, controles: 2)
+        // B2: rodar de novo reaproveita a sessão que já atende o pedido (a 3313CB83 da R5b), só lendo, em vez de preparar outra
+        if let existente = await L.sessaoExistente(pedido, em: L.armazemAB) {
+            #expect(existente.estimulos.count == 8 && existente.ensaios.count == 4 * 3 + 2)
+            print("Q1P2 sessão de preferência \(existente.id.uuidString) já existe para este pedido: o passo não prepara outra")
+            try L.salvarResumo("sessoes-novas.json", ["preferencia_house_contra_big_room": existente.id.uuidString, "musicas": L.musicas.map(\.rotulo),
+                                                       "reaproveitada": true])
+            return
+        }
         var opcoes = OpcoesDoJob()
-        opcoes.pedidoAB = PedidoDeVersoesAB(tipo: .preferencia, semente: 20_261_130, musicas: musicas, rotuloDaLinhaDeBase: "regras \(L.estiloDaBase) \(Int(L.bpm)) BPM",
-                                            rotuloDaCandidata: "regras \(L.estiloDoPar) \(Int(L.bpm)) BPM", repeticoes: 3, controles: 2)
+        opcoes.pedidoAB = pedido
         let antes = Set(await L.armazemAB.listar().map(\.id))
         let r = try await L.rodar(.prepararAB, try #require(primeiro), opcoes)
         let id = try #require(r.sessaoAB)
@@ -285,5 +295,64 @@ extension LinhaDeBase {
     /// A versão com que se escuta o plano das regras de um preset: a cópia sem sirene se o plano tinha sirene, senão o próprio plano.
     static func versaoDeEscuta(_ p: Projeto, estilo: String) -> String {
         versao(p, etiquetaDasRegras(estilo, semSirene: true)) != nil ? etiquetaDasRegras(estilo, semSirene: true) : etiquetaDasRegras(estilo, semSirene: false)
+    }
+
+    /// A sessão do armazém que já atende o pedido do passo 6 (B2 da revisão do fecho da R5): o mesmo tipo, a mesma semente, os mesmos rótulos dos dois
+    /// lados e, em cada música, as mesmas versões de plano. Com ela, rodar o passo 6 de novo não prepara outra sessão.
+    static func sessaoExistente(_ pedido: PedidoDeVersoesAB, em armazem: ArmazemAB) async -> SessaoAB? {
+        struct Lado: Hashable { let musica: String, versao: Int, origem: OrigemAB }
+        let comparacao = ComparacaoAB(linhaDeBase: OrigemAB(perfil: "v1", plano: pedido.rotuloDaLinhaDeBase),
+                                      candidata: OrigemAB(perfil: "v1", plano: pedido.rotuloDaCandidata))
+        let esperados = Set(pedido.musicas.flatMap { m in
+            [Lado(musica: m.rotulo, versao: m.linhaDeBase, origem: comparacao.linhaDeBase), Lado(musica: m.rotulo, versao: m.candidata, origem: comparacao.candidata)]
+        })
+        return await armazem.listar().first { s in
+            s.tipo == pedido.tipo && s.semente == pedido.semente && s.comparacao == comparacao
+                && Set(s.estimulos.map { Lado(musica: $0.musica, versao: $0.versaoDoPlano, origem: $0.origem) }) == esperados
+        }
+    }
+}
+
+// B2 da revisão do fecho da R5: o passo 6 roda no armazém real, só com REMIX_Q1_PARTE2=1. A busca da sessão que já existe roda aqui, num armazém
+// temporário, na suíte normal.
+@Suite("Q1, parte 2: o passo 6 reaproveita a sessão de preferência que já existe (B2)")
+struct SessaoExistenteDoPasso6Tests {
+    static func pedido(semente: UInt64 = 20_261_130, candidataDeGuess: Int = 4, rotuloDaCandidata: String = "regras big_room 124 BPM",
+                       tipo: TipoDeSessaoAB = .preferencia) -> PedidoDeVersoesAB {
+        PedidoDeVersoesAB(tipo: tipo, semente: semente,
+                          musicas: [MusicaDeVersoesAB(projeto: UUID(), rotulo: "Guess", linhaDeBase: 3, candidata: candidataDeGuess),
+                                    MusicaDeVersoesAB(projeto: UUID(), rotulo: "Danceteria", linhaDeBase: 1, candidata: 2)],
+                          rotuloDaLinhaDeBase: "regras house 124 BPM", rotuloDaCandidata: rotuloDaCandidata)
+    }
+
+    /// A sessão como o `prepararAB` a grava (o formato da 3313CB83): um estímulo por lado em cada música, com o rótulo do plano na origem v1.
+    static func sessao(_ pedido: PedidoDeVersoesAB) -> SessaoAB {
+        let base = OrigemAB(perfil: "v1", plano: pedido.rotuloDaLinhaDeBase), candidata = OrigemAB(perfil: "v1", plano: pedido.rotuloDaCandidata)
+        var estimulos: [EstimuloAB] = []
+        for m in pedido.musicas {
+            for (versao, origem) in [(m.linhaDeBase, base), (m.candidata, candidata)] {
+                let id = "e\(estimulos.count + 1)"
+                estimulos.append(EstimuloAB(id: id, musica: m.rotulo, versaoDoPlano: versao, origem: origem, trecho: TrechoAB(inicioS: 0, fimS: 16),
+                                            lufs: -9, ganhoDB: 0, lufsIgualado: -9, arquivo: "estimulos/\(id).wav"))
+            }
+        }
+        return SessaoAB(id: UUID(), tipo: pedido.tipo, semente: pedido.semente, criadaEm: Date(timeIntervalSince1970: 1_800_000_000),
+                        comparacao: ComparacaoAB(linhaDeBase: base, candidata: candidata), estimulos: estimulos, ensaios: [])
+    }
+
+    @Test("acha a sessão com o mesmo tipo, semente, rótulos e versões de plano; outra semente, versão, rótulo ou tipo não serve")
+    func achaSoAMesma() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appending(path: "passo6-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let armazem = ArmazemAB(raiz: raiz)
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(), em: armazem) == nil, "armazém vazio")
+        let gravada = Self.sessao(Self.pedido())
+        try await armazem.salvar(gravada)
+        try await armazem.salvar(Self.sessao(Self.pedido(semente: 7)))
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(), em: armazem)?.id == gravada.id)
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(semente: 8), em: armazem) == nil)
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(candidataDeGuess: 5), em: armazem) == nil)
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(rotuloDaCandidata: "regras funk 124 BPM"), em: armazem) == nil)
+        #expect(await LinhaDeBase.sessaoExistente(Self.pedido(tipo: .abx), em: armazem) == nil)
     }
 }
