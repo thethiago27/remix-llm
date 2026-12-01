@@ -254,6 +254,31 @@ struct LinhaDeBaseQ1Tests {
             "gerado_por": "Tests/RemixCoreTests/LinhaDeBaseQ1Tests.swift (passo4Renders e passo5, R5b)", "arquivos": arquivos]
         try JSONSerialization.data(withJSONObject: manifesto, options: [.prettyPrinted, .sortedKeys]).write(to: destino.appendingPathComponent("manifesto.json"))
     }
+
+    @Test("passo 6 (31.4): a sessão de preferência da proposta do par (regras house contra regras big_room, nas 4 músicas, sem sirene) pelo job prepararAB")
+    func passo6SessaoDePreferencia() async throws {
+        var musicas: [MusicaDeVersoesAB] = []
+        var primeiro: UUID?
+        for m in L.musicas {
+            let p = try await L.projeto(de: m)
+            primeiro = primeiro ?? p.id
+            let base = try #require(L.versao(p, L.versaoDeEscuta(p, estilo: L.estiloDaBase)), "\(m.rotulo): sem o plano house (rode o passo3Planos)")
+            let candidata = try #require(L.versao(p, L.versaoDeEscuta(p, estilo: L.estiloDoPar)), "\(m.rotulo): sem o plano \(L.estiloDoPar)")
+            musicas.append(MusicaDeVersoesAB(projeto: p.id, rotulo: m.rotulo, linhaDeBase: base, candidata: candidata))
+        }
+        var opcoes = OpcoesDoJob()
+        opcoes.pedidoAB = PedidoDeVersoesAB(tipo: .preferencia, semente: 20_261_130, musicas: musicas, rotuloDaLinhaDeBase: "regras \(L.estiloDaBase) \(Int(L.bpm)) BPM",
+                                            rotuloDaCandidata: "regras \(L.estiloDoPar) \(Int(L.bpm)) BPM", repeticoes: 3, controles: 2)
+        let antes = Set(await L.armazemAB.listar().map(\.id))
+        let r = try await L.rodar(.prepararAB, try #require(primeiro), opcoes)
+        let id = try #require(r.sessaoAB)
+        #expect(!antes.contains(id))
+        let sessao = try await L.armazemAB.carregar(id)
+        #expect(sessao.tipo == .preferencia && sessao.estimulos.count == 8 && sessao.ensaios.count == 4 * 3 + 2)
+        print("Q1P2 sessão de preferência \(id.uuidString): \(sessao.estimulos.count) estímulos, \(sessao.ensaios.count) ensaios, não revelada: \(!sessao.revelada)")
+        for e in sessao.estimulos { print("Q1P2   \(e.id) \(e.musica) plano \(e.versaoDoPlano) \(e.origem.descricao) trecho \(e.trecho.inicioS)-\(e.trecho.fimS) s, LUFS \(e.lufs) -> \(e.lufsIgualado)") }
+        try L.salvarResumo("sessoes-novas.json", ["preferencia_house_contra_big_room": id.uuidString, "musicas": L.musicas.map(\.rotulo)])
+    }
 }
 
 extension LinhaDeBase {

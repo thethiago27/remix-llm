@@ -701,24 +701,30 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Entrar na suíte da Propriedade 26 (`Tests/RemixMotorTests/CancelamentoTests.swift`), com uma música real inteira, e conferir que o cache de `detalhes/` fica intacto ou completo depois de cancelar
     - Feito em 2026-11-29: `analise/detalhes.*` segue `m2`, `m2b`, `m4` e `m5`; as frases e pausas usam o envelope de 10 ms e o limiar de -24 dB do detector de pausas do render. `RMEntradaAnalise` ganhou `bateria` (ABI 3), que só os detalhes leem. Cache em `Persistencia/CacheDeDetalhes.swift`. Com as entradas da triagem, a margem do tom de "Guess" dá 0,006, a trava de "Hot & Sexy" cai nos compassos 80–97 (contraste abaixo de 2) e o baixo do pYIN bate em 40 de 40 e 48 de 48 compassos; as 5 tolerâncias (`detalhes_triagem_*` no manifesto) foram calibradas em "Guess" e confirmadas em "Hot & Sexy"
     - _Requirements: 35.4_
-  - [~] 30.6 Limiares iniciais (`Sources/RemixCore/Recursos/Skills/limiares.json`, `Sources/RemixCore/Qualidade/Limiares.swift`)
+  - [x] 30.6 Limiares iniciais (`Sources/RemixCore/Recursos/Skills/limiares.json`, `Sources/RemixCore/Qualidade/Limiares.swift`)
     - Cada número calibrável com origem e data; os portões suaves começam pela distribuição medida nos renders da linha de base; leitor `Limiares` no Swift
+    - Feito em 2026-11-30, depois dos renders v1 da linha de base (as 4 músicas, com "v2"): `limiares.json` com 9 limiares do tipo "motor" (os números do C++ que o detalhar e as métricas v2 usam, agora numa definição só em `comum/calibraveis.hpp`; `rm_diagnostico("limiares_do_motor")` devolve o que o motor usa e um teste liga cada um ao JSON, nos dois sentidos) e 8 portões suaves (impacto do drop, build contra drop, SMR mínimo e fração, grave kick+808, choque, queda nas emendas e atraso da grade). Cada portão suave é o P10 ou o P90 da distribuição de "Guess" (calibração), com as outras 3 músicas confirmando ou não (o limiar marca no máximo 30% dos itens delas) e a distribuição de cada uma guardada. Todos ficam "a validar": só valem depois da escuta da 31.5. Os dados são os `metricas-v2.json` e `detalhes.json` copiados com SHA-256 para `.stems/referencias/qualidade/linha-de-base-v1-2026-11-30/`, e um teste recalcula os valores deles (`LimiaresTests`, `PortoesSuaves`)
+    - Os números do C++ que ficam fora do JSON são definições de método dos scripts da triagem (janelas, hops, tamanhos de FFT, tabela de bandas, faixa do pYIN, o bloco de 8 compassos, o piso de 1e-12), não limiares
     - _Requirements: 45.1, 49.2_
 
 - [ ] 31. Q1 · Diagnóstico e linha de base A/B
-  - [~] 31.1 Painel Diagnóstico (`Sources/RemixStudio/Views/Diagnostico/`)
+  - [x] 31.1 Painel Diagnóstico (`Sources/RemixStudio/Views/Diagnostico/`)
     - Métricas v2 por seção e por compasso sobre a forma de onda; as áreas de lint, verificador, skills e orçamento ficam vazias até a Q2 e a Q4
+    - Feito em 2026-11-30: o render do pipeline pede `"v2"` e grava o `metricas-v2.json` ao lado do `render.json` (Propriedade 25 testada em `PipelineTests`); `DiagnosticoDoRender` (RemixCore, com teste) vira a tabela por seção e os pontos por compasso, e `DiagnosticoView` desenha o SMR da voz e o choque sobre a forma de onda, com as 4 áreas pendentes marcadas "vazio até a Q2/Q4". A tela compila mas não foi aberta nem vista por ninguém: não há teste de interface
     - _Requirements: 35.6_
-  - [~] 31.2 Preparo do A/B como job (`Sources/RemixCore/State/FilaDeJobs.swift`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
+  - [x] 31.2 Preparo do A/B como job (`Sources/RemixCore/State/FilaDeJobs.swift`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
     - `AcaoDoJob.prepararAB` e `PedidoDeSessaoAB`: renderiza pelo `MotorNativo`, um por vez, as versões que faltam (perfil, flags e versão do plano), mede e iguala; com planos diferentes, trechos do mesmo papel (último build e começo do drop, break) e da mesma duração
+    - Feito em 2026-11-30, só com versões de plano no perfil v1 (as flags e o perfil v2 entram na Q2): `OpcoesDoJob.pedidoAB` (`PedidoDeVersoesAB`: por música, a versão de base e a candidata) e `OpcoesDoJob.versaoDoPlano` (renderizar uma versão que não é a atual); o job reaproveita o render completo em v1 que o projeto já tem e renderiza só o que falta; `TrechosDeVersoesAB` escolhe o último build (até 2 compassos) e o começo do drop (até 8), ou o break sem drop, com a mesma duração nos dois lados mesmo com BPMs diferentes; `OrigemAB.plano` leva o rótulo do plano, porque a mesma origem v1 dos dois lados reprovava no `PreparoAB.validar` (`Qualidade/AB/VersoesAB.swift`, `PreparoDeVersoesABTests`)
     - _Requirements: 28.1, 44.2_
-  - [~] 31.3 Planos de linha de base das quatro músicas
+  - [x] 31.3 Planos de linha de base das quatro músicas
     - "Guess" e "Hot & Sexy" usam os planos de 27/11; "Danceteria" e "I'm your girl right" ainda não têm plano
     - Perguntar ao usuário se esses dois planos saem das regras ou do Gemini clássico; com Gemini, a sessão só roda com a autorização dele, porque custa dinheiro; fixar cada plano como versão do projeto
+    - Feito em 2026-11-30 (R5b), no armazém do app: 4 projetos (`ImportacaoPython` com os jobs de 27/11 de "Guess" e "Hot & Sexy"; os outros dois pelo mesmo `criar` e `importarMusica`), "Danceteria" e "I'm your girl right" separadas e analisadas pelo motor nativo com os pesos do app, sem baixar nada. O usuário escolheu as regras, sem Gemini: o plano é `house` a 124 BPM (o padrão), registrado como `regras house 124 BPM`; nenhum plano das regras (house e big_room) tem sirene. Em "Guess" e "Hot & Sexy" a versão que vai à escuta é a cópia do plano do Python sem sirene de `qualidade/sem-sirene-2026-11-29/`. Os passos são `LinhaDeBaseQ1Tests` (`REMIX_Q1_PARTE2=1`, fora da suíte normal); o relatório `q1-parte2-relatorio.md` lista o que foi criado e como desfazer
     - _Requirements: 44.7_
-  - [~] 31.4 Preparar as sessões da linha de base
+  - [x] 31.4 Preparar as sessões da linha de base
     - ABX dos dois remixes de 27/11 contra o `v1` nativo dos mesmos planos; se a sessão de 25.8 já fez essa comparação com o `v1` inteiramente nativo, reaproveitá-la
     - Primeira sessão de preferência com notas por sintoma sobre os renders atuais; o design não define contra o que eles são comparados, então perguntar ao usuário o par antes de preparar
+    - Feito em 2026-11-30 (R5b). ABX: reaproveitadas as sessões "completo" da 25.8 (`70DED7C5` de "Guess" e `3955B446` de "Hot & Sexy"). A diferença para o texto acima: elas comparam o render do Python refeito sem sirene contra o `v1` todo nativo (análise e separação nativas), e não o `remix.wav` de 27/11, que tem sirene; os dois lados sem sirene, por regra do usuário. Só cobrem as duas músicas com job em `.stems/gui`; "Danceteria" e "I'm your girl right" não têm render do Python, então não têm ABX da linha de base. Nenhuma sessão repetida do mesmo par foi criada. Preferência: a proposta (para aceitar ou trocar na 31.5) é as regras `house` a 124 BPM contra as regras `big_room` a 124 BPM nas 4 músicas, sem custo, perfil v1, sem sirene; preparada como a sessão `3313CB83` (semente 20261130, 3 repetições e 2 controles, 14 ensaios) pelo job `prepararAB`
     - _Requirements: 44.1, 49.2_
   - [~] 31.5 **Parada para o usuário:** sessões da linha de base
     - O usuário faz as sessões de 31.4 e revisa o ranking de sintomas da linha de base; o agente não simula respostas e registra o resumo trazido por ele
@@ -1057,8 +1063,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     { "id": 50, "tasks": ["25.7", "25.8"] },
     { "id": 51, "tasks": ["30.1", "30.2", "30.5", "31.2", "31.3"] },
     { "id": 52, "tasks": ["30.3"] },
-    { "id": 53, "tasks": ["30.4", "30.6", "31.1", "31.4"] },
-    { "id": 54, "tasks": ["31.5"] },
+    { "id": 53, "tasks": ["30.4", "31.1", "31.4"] },
+    { "id": 54, "tasks": ["30.6", "31.5"] },
     { "id": 55, "tasks": ["32"] },
     { "id": 56, "tasks": ["33.1"] },
     { "id": 57, "tasks": ["33.2", "33.3", "33.4", "33.5", "33.6"] },
