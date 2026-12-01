@@ -655,6 +655,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - [ ] 28. Fase 7 · Remover o Python
   - [~] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
     - O agente lista o que será apagado, pede confirmação de cada pasta e só apaga depois do sim
+    - Antes da remoção: a cópia de `scripts/captura/copiar_entradas_da_triagem.py` fica em `.stems/referencias/qualidade/entradas-2026-11-30/`, com o SHA-256 no `manifesto.json` da pasta, e o `EntradasDaTriagemTests` reprova sem ela (B7 da revisão do fecho da R5, feito em 2026-12-01 na R6a)
     - _Requirements: 50.3_
   - [~] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
     - Mesma regra: lista, confirmação de cada item e só então a remoção

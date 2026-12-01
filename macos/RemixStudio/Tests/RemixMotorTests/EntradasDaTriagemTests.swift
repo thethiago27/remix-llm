@@ -14,6 +14,8 @@ struct EntradasDaTriagemTests {
         #expect(listadas.filter { $0.hasPrefix("htdemucs/") }.count == 8, "stems do Demucs: \(listadas)")
         #expect(listadas.filter { $0.hasPrefix("mp3/") }.count == 4, "MP3: \(listadas)")
         #expect(listadas.filter { $0.hasPrefix("analises/") }.count == 1, "análises: \(listadas)")
+        // B7 da revisão do fecho da R5: a cópia do script que gerou a pasta fica nela, porque a 28.1 apaga scripts/
+        #expect(listadas.contains("copiar_entradas_da_triagem.py"), "a cópia do script que gerou a pasta: \(listadas)")
         for relativo in listadas { _ = try EntradasDaTriagem.conferido(relativo) }
 
         // numa pasta temporária: o manifesto com o hash trocado e um arquivo que não está nele
