@@ -1,0 +1,316 @@
+# Requirements Document
+
+## Introduction
+
+Esta feature dá ao Remix Studio um editor de remix de nível A. O projeto aberto vira uma área de trabalho no estilo da Adobe (Audition, Premiere): transporte na barra de cima, a timeline do arranjo no centro, um painel de baixo com abas, um inspector à direita e uma barra de status com o job. Dentro dela o usuário edita a bateria de cada seção numa grade de passos, edita os campos que o plano já tem num inspector, ouve só a seção que mudou e escuta os buses do render num mixer. Desfazer, atalhos, acessibilidade, limpeza dos previews e tema completam o nível A.
+
+O motor C++ (`Sources/RemixMotor/`) e o formato do plano (`schema_plano.json`) não mudam. O editor só lê e escreve o texto do plano que o app já tem e usa o job `renderizar` que já existe. Nenhuma capacidade de hoje sai do app.
+
+Fontes desta spec:
+
+1. As 12 decisões do condutor de 2026-12-01 (seed do item `it_f9d00257`), citadas como E1 a E12. Elas mandam quando divergem da revisão.
+2. A revisão do plano R0 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r0-revisao-do-plano.md`), citada pelos códigos dela (B1 a B3, I1 a I9, M1 a M9).
+3. O inventário de capacidades da spec `app-nativo-macos` (`.kiro/specs/app-nativo-macos/design.md:1320-1364`).
+4. O código do `main` em `cbe2edf` (2026-12-01), conferido no worktree `ui/editor-nivel-a`.
+
+Convenções deste documento:
+
+- Prosa em pt-BR; identificadores, chaves JSON, nomes de arquivos e as palavras-chave EARS (WHEN, WHILE, IF/THEN, WHERE, THE, SHALL) ficam como estão, como na spec `app-nativo-macos`.
+- Cada requisito traz uma linha `_Deriva de:_` com as decisões, os itens da revisão e as provas no código.
+- Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. Caminhos que começam por `.kiro/` são relativos à raiz do repositório.
+- O nível A não move nem redimensiona seções. O que fica fora dele está em "Fora do nível A", no fim.
+
+## Glossary
+
+- **App**: o executável SwiftUI `RemixStudio`.
+- **Estúdio**: o `EstudioStore` (`Sources/RemixStudio/State/EstudioStore.swift`), o estado de hoje entre as views e o pipeline.
+- **Editor**: o conjunto novo de views em `Sources/RemixStudio/Editor/` e de tipos puros em `Sources/RemixCore/Editor/`.
+- **Área de Trabalho**: o layout novo do projeto aberto, que troca o `ProjetoView` de duas colunas (`Views/Shell/JanelaPrincipalView.swift:103-138`).
+- **Painéis de Hoje**: `FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, `AnaliseView`, `CriticaView`, `DiagnosticoView`, `PlanoView`, `PlayerView` e `ProgressoView`, usados sem edição.
+- **Texto do Plano**: `EstudioStore.textoDoPlano` (`EstudioStore.swift:35`), o mesmo texto que o `PlanoView` mostra no `TextEditor` (`Views/Plano/PlanoView.swift:16`).
+- **Forma Canônica**: a saída de `EscritorJSON.escrever(_, indentacao: 2)` (`Sources/RemixCore/Utils/EscritorJSON.swift:1-6`), que é o `json.dumps(indent=2)` do Python com a ordem das chaves.
+- **Timeline do Arranjo**: a régua, os blocos das seções e as faixas por bus, no centro da Área de Trabalho.
+- **Bloco de Seção**: o retângulo de uma seção do plano na timeline.
+- **Faixa de Bus**: uma linha da timeline para um dos buses do render: `bateria`, `baixo`, `harmonia`, `chops`, `sintes`, `vocal` e `fx` (`Sources/RemixCore/State/Pipeline.swift:50`).
+- **Render de Referência**: o último render do projeto com `secoes` vazio e `remix.wav` em `arquivos` (`RenderDoProjeto`, `Sources/RemixCore/Models/Projeto.swift:199-210`).
+- **Preview**: um render do Editor com `secoes` igual ao índice de uma seção (a partir de 1).
+- **Job do Editor**: um job da `FilaDeJobs` que o Editor criou: um Preview ou um render completo com stems.
+- **Grade de Passos**: a grade de kick, clap, hat e perc da seção escolhida.
+- **Inspector**: o painel da direita, com as abas Seção, Plano e Projeto.
+- **Mixer de Escuta**: o mixer dos buses antes do master, ao vivo, só para ouvir.
+- **Master**: o `remix.wav` do mesmo render, tocado no mesmo ponto que os buses.
+- **Pilha do Editor**: a pilha pura de desfazer e refazer do Editor, ligada ao `UndoManager` da janela.
+- **Projeto Protegido**: os projetos cujo `id` começa por `18C9FD48` ou `FB5638F9`.
+- **Armazém A/B**: as sessões A/B (`Sources/RemixCore/Qualidade/AB/ArmazemAB.swift`).
+
+## Requirements
+
+### Requirement 1: Área de trabalho
+
+**User Story:** Como usuário, quero o projeto aberto numa área de trabalho como a do Audition, com o arranjo no meio e os painéis encaixados em volta, para editar e ouvir sem rolar duas colunas.
+
+_Deriva de: E1, E11; I4, I9; `Views/Shell/JanelaPrincipalView.swift:12-48, 103-138`; `Views/Shell/Comandos.swift:7-30`._
+
+#### Acceptance Criteria
+
+1. THE App SHALL mostrar o projeto aberto na Área de Trabalho: transporte na barra de ferramentas, Timeline do Arranjo no centro, painel de baixo com abas, Inspector à direita e barra de status embaixo.
+2. THE App SHALL manter a barra lateral de projetos de hoje (lista, "Novo projeto", "Música de teste" e o menu de contexto com renomear, revelar e apagar) e a barra de ferramentas de hoje (`BarraDeFerramentas`).
+3. THE painel de baixo SHALL ter as abas Grade, Mixer, JSON (avançado) e Log, e depois as abas Player, Análise, Crítica e Diagnóstico.
+4. THE Inspector SHALL ter as abas Seção, Plano e Projeto.
+5. THE Área de Trabalho SHALL usar os Painéis de Hoje sem editar o código deles: `FonteView`, `DirecaoView`, `PlanejadorView` e `SaidaView` na aba Projeto; `PlanoView` na aba JSON (avançado); `PlayerView`, `AnaliseView`, `CriticaView` e `DiagnosticoView` nas abas de mesmo nome; `ProgressoView` no topo da aba Log.
+6. THE Inspector e o painel de baixo SHALL mudar de tamanho por divisórias e SHALL poder ser escondidos e mostrados; THE App SHALL guardar tamanhos e visibilidade na cena.
+7. WHEN o usuário arrasta um arquivo para a janela, THE App SHALL abrir a música como hoje (`JanelaPrincipalView.swift:132-136`).
+8. WHILE nenhum projeto está aberto, THE App SHALL mostrar a tela vazia de hoje, com "Novo projeto" e "Música de teste".
+9. THE barra de status SHALL mostrar o job que roda na `FilaDeJobs` (`FilaDeJobs.atual`, `Sources/RemixCore/State/FilaDeJobs.swift:151`), de qualquer origem, com etapa e porcentagem, o Preview pendente quando houver, o Render de Referência e o resultado da validação do Texto do Plano.
+10. THE botão Cancelar da barra de status SHALL aparecer só para o job do Estúdio (`EstudioStore.cancelar`) ou para um Job do Editor.
+
+### Requirement 2: Timeline do arranjo
+
+**User Story:** Como usuário, quero ver o arranjo como blocos ao longo dos compassos, com régua, cabeça de leitura, seleção e zoom, para achar e escolher a seção que vou editar.
+
+_Deriva de: E2; I6, M6, M8; `Views/Plano/PlanoView.swift:106-133`; `EstudioStore.swift:406-409`; `Sources/RemixMotor/render/mix.cpp:236-243`._
+
+#### Acceptance Criteria
+
+1. THE Timeline do Arranjo SHALL desenhar cada seção do Texto do Plano como um Bloco de Seção, na ordem do plano, com largura proporcional a `compassos` e com o `nome`, os compassos e a `fonte`.
+2. THE Timeline do Arranjo SHALL ter uma régua com os compassos numerados a partir de 1, com rótulos de 1 em 1, 2 em 2, 4 em 4, 8 em 8 ou 16 em 16, o menor passo que deixa pelo menos 30 pontos entre rótulos.
+3. THE Timeline do Arranjo SHALL mostrar a cabeça de leitura na posição do transporte.
+4. WHEN o usuário clica na régua, THE Editor SHALL levar a cabeça de leitura àquele ponto do arranjo.
+5. WHEN o usuário clica num Bloco de Seção, THE Editor SHALL escolher a seção, e a Grade de Passos e a aba Seção do Inspector SHALL mostrar essa seção.
+6. THE Timeline do Arranjo SHALL ter zoom de 4 a 80 pontos por compasso, com aproximar, afastar, ajustar à largura e o gesto de pinça.
+7. THE Timeline do Arranjo SHALL NOT arrastar, redimensionar, criar nem apagar seção.
+8. WHERE uma seção tem `filtro_abrindo` ou `filtro_fechando`, THE Bloco de Seção SHALL mostrar um aviso de que a escuta dos buses não tem essa varredura.
+9. IF o Texto do Plano não abre como JSON ou não lê como plano, THEN THE Timeline do Arranjo SHALL mostrar a mensagem do erro, com linha e coluna quando houver, no lugar dos blocos.
+10. THE Editor SHALL ler o Texto do Plano uma vez a cada mudança do texto, e não a cada redesenho.
+
+### Requirement 3: Faixas por bus
+
+**User Story:** Como usuário, quero uma faixa por bus que soa no render, para ver em que seções cada parte toca.
+
+_Deriva de: E2; M5; `Sources/RemixMotor/metricas/v2/render.cpp:634-638`; `Sources/RemixMotor/render/renderizador.cpp:519-575`; `Sources/RemixMotor/render/programacao_render.cpp:55-73`; `Sources/RemixMotor/render/mix.cpp:236-262`; `Pipeline.swift:357`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL usar como Render de Referência o último render do projeto com `secoes` vazio e `remix.wav` em `arquivos`, a mesma regra de "render completo" do preparo do A/B (`Pipeline.swift:357`).
+2. WHERE o Render de Referência tem `metricas-v2.json`, THE Timeline do Arranjo SHALL mostrar uma Faixa de Bus para cada bus que aparece em `lufs_por_bus`, na ordem `bateria`, `baixo`, `harmonia`, `chops`, `sintes`, `vocal`, `fx`.
+3. THE Faixa de Bus SHALL mostrar o LUFS do bus em cada seção e SHALL mostrar `null` como silêncio.
+4. IF o projeto não tem Render de Referência, ou ele não tem `metricas-v2.json`, ou as seções do `metricas-v2.json` (nome e compassos, na ordem) não batem com as do Texto do Plano, THEN THE Timeline do Arranjo SHALL estimar as faixas pelo plano, com traço e legenda diferentes das faixas medidas.
+5. THE estimativa pelo plano SHALL seguir o motor: `bateria` quando kick, clap, hat ou perc têm `x` ou `o`, ou com `bateria_original`, `virada` ou `rolo_de_caixa`; `baixo` quando `baixo.padrao` tem batida; `harmonia` com `harmonia_original`; `chops` quando `chops.padrao` tem batida; `sintes` quando uma camada tem batida; `vocal` quando `vocal` não é `nenhum`; `fx` com `riser`, `sirene` ou `impacto`.
+6. WHILE o Texto do Plano difere do plano do Render de Referência, THE Timeline do Arranjo SHALL avisar que as faixas mostram o render, e não a edição.
+7. THE Editor SHALL mostrar kick, clap, hat e perc numa faixa só, a `bateria`, porque o motor soma os quatro nesse bus (`programacao_render.cpp:55-58`).
+
+### Requirement 4: Grade de passos
+
+**User Story:** Como usuário, quero clicar nos passos de kick, clap, hat e perc da seção, para mudar a batida sem escrever JSON.
+
+_Deriva de: E3; I1, M7; `Sources/RemixCore/Recursos/Prompts/schema_plano.json:138-156`; `Sources/RemixCore/Planejamento/Validacao.swift:233, 307-314`; `Sources/RemixMotor/render/grade.cpp:19-25`; `Sources/RemixMotor/render/renderizador.cpp:221`._
+
+#### Acceptance Criteria
+
+1. THE Grade de Passos SHALL mostrar as linhas `kick`, `clap`, `hat` e `perc` da seção escolhida, com um botão por passo, e SHALL dizer que as quatro tocam no bus `bateria`.
+2. WHEN o usuário clica num passo, THE Editor SHALL trocar o símbolo na ordem `.` → `x` → `o` → `.`.
+3. WHILE uma linha vale `""`, THE Grade de Passos SHALL mostrá-la desligada.
+4. WHEN o usuário clica num passo de uma linha desligada, THE Editor SHALL criar 16 passos `.` e aplicar o clique a esse passo, numa edição só.
+5. WHEN o usuário aperta 16/32 numa linha de 16 passos, THE Editor SHALL dobrar o padrão (o compasso A vira A A, que soa igual); WHEN a linha tem 32 passos, THE Editor SHALL deixar só o compasso A.
+6. WHILE a linha está desligada, THE botão 16/32 SHALL ficar desligado.
+7. IF uma edição deixa a linha toda em `.`, THEN THE Editor SHALL gravar `""`.
+8. WHERE alguma linha da seção tem 32 passos, THE Grade de Passos SHALL mostrar as colunas A (compassos ímpares) e B (compassos pares); numa linha de 16 passos, as colunas B SHALL mostrar que repetem A e SHALL NOT aceitar clique.
+9. WHEN o usuário clica num passo, THE Editor SHALL só editar o Texto do Plano, sem job e sem gravar em disco.
+10. WHERE a seção tem `virada`, THE Grade de Passos SHALL avisar que no último compasso o motor troca o clap por um rufo (`programacao_render.cpp:59-66`).
+
+### Requirement 5: Inspector
+
+**User Story:** Como usuário, quero editar num painel os campos que o plano já tem, na seção e no plano inteiro, dentro dos limites da validação, para ajustar o arranjo sem errar o JSON.
+
+_Deriva de: E4; I2; `Validacao.swift:18-33, 56-110, 112-239`; `schema_plano.json`; `Sources/RemixCore/Models/JSONValor.swift:21-35`._
+
+#### Acceptance Criteria
+
+1. THE aba Seção SHALL editar `fonte`, `vocal`, `loop_compassos`, `bateria_original`, `harmonia_original`, `baixo.padrao`, `baixo.timbre`, `baixo.seguir_original`, `baixo.volume` e `fx` da seção escolhida.
+2. THE aba Seção SHALL mostrar só para leitura `nome`, `compassos`, `baixo.graus`, `chops` e `sintes`, com o motivo: são listas ou objetos aninhados, editáveis no JSON (avançado), porque o nível A não cria nem apaga itens de lista e o validador cruza campos (`papel`, `graus`, `seguir_original`) que um formulário simples não protege.
+3. THE aba Plano SHALL editar `bpm`, `kit`, `transpor_semitons` e `swing`, e SHALL mostrar `tom` e `justificativa` só para leitura.
+4. THE Inspector SHALL limitar cada controle aos limites de `validarPlano`, lidos de `LimitesDoPlano`: `bpm` entre 0,8 e 1,25 vezes o BPM da análise, com aviso fora de 0,9 a 1,12; `transpor_semitons` inteiro de -3 a 3; `swing` de 0 a 0,4; `baixo.volume` de 0,2 a 1,5; `loop_compassos` 1, 2 ou 4; padrões com 16 ou 32 caracteres de `x`, `o` e `.`, ou `""`; `vocal`, `kit`, `baixo.timbre` e `fx` só com os valores das listas.
+5. THE Inspector SHALL NOT criar chave que o schema não tem e SHALL NOT apagar chave.
+6. WHEN o campo editado não existe no objeto, THE Editor SHALL acrescentá-lo no fim do objeto; WHEN existe, THE Editor SHALL trocar o valor no lugar.
+7. THE Editor SHALL manter o tipo JSON do valor que existia (inteiro continua inteiro quando o valor novo é inteiro); para um campo que falta, SHALL usar o tipo do schema (`transpor_semitons` e `loop_compassos` inteiros; `swing` e `baixo.volume` reais).
+8. WHEN o usuário liga um efeito, THE Editor SHALL pô-lo no fim de `fx`; WHEN desliga, SHALL tirá-lo; a ordem dos outros SHALL ficar.
+9. WHILE `vocal` não é `loop`, THE controle `loop_compassos` SHALL ficar desligado e mostrar o valor guardado, se houver.
+10. IF o projeto não tem `drums` entre os stems, THEN THE controle `bateria_original` SHALL ficar desligado com o motivo; IF não tem `harmonia`, `other` nem `instrumental`, THEN o mesmo vale para `harmonia_original` (`Validacao.swift:141-147`).
+11. WHILE o projeto não tem análise, THE controles que dependem dela (`fonte` e os limites de `bpm`) SHALL ficar só para leitura, com "Analise a música (Só analisar)".
+12. THE sliders SHALL gravar ao soltar, e os campos de texto ao apertar Return ou ao perder o foco, uma edição por gesto.
+13. WHEN o Texto do Plano muda, THE Inspector SHALL mostrar os erros e os avisos de `validarPlano` para a análise e os stems do projeto.
+
+### Requirement 6: Edição que preserva o JSON
+
+**User Story:** Como usuário, quero que editar um passo ou um campo mude só aquele valor no plano, para não perder campos que o app ainda não conhece.
+
+_Deriva de: E5; I2; `Sources/RemixCore/Models/Plano.swift:85-90, 230-261`; `JSONValor.swift:1-35`; `EscritorJSON.swift`; `Sources/RemixCore/State/Estudio.swift:50-61`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL fazer cada edição da Grade de Passos e do Inspector assim: ler o Texto do Plano com `LeitorJSON.ler`, trocar só o valor do campo no `JSONValor` e escrever o texto com `EscritorJSON.escrever(_, indentacao: 2)`.
+2. THE Editor SHALL NOT gravar o plano passando por `Plano(json:)` ou `paraDict()`.
+3. FOR ALL Texto do Plano que abre como JSON e toda edição do Editor, a Forma Canônica do texto depois SHALL ser igual à Forma Canônica do texto antes em tudo menos o valor editado, inclusive chaves que o app não conhece (`formato`, `grave`, `breque`), a ordem das chaves e a escrita dos números (`1.0` continua `1.0`).
+4. IF o Texto do Plano não estava na Forma Canônica, THEN a primeira edição SHALL deixá-lo na Forma Canônica, como o botão Formatar (`Estudio.swift:61`), sem mudar o conteúdo além do campo editado.
+5. IF o Texto do Plano não abre como JSON, THEN a Grade de Passos e o Inspector SHALL ficar desligados e mostrar o erro com linha e coluna.
+6. IF a seção escolhida deixa de existir depois de uma mudança no JSON (avançado), THEN THE Editor SHALL escolher a última seção que existe.
+7. THE edição SHALL ficar só na memória, no Texto do Plano; o disco só muda num job.
+
+### Requirement 7: Ouvir seção
+
+**User Story:** Como usuário, quero ouvir só a seção que editei, com um botão e um atalho, para conferir a mudança em segundos sem esperar o remix inteiro.
+
+_Deriva de: E6; B3, I6, P3; `FilaDeJobs.swift:29-57, 154-176`; `Pipeline.swift:169-205, 216-224, 234, 272-301`; `EstudioStore.swift:264-316`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:198-231`; `Sources/RemixMotor/render/master.cpp:62`._
+
+#### Acceptance Criteria
+
+1. WHEN o usuário aperta "Ouvir seção" ou ⌘↩, THE Editor SHALL enfileirar na `FilaDeJobs` um job `renderizar` com `planoManual` igual ao Texto do Plano lido, `secoes` igual ao índice da seção escolhida (a partir de 1), `exportarStems` ligado, `exportarMIDI` desligado e as outras opções do projeto aberto.
+2. THE Editor SHALL NOT mudar os padrões de `OpcoesDoJob` (`exportarMIDI = true` e `exportarStems = false`, `FilaDeJobs.swift:40-41`) nem as opções salvas no `projeto.json`.
+3. WHEN chega um pedido de Preview e já há um Preview do Editor na fila ou rodando, THE Editor SHALL cancelar esse Preview e guardar o pedido novo como pendente; THE Editor SHALL guardar no máximo um pedido pendente, e o mais novo SHALL trocar o anterior.
+4. WHEN o job cancelado chega ao fim, THE Editor SHALL enfileirar o pedido pendente.
+5. THE Editor SHALL NOT cancelar job que ele não criou; WHILE um job do Estúdio roda, o Preview SHALL esperar na fila.
+6. IF o Texto do Plano não passa em `validarPlano`, THEN THE Editor SHALL NOT enfileirar nada e SHALL mostrar os erros.
+7. IF os stems da música não estão no projeto nem no cache, THEN THE Editor SHALL NOT enfileirar e SHALL pedir "Só analisar" antes, para nunca começar uma separação a partir de um clique de preview.
+8. THE Editor SHALL dizer, na ajuda do botão e no log do job, que cada Preview grava uma versão do plano com origem `edicao`, que vira a versão atual, e uma pasta `renders/<job>/`, como o "Aplicar e renderizar" de hoje.
+9. THE Editor SHALL avisar que o Preview é masterizado sozinho: o alvo de LUFS do master e os ganhos relativos de harmonia, chops e sintes olham só a seção (`master.cpp:62`; `renderizador.cpp:528, 535, 542`), então ela pode soar diferente dentro do remix.
+10. WHEN o Preview termina bem, THE Editor SHALL trocar o transporte para a fonte Preview e tocar desde o começo da seção, num player próprio; a Timeline do Arranjo SHALL continuar mostrando o Render de Referência.
+11. WHILE a fonte é Preview, THE cabeça de leitura SHALL andar dentro do Bloco de Seção, posta pelos marcos do `render.json` do Preview e pelo começo da seção no arranjo.
+12. THE Job do Editor SHALL NOT passar pelo `concluir` do Estúdio (`EstudioStore.swift:292-316`): ele não troca o Texto do Plano nem o render aberto pelo Estúdio.
+13. WHEN um Job do Editor termina, THE Editor SHALL recarregar o projeto (`EstudioStore.recarregar`) para o histórico de versões e a lista de renders ficarem em dia.
+
+### Requirement 8: Mixer de escuta
+
+**User Story:** Como usuário, quero ouvir cada bus sozinho ou sem ele, ao vivo, e trocar para o master no mesmo ponto, para entender o que cada parte faz na seção.
+
+_Deriva de: E7; B1, M4, M9, P1; `Pipeline.swift:234, 283-288`; `renderizador.cpp:557-569`; `master.cpp:35, 43-44, 62-77`; `mix.cpp:236-243, 270-275`; `Sources/RemixCore/Audio/Player.swift:31-75`._
+
+#### Acceptance Criteria
+
+1. THE Mixer de Escuta SHALL ter uma tira por arquivo `stems/<bus>.wav` do render que toca (o de referência ou o Preview), com volume, mudo e solo, que agem ao vivo.
+2. THE Mixer de Escuta SHALL tocar com um `AVAudioEngine`, um `AVAudioPlayerNode` por bus e um para o `remix.wav`, todos iniciados com `play(at:)` no mesmo `AVAudioTime`.
+3. WHEN o usuário liga Master, THE Mixer de Escuta SHALL tocar o `remix.wav` do mesmo render no mesmo ponto, trocando só os volumes dos nós.
+4. THE Mixer de Escuta SHALL ter um limiter de segurança na soma dos buses, porque a soma passa de 0 dBFS (até +8,4 dBFS no render medido pela revisão R0); o nó do Master SHALL NOT passar por esse limiter.
+5. THE Mixer de Escuta SHALL se chamar "Escuta dos buses, antes do master" e dizer o que falta nele: o compressor, o limiter do master, o passa-alta de 28 Hz e as varreduras de filtro.
+6. WHILE a cabeça de leitura está numa seção com `filtro_abrindo` ou `filtro_fechando` e o Master está desligado, THE Mixer de Escuta SHALL avisar que os buses tocam sem a varredura.
+7. IF o render que toca não tem stems, THEN THE Mixer de Escuta SHALL ficar desligado e oferecer "Renderizar com stems", um Job do Editor completo com `exportarStems` ligado e `exportarMIDI` desligado.
+8. THE Mixer de Escuta SHALL NOT mudar o render, o plano nem a exportação.
+9. WHILE algum bus está em solo, THE Mixer de Escuta SHALL tocar só os buses em solo e sem mudo; sem solo, SHALL tocar todos os buses sem mudo.
+10. WHEN o transporte começa a tocar, THE Editor SHALL pausar o player do Estúdio (`PlayerDoEstudio.pausar`); WHEN o player do Estúdio passa a tocar, THE Editor SHALL pausar o transporte.
+
+### Requirement 9: Desfazer e refazer
+
+**User Story:** Como usuário, quero desfazer e refazer as edições da grade e do inspector com ⌘Z e ⇧⌘Z, para experimentar sem medo.
+
+_Deriva de: E8; I7; `PlanoView.swift:16`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL registrar cada edição da Grade de Passos e do Inspector na Pilha do Editor, um tipo puro do RemixCore, ligada ao `UndoManager` da janela, com o nome da edição no menu Editar ("Desfazer passo 5 do kick").
+2. THE Pilha do Editor SHALL guardar o Texto do Plano inteiro antes e depois de cada passo.
+3. WHEN o usuário desfaz, THE Editor SHALL pôr de volta o texto de antes, num passo só; refazer SHALL pôr o texto de depois.
+4. IF o Texto do Plano atual não é o texto de depois do passo do topo (mudou por digitação no JSON avançado), THEN THE Editor SHALL NOT aplicar o passo e SHALL esvaziar a Pilha do Editor, para nunca apagar o que foi digitado.
+5. WHILE o foco está no editor de texto do JSON (avançado), ⌘Z e ⇧⌘Z SHALL usar o desfazer do próprio `TextEditor`.
+6. WHEN o usuário abre outro projeto, THE Editor SHALL esvaziar a Pilha do Editor.
+7. THE Pilha do Editor SHALL guardar no máximo 200 passos e descartar os mais velhos.
+
+### Requirement 10: Atalhos
+
+**User Story:** Como usuário, quero atalhos de teclado para tocar, andar, ouvir a seção e mexer nos buses, sem conflito com a digitação.
+
+_Deriva de: E9; M1; `Views/Shell/Comandos.swift:51-63`; `RemixStudioApp.swift:58`; `Views/AB/ABEnsaioView.swift:63, 143`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL ter estes atalhos na janela principal: espaço toca e pausa; ← e → andam um compasso; M e S ligam e desligam mudo e solo do bus escolhido; ⌘↩ é "Ouvir seção"; ⌘Z e ⇧⌘Z desfazem e refazem.
+2. WHILE o foco está num campo de texto, THE espaço, as setas, M e S SHALL ir para o campo.
+3. WHILE um botão tem o foco do teclado (Acesso Total pelo Teclado), THE espaço SHALL apertar o botão, como no macOS.
+4. THE App SHALL manter os atalhos de hoje: ⌘O, ⌘R, ⇧⌘R, ⌘. e ⇧⌘B.
+5. THE Editor SHALL NOT pôr atalho de letra sem modificador em menu, para não pegar teclas da janela do A/B.
+
+### Requirement 11: Acessibilidade
+
+**User Story:** Como usuário de VoiceOver ou de teclado, quero usar a grade, a timeline e o mixer sem o mouse e sem depender de cor.
+
+_Deriva de: E9; M2; `PlanoView.swift:106-133`._
+
+#### Acceptance Criteria
+
+1. THE Grade de Passos SHALL ter um botão por passo, com rótulo ("Kick, passo 5 de 16") e valor ("forte", "fraca", "silêncio" ou "linha desligada").
+2. THE Grade de Passos SHALL mostrar `x` e `o` com formas diferentes (quadrado cheio e anel), e não só com cor.
+3. THE Bloco de Seção SHALL ser um botão com rótulo: número, nome, compassos, primeiro e último compasso, fonte e vocal.
+4. THE Faixa de Bus SHALL ter rótulo com o nome do bus e em quantas seções ele soa.
+5. THE sliders e os toggles do Mixer de Escuta e do Inspector SHALL ter rótulo ("Volume do bus bateria", "Mudo bateria", "Solo bateria").
+6. THE transporte SHALL dar a posição como valor de acessibilidade (compasso, tempo e segundos).
+7. THE cores do Editor SHALL ter contraste de pelo menos 4,5:1 no texto e 3:1 nas formas, no claro e no escuro.
+
+### Requirement 12: Limpeza de previews
+
+**User Story:** Como usuário, quero apagar os previews que o editor criou, para não encher o disco.
+
+_Deriva de: E10; M3, P2; `Pipeline.swift:272-301`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL registrar, num arquivo próprio na pasta do projeto, o `job` de cada render que um Job do Editor criou.
+2. WHEN o usuário escolhe "Limpar previews deste projeto…", THE Editor SHALL mostrar quantos previews e quanto disco, pedir confirmação e só então mover para o Lixo do macOS as pastas `renders/<job>/` desses previews e tirar as entradas deles de `projeto.renders`.
+3. THE limpeza SHALL apagar só Previews (renders com `secoes` não vazio) que o Editor criou no projeto aberto.
+4. THE limpeza SHALL NOT apagar o Render de Referência, o render que toca, o render aberto pelo Estúdio, render que o Editor não criou nem versão do plano.
+5. THE limpeza SHALL NOT rodar em Projeto Protegido e SHALL NOT tocar no Armazém A/B.
+
+### Requirement 13: Inventário
+
+**User Story:** Como usuário, quero saber onde cada capacidade de hoje fica no editor, e que nenhuma saia do app.
+
+_Deriva de: E11; I8; `.kiro/specs/app-nativo-macos/design.md:1320-1364`; `.kiro/specs/app-nativo-macos/tasks.md:648-649`._
+
+#### Acceptance Criteria
+
+1. THE design SHALL trazer a tabela "onde fica hoje → onde fica no editor" com uma linha para cada linha do inventário e das capacidades novas da spec `app-nativo-macos`.
+2. THE App SHALL manter cada capacidade do inventário, no lugar que a tabela diz.
+3. WHEN o Editor fica pronto, THE agente SHALL conferir a tabela no app e registrar o resultado no relatório final; a conferência do usuário da 27.3 acontece na UI que fica.
+
+### Requirement 14: Tema
+
+**User Story:** Como usuário, quero escolher entre seguir o sistema e um escuro fixo como o da Adobe, para trabalhar no visual que prefiro.
+
+_Deriva de: E12; I9; `Sources/RemixStudio/Theme/Tema.swift:3`._
+
+#### Acceptance Criteria
+
+1. THE maquete SHALL mostrar as duas opções, "Seguir o sistema" (claro e escuro, com o vidro do macOS 27 na barra) e "Escuro fixo", com uma chave para alternar.
+2. THE App SHALL começar com a opção que o usuário escolher na aprovação da maquete.
+3. THE App SHALL ter o item Visualização ▸ Tema, com as duas opções, guardado no `UserDefaults`.
+4. WHILE a opção é "Seguir o sistema", THE App SHALL usar as cores e materiais do sistema, como hoje; WHILE é "Escuro fixo", THE App SHALL usar o esquema escuro e a paleta do Editor em `Tema.swift`.
+
+### Requirement 15: Proteção dos dados e do resto do app
+
+**User Story:** Como usuário, quero que o editor nunca mexa nos projetos protegidos, nas sessões A/B, no motor nem no formato do plano.
+
+_Deriva de: decisões gerais do seed; E5, E6, E10; `FilaDeJobsTests.swift:135`; `PersistenciaTests.swift:155`._
+
+#### Acceptance Criteria
+
+1. WHILE o projeto aberto é um Projeto Protegido, THE Editor SHALL ficar só para leitura: "Ouvir seção", "Renderizar com stems", "Limpar previews…", a Grade de Passos e o Inspector SHALL ficar desligados, com o motivo.
+2. THE Editor SHALL NOT ler nem escrever no Armazém A/B.
+3. THE Editor SHALL NOT mudar `Sources/RemixMotor/`, o schema do plano nem o `Package.swift`.
+4. THE Editor SHALL deixar os testes que já existem passando sem edição, entre eles os padrões de `OpcoesDoJob` (`FilaDeJobsTests.swift:135`) e do `projeto.json` (`PersistenciaTests.swift:155`).
+
+### Requirement 16: Lógica testável
+
+**User Story:** Como mantenedor, quero que a lógica do editor tenha testes, mesmo o app não tendo alvo de teste.
+
+_Deriva de: I3, P4; `Package.swift:60-69`; `Estudio.swift:3`._
+
+#### Acceptance Criteria
+
+1. THE Editor SHALL pôr toda a lógica que não precisa do SwiftUI em tipos de `Sources/RemixCore/Editor/`, com testes do Swift Testing em `Tests/RemixCoreTests/Editor*Tests.swift`.
+2. THE Editor SHALL NOT criar alvo de teste nem mudar o `Package.swift`.
+3. THE tasks SHALL trazer, para cada tela, uma lista de conferência à mão.
+
+## Fora do nível A
+
+- Arrastar, redimensionar, criar, apagar, renomear ou reordenar seções.
+- Editar `chops`, `sintes`, `baixo.graus`, `tom` e `justificativa` fora do JSON (avançado).
+- Levar volume, mudo ou solo do mixer para o render ou a exportação (pediria campo novo no plano ou mudança no motor).
+- Preview sem versão do plano e sem pasta de render (mudaria o `Pipeline.swift`, que é da outra linha; ver B3 na revisão).
+- Grade para `baixo.padrao`, `chops.padrao` e `sintes[].padrao`.

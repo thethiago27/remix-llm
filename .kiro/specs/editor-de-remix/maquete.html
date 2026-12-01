@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquete · Editor de remix (nível A) · Remix Studio</title>
+<!--
+  Maquete do editor de remix (nível A). Um arquivo só, sem rede nem CDN: abre no Safari com duplo clique.
+  Dados: exemplos/plano_funk.json (copiado abaixo, sem mudança). Sem som: o transporte, a grade, o mixer e o preview fingem.
+  O que é de exemplo (não vem do plano): a análise (BPM 120, seções S1 a S9, stems vocals, drums, bass e other), os LUFS das faixas
+  no modo "do render", as versões do plano e os textos do log de tempo. Os textos do log são os do Pipeline.swift.
+-->
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  background:
+    radial-gradient(1100px 700px at 12% 8%, #8a5bd8 0%, transparent 60%),
+    radial-gradient(900px 800px at 92% 18%, #e47d5e 0%, transparent 55%),
+    radial-gradient(1200px 900px at 50% 115%, #2f7fd6 0%, transparent 60%),
+    #3a3354;
+  padding: 10px 16px 28px;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: default; -webkit-appearance: none; appearance: none; }
+.mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; }
+.oculto { display: none !important; }
+
+/* Barra da maquete (fora da janela): tema e simulações */
+#maquete {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  margin: 0 auto 10px; max-width: 1480px; padding: 8px 12px; border-radius: 10px;
+  background: rgba(255,255,255,.86); color: #1d1d1f; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+}
+#maquete strong { font-weight: 650; }
+#maquete .grupo { display: flex; gap: 6px; align-items: center; }
+#maquete .nota { color: #555; font-size: 12px; }
+.seg { display: inline-flex; border: 1px solid rgba(0,0,0,.18); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 10px; }
+.seg button + button { border-left: 1px solid rgba(0,0,0,.14); }
+.seg button[aria-pressed="true"] { background: #007aff; color: #fff; }
+
+/* A janela */
+.janela {
+  --lat: 232px;
+  position: relative; margin: 0 auto; width: min(1480px, calc(100vw - 32px)); min-width: 1180px;
+  height: max(760px, calc(100vh - 92px)); max-height: 980px;
+  display: grid; grid-template-rows: 52px 1fr 26px; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 22px 60px rgba(0,0,0,.45);
+  background: var(--fundo); color: var(--texto);
+  -webkit-backdrop-filter: var(--vidro); backdrop-filter: var(--vidro);
+}
+.janela[data-tema="sistema-claro"] {
+  --fundo: rgba(236,236,238,.80); --lateral: rgba(226,226,230,.50); --barra: rgba(250,250,252,.55);
+  --painel: #ffffff; --painel-2: #f4f4f6; --cab: #efeff2; --borda: rgba(0,0,0,.11); --borda-forte: rgba(0,0,0,.2);
+  --texto: #1d1d1f; --texto-2: #6e6e73; --acento: #007aff; --acento-txt: #fff; --sel: rgba(0,122,255,.14);
+  --vidro: blur(30px) saturate(1.8); --raio: 8px; --vazio: #e8e8ed; --erro: #d70015; --aviso: #b25000; --ok: #248a3d;
+  --botao: rgba(0,0,0,.05); --botao-borda: rgba(0,0,0,.12); --sombra-barra: 0 1px 0 rgba(0,0,0,.08);
+}
+.janela[data-tema="sistema-escuro"] {
+  --fundo: rgba(28,28,30,.82); --lateral: rgba(44,44,48,.46); --barra: rgba(48,48,52,.48);
+  --painel: #232325; --painel-2: #2b2b2e; --cab: #29292c; --borda: rgba(255,255,255,.09); --borda-forte: rgba(255,255,255,.18);
+  --texto: #f2f2f7; --texto-2: #a1a1a6; --acento: #0a84ff; --acento-txt: #fff; --sel: rgba(10,132,255,.26);
+  --vidro: blur(30px) saturate(1.6); --raio: 8px; --vazio: #3a3a3d; --erro: #ff453a; --aviso: #ff9f0a; --ok: #32d74b;
+  --botao: rgba(255,255,255,.07); --botao-borda: rgba(255,255,255,.12); --sombra-barra: 0 1px 0 rgba(0,0,0,.5);
+}
+.janela[data-tema="escuro-fixo"] {
+  --fundo: #1d1d1d; --lateral: #242424; --barra: #303030;
+  --painel: #222222; --painel-2: #2a2a2a; --cab: #2c2c2c; --borda: #121212; --borda-forte: #0a0a0a;
+  --texto: #d8d8d8; --texto-2: #8e8e8e; --acento: #2d8ceb; --acento-txt: #fff; --sel: rgba(45,140,235,.30);
+  --vidro: none; --raio: 3px; --vazio: #383838; --erro: #ff5a4f; --aviso: #f0a030; --ok: #4fbf5f;
+  --botao: #3a3a3a; --botao-borda: #151515; --sombra-barra: 0 1px 0 #111;
+}
+
+/* Barra de ferramentas (vidro no "seguir o sistema"; opaca no "escuro fixo") */
+.barra {
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--barra);
+  -webkit-backdrop-filter: var(--vidro); backdrop-filter: var(--vidro); box-shadow: var(--sombra-barra); z-index: 5;
+}
+.semaforo { display: flex; gap: 8px; margin-right: 4px; }
+.semaforo i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.semaforo i:nth-child(1) { background: #ff5f57; } .semaforo i:nth-child(2) { background: #febc2e; } .semaforo i:nth-child(3) { background: #28c840; }
+.titulo { font-weight: 650; white-space: nowrap; }
+.capsula {
+  display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px;
+  background: var(--botao); border: 1px solid var(--botao-borda);
+}
+.janela[data-tema="escuro-fixo"] .capsula { border-radius: 4px; }
+.bt {
+  border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 3px 8px; min-height: 24px;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.bt:hover:not(:disabled) { background: var(--botao); }
+.bt:disabled { opacity: .4; }
+.bt.borda { border-color: var(--botao-borda); background: var(--botao); }
+.bt.forte { background: var(--acento); color: var(--acento-txt); border-color: transparent; }
+.bt.forte:hover:not(:disabled) { filter: brightness(1.08); background: var(--acento); }
+.bt.redondo { border-radius: 999px; width: 28px; height: 28px; justify-content: center; padding: 0; }
+.bt[aria-pressed="true"] { background: var(--sel); border-color: var(--acento); }
+.tempo { min-width: 150px; text-align: center; font-variant-numeric: tabular-nums; padding: 0 6px; }
+.tempo b { font-size: 14px; }
+.tempo small { color: var(--texto-2); display: block; font-size: 10.5px; margin-top: -1px; }
+.seg-j { display: inline-flex; border: 1px solid var(--botao-borda); border-radius: 7px; overflow: hidden; background: var(--botao); }
+.seg-j button { border: 0; background: transparent; padding: 3px 9px; min-height: 22px; }
+.seg-j button + button { border-left: 1px solid var(--botao-borda); }
+.seg-j button[aria-pressed="true"] { background: var(--acento); color: var(--acento-txt); }
+.seg-j button:disabled { opacity: .4; }
+.tecla { font-size: 10.5px; opacity: .75; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
+.espaco { flex: 1; }
+
+/* Corpo */
+.corpo { display: grid; grid-template-columns: var(--lat) 1fr; min-height: 0; }
+.janela.sem-lateral { --lat: 0px; }
+.lateral {
+  background: var(--lateral); -webkit-backdrop-filter: var(--vidro); backdrop-filter: var(--vidro);
+  border-right: 1px solid var(--borda); display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+}
+.lateral h3 { margin: 12px 14px 6px; font-size: 11px; color: var(--texto-2); font-weight: 650; }
+.lateral ul { list-style: none; margin: 0; padding: 0 8px; flex: 1; }
+.lateral li { padding: 5px 8px; border-radius: 6px; }
+.lateral li small { display: block; color: var(--texto-2); font-size: 11px; }
+.lateral li.ativo { background: var(--sel); }
+.lateral .rodape { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px; padding: 8px 8px; border-top: 1px solid var(--borda); font-size: 12px; }
+.area { display: grid; grid-template-rows: minmax(250px, 1fr) 316px; min-width: 0; min-height: 0; }
+.superior { display: grid; grid-template-columns: 1fr 318px; min-height: 0; }
+.painel { background: var(--painel); border: 1px solid var(--borda); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.cab {
+  display: flex; align-items: center; gap: 8px; padding: 4px 8px; min-height: 30px; background: var(--cab);
+  border-bottom: 1px solid var(--borda); flex-wrap: nowrap;
+}
+.cab .nome { font-weight: 650; }
+.janela[data-tema="escuro-fixo"] .cab .nome { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; color: var(--texto-2); }
+.legenda { color: var(--texto-2); font-size: 11.5px; }
+.abas { display: flex; gap: 2px; }
+.abas button { border: 0; background: transparent; padding: 4px 10px; border-radius: 6px; color: var(--texto-2); }
+.abas button[aria-selected="true"] { background: var(--painel); color: var(--texto); box-shadow: 0 0 0 1px var(--borda); }
+.janela[data-tema="escuro-fixo"] .abas button { border-radius: 0; }
+.janela[data-tema="escuro-fixo"] .abas button[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--acento); background: transparent; }
+.abas .sep { width: 1px; background: var(--borda-forte); margin: 4px 6px; }
+.conteudo { flex: 1; overflow: auto; min-height: 0; }
+
+/* Timeline */
+#tl-rolagem { flex: 1; overflow: auto; position: relative; min-height: 0; }
+.tl { position: relative; }
+.linha { display: flex; position: relative; }
+.linha .rot {
+  position: sticky; left: 0; z-index: 3; width: 132px; flex: 0 0 132px; background: var(--painel-2);
+  border-right: 1px solid var(--borda); border-bottom: 1px solid var(--borda);
+  display: flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 12px;
+}
+.linha .pista { position: relative; border-bottom: 1px solid var(--borda); }
+.regua { height: 26px; cursor: pointer; }
+.regua .pista { background: var(--painel-2); }
+.marca { position: absolute; bottom: 0; width: 1px; background: var(--borda-forte); }
+.marca.n { height: 9px; } .marca.f { height: 5px; opacity: .6; }
+.marca span { position: absolute; left: 3px; bottom: 9px; font-size: 10.5px; color: var(--texto-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.secoes { height: 44px; }
+.bloco {
+  position: absolute; top: 4px; bottom: 4px; border-radius: 5px; border: 1px solid var(--borda-forte);
+  background: var(--painel-2); text-align: left; padding: 2px 6px; overflow: hidden; white-space: nowrap;
+}
+.bloco b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.bloco small { color: var(--texto-2); font-size: 10.5px; }
+.bloco.sel { outline: 2px solid var(--acento); outline-offset: -1px; background: var(--sel); }
+.bloco .alerta { position: absolute; right: 4px; top: 2px; font-size: 11px; color: var(--aviso); }
+.faixa { height: 30px; }
+.faixa .cor { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 9px; }
+.faixa .rot b { flex: 1; font-weight: 550; }
+.faixa.escolhida .rot { background: var(--sel); }
+.mini { border: 1px solid var(--botao-borda); background: var(--botao); border-radius: 4px; width: 20px; height: 18px; padding: 0; font-size: 10.5px; font-weight: 700; }
+.mini.m[aria-pressed="true"] { background: #e0a400; color: #111; border-color: transparent; }
+.mini.s[aria-pressed="true"] { background: #3fb950; color: #111; border-color: transparent; }
+.trecho { position: absolute; top: 4px; bottom: 4px; border-radius: 3px; font-size: 10.5px; padding: 1px 4px; color: #fff; overflow: hidden; white-space: nowrap; }
+.trecho.plano { background: transparent !important; border: 1px dashed; color: var(--texto-2); }
+.trecho.mudo { opacity: .25; }
+.silencio { position: absolute; top: 8px; bottom: 8px; border-radius: 3px;
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--vazio) 5px 6px); opacity: .7; }
+#cabeca { position: absolute; top: 0; bottom: 0; width: 2px; background: #ff3b30; z-index: 2; pointer-events: none; }
+#cabeca::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: #ff3b30; }
+.aviso-tl { padding: 4px 10px; font-size: 12px; color: var(--aviso); border-bottom: 1px solid var(--borda); background: var(--painel-2); }
+
+/* Inspector */
+.insp { padding: 10px 12px 18px; }
+.campo { display: grid; grid-template-columns: 112px 1fr; gap: 6px 8px; align-items: center; margin: 7px 0; }
+.campo > label, .campo > .r { color: var(--texto-2); font-size: 12px; }
+.campo.coluna { grid-template-columns: 1fr; gap: 4px; }
+.valor { white-space: nowrap; font-size: 11px; }
+.grupo-t { margin: 14px 0 4px; font-size: 11px; font-weight: 700; color: var(--texto-2); text-transform: uppercase; letter-spacing: .04em; }
+.ro { color: var(--texto-2); font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+.ro .cad { font-size: 11px; }
+.motivo { font-size: 11px; color: var(--texto-2); margin: 2px 0 6px 120px; }
+select, input[type="text"], input[type="number"] {
+  background: var(--painel-2); border: 1px solid var(--botao-borda); border-radius: 6px; padding: 3px 6px; min-width: 0; width: 100%;
+}
+input[type="range"] { width: 100%; accent-color: var(--acento); }
+.chave { display: inline-flex; align-items: center; gap: 6px; }
+.chave input { accent-color: var(--acento); width: 15px; height: 15px; }
+.efeitos { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+.efeitos label { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+.erros { margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--painel-2); font-size: 12px; }
+.erros li { margin: 2px 0; }
+.erro { color: var(--erro); } .aviso { color: var(--aviso); } .ok { color: var(--ok); }
+.cartao { border: 1px solid var(--borda); background: var(--painel-2); border-radius: var(--raio); padding: 8px 10px; margin: 8px 0; }
+.cartao h4 { margin: 0 0 6px; font-size: 12.5px; }
+.cartao .falso { display: flex; gap: 6px; flex-wrap: wrap; }
+.cartao .falso span { border: 1px solid var(--botao-borda); border-radius: 5px; padding: 1px 7px; font-size: 11.5px; color: var(--texto-2); }
+.trava { position: absolute; inset: 0; background: color-mix(in srgb, var(--painel) 70%, transparent); display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; z-index: 4; }
+
+/* Grade */
+.grade { padding: 10px 14px; }
+.grade .topo { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.legenda-passos { display: flex; gap: 12px; color: var(--texto-2); font-size: 11.5px; align-items: center; }
+.legenda-passos i { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.gl { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.gl .nome { width: 44px; font-weight: 600; }
+.gl .tam { width: 50px; }
+.passos { display: flex; gap: 3px; align-items: center; }
+.passos .gap { width: 6px; } .passos .gap2 { width: 18px; }
+.p {
+  width: 22px; height: 26px; border-radius: 4px; border: 1px solid var(--botao-borda); background: var(--painel-2);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.p:hover { border-color: var(--acento); }
+.p i { display: block; }
+.p .x { width: 14px; height: 14px; border-radius: 3px; background: var(--acento); }
+.p .o { width: 13px; height: 13px; border-radius: 50%; border: 3px solid var(--acento); }
+.p .d { width: 4px; height: 4px; border-radius: 50%; background: var(--texto-2); opacity: .6; }
+.p.forte-tempo { background: color-mix(in srgb, var(--painel-2) 80%, var(--texto) 6%); }
+.p.desl { background: repeating-linear-gradient(135deg, var(--painel-2) 0 4px, var(--vazio) 4px 5px); }
+.p.repete { border-style: dashed; opacity: .35; }
+.cab-ab { display: flex; gap: 3px; margin-left: 110px; font-size: 10.5px; color: var(--texto-2); }
+.cab-ab span { display: inline-block; }
+.nota-grade { color: var(--texto-2); font-size: 11.5px; margin-top: 8px; }
+
+/* Mixer */
+.mixer { padding: 8px 14px; }
+.banner { padding: 6px 10px; border-radius: 6px; margin: 4px 0 8px; font-size: 12px; background: var(--painel-2); border: 1px solid var(--borda); }
+.banner.alerta { border-color: var(--aviso); color: var(--aviso); }
+.tira { display: grid; grid-template-columns: 14px 86px 26px 26px 1fr 64px 160px; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; }
+.tira.escolhida { background: var(--sel); }
+.tira.calada { opacity: .38; }
+.tira .cor { width: 10px; height: 10px; border-radius: 2px; }
+.tira b { font-weight: 600; }
+.medidor { height: 8px; border-radius: 4px; background: var(--vazio); overflow: hidden; }
+.medidor i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3fb950 0 70%, #e3b341 70% 88%, #f85149 88%); transition: width .08s linear; }
+.master { display: flex; gap: 10px; align-items: center; margin: 8px 0 2px; }
+
+/* JSON e log */
+.json { display: grid; grid-template-columns: 1fr 300px; gap: 10px; padding: 8px 10px; height: 100%; }
+.json textarea { width: 100%; height: 100%; min-height: 200px; resize: none; background: var(--painel-2); border: 1px solid var(--botao-borda); border-radius: 6px; padding: 6px 8px; }
+.json .lado { display: flex; flex-direction: column; gap: 6px; font-size: 12px; overflow: auto; }
+.json .lado .bts { display: flex; flex-wrap: wrap; gap: 6px; }
+.log { padding: 8px 12px; }
+.log ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.log li { font-size: 12px; padding: 1px 0; }
+.log li time { color: var(--texto-2); margin-right: 8px; }
+.marcador { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--texto-2); }
+.marcador.vivo { background: var(--acento); animation: pulsar 1s infinite; }
+@keyframes pulsar { 50% { opacity: .35; } }
+
+/* Barra de status */
+.status {
+  display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 11.5px; color: var(--texto-2);
+  background: var(--cab); border-top: 1px solid var(--borda); white-space: nowrap; overflow: hidden;
+}
+.status .barra-prog { width: 90px; height: 5px; border-radius: 3px; background: var(--vazio); overflow: hidden; }
+.status .barra-prog i { display: block; height: 100%; background: var(--acento); }
+.chip { border: 1px solid var(--botao-borda); border-radius: 999px; padding: 0 7px; }
+.status .bt { min-height: 18px; padding: 0 6px; font-size: 11px; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+</style>
+</head>
+<body>
+
+<div id="maquete" role="region" aria-label="Controles da maquete">
+  <strong>Maquete do editor de remix (nível A)</strong>
+  <div class="grupo"><span>Tema:</span>
+    <div class="seg" role="group" aria-label="Tema">
+      <button data-acao="tema" data-valor="sistema" aria-pressed="true">Seguir o sistema</button>
+      <button data-acao="tema" data-valor="escuro" aria-pressed="false">Escuro fixo</button>
+    </div>
+    <span id="tema-agora" class="nota"></span>
+    <button id="ver-outro" class="seg" style="padding:2px 8px;border-radius:7px" data-acao="ver-outro">ver o outro</button>
+  </div>
+  <div class="grupo"><span>Faixas:</span>
+    <div class="seg" role="group" aria-label="Origem das faixas">
+      <button data-acao="faixas" data-valor="render" aria-pressed="true">Do render</button>
+      <button data-acao="faixas" data-valor="plano" aria-pressed="false">Do plano (sem render)</button>
+    </div>
+  </div>
+  <div class="grupo"><span>Render de referência:</span>
+    <div class="seg" role="group" aria-label="Stems do render">
+      <button data-acao="stems" data-valor="sim" aria-pressed="true">Com stems</button>
+      <button data-acao="stems" data-valor="nao" aria-pressed="false">Sem stems</button>
+    </div>
+  </div>
+  <span class="nota">Dados de <span class="mono">exemplos/plano_funk.json</span>. Sem som. LUFS, análise e versões são de exemplo.</span>
+</div>
+
+<div class="janela" id="janela" data-tema="sistema-claro">
+  <header class="barra" role="toolbar" aria-label="Barra de ferramentas">
+    <div class="semaforo" aria-hidden="true"><i></i><i></i><i></i></div>
+    <button class="bt" data-acao="lateral" title="Mostrar ou esconder a barra lateral" aria-label="Barra lateral">▤</button>
+    <span class="titulo">Funk de baile (exemplo)</span>
+    <div class="capsula" role="group" aria-label="Transporte">
+      <button class="bt redondo" data-acao="inicio" title="Voltar ao início" aria-label="Voltar ao início">⏮</button>
+      <button class="bt redondo" id="bt-tocar" data-acao="tocar" title="Tocar ou pausar (espaço)" aria-label="Tocar">▶</button>
+      <div class="tempo" id="tempo" aria-live="off"></div>
+    </div>
+    <div class="seg-j" role="group" aria-label="O que tocar">
+      <button data-acao="fonte" data-valor="arranjo" aria-pressed="true" title="O último render completo">Arranjo</button>
+      <button data-acao="fonte" data-valor="preview" aria-pressed="false" id="bt-fonte-preview" disabled title="O último preview do editor">Preview</button>
+    </div>
+    <button class="bt forte" data-acao="ouvir" id="bt-ouvir" title="Renderiza só a seção escolhida e toca (⌘↩)">Ouvir seção <span class="tecla">⌘↩</span></button>
+    <div class="espaco"></div>
+    <div class="capsula" role="group" aria-label="Ações de hoje">
+      <button class="bt" title="Gerar remix completo (⌘R), botão de hoje" data-acao="hoje">✦ <span>Gerar</span></button>
+      <button class="bt" title="Só analisar, botão de hoje" data-acao="hoje">Analisar</button>
+      <button class="bt" title="Só planejar, botão de hoje" data-acao="hoje">Planejar</button>
+      <button class="bt" title="Renderizar (⇧⌘R), botão de hoje" data-acao="hoje">Renderizar</button>
+      <button class="bt" title="Cancelar (⌘.), botão de hoje" data-acao="hoje" disabled>Cancelar</button>
+      <button class="bt" title="Exportar: Remix WAV, MIDI, Plano JSON, Stems do remix" data-acao="hoje">Exportar ▾</button>
+    </div>
+  </header>
+
+  <div class="corpo">
+    <aside class="lateral" aria-label="Projetos">
+      <h3>PROJETOS</h3>
+      <ul>
+        <li class="ativo">Funk de baile (exemplo)<small>funk_exemplo.wav</small></li>
+        <li>Música de teste<small>musica_teste.wav</small></li>
+        <li>Projeto 3<small>sem música</small></li>
+      </ul>
+      <div class="rodape"><button class="bt" data-acao="hoje">＋ Novo projeto</button><button class="bt" data-acao="hoje">♪ Música de teste</button></div>
+    </aside>
+
+    <main class="area">
+      <div class="superior">
+        <section class="painel" aria-label="Arranjo">
+          <div class="cab">
+            <span class="nome">Arranjo</span>
+            <span class="legenda" id="tl-legenda"></span>
+            <div class="espaco"></div>
+            <button class="bt borda" data-acao="zoom" data-valor="-1" aria-label="Afastar">−</button>
+            <button class="bt borda" data-acao="zoom" data-valor="0" aria-label="Ajustar à largura">Ajustar</button>
+            <button class="bt borda" data-acao="zoom" data-valor="1" aria-label="Aproximar">＋</button>
+          </div>
+          <div id="tl-aviso"></div>
+          <div id="tl-rolagem"><div class="tl" id="tl"></div></div>
+        </section>
+
+        <aside class="painel" aria-label="Inspector" style="position:relative">
+          <div class="cab">
+            <div class="abas" role="tablist" aria-label="Inspector">
+              <button role="tab" data-acao="aba-insp" data-valor="secao" aria-selected="true">Seção</button>
+              <button role="tab" data-acao="aba-insp" data-valor="plano" aria-selected="false">Plano</button>
+              <button role="tab" data-acao="aba-insp" data-valor="projeto" aria-selected="false">Projeto</button>
+            </div>
+          </div>
+          <div class="conteudo"><div class="insp" id="insp"></div></div>
+          <div class="trava oculto" id="insp-trava"></div>
+        </aside>
+      </div>
+
+      <section class="painel" aria-label="Painel de baixo" style="position:relative">
+        <div class="cab">
+          <div class="abas" role="tablist" aria-label="Painel de baixo" id="abas-baixo">
+            <button role="tab" data-acao="aba" data-valor="grade" aria-selected="true">Grade</button>
+            <button role="tab" data-acao="aba" data-valor="mixer" aria-selected="false">Mixer</button>
+            <button role="tab" data-acao="aba" data-valor="json" aria-selected="false">JSON (avançado)</button>
+            <button role="tab" data-acao="aba" data-valor="log" aria-selected="false">Log</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button role="tab" data-acao="aba" data-valor="player" aria-selected="false">Player</button>
+            <button role="tab" data-acao="aba" data-valor="analise" aria-selected="false">Análise</button>
+            <button role="tab" data-acao="aba" data-valor="critica" aria-selected="false">Crítica</button>
+            <button role="tab" data-acao="aba" data-valor="diagnostico" aria-selected="false">Diagnóstico</button>
+          </div>
+          <div class="espaco"></div>
+          <span class="legenda" id="desfazer-info"></span>
+        </div>
+        <div class="conteudo" id="baixo"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="status" id="status" role="status" aria-live="polite"></footer>
+</div>
+
+<script type="application/json" id="plano-funk">
+{
+  "justificativa": "Funk de baile a 120 BPM com kit seco e saturado. A harmonia da original entra por baixo em quase tudo e o 808 segue o baixo dela compasso a compasso, então a base acompanha os acordes do vocal. O hook S8 abre em loop sobre tambor e harmonia, volta picotado nos breques com sirene e segura os dois drops. Batida em padrões de 2 compassos para não ficar quadrada.",
+  "bpm": 120,
+  "kit": "funk",
+  "transpor_semitons": 0,
+  "secoes": [
+    {
+      "nome": "intro", "compassos": 8, "fonte": "S8", "vocal": "loop", "loop_compassos": 2,
+      "harmonia_original": true,
+      "kick": "", "clap": "", "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_abrindo"]
+    },
+    {
+      "nome": "verso", "compassos": 16, "fonte": "S3", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..", "clap": "....x.......x...", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x..x..x...x..x..", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "breque", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "xxxxxxxxxxxxxxxx", "perc": "x..x..x.x..x..x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["riser", "sirene", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..x..x..x...x.x.x.", "clap": "....x.......x.......x.......x..x",
+      "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.x.x.", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "respiro", "compassos": 8, "fonte": "S4", "vocal": "normal", "harmonia_original": true,
+      "kick": "", "clap": "", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x.......x.......", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": ["reverb_no_vocal"]
+    },
+    {
+      "nome": "breque", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "kick": "", "clap": "....x.......x...", "hat": "xxxxxxxxxxxxxxxx", "perc": "x..x..x.x..x..x.",
+      "baixo": {"padrao": "", "graus": [1]},
+      "fx": ["filtro_fechando", "riser", "sirene", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal", "harmonia_original": true,
+      "kick": "x..x..x...x..x..x..x..x...x.x.x.", "clap": "....x.......x.......x.......x..x",
+      "hat": "x.x.x.x.x.x.x.x.", "perc": "..x..x.x..x..xx...x..x.x..x.x.xx",
+      "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.x.x.", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": []
+    },
+    {
+      "nome": "outro", "compassos": 8, "fonte": "S8", "vocal": "nenhum", "harmonia_original": true,
+      "kick": "x..x..x...x..x..", "clap": "....x.......x...", "hat": "", "perc": "..x..x.x..x..x..",
+      "baixo": {"padrao": "x..x..x...x..x..", "graus": [1], "timbre": "808", "seguir_original": true},
+      "fx": ["filtro_fechando"]
+    }
+  ]
+}
+</script>
+
+<script>
+"use strict";
+// ---------- Constantes (as listas são as de LimitesDoPlano em Validacao.swift) ----------
+const BUSES = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"];
+const COR = { bateria: "#e5534b", baixo: "#a371f7", harmonia: "#3fb950", chops: "#f0883e", sintes: "#39c5cf", vocal: "#4c8dff", fx: "#d29922" };
+const LINHAS = ["kick", "clap", "hat", "perc"];
+const EFEITOS = ["filtro_abrindo", "filtro_fechando", "riser", "virada", "pausa_antes_do_drop", "reverb_no_vocal", "sirene", "rolo_de_caixa", "impacto"];
+const MODOS_VOCAL = ["normal", "loop", "stutter", "nenhum"];
+const TIMBRES = ["sintetizado", "808", "slap"];
+const KITS = ["house", "funk"];
+const ANALISE = { bpm: 120, secoes: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"], stems: ["vocals", "drums", "bass", "other"] }; // exemplo
+const CAUDA_S = 2.5; // mix.hpp:17
+const LARGURA_ROT = 132;
+const TEXTO_ORIGINAL = document.getElementById("plano-funk").textContent;
+
+// ---------- Estado ----------
+const canon = p => JSON.stringify(p, null, 2); // igual ao EscritorJSON.escrever(..., indentacao: 2) para estes dados
+const planoInicial = JSON.parse(TEXTO_ORIGINAL);
+const estado = {
+  plano: planoInicial, texto: canon(planoInicial), jsonValido: true, erroJSON: "",
+  desfazer: [], refazer: [], ultima: null,
+  sel: 3, zoom: null, pos: 0, tocando: false, fonte: "arranjo",
+  preview: null, posPreview: 0, job: null, pendente: null, previews: 0,
+  log: [], relogio: new Date(2026, 11, 1, 15, 2, 10),
+  mixer: Object.fromEntries(BUSES.map(b => [b, { db: 0, m: false, s: false }])), master: false, temStems: true, bus: "bateria",
+  faixas: "render", aba: "grade", abaInsp: "secao", tema: "sistema", verOutro: false,
+  versoes: [{ n: 1, origem: "regras", quando: "01/12 13:40" }, { n: 2, origem: "gemini", quando: "01/12 14:02" }],
+};
+// O render de referência (último render completo) foi feito com o plano inicial: as faixas "do render" não mudam com a edição.
+const REFERENCIA = { texto: estado.texto, secoes: planoInicial.secoes.map(s => ({ nome: s.nome, compassos: s.compassos })), porSecao: planoInicial.secoes.map(soaNoPlano), versao: 2 };
+
+// ---------- Utilidades ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const virgula = (x, casas = 1) => x.toFixed(casas).replace(".", ",").replace("-", "−");
+const mmss = s => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const segPorCompasso = () => 240 / (Number(estado.plano.bpm) || 120);
+const total = () => estado.plano.secoes.reduce((t, s) => t + (s.compassos || 0), 0);
+const inicios = () => { let a = 0; return estado.plano.secoes.map(s => { const i = a; a += s.compassos || 0; return i; }); };
+function temBatida(p) { return typeof p === "string" && /[xo]/.test(p); }
+const padraoValido = p => typeof p === "string" && /^([xo.]{16}|[xo.]{32})?$/.test(p);
+const hora = () => { estado.relogio = new Date(estado.relogio.getTime() + 1000); return estado.relogio.toTimeString().slice(0, 8); };
+const registrar = t => { estado.log.push({ h: hora(), t }); if (estado.log.length > 200) estado.log.shift(); };
+
+// Que buses soam numa seção, pelo plano (estimativa sem render; renderizador.cpp:519-575 e mix.cpp:236-275)
+function soaNoPlano(s) {
+  const fx = Array.isArray(s.fx) ? s.fx : [];
+  return {
+    bateria: LINHAS.some(k => temBatida(s[k])) || !!s.bateria_original || fx.includes("virada") || fx.includes("rolo_de_caixa"),
+    baixo: temBatida(s.baixo && s.baixo.padrao),
+    harmonia: !!s.harmonia_original,
+    chops: !!(s.chops && temBatida(s.chops.padrao)),
+    sintes: Array.isArray(s.sintes) && s.sintes.some(c => temBatida(c.padrao)),
+    vocal: (s.vocal || "nenhum") !== "nenhum",
+    fx: fx.some(e => ["riser", "sirene", "impacto"].includes(e)),
+  };
+}
+// LUFS de exemplo por bus e seção (no app vêm de lufs_por_bus do metricas-v2.json; null = mudo)
+function lufsDeExemplo(bus, i) {
+  const base = { bateria: -12.6, baixo: -15.1, harmonia: -17.4, chops: -18, sintes: -18, vocal: -11.8, fx: -21.3 }[bus];
+  const nome = REFERENCIA.secoes[i].nome;
+  const ajuste = { intro: -3.1, verso: 0, breque: -0.9, drop: 1.6, respiro: -2.2, outro: -2.4 }[nome] ?? 0;
+  return base + ajuste + ((i * 7 + bus.length) % 5) * 0.1;
+}
+function busesDaReferencia() { return BUSES.filter(b => REFERENCIA.porSecao.some(x => x[b])); }
+function mesmasSecoes() {
+  const a = estado.plano.secoes, b = REFERENCIA.secoes;
+  return a.length === b.length && a.every((s, i) => s.nome === b[i].nome && s.compassos === b[i].compassos);
+}
+function filtroNa(s) { const fx = Array.isArray(s.fx) ? s.fx : []; return fx.find(e => e === "filtro_abrindo" || e === "filtro_fechando"); }
+
+// ---------- Validação (parte de validarPlano, para a maquete) ----------
+function validar(p) {
+  const erros = [], avisos = [];
+  const bpm = Number(p.bpm), min = ANALISE.bpm * 0.8, max = ANALISE.bpm * 1.25;
+  if (typeof p.bpm !== "number") erros.push("bpm precisa ser um número.");
+  else if (bpm < min || bpm > max) erros.push(`bpm ${p.bpm} está longe demais do original (120.0); use entre 96 e 150.`);
+  else if (bpm / ANALISE.bpm < 0.9 || bpm / ANALISE.bpm > 1.12) avisos.push(`Esticar de 120.0 para ${p.bpm} BPM pode deixar o vocal com artefatos.`);
+  if (!KITS.includes(p.kit ?? "house")) erros.push("kit deve ser um de house, funk.");
+  const sw = p.swing ?? 0;
+  if (typeof sw !== "number" || sw < 0 || sw > 0.4) erros.push("swing deve ser um número entre 0 (reto) e 0.4.");
+  const tr = p.transpor_semitons ?? 0;
+  if (!Number.isInteger(tr) || tr < -3 || tr > 3) erros.push("transpor_semitons deve ser inteiro entre -3 e 3.");
+  (p.secoes || []).forEach((s, i) => {
+    const pre = `Seção ${i + 1} (${s.nome})`;
+    const vocal = s.vocal ?? "nenhum";
+    if (!MODOS_VOCAL.includes(vocal)) erros.push(`${pre}: vocal '${vocal}' inválido.`);
+    for (const k of LINHAS) if (!padraoValido(s[k] ?? "")) erros.push(`${pre}: '${k}' deve ter 16 ou 32 caracteres entre x, o e . (ou ser "").`);
+    if (s.baixo && !padraoValido(s.baixo.padrao ?? "")) erros.push(`${pre}: 'baixo.padrao' deve ter 16 ou 32 caracteres entre x, o e . (ou ser "").`);
+    if (s.baixo && s.baixo.volume !== undefined && (s.baixo.volume < 0.2 || s.baixo.volume > 1.5)) erros.push(`${pre}: 'baixo.volume' deve ser um número entre 0.2 e 1.5.`);
+    const precisa = vocal !== "nenhum" || s.bateria_original || s.harmonia_original;
+    if (precisa && !s.fonte) erros.push(`${pre}: usa vocal, bateria ou harmonia da original, então precisa de uma 'fonte'.`);
+    if (s.fonte && !ANALISE.secoes.includes(s.fonte)) erros.push(`${pre}: fonte '${s.fonte}' não existe.`);
+    if (vocal === "loop" && ![1, 2, 4].includes(s.loop_compassos ?? 2)) erros.push(`${pre}: loop_compassos deve ser 1, 2 ou 4 e caber na fonte.`);
+    const base = LINHAS.some(k => temBatida(s[k])) || s.bateria_original || s.harmonia_original || temBatida(s.baixo && s.baixo.padrao);
+    if (vocal !== "nenhum" && !base && !(s.fx || []).includes("reverb_no_vocal")) avisos.push(`${pre}: vocal separado sem nada por baixo deixa os artefatos da separação expostos.`);
+  });
+  if (!(p.secoes || []).some(s => (s.vocal ?? "nenhum") !== "nenhum")) avisos.push("Nenhuma seção usa o vocal original; o remix não vai lembrar a música.");
+  return { erros, avisos };
+}
+
+// ---------- Edição: troca só o valor do campo e grava o texto como o EscritorJSON ----------
+function linhasMudadas(antes, depois) {
+  const a = antes.split("\n"), b = depois.split("\n");
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let ja = a.length - 1, jb = b.length - 1; while (ja >= i && jb >= i && a[ja] === b[jb]) { ja--; jb--; }
+  return { de: i + 1, ate: Math.max(i + 1, jb + 1), total: b.length, iguais: b.length - Math.max(0, jb - i + 1) };
+}
+function editar(rotulo, mudar) {
+  if (!estado.jsonValido) return;
+  const antes = estado.texto, novo = structuredClone(estado.plano);
+  mudar(novo);
+  const depois = canon(novo);
+  if (depois === antes) return;
+  const reformatou = canon(JSON.parse(antes)) !== antes;
+  estado.desfazer.push({ antes, depois, rotulo }); estado.refazer = [];
+  aplicar(depois, rotulo, antes, reformatou);
+}
+function aplicar(texto, rotulo, antes, reformatou = false) {
+  estado.texto = texto; estado.plano = JSON.parse(texto); estado.jsonValido = true; estado.erroJSON = ""; estado.rascunho = null;
+  estado.ultima = { rotulo, reformatou, ...linhasMudadas(antes, texto) };
+  if (estado.sel >= estado.plano.secoes.length) estado.sel = estado.plano.secoes.length - 1;
+  tudo();
+}
+function desfazer() {
+  const passo = estado.desfazer[estado.desfazer.length - 1]; if (!passo) return;
+  if (passo.depois !== estado.texto) { estado.desfazer = []; estado.refazer = []; registrar("Desfazer: o texto mudou por fora (JSON); a pilha do editor foi esvaziada."); tudo(); return; }
+  estado.desfazer.pop(); estado.refazer.push(passo); aplicar(passo.antes, `Desfazer ${passo.rotulo}`, passo.depois);
+}
+function refazer() {
+  const passo = estado.refazer[estado.refazer.length - 1]; if (!passo) return;
+  if (passo.antes !== estado.texto) { estado.refazer = []; tudo(); return; }
+  estado.refazer.pop(); estado.desfazer.push(passo); aplicar(passo.depois, `Refazer ${passo.rotulo}`, passo.antes);
+}
+// Grade: o clique cicla . -> x -> o -> .; linha "" cria 16 passos; linha toda em . grava ""
+const ciclo = c => (c === "." ? "x" : c === "x" ? "o" : ".");
+const NOME_SIMBOLO = { x: "forte", o: "fraca", ".": "silêncio" };
+function clicarPasso(linha, i) {
+  editar(`passo ${i + 1} do ${linha}`, p => {
+    const s = p.secoes[estado.sel];
+    let padrao = s[linha] ?? "";
+    if (padrao === "") padrao = ".".repeat(16);
+    if (i >= padrao.length) return;
+    const c = padrao.split(""); c[i] = ciclo(c[i]); padrao = c.join("");
+    s[linha] = /^\.+$/.test(padrao) ? "" : padrao;
+  });
+}
+function alternarTamanho(linha) {
+  editar(`16/32 do ${linha}`, p => {
+    const s = p.secoes[estado.sel], v = s[linha] ?? "";
+    if (!v) return;
+    const novo = v.length === 16 ? v + v : v.slice(0, 16);
+    s[linha] = /^\.+$/.test(novo) ? "" : novo;
+  });
+}
+
+// ---------- Transporte (sem som) ----------
+let ultimoQuadro = 0;
+function quadro(t) {
+  if (!estado.tocando) { ultimoQuadro = 0; return; }
+  const dt = ultimoQuadro ? (t - ultimoQuadro) / 1000 : 0; ultimoQuadro = t;
+  if (estado.fonte === "preview" && estado.preview) {
+    estado.posPreview += dt;
+    if (estado.posPreview >= estado.preview.dur) { estado.posPreview = estado.preview.dur; estado.tocando = false; }
+  } else {
+    estado.pos += dt;
+    const fim = total() * segPorCompasso() + CAUDA_S;
+    if (estado.pos >= fim) { estado.pos = fim; estado.tocando = false; }
+  }
+  atualizarTempo(); medidores();
+  if (estado.tocando) requestAnimationFrame(quadro); else { atualizarTempo(); medidores(); }
+}
+function tocar() { estado.tocando = !estado.tocando; if (estado.tocando) requestAnimationFrame(quadro); atualizarTempo(); medidores(); }
+function cabecaEmCompassos() {
+  if (estado.fonte === "preview" && estado.preview) return inicios()[estado.preview.secao] + Math.min(estado.posPreview, estado.preview.durMusical) / segPorCompasso();
+  return estado.pos / segPorCompasso();
+}
+function secaoNaCabeca() { const c = cabecaEmCompassos(), ini = inicios(); let i = 0; ini.forEach((a, k) => { if (c >= a) i = k; }); return i; }
+function andar(compassos) {
+  if (estado.fonte === "preview") estado.fonte = "arranjo";
+  const fim = total() * segPorCompasso();
+  estado.pos = Math.min(fim, Math.max(0, (Math.floor(estado.pos / segPorCompasso() + 1e-6) + compassos) * segPorCompasso()));
+  atualizarTempo(); medidores();
+}
+
+// ---------- Jobs de mentira (o último pedido de preview vence) ----------
+const ETAPAS = [
+  [0.15, "Usando os stems do cache (htdemucs-cpp)..."], [0.35, "Analisando BPM, tom, seções, baixo e acordes..."], [0.36, "Análise reaproveitada do cache em disco."],
+  [0.55, "Validando plano editado..."], [0.6, null], [0.72, "Carregando stems e renderizando áudio..."],
+  [0.84, "Avaliando loudness, balanço voz/base e harmonia..."], [0.95, "Salvando arquivos finais..."], [1.0, "Remix pronto!"],
+];
+function ouvirSecao() {
+  const v = validar(estado.plano);
+  if (!estado.jsonValido || v.erros.length) { registrar("Ouvir seção: o plano não passou na validação; nada foi renderizado."); estado.aba = "log"; tudo(); return; }
+  if (estado.job && estado.job.tipo === "preview") {
+    estado.pendente = estado.sel;
+    if (!estado.job.cancelando) { estado.job.cancelando = true; registrar(`Preview da seção ${estado.job.secao + 1} cancelado: chegou um pedido novo.`); }
+    tudo(); return;
+  }
+  if (estado.job) { estado.pendente = estado.sel; registrar(`Preview da seção ${estado.sel + 1} espera o render com stems terminar.`); tudo(); return; }
+  iniciarJob("preview", estado.sel);
+}
+function iniciarJob(tipo, secao) {
+  const s = estado.plano.secoes[secao];
+  estado.job = { tipo, secao, prog: 0, etapa: "na fila", cancelando: false, passo: 0 };
+  registrar(tipo === "preview" ? `Job do editor: preview da seção ${secao + 1} (${s.nome}), exportarStems ligado, exportarMIDI desligado.` : "Job do editor: render completo com stems (exportarMIDI desligado).");
+  tudo();
+  const job = estado.job;
+  const t = setInterval(() => {
+    if (estado.job !== job) { clearInterval(t); return; }
+    if (job.cancelando) {
+      job.prog = Math.min(job.prog + 0.12, 1);
+      if (job.prog >= 1 || job.passo > 2) { clearInterval(t); registrar("Cancelado."); estado.job = null; seguirPendente(); tudo(); }
+      job.passo++; tudo(); return;
+    }
+    const [frac, texto] = ETAPAS[job.passo] || [1, null];
+    job.prog = frac;
+    if (texto) { job.etapa = texto; registrar(texto); }
+    if (job.passo === 4 && tipo === "preview") registrar(`Preview parcial: 1/${estado.plano.secoes.length} seções (${s.nome}).`);
+    job.passo++;
+    if (job.passo >= ETAPAS.length) { clearInterval(t); concluir(job); }
+    tudo();
+  }, 320);
+}
+function concluir(job) {
+  estado.job = null;
+  const n = estado.versoes.length + 1;
+  estado.versoes.push({ n, origem: "edicao", quando: "agora" });
+  registrar(`Versão ${String(n).padStart(4, "0")} do plano salva (origem edicao). Pasta nova em renders/.`);
+  if (job.tipo === "preview") {
+    estado.previews++;
+    const s = estado.plano.secoes[job.secao];
+    const durMusical = s.compassos * segPorCompasso();
+    estado.preview = { secao: job.secao, durMusical, dur: durMusical + CAUDA_S };
+    estado.fonte = "preview"; estado.posPreview = 0; estado.master = false;
+    if (!estado.tocando) tocar();
+  } else {
+    estado.temStems = true;
+    syncSeg("stems", "sim");
+  }
+  seguirPendente();
+}
+function seguirPendente() { if (estado.pendente !== null && !estado.job) { const p = estado.pendente; estado.pendente = null; iniciarJob("preview", p); } }
+
+// ---------- Desenho ----------
+function pxPorCompasso() {
+  if (estado.zoom) return estado.zoom;
+  const largura = ($("#tl-rolagem").clientWidth || 900) - LARGURA_ROT - 14;
+  return Math.max(4, largura / Math.max(1, total()));
+}
+function desenharTimeline() {
+  const px = pxPorCompasso(), n = total(), ini = inicios(), largura = n * px;
+  const passo = [1, 2, 4, 8, 16].find(k => k * px >= 30) || 16;
+  let html = `<div class="linha regua" data-acao="buscar" title="Clique para levar a cabeça de leitura"><div class="rot">Compassos</div><div class="pista" style="width:${largura}px">`;
+  for (let c = 0; c <= n; c++) {
+    const forte = c % passo === 0;
+    if (!forte && px < 7) continue;
+    html += `<div class="marca ${forte ? "n" : "f"}" style="left:${c * px}px">${forte && c < n ? `<span>${c + 1}</span>` : ""}</div>`;
+  }
+  html += `</div></div><div class="linha secoes"><div class="rot">Seções</div><div class="pista" style="width:${largura}px">`;
+  estado.plano.secoes.forEach((s, i) => {
+    const f = filtroNa(s);
+    html += `<button class="bloco ${i === estado.sel ? "sel" : ""}" data-acao="secao" data-valor="${i}" style="left:${ini[i] * px + 1}px;width:${Math.max(3, s.compassos * px - 2)}px"
+      aria-label="Seção ${i + 1}: ${esc(s.nome)}, ${s.compassos} compassos, do ${ini[i] + 1} ao ${ini[i] + s.compassos}, fonte ${esc(s.fonte || "nenhuma")}, vocal ${esc(s.vocal || "nenhum")}"
+      aria-pressed="${i === estado.sel}"><b>${esc(s.nome)}</b><small>${s.compassos}c · ${esc(s.fonte || "—")}</small>${f ? `<span class="alerta" title="${f}: a escuta dos buses não tem esta varredura">◢</span>` : ""}</button>`;
+  });
+  html += `</div></div>`;
+  const doRender = estado.faixas === "render" && mesmasSecoes();
+  const buses = doRender ? busesDaReferencia() : BUSES.filter(b => estado.plano.secoes.some(s => soaNoPlano(s)[b]));
+  const algumSolo = buses.some(b => estado.mixer[b].s);
+  for (const b of buses) {
+    const m = estado.mixer[b], calado = m.m || (algumSolo && !m.s);
+    html += `<div class="linha faixa ${estado.bus === b ? "escolhida" : ""}"><div class="rot" data-acao="bus" data-valor="${b}"><span class="cor" style="background:${COR[b]}"></span><b>${b}</b>
+      <button class="mini m" data-acao="mudo" data-valor="${b}" aria-pressed="${m.m}" aria-label="Mudo ${b}" title="Mudo (M)">M</button>
+      <button class="mini s" data-acao="solo" data-valor="${b}" aria-pressed="${m.s}" aria-label="Solo ${b}" title="Solo (S)">S</button></div><div class="pista" style="width:${largura}px">`;
+    estado.plano.secoes.forEach((s, i) => {
+      const x = ini[i] * px + 1, w = Math.max(2, s.compassos * px - 2);
+      if (doRender) {
+        if (!REFERENCIA.porSecao[i][b]) { html += `<div class="silencio" style="left:${x}px;width:${w}px" title="${b} em silêncio (null)"></div>`; return; }
+        const l = lufsDeExemplo(b, i), op = Math.max(0.35, Math.min(1, (l + 30) / 22));
+        html += `<div class="trecho ${calado ? "mudo" : ""}" style="left:${x}px;width:${w}px;background:${COR[b]};opacity:${calado ? 0.25 : op}" title="${b}: ${virgula(l)} LUFS (exemplo)">${w > 54 ? virgula(l) + " LUFS" : ""}</div>`;
+      } else if (soaNoPlano(s)[b]) {
+        html += `<div class="trecho plano ${calado ? "mudo" : ""}" style="left:${x}px;width:${w}px;border-color:${COR[b]}" title="${b}: soa, pelo plano">${w > 40 ? "plano" : ""}</div>`;
+      }
+    });
+    html += `</div></div>`;
+  }
+  html += `<div id="cabeca" style="left:${LARGURA_ROT + cabecaEmCompassos() * px}px"></div>`;
+  $("#tl").innerHTML = html;
+  $("#tl").style.width = `${LARGURA_ROT + largura + 12}px`;
+  const ref = `Render de referência: versão ${String(REFERENCIA.versao).padStart(4, "0")}, completo${estado.temStems ? ", com stems" : ", sem stems"}`;
+  $("#tl-legenda").textContent = doRender ? `${ref} · faixas pelos LUFS por bus (de exemplo)` : "Sem render completo: faixas estimadas pelo plano (tracejadas)";
+  let aviso = "";
+  if (estado.faixas === "render" && !mesmasSecoes()) aviso = "As seções do plano mudaram desde o render de referência (JSON avançado): as faixas voltam a ser estimadas pelo plano até o próximo render completo.";
+  else if (doRender && estado.texto !== REFERENCIA.texto) aviso = "O plano mudou desde o render de referência. As faixas mostram o render; use Ouvir seção para ouvir a mudança.";
+  $("#tl-aviso").innerHTML = aviso ? `<div class="aviso-tl">${aviso}</div>` : "";
+}
+function atualizarTempo() {
+  const c = cabecaEmCompassos(), compasso = Math.floor(c + 1e-6) + 1, tempo = Math.floor(((c + 1e-6) % 1) * 4) + 1;
+  const prev = estado.fonte === "preview" && estado.preview;
+  const fimArranjo = total() * segPorCompasso() + CAUDA_S;
+  $("#tempo").innerHTML = prev
+    ? `<b>${compasso}.${tempo}</b> <small>preview ${mmss(estado.posPreview)} / ${mmss(estado.preview.dur)} · seção ${estado.preview.secao + 1}</small>`
+    : `<b>${compasso}.${tempo}</b> <small>${mmss(estado.pos)} / ${mmss(fimArranjo)} · ${estado.plano.bpm} BPM</small>`;
+  const bt = $("#bt-tocar"); bt.textContent = estado.tocando ? "⏸" : "▶"; bt.setAttribute("aria-label", estado.tocando ? "Pausar" : "Tocar");
+  const cabeca = $("#cabeca"); if (cabeca) cabeca.style.left = `${LARGURA_ROT + c * pxPorCompasso()}px`;
+  syncSeg("fonte", estado.fonte);
+  $("#bt-fonte-preview").disabled = !estado.preview;
+}
+
+function desenharInspector() {
+  const trava = $("#insp-trava");
+  trava.classList.toggle("oculto", estado.jsonValido);
+  trava.innerHTML = estado.jsonValido ? "" : `<div><b class="erro">JSON inválido</b><br><span class="legenda">${esc(estado.erroJSON)}<br>Grade e inspector voltam quando o texto abrir.</span></div>`;
+  document.querySelectorAll('[data-acao="aba-insp"]').forEach(b => b.setAttribute("aria-selected", b.dataset.valor === estado.abaInsp));
+  const p = estado.plano, s = p.secoes[estado.sel], ini = inicios()[estado.sel];
+  const v = validar(p);
+  let html = "";
+  if (estado.abaInsp === "secao") {
+    const vocal = s.vocal ?? "nenhum";
+    const baixo = s.baixo || {};
+    html += `<div class="grupo-t" style="margin-top:2px">Seção ${estado.sel + 1} de ${p.secoes.length}</div>
+      <div class="campo"><span class="r">nome</span><span class="ro">${esc(s.nome)} <span class="cad" title="Fora do nível A: renomear, criar e apagar seção">🔒</span></span></div>
+      <div class="campo"><span class="r">compassos</span><span class="ro">${s.compassos} (do ${ini + 1} ao ${ini + s.compassos}) <span class="cad" title="Fora do nível A: redimensionar">🔒</span></span></div>
+      <div class="campo"><label for="f-fonte">fonte</label><select id="f-fonte" data-campo="fonte">
+        <option value="" ${!s.fonte ? "selected" : ""}>nenhuma ("")</option>${ANALISE.secoes.map(id => `<option ${s.fonte === id ? "selected" : ""}>${id}</option>`).join("")}</select></div>
+      <div class="campo coluna"><span class="r">vocal</span><div class="seg-j" role="group" aria-label="vocal" style="justify-self:start">${MODOS_VOCAL.map(m => `<button data-acao="vocal" data-valor="${m}" aria-pressed="${vocal === m}">${m}</button>`).join("")}</div></div>
+      <div class="campo"><span class="r">loop_compassos</span>${vocal === "loop"
+        ? `<div class="seg-j" role="group" aria-label="loop_compassos">${[1, 2, 4].map(n => `<button data-acao="loop" data-valor="${n}" aria-pressed="${(s.loop_compassos ?? 2) === n}">${n}</button>`).join("")}</div>`
+        : `<span class="ro">só com vocal loop${s.loop_compassos !== undefined ? ` (guardado: ${s.loop_compassos})` : ""}</span>`}</div>
+      <div class="campo"><span class="r">bateria_original</span><label class="chave"><input type="checkbox" data-campo="bateria_original" ${s.bateria_original ? "checked" : ""}> usa drums.wav</label></div>
+      <div class="campo"><span class="r">harmonia_original</span><label class="chave"><input type="checkbox" data-campo="harmonia_original" ${s.harmonia_original ? "checked" : ""}> usa other.wav</label></div>
+      <div class="grupo-t">Baixo</div>
+      <div class="campo"><label for="f-bp">padrao</label><input id="f-bp" class="mono" type="text" data-campo="baixo.padrao" value="${esc(baixo.padrao ?? "")}" spellcheck="false" placeholder='"" desliga'></div>
+      <div class="campo"><label for="f-bt">timbre</label><select id="f-bt" data-campo="baixo.timbre">${TIMBRES.map(t => `<option ${(baixo.timbre ?? "sintetizado") === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="campo"><span class="r">seguir_original</span><label class="chave"><input type="checkbox" data-campo="baixo.seguir_original" ${baixo.seguir_original ? "checked" : ""}> segue o baixo da fonte</label></div>
+      <div class="campo"><label for="f-bv">volume</label><div style="display:flex;gap:8px;align-items:center"><input id="f-bv" type="range" min="0.2" max="1.5" step="0.05" value="${baixo.volume ?? 1}" data-campo="baixo.volume"><span class="mono valor" id="f-bv-v">${virgula(baixo.volume ?? 1, 2)}${baixo.volume === undefined ? " (padrão)" : ""}</span></div></div>
+      <div class="campo"><span class="r">graus</span><span class="ro mono">${esc(JSON.stringify(baixo.graus ?? [1]))} <span class="cad">🔒</span></span></div>
+      <div class="grupo-t">Camadas</div>
+      <div class="campo"><span class="r">chops</span><span class="ro">${s.chops ? esc(JSON.stringify(s.chops)) : "nenhum"} <span class="cad">🔒</span></span></div>
+      <div class="campo"><span class="r">sintes</span><span class="ro">${Array.isArray(s.sintes) && s.sintes.length ? `${s.sintes.length} camada(s)` : "nenhuma camada"} <span class="cad">🔒</span></span></div>
+      <div class="motivo" style="margin-left:0">🔒 graus, chops e sintes são listas ou objetos aninhados: edite no JSON (avançado). O nível A não cria nem apaga itens de lista, e o validador cruza campos (papel, graus, seguir_original) que um formulário simples não protege.</div>
+      <div class="grupo-t">FX</div>
+      <div class="efeitos">${EFEITOS.map(e => `<label title="${e.startsWith("filtro") ? "A escuta dos buses não tem esta varredura" : ""}"><input type="checkbox" data-fx="${e}" ${(s.fx || []).includes(e) ? "checked" : ""}> ${e}${e.startsWith("filtro") ? " ◢" : ""}</label>`).join("")}</div>
+      <div class="motivo" style="margin-left:0">Ligar põe o efeito no fim da lista; desligar tira. A ordem dos outros fica.</div>`;
+  } else if (estado.abaInsp === "plano") {
+    html += `<div class="grupo-t" style="margin-top:2px">Plano inteiro</div>
+      <div class="campo"><label for="f-bpm">bpm</label><input id="f-bpm" type="number" step="1" data-campo="bpm" value="${p.bpm}"></div>
+      <div class="motivo">96 a 150 (0,8× a 1,25× dos 120 BPM da análise de exemplo); confortável de 108 a 134. Inteiro fica inteiro.</div>
+      <div class="campo"><span class="r">kit</span><div class="seg-j" role="group" aria-label="kit">${KITS.map(k => `<button data-acao="kit" data-valor="${k}" aria-pressed="${(p.kit ?? "house") === k}">${k}</button>`).join("")}</div></div>
+      <div class="campo"><span class="r">transpor_semitons</span><div style="display:flex;gap:6px;align-items:center">
+        <button class="bt borda" data-acao="transpor" data-valor="-1" aria-label="Descer um semitom">−</button><span class="mono" style="min-width:24px;text-align:center">${p.transpor_semitons ?? 0}</span>
+        <button class="bt borda" data-acao="transpor" data-valor="1" aria-label="Subir um semitom">＋</button><span class="legenda">de −3 a +3</span></div></div>
+      <div class="campo"><label for="f-sw">swing</label><div style="display:flex;gap:8px;align-items:center"><input id="f-sw" type="range" min="0" max="0.4" step="0.05" value="${p.swing ?? 0}" data-campo="swing"><span class="mono valor" id="f-sw-v">${virgula(p.swing ?? 0, 2)}${p.swing === undefined ? " (padrão)" : ""}</span></div></div>
+      <div class="campo"><span class="r">tom</span><span class="ro">${p.tom ? esc(JSON.stringify(p.tom)) : "sem 'tom': vale o da análise"} <span class="cad">🔒</span></span></div>
+      <div class="campo" style="align-items:start"><span class="r">justificativa</span><span class="ro" style="display:block">${esc(p.justificativa ?? "")} <span class="cad">🔒</span></span></div>`;
+  } else {
+    html += `<div class="legenda" style="margin-bottom:6px">Os painéis de hoje, sem edição: FonteView, DirecaoView, PlanejadorView e SaidaView.</div>
+      <div class="cartao"><h4>Fonte</h4><div class="falso"><span>funk_exemplo.wav</span><span>Abrir música…</span><span>Stems prontos: Escolher… Limpar</span><span>Kit de bateria</span><span>Separação: Demucs htdemucs (nativo)</span><span>Separar de novo</span><span>Recalcular análise</span></div></div>
+      <div class="cartao"><h4>Direção</h4><div class="falso"><span>Brazilian Bass</span><span>Piano House</span><span>Big Room</span><span>Funk de Baile</span><span>UK Garage</span><span>Deep House</span><span>Pedido principal…</span><span>Prompt extra</span></div></div>
+      <div class="cartao"><h4>Planejador</h4><div class="falso"><span>Automático | Gemini | Regras</span><span>Modelo</span><span>Raciocínio</span></div></div>
+      <div class="cartao"><h4>Saída</h4><div class="falso"><span>Preview parcial (ex.: build,drop)</span><span>Loop de crítica (LLM)</span><span>Exportar MIDI ✓</span><span>Exportar stems</span></div>
+        <div class="legenda" style="margin-top:6px">Os jobs do editor ligam stems e desligam MIDI só para eles; estes padrões não mudam.</div></div>`;
+  }
+  html += `<div class="erros">${v.erros.length ? `<b class="erro">${v.erros.length} erro(s)</b>: Ouvir seção fica desligado.<ul>${v.erros.map(e => `<li class="erro">${esc(e)}</li>`).join("")}</ul>` : `<span class="ok">✓ Plano válido</span>`}
+    ${v.avisos.length ? `<ul>${v.avisos.map(a => `<li class="aviso">${esc(a)}</li>`).join("")}</ul>` : ""}</div>`;
+  $("#insp").innerHTML = html;
+}
+
+function desenharGrade() {
+  if (!estado.jsonValido) return `<div class="grade"><span class="erro">JSON inválido.</span> <span class="legenda">${esc(estado.erroJSON)}</span></div>`;
+  const s = estado.plano.secoes[estado.sel];
+  const tem32 = LINHAS.some(k => (s[k] ?? "").length === 32);
+  const virada = (s.fx || []).includes("virada");
+  let html = `<div class="grade"><div class="topo"><b>Seção ${estado.sel + 1} · ${esc(s.nome)} · ${s.compassos} compassos</b>
+    <span class="legenda">kick, clap, hat e perc tocam todos no bus <b>bateria</b></span>
+    <span class="legenda-passos"><span><i class="p" style="width:16px;height:16px"><i class="x" style="width:10px;height:10px"></i></i>x forte</span>
+      <span><i class="p" style="width:16px;height:16px"><i class="o" style="width:10px;height:10px;border-width:2px"></i></i>o fraca</span>
+      <span><i class="p" style="width:16px;height:16px"><i class="d"></i></i>. silêncio</span>
+      <span><i class="p desl" style="width:16px;height:16px"></i>"" desligada</span></span></div>`;
+  if (tem32) {
+    html += `<div class="cab-ab"><span style="width:${16 * 25 + 3 * 6}px">A · compassos ímpares (1, 3, 5…)</span><span style="width:18px"></span><span>B · compassos pares (2, 4, 6…)</span></div>`;
+  }
+  for (const k of LINHAS) {
+    const v = s[k] ?? "", deslig = v === "";
+    const n = deslig ? 16 : v.length;
+    html += `<div class="gl"><span class="nome">${k}</span>
+      <button class="bt borda tam" data-acao="tamanho" data-valor="${k}" ${deslig ? "disabled" : ""} title="${v.length === 32 ? "32 → 16: fica só o compasso A (⌘Z volta)" : "16 → 32: copia o compasso (soa igual)"}" aria-label="${k}: ${deslig ? "desligada" : `${n} passos`}, trocar para ${n === 16 ? 32 : 16}">${deslig ? "—" : n === 16 ? "16→32" : "32→16"}</button>
+      <div class="passos" role="group" aria-label="${k}, ${deslig ? "linha desligada" : `${n} passos`}">`;
+    const colunas = tem32 ? 32 : 16;
+    for (let i = 0; i < colunas; i++) {
+      if (i > 0 && i % 4 === 0) html += i === 16 ? `<span class="gap2"></span>` : `<span class="gap"></span>`;
+      if (i >= n) { html += `<span class="p repete" aria-hidden="true" title="Esta linha tem 16 passos: o compasso B repete o A"><i class="d"></i></span>`; continue; }
+      const c = deslig ? "." : v[i];
+      const rot = `${k}, passo ${i + 1} de ${n}, ${deslig ? "linha desligada" : NOME_SIMBOLO[c]}`;
+      html += `<button class="p ${deslig ? "desl" : ""} ${i % 4 === 0 && !deslig ? "forte-tempo" : ""}" data-acao="passo" data-linha="${k}" data-valor="${i}" aria-label="${rot}" title="${rot}">${deslig ? "" : c === "x" ? `<i class="x"></i>` : c === "o" ? `<i class="o"></i>` : `<i class="d"></i>`}</button>`;
+    }
+    html += `</div>${deslig ? `<span class="legenda">desligada: o 1º clique cria 16 passos</span>` : ""}</div>`;
+  }
+  html += `<div class="nota-grade">O clique só edita: cicla . → x → o → . (linha toda em . grava ""). Para ouvir, <b>Ouvir seção</b> (⌘↩). ${virada ? "Esta seção tem <b>virada</b>: no último compasso o motor troca o clap por um rufo." : ""}</div></div>`;
+  return html;
+}
+
+function desenharMixer() {
+  if (!estado.temStems) {
+    const ocupado = estado.job && estado.job.tipo === "stems";
+    return `<div class="mixer"><div class="banner"><b>Mixer desligado:</b> o render de referência não tem stems (Exportar stems vem desligado). A escuta dos buses precisa de um WAV por bus.</div>
+      <button class="bt forte" data-acao="render-stems" ${ocupado ? "disabled" : ""}>${ocupado ? "Renderizando com stems…" : "Renderizar com stems"}</button>
+      <div class="legenda" style="margin-top:8px">Um job do editor: render completo com stems e sem MIDI. Os padrões de Saída não mudam. Grava uma versão do plano, como hoje.</div></div>`;
+  }
+  const buses = busesDaReferencia(), algumSolo = buses.some(b => estado.mixer[b].s);
+  const sec = estado.plano.secoes[secaoNaCabeca()], f = sec && filtroNa(sec);
+  let html = `<div class="mixer"><div class="banner"><b>Escuta dos buses, antes do master.</b> Sem compressor, sem limiter do master, sem passa-alta de 28 Hz e sem as varreduras de filtro. Ao vivo, não muda o render nem a exportação. Limiter de segurança na saída.</div>`;
+  if (f && !estado.master) html += `<div class="banner alerta">◢ A seção ${esc(sec.nome)} tem <b>${f}</b>: os buses tocam sem a varredura. Use Master para ouvir como no remix.</div>`;
+  html += `<div class="master"><button class="bt ${estado.master ? "forte" : "borda"}" data-acao="master" aria-pressed="${estado.master}">Master (remix.wav)</button>
+    <span class="legenda">${estado.master ? "Tocando o remix.wav no mesmo ponto. Os buses ficam em espera." : "Tocando os buses. Master troca para o remix.wav no mesmo ponto."} · Fonte: ${estado.fonte === "preview" ? `preview da seção ${estado.preview.secao + 1}` : "arranjo (render completo)"}</span></div>`;
+  for (const b of buses) {
+    const m = estado.mixer[b], calado = estado.master || m.m || (algumSolo && !m.s);
+    html += `<div class="tira ${estado.bus === b ? "escolhida" : ""} ${calado ? "calada" : ""}" data-acao="bus" data-valor="${b}">
+      <span class="cor" style="background:${COR[b]}"></span><b>${b}</b>
+      <button class="mini m" data-acao="mudo" data-valor="${b}" aria-pressed="${m.m}" aria-label="Mudo ${b}">M</button>
+      <button class="mini s" data-acao="solo" data-valor="${b}" aria-pressed="${m.s}" aria-label="Solo ${b}">S</button>
+      <input type="range" min="-60" max="6" step="0.5" value="${m.db}" data-volume="${b}" aria-label="Volume do bus ${b}">
+      <span class="mono" id="db-${b}">${m.db <= -60 ? "−∞ dB" : virgula(m.db) + " dB"}</span>
+      <div class="medidor" aria-hidden="true"><i id="med-${b}"></i></div></div>`;
+  }
+  html += `<div class="legenda" style="margin-top:6px">Clique num bus para escolher; M e S agem no escolhido. Volume, mudo e solo nunca vão para a exportação.</div></div>`;
+  return html;
+}
+function medidores() {
+  if (estado.aba !== "mixer" || !estado.temStems) return;
+  const buses = busesDaReferencia(), algumSolo = buses.some(b => estado.mixer[b].s), i = secaoNaCabeca();
+  for (const b of buses) {
+    const el = document.getElementById(`med-${b}`); if (!el) continue;
+    const m = estado.mixer[b], calado = estado.master || m.m || (algumSolo && !m.s);
+    const soa = REFERENCIA.porSecao[i] && REFERENCIA.porSecao[i][b];
+    const nivel = estado.tocando && !calado && soa ? Math.max(0, Math.min(1, (lufsDeExemplo(b, i) + m.db + 40) / 36 + (Math.random() - 0.5) * 0.12)) : 0;
+    el.style.width = `${Math.round(nivel * 100)}%`;
+  }
+}
+
+function desenharJSON() {
+  const u = estado.ultima;
+  return `<div class="json"><textarea id="json" class="mono" spellcheck="false" aria-label="Plano em JSON">${esc(estado.rascunho ?? estado.texto)}</textarea>
+    <div class="lado"><div class="legenda">O painel Plano de hoje (PlanoView), sem edição: timeline clicável, editor, Formatar, Validar, "Aplicar e renderizar", avisos, histórico e Importar.</div>
+      <div class="bts"><button class="bt borda" data-acao="formatar">Formatar</button><button class="bt borda" data-acao="validar">Validar</button>
+        <button class="bt forte" data-acao="hoje">Aplicar e renderizar</button><button class="bt borda" data-acao="hoje">Importar plano JSON…</button></div>
+      <div id="json-estado">${estado.jsonValido ? `<span class="ok">JSON abre.</span>` : `<span class="erro">${esc(estado.erroJSON)}</span>`}</div>
+      ${u ? `<div class="cartao"><b>Última edição:</b> ${esc(u.rotulo)}<br>Mudaram as linhas ${u.de}${u.ate > u.de ? `–${u.ate}` : ""} de ${u.total}; as outras ${u.iguais} ficaram iguais.${u.reformatou ? "<br><span class='aviso'>O texto não estava no formato do EscritorJSON: a edição reformatou, como o Formatar.</span>" : ""}</div>` : `<div class="cartao legenda">Edite na grade ou no inspector: só a linha do campo muda aqui.</div>`}
+      <details open><summary>Histórico de versões (${estado.versoes.length})</summary>${estado.versoes.slice().reverse().map(v => `<div class="mono">${String(v.n).padStart(4, "0")} ${v.origem} · ${v.quando}</div>`).join("")}</details></div></div>`;
+}
+function desenharLog() {
+  const job = estado.job;
+  return `<div class="log"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <b>Jobs deste projeto</b><span class="legenda">${job ? `${job.tipo === "preview" ? "Preview" : "Render com stems"} · ${Math.round(job.prog * 100)}% · ${esc(job.cancelando ? "cancelando" : job.etapa)}` : "Nenhum job rodando."}</span>
+      <div class="espaco"></div><span class="legenda">Previews do editor neste projeto: ${estado.previews} (cerca de ${estado.previews * 22} MB)</span>
+      <button class="bt borda" data-acao="limpar" ${estado.previews ? "" : "disabled"} title="No app: menu Editor ▸ Limpar previews deste projeto…">Limpar previews…</button></div>
+    <ol>${estado.log.slice().reverse().map(l => `<li><time>${l.h}</time>${esc(l.t)}</li>`).join("") || `<li class="legenda">O log dos jobs aparece aqui (a mesma lista do painel Progresso de hoje).</li>`}</ol></div>`;
+}
+function desenharOutros(aba) {
+  const textos = {
+    player: ["Player (PlayerView, sem edição)", "Remix | Original, tocar, forma de onda com os marcos e a justificativa. Toca o render que o estúdio abriu, como hoje."],
+    analise: ["Análise (AnaliseView, sem edição)", "BPM 120,0 · tom (Camelot) · compassos · duração · stems: bass, drums, other, vocals · timeline das seções S1 a S9 (exemplo)."],
+    critica: ["Crítica (CriticaView, sem edição)", "Situação, LUFS integrado e alvo, pico, problemas, tabela por seção e “Copiar relatório como texto”."],
+    diagnostico: ["Diagnóstico (DiagnosticoView, sem edição)", "Métricas v2 por seção e por compasso sobre a forma de onda; lint, verificador, skills e orçamento chegam na Q2 e na Q4."],
+  }[aba];
+  let html = `<div class="log"><b>${textos[0]}</b><div class="legenda" style="margin:4px 0 8px">${textos[1]}</div>`;
+  if (aba === "player") html += `<canvas id="onda" width="1100" height="90" style="width:100%;height:90px;border-radius:6px;background:var(--painel-2)"></canvas>`;
+  return html + `</div>`;
+}
+function desenharOnda() {
+  const cv = document.getElementById("onda"); if (!cv) return;
+  const ctx = cv.getContext("2d"), w = cv.width, hh = cv.height, ini = inicios(), n = total();
+  ctx.clearRect(0, 0, w, hh);
+  const cor = getComputedStyle($("#janela")).getPropertyValue("--acento").trim();
+  ctx.fillStyle = cor; ctx.globalAlpha = 0.7;
+  let semente = 7;
+  for (let x = 0; x < w; x += 2) {
+    semente = (semente * 16807) % 2147483647;
+    const c = (x / w) * n; let i = 0; ini.forEach((a, k) => { if (c >= a) i = k; });
+    const energia = { intro: 0.45, verso: 0.7, breque: 0.55, drop: 0.95, respiro: 0.5, outro: 0.6 }[estado.plano.secoes[i].nome] ?? 0.6;
+    const a = (0.35 + 0.65 * (semente / 2147483647)) * energia * hh * 0.48;
+    ctx.fillRect(x, hh / 2 - a, 1.5, a * 2);
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = getComputedStyle($("#janela")).getPropertyValue("--texto").trim(); ctx.font = "11px -apple-system";
+  ini.forEach((a, i) => { const x = (a / n) * w; ctx.fillRect(x, 0, 1, hh); ctx.fillText(estado.plano.secoes[i].nome, x + 3, 12); });
+}
+
+function desenharBaixo() {
+  document.querySelectorAll('[data-acao="aba"]').forEach(b => b.setAttribute("aria-selected", b.dataset.valor === estado.aba));
+  const alvo = $("#baixo");
+  if (estado.aba === "json" && document.activeElement && document.activeElement.id === "json") { $("#json-estado").innerHTML = estado.jsonValido ? `<span class="ok">JSON abre.</span>` : `<span class="erro">${esc(estado.erroJSON)}</span>`; return; }
+  alvo.innerHTML = estado.aba === "grade" ? desenharGrade() : estado.aba === "mixer" ? desenharMixer() : estado.aba === "json" ? desenharJSON() : estado.aba === "log" ? desenharLog() : desenharOutros(estado.aba);
+  if (estado.aba === "player") desenharOnda();
+  medidores();
+  const d = estado.desfazer[estado.desfazer.length - 1], r = estado.refazer[estado.refazer.length - 1];
+  $("#desfazer-info").innerHTML = `${d ? `⌘Z desfaz: ${esc(d.rotulo)}` : "nada a desfazer"}${r ? ` · ⇧⌘Z refaz: ${esc(r.rotulo)}` : ""}`;
+}
+
+function desenharStatus() {
+  const job = estado.job, v = estado.jsonValido ? validar(estado.plano) : { erros: ["JSON"], avisos: [] };
+  $("#status").innerHTML = `
+    ${job ? `<span><span class="marcador vivo"></span>${job.tipo === "preview" ? `Preview · seção ${job.secao + 1} (${esc(estado.plano.secoes[job.secao].nome)})` : "Render com stems"} · ${esc(job.cancelando ? "cancelando…" : job.etapa)}</span>
+      <span class="barra-prog"><i style="width:${Math.round(job.prog * 100)}%"></i></span><span>${Math.round(job.prog * 100)}%</span>
+      <button class="bt borda" data-acao="cancelar-job">Cancelar</button>` : `<span><span class="marcador"></span>Pronto</span>`}
+    ${estado.pendente !== null ? `<span class="chip">1 preview pendente: seção ${estado.pendente + 1}</span>` : ""}
+    <span class="espaco"></span>
+    <span>Ouvindo: ${estado.fonte === "preview" && estado.preview ? `preview da seção ${estado.preview.secao + 1}` : "arranjo"}${estado.master ? " · Master" : ""}</span>
+    <span>Stems: ${estado.temStems ? "sim" : "não"}</span>
+    <span class="${v.erros.length ? "erro" : "ok"}">${!estado.jsonValido ? "JSON inválido" : v.erros.length ? `${v.erros.length} erro(s) no plano` : "✓ Plano válido"}</span>`;
+  const bt = $("#bt-ouvir"); bt.disabled = !estado.jsonValido || v.erros.length > 0;
+}
+
+function tudo() { desenharTimeline(); desenharInspector(); desenharBaixo(); desenharStatus(); atualizarTempo(); }
+
+// ---------- Tema ----------
+const media = window.matchMedia("(prefers-color-scheme: dark)");
+function aplicarTema() {
+  let t;
+  if (estado.tema === "escuro") t = "escuro-fixo";
+  else { const escuro = media.matches !== estado.verOutro; t = escuro ? "sistema-escuro" : "sistema-claro"; }
+  $("#janela").dataset.tema = t;
+  syncSeg("tema", estado.tema);
+  $("#ver-outro").classList.toggle("oculto", estado.tema !== "sistema");
+  $("#tema-agora").textContent = estado.tema === "sistema" ? `agora: ${t === "sistema-escuro" ? "escuro" : "claro"}${estado.verOutro ? " (simulado)" : " (do macOS)"}, com vidro na barra` : "cinza escuro opaco, no estilo da Adobe";
+  if (estado.aba === "player") desenharOnda();
+}
+media.addEventListener("change", aplicarTema);
+
+function syncSeg(acao, valor) { document.querySelectorAll(`[data-acao="${acao}"]`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.valor === valor))); }
+
+// ---------- Eventos ----------
+document.addEventListener("click", ev => {
+  const el = ev.target.closest("[data-acao]"); if (!el) return;
+  const a = el.dataset.acao, v = el.dataset.valor;
+  switch (a) {
+    case "tema": estado.tema = v; estado.verOutro = false; aplicarTema(); break;
+    case "ver-outro": estado.verOutro = !estado.verOutro; aplicarTema(); break;
+    case "faixas": estado.faixas = v; syncSeg("faixas", v); tudo(); break;
+    case "stems": estado.temStems = v === "sim"; syncSeg("stems", v); tudo(); break;
+    case "lateral": $("#janela").classList.toggle("sem-lateral"); setTimeout(tudo, 0); break;
+    case "inicio": if (estado.fonte === "preview") estado.posPreview = 0; else estado.pos = 0; atualizarTempo(); break;
+    case "tocar": tocar(); break;
+    case "fonte": if (v === "preview" && !estado.preview) break; estado.fonte = v; tudo(); break;
+    case "ouvir": ouvirSecao(); break;
+    case "hoje": registrar(`“${(el.title || el.textContent).trim().split(",")[0]}”: botão de hoje, igual ao app atual.`); if (estado.aba === "log") tudo(); break;
+    case "zoom": { const atual = pxPorCompasso(); estado.zoom = v === "0" ? null : Math.max(4, Math.min(80, v === "1" ? atual * 1.5 : atual / 1.5)); desenharTimeline(); break; }
+    case "buscar": {
+      if (ev.target.closest(".rot")) break;
+      const pista = el.querySelector(".pista"), r = pista.getBoundingClientRect();
+      const c = Math.max(0, Math.min(total(), (ev.clientX - r.left) / pxPorCompasso()));
+      estado.fonte = "arranjo"; estado.pos = c * segPorCompasso(); tudo(); break;
+    }
+    case "secao": estado.sel = Number(v); tudo(); break;
+    case "bus": estado.bus = v; tudo(); break;
+    case "mudo": ev.stopPropagation(); estado.bus = v; estado.mixer[v].m = !estado.mixer[v].m; tudo(); break;
+    case "solo": ev.stopPropagation(); estado.bus = v; estado.mixer[v].s = !estado.mixer[v].s; tudo(); break;
+    case "master": estado.master = !estado.master; tudo(); break;
+    case "render-stems": iniciarJob("stems", estado.sel); break;
+    case "aba-insp": estado.abaInsp = v; desenharInspector(); break;
+    case "aba": estado.aba = v; desenharBaixo(); break;
+    case "passo": clicarPasso(el.dataset.linha, Number(v)); break;
+    case "tamanho": alternarTamanho(v); break;
+    case "vocal": editar(`vocal → ${v}`, p => { p.secoes[estado.sel].vocal = v; }); break;
+    case "loop": editar(`loop_compassos → ${v}`, p => { p.secoes[estado.sel].loop_compassos = Number(v); }); break;
+    case "kit": editar(`kit → ${v}`, p => { p.kit = v; }); break;
+    case "transpor": editar("transpor_semitons", p => { p.transpor_semitons = Math.max(-3, Math.min(3, (p.transpor_semitons ?? 0) + Number(v))); }); break;
+    case "formatar": if (estado.jsonValido) { const novo = canon(JSON.parse(estado.texto)); if (novo !== estado.texto) { estado.desfazer.push({ antes: estado.texto, depois: novo, rotulo: "Formatar" }); aplicar(novo, "Formatar", estado.texto); } } break;
+    case "validar": { const r = validar(estado.plano); registrar(r.erros.length ? `Validar: ${r.erros.length} erro(s).` : "Validar: plano válido."); tudo(); break; }
+    case "cancelar-job": if (estado.job) { estado.job.cancelando = true; estado.pendente = null; registrar("Cancelar: o editor cancela só o job que ele criou."); tudo(); } break;
+    case "limpar":
+      if (confirm(`Mover para o Lixo os ${estado.previews} renders de preview que o editor criou neste projeto?\n\nSó as pastas renders/<job>/ de previews do editor. O render de referência, as versões do plano, os projetos protegidos e as sessões A/B ficam.`)) {
+        registrar(`${estado.previews} renders de preview do editor foram para o Lixo (renders/<job>/). As versões do plano ficam.`); estado.previews = 0; tudo();
+      }
+      break;
+  }
+});
+document.addEventListener("change", ev => {
+  const el = ev.target;
+  if (el.id === "json") return;
+  if (el.dataset.fx) { const e = el.dataset.fx, on = el.checked; editar(`fx ${on ? "+" : "−"} ${e}`, p => { const s = p.secoes[estado.sel]; const l = Array.isArray(s.fx) ? s.fx : (s.fx = []); if (on && !l.includes(e)) l.push(e); if (!on) s.fx = l.filter(x => x !== e); }); return; }
+  if (el.dataset.volume) return;
+  const campo = el.dataset.campo; if (!campo) return;
+  if (campo === "fonte") editar(`fonte → ${el.value || '""'}`, p => { p.secoes[estado.sel].fonte = el.value; });
+  else if (campo === "bateria_original" || campo === "harmonia_original") editar(`${campo} → ${el.checked}`, p => { p.secoes[estado.sel][campo] = el.checked; });
+  else if (campo === "baixo.padrao") {
+    if (!padraoValido(el.value)) { el.style.borderColor = "var(--erro)"; registrar(`baixo.padrao recusado: 16 ou 32 caracteres entre x, o e . (ou "").`); return; }
+    editar("baixo.padrao", p => { const b = p.secoes[estado.sel].baixo || (p.secoes[estado.sel].baixo = {}); b.padrao = /^\.+$/.test(el.value) ? "" : el.value; });
+  } else if (campo === "baixo.timbre") editar(`baixo.timbre → ${el.value}`, p => { const b = p.secoes[estado.sel].baixo || (p.secoes[estado.sel].baixo = {}); b.timbre = el.value; });
+  else if (campo === "baixo.seguir_original") editar(`baixo.seguir_original → ${el.checked}`, p => { const b = p.secoes[estado.sel].baixo || (p.secoes[estado.sel].baixo = {}); b.seguir_original = el.checked; });
+  else if (campo === "baixo.volume") editar("baixo.volume", p => { const b = p.secoes[estado.sel].baixo || (p.secoes[estado.sel].baixo = {}); b.volume = Number(el.value); });
+  else if (campo === "swing") editar("swing", p => { p.swing = Number(el.value); });
+  else if (campo === "bpm") { const n = Number(el.value); if (!Number.isFinite(n)) return; editar(`bpm → ${n}`, p => { p.bpm = n; }); }
+});
+document.addEventListener("input", ev => {
+  const el = ev.target;
+  if (el.dataset.volume) { const b = el.dataset.volume; estado.mixer[b].db = Number(el.value); const t = document.getElementById(`db-${b}`); if (t) t.textContent = estado.mixer[b].db <= -60 ? "−∞ dB" : virgula(estado.mixer[b].db) + " dB"; return; }
+  if (el.dataset.campo === "baixo.volume") { $("#f-bv-v").textContent = virgula(Number(el.value), 2); return; }
+  if (el.dataset.campo === "swing") { $("#f-sw-v").textContent = virgula(Number(el.value), 2); return; }
+  if (el.id === "json") {
+    try { JSON.parse(el.value); estado.jsonValido = true; estado.erroJSON = ""; }
+    catch (e) { estado.jsonValido = false; estado.erroJSON = `JSON do plano inválido: ${e.message}`; }
+    desenharInspector(); desenharStatus(); desenharBaixo();
+  }
+});
+document.addEventListener("focusout", ev => {
+  const el = ev.target;
+  if (el.id !== "json") return;
+  if (!estado.jsonValido) { estado.rascunho = el.value; return; }
+  if (el.value !== estado.texto) {
+    const antes = estado.texto, depois = el.value;
+    estado.desfazer.push({ antes, depois, rotulo: "digitação no JSON" }); estado.refazer = [];
+    aplicar(depois, "digitação no JSON", antes);
+  }
+});
+document.addEventListener("keydown", ev => {
+  const alvo = ev.target, emTexto = alvo.closest && alvo.closest("input, textarea, select");
+  const cmd = ev.metaKey || ev.ctrlKey;
+  if (cmd && ev.key === "Enter") { ev.preventDefault(); ouvirSecao(); return; }
+  if (cmd && (ev.key === "z" || ev.key === "Z") && !emTexto) { ev.preventDefault(); if (ev.shiftKey) refazer(); else desfazer(); return; }
+  if (emTexto || cmd || ev.altKey) return;
+  if (ev.code === "Space") { if (alvo.closest("button")) return; ev.preventDefault(); tocar(); }
+  else if (ev.key === "ArrowLeft") { ev.preventDefault(); andar(-1); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); andar(1); }
+  else if (ev.key === "m" || ev.key === "M") { estado.mixer[estado.bus].m = !estado.mixer[estado.bus].m; tudo(); }
+  else if (ev.key === "s" || ev.key === "S") { estado.mixer[estado.bus].s = !estado.mixer[estado.bus].s; tudo(); }
+});
+window.addEventListener("resize", () => { if (!estado.zoom) desenharTimeline(); });
+
+// Atalhos para revisão: maquete.html#aba=mixer&tema=escuro&insp=plano&stems=nao&faixas=plano&secao=3
+for (const par of location.hash.slice(1).split("&")) {
+  const [k, v] = par.split("=");
+  if (k === "aba" && v) estado.aba = v;
+  if (k === "insp" && v) estado.abaInsp = v;
+  if (k === "tema" && (v === "escuro" || v === "sistema")) estado.tema = v;
+  if (k === "stems") { estado.temStems = v !== "nao"; syncSeg("stems", estado.temStems ? "sim" : "nao"); }
+  if (k === "faixas" && (v === "plano" || v === "render")) { estado.faixas = v; syncSeg("faixas", v); }
+  if (k === "secao" && Number(v) >= 1 && Number(v) <= estado.plano.secoes.length) estado.sel = Number(v) - 1;
+}
+registrar("Projeto aberto. Render de referência: versão 0002, completo (o último sem preview parcial).");
+aplicarTema();
+tudo();
+</script>
+</body>
+</html>
