@@ -33,7 +33,12 @@ public enum LimitesDoPlano {
 }
 
 public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?) -> ResultadoValidacao {
-    var v = Validador(analise: analise, stems: stems)
+    validarPlano(dados, analise: analise, stems: stems, camposDoFormato2: CampoDoFormato2.catalogo)
+}
+
+/// O mesmo, com os campos do formato 2 dados (os testes usam um catálogo sintético, porque o de verdade nasce vazio).
+func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2]) -> ResultadoValidacao {
+    var v = Validador(analise: analise, stems: stems, camposDoFormato2: camposDoFormato2)
     v.validar(dados)
     return v.resultado
 }
@@ -41,11 +46,15 @@ public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String
 private struct Validador {
     let analise: Analise
     let stems: Set<String>?
+    /// Formato 2 (tarefa 33.5, padrão desde a R9): um plano sem `formato` já é do formato 2, e os planos de antes, sem nenhum destes campos,
+    /// validam como no Python.
+    let camposDoFormato2: [CampoDoFormato2]
     var resultado = ResultadoValidacao()
 
-    init(analise: Analise, stems: Set<String>?) {
+    init(analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2]) {
         self.analise = analise
         self.stems = stems
+        self.camposDoFormato2 = camposDoFormato2
     }
 
     mutating func erro(_ mensagem: String) { resultado.erros.append(mensagem) }
@@ -57,6 +66,9 @@ private struct Validador {
         guard case .objeto(let plano) = dados else {
             erro("O plano precisa ser um objeto JSON.")
             return
+        }
+        if let formato = plano["formato"], formato != .inteiro(2) {
+            erro("formato deve ser o inteiro 2 (recebi \(reprPython(formato))); sem 'formato', o plano já é do formato 2.")
         }
         validarBPM(plano["bpm"])
 
@@ -228,6 +240,12 @@ private struct Validador {
             fxValido = l
         } else {
             erro("\(prefixo): fx deve ser uma lista com itens de \(LimitesDoPlano.efeitos.joined(separator: ", ")).")
+        }
+
+        // campos do formato 2: nulo é como ausente, e uma chave fora do catálogo segue ignorada, como no Python
+        for campo in camposDoFormato2 {
+            guard let valor = s[campo.nome], valor != .nulo else { continue }
+            for mensagem in campo.validar(valor, s, prefixo) { erro(mensagem) }
         }
 
         let algumPadrao = ["kick", "clap", "hat", "perc"].contains { s[$0]?.ehVerdadeiro ?? false }

@@ -543,6 +543,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Contexto: algumas correções precisam de uma decisão musical no plano (por exemplo, quem é o dono do grave numa seção ou como é o breque). O plano de hoje não tem versão, o validador ignora chaves desconhecidas e o schema enviado ao LLM usa `additionalProperties: false`.
 - Alternativas: (A) mudar o significado dos campos atuais; (B) um formato novo e separado; (C) `"formato": 2` com campos opcionais cujo padrão reproduz o v1.
 - Escolha: (C). Sem `formato`, o plano é v1. O escritor põe `"formato": 2` só quando algum campo v2 aparece. O perfil `v1` renderiza um plano formato 2 ignorando os campos novos e emite um aviso que lista cada um, para que o mesmo plano possa ir ao A/B entre motores. Os planos de `exemplos/` e os da GUI continuam decodificando e validando igual (Propriedade 29).
+- Atualização de 01/12/2026 (R9, decisão do usuário): o formato 2 é o padrão. Um plano sem `formato` já é do formato 2; os planos de antes não têm campo do formato 2, então validam e decodificam igual. O escritor segue pondo `"formato": 2` só quando algum campo do formato 2 aparece. Sem o perfil `v1`, o motor honra cada campo só com a flag dele ligada; sem ela, ignora o campo e avisa "Campos do formato 2 ignorados sem a flag <id>: …", para que o mesmo plano possa ir ao A/B entre o render sem flags e o render com a flag.
 - Um campo só entra no formato junto da flag que o usa, na fase de qualidade daquela flag. Os candidatos de hoje são `secoes[].breque` e `secoes[].grave` (Modelo 9). As flags que não precisam de decisão musical (por exemplo, o master) não mudam o formato.
 
 **D24. Skills no formato Agent Skills (`SKILL.md`), carregadas sob demanda.**
@@ -2024,10 +2025,10 @@ Posições de frase e pausa são pares `[compasso, tempo]`, com o tempo contado 
 ```
 
 **Validation Rules**:
-- Sem `formato`, o plano é v1 e passa pela validação v1 sem mudança nenhuma. `formato` só aceita o inteiro 2.
+- Sem `formato`, o plano é do formato 2, o padrão desde a R9; os planos de antes não têm campo do formato 2 e passam pela validação de sempre, sem mudança nenhuma. `formato`, quando vem, só aceita o inteiro 2 ("formato deve ser o inteiro 2 (recebi …); sem 'formato', o plano já é do formato 2."), no validador, no leitor do Swift e no do motor.
 - `breque.tempos` é 1, 2 ou 4; `breque.cauda` é booleano. Num plano formato 2, `breque` e `pausa_antes_do_drop` na mesma seção são erro. O equivalente v1 de `pausa_antes_do_drop` é `{"tempos": 1, "cauda": false}`.
 - `grave.dono` é `"kick"`, `"808"`, `"baixo"` ou `"compartilhado"` (padrão, que reproduz o v1); `grave.ducking` fica em [0, 1] e só vale com dono definido.
-- O perfil `v1` ignora `breque` e `grave` e devolve o aviso "Campos do formato 2 ignorados no perfil v1: …". O perfil `v2` só honra cada campo se a flag correspondente estiver ligada; caso contrário, devolve o mesmo aviso para aquele campo.
+- O motor só honra cada campo se a flag correspondente estiver ligada; sem ela, ignora o campo e devolve, por flag, o aviso "Campos do formato 2 ignorados sem a flag <id>: secoes[<i>].<campo>, …." (até a R9, o perfil `v1` ignorava todos com "Campos do formato 2 ignorados no perfil v1: …"). Cada flag declara os campos dela: `camposDoPlano` no catálogo do motor e `CampoDoFormato2.catalogo` no Swift, que guarda os campos na seção e os devolve ao escrever.
 - Campos novos só entram junto da flag que os usa (D23). Os dois acima são candidatos e podem mudar na fase de cada flag.
 
 ### Modelo 10: skill e manifesto
@@ -3140,7 +3141,7 @@ Para toda flag `f` sem `alteraAnalise` e todo plano válido, os buses fora de `f
 
 ### Property 29: Compatibilidade do formato do plano
 
-Para todo plano sem `formato` (os de `exemplos/`, os da GUI e os gerados), a validação e a decodificação no código das fases de qualidade dão o mesmo resultado que na paridade (Propriedades 3 e 4). Para todo plano formato 2 cujos campos v2 estão nos valores equivalentes ao v1, o render `v2` sem flags é igual ao render `v1` do plano v1 correspondente.
+Para todo plano sem campo do formato 2 (os de `exemplos/`, os da GUI e os gerados, com ou sem `"formato": 2`), a validação e a decodificação no código das fases de qualidade dão o mesmo resultado que na paridade (Propriedades 3 e 4). Para todo plano formato 2 cujos campos estão nos valores equivalentes aos de antes, o render sem flags é igual ao render sem flags do plano sem esses campos (até a R9: o render `v2` sem flags igual ao render `v1` do plano v1).
 
 **Validates: Requirements 37.1, 37.4**
 

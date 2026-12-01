@@ -41,4 +41,25 @@ FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, c
     return resolvidas;
 }
 
+std::vector<std::string> avisosDosCamposDoFormato2(const nlohmann::json &plano, const Catalogo &catalogo, const FlagsDoRender &flags) {
+    std::vector<std::string> avisos;
+    const auto secoes = plano.find("secoes");
+    if (secoes == plano.end() || !secoes->is_array()) return avisos;
+    for (const auto &definicao : catalogo) {
+        if (definicao.camposDoPlano.empty() || flags.ligada(definicao.id)) continue;
+        std::string caminhos;
+        for (std::size_t i = 0; i < secoes->size(); ++i) {
+            const auto &secao = (*secoes)[i];
+            if (!secao.is_object()) continue;
+            for (const auto &campo : definicao.camposDoPlano) {
+                const auto valor = secao.find(campo);
+                if (valor == secao.end() || valor->is_null()) continue;
+                caminhos += (caminhos.empty() ? "" : ", ") + std::string("secoes[") + std::to_string(i) + "]." + campo;
+            }
+        }
+        if (!caminhos.empty()) avisos.push_back("Campos do formato 2 ignorados sem a flag " + definicao.id + ": " + caminhos + ".");
+    }
+    return avisos;
+}
+
 }  // namespace remix::flags

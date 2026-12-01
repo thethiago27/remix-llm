@@ -570,11 +570,11 @@ _Deriva de: D23, Modelo 9, Property 29._
 
 #### Acceptance Criteria
 
-1. WHEN um plano não tem `formato`, THE Validador SHALL tratá-lo como v1 e validá-lo sem nenhuma mudança em relação ao Python; e `formato` SHALL aceitar apenas o inteiro 2.
+1. WHEN um plano não tem `formato`, THE Validador SHALL tratá-lo como formato 2, o padrão desde 01/12/2026 (decisão do usuário), e validar os planos sem campo do formato 2 sem nenhuma mudança em relação ao Python; e `formato` SHALL aceitar apenas o inteiro 2.
 2. WHEN algum campo v2 aparece, THE Escritor JSON SHALL gravar `"formato": 2`.
 3. THE Validador SHALL validar `breque` (`tempos` 1, 2 ou 4; `cauda` booleano) e `grave` (`dono` `"kick"`, `"808"`, `"baixo"` ou `"compartilhado"`; `ducking` em [0, 1] só com dono definido), e tratar `breque` e `pausa_antes_do_drop` na mesma seção como erro.
-4. WHEN um plano formato 2 tem os campos v2 nos valores equivalentes ao v1, THE Motor SHALL produzir no perfil `v2` sem flags o mesmo render do plano v1 correspondente.
-5. WHILE o perfil é `v1`, THE Motor SHALL ignorar `breque` e `grave` e emitir o aviso "Campos do formato 2 ignorados no perfil v1: …" listando cada campo; e no perfil `v2` SHALL honrar cada campo só se a flag correspondente estiver ligada.
+4. WHEN um plano formato 2 tem os campos v2 nos valores equivalentes aos de antes, THE Motor SHALL produzir sem flags o mesmo render do plano sem esses campos.
+5. THE Motor SHALL honrar cada campo do formato 2 só se a flag correspondente estiver ligada; sem ela, SHALL ignorar o campo e emitir o aviso "Campos do formato 2 ignorados sem a flag <id>: …" listando cada campo. (Até 01/12/2026, o perfil `v1` ignorava `breque` e `grave` com o aviso "Campos do formato 2 ignorados no perfil v1: …".)
 
 ### Requirement 38: Skills de produção
 

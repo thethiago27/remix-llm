@@ -304,8 +304,9 @@ void registrar_render(Registro &r) {
                                                  p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
     };
 
-    // flags::resolver com um catálogo sintético (tarefa 33.1), porque o catálogo do motor nasce vazio.
-    // {"opcoes": {"flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta}]} -> {"flags_efetivas", "avisos"}
+    // flags::resolver e os avisos dos campos do formato 2 com um catálogo sintético (tarefas 33.1 e 33.5), porque o do motor nasce vazio.
+    // {"opcoes": {"flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta, "campos"?: [campos do formato 2]}],
+    //  "plano"?: plano JSON} -> {"flags_efetivas", "avisos"}, na ordem do render: os das flags desligadas e depois os dos campos
     r["resolver_flags"] = [](Contexto &c) {
         flags::Catalogo catalogo;
         for (const auto &item : c.parametros.at("catalogo")) {
@@ -314,9 +315,13 @@ void registrar_render(Registro &r) {
             if (item.contains("ignorar")) {
                 definicao.motivoParaIgnorar = [motivo = item.at("ignorar").get<std::string>()](const flags::ContextoDasFlags &) { return motivo; };
             }
+            if (item.contains("campos")) definicao.camposDoPlano = item.at("campos").get<std::vector<std::string>>();
             catalogo.push_back(std::move(definicao));
         }
-        const auto resolvidas = flags::resolver(c.parametros.value("opcoes", json::object()), catalogo, {});
+        auto resolvidas = flags::resolver(c.parametros.value("opcoes", json::object()), catalogo, {});
+        if (c.parametros.contains("plano")) {
+            for (auto &aviso : flags::avisosDosCamposDoFormato2(c.parametros.at("plano"), catalogo, resolvidas)) resolvidas.avisos.push_back(std::move(aviso));
+        }
         c.saida = {{"flags_efetivas", resolvidas.efetivas}, {"avisos", resolvidas.avisos}};
     };
 }

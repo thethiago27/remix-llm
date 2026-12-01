@@ -35,6 +35,8 @@ struct DefinicaoDeFlag {
     // O motivo para desligar a flag neste render, sem ponto final ("a análise não tem os detalhes"), ou vazio quando ela vale.
     // Sem a função, a flag não tem pré-requisito.
     std::function<std::string(const ContextoDasFlags &)> motivoParaIgnorar;
+    // Os campos de seção do formato 2 que só esta flag honra ("grave" na F-GRAVE-DUCK, 34.1), os mesmos do CampoDoFormato2.catalogo do Swift
+    std::vector<std::string> camposDoPlano;
 };
 
 using Catalogo = std::vector<DefinicaoDeFlag>;
@@ -57,6 +59,11 @@ struct FlagsDoRender {
 // nunca é ignorada em silêncio. "perfil" também é ErroDeEntrada, para quem ainda pede o v1 não receber outro render sem saber. A flag cujo
 // pré-requisito falta fica fora das efetivas, com o aviso.
 FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, const ContextoDasFlags &contexto);
+
+// Os campos do formato 2 que o plano traz e que nenhuma flag ligada honra (Modelo 9, Requisito 37.5, tarefa 33.5): um aviso por flag do catálogo
+// que não está em `flags.efetivas`, na ordem do catálogo, "Campos do formato 2 ignorados sem a flag <id>: secoes[<i>].<campo>, ….". Um campo
+// nulo conta como ausente.
+std::vector<std::string> avisosDosCamposDoFormato2(const nlohmann::json &plano, const Catalogo &catalogo, const FlagsDoRender &flags);
 
 }  // namespace flags
 }  // namespace remix

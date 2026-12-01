@@ -667,6 +667,11 @@ json paraJSON(const Analise &analise) {
 
 Plano lerPlano(const json &dados) {
     if (!dados.is_object()) throw ErroDeEntrada("O plano precisa ser um objeto JSON.");
+    // formato 2 (tarefa 33.5, padrão desde a R9): sem "formato", o plano já é do formato 2; com ele, só o inteiro 2. Os campos de seção do
+    // formato 2 não entram aqui: cada flag lê os dela do JSON, e o render avisa os que ficaram sem a flag (flags::avisosDosCamposDoFormato2)
+    if (const auto *formato = buscar(dados, "formato"); formato && !(formato->is_number_integer() && formato->get<long long>() == 2)) {
+        throw ErroDeEntrada("Plano: 'formato' só aceita o inteiro 2.");
+    }
 
     const auto *bpmVal = buscar(dados, "bpm");
     if (!bpmVal || !bpmVal->is_number()) throw ErroDeEntrada("Plano: 'bpm' precisa ser um número.");

@@ -41,6 +41,25 @@ public struct Sinte: Sendable, Hashable {
     public init(instrumento: Instrumento) { self.instrumento = instrumento }
 }
 
+/// Um campo de seção do formato 2 do plano (D23, Modelo 9, tarefa 33.5): o nome da chave em `secoes[]`, a flag do motor que o honra e a
+/// validação dele, que devolve as mensagens de erro (com o prefixo da seção) e recebe a seção inteira, para as regras entre campos.
+public struct CampoDoFormato2: Sendable {
+    public let nome: String
+    public let flag: FlagDoMotor.ID
+    public let validar: @Sendable (_ valor: JSONValor, _ secao: ObjetoJSON, _ prefixo: String) -> [String]
+
+    public init(nome: String, flag: FlagDoMotor.ID, validar: @escaping @Sendable (_ valor: JSONValor, _ secao: ObjetoJSON, _ prefixo: String) -> [String]) {
+        self.nome = nome
+        self.flag = flag
+        self.validar = validar
+    }
+
+    /// Os campos do formato 2, na ordem em que o escritor os grava. Nasce vazio, como o catálogo de flags do motor: um campo só entra junto da
+    /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1) e `breque` com a F-BREQUE-COM-CAUDA (34.12). O motor tem a mesma lista, nos
+    /// `camposDoPlano` de cada flag (render/flags/catalogo.cpp).
+    public static let catalogo: [CampoDoFormato2] = []
+}
+
 public struct SecaoDoPlano: Sendable, Hashable {
     public var nome: String
     public var compassos: Int
@@ -57,6 +76,8 @@ public struct SecaoDoPlano: Sendable, Hashable {
     public var harmoniaOriginal = false
     public var chops: Chops?
     public var sintes: [Sinte] = []
+    /// Os campos do formato 2 da seção (`CampoDoFormato2.catalogo`), como vieram no JSON, para chegarem ao motor e voltarem ao disco.
+    public var camposDoFormato2 = ObjetoJSON()
     public init(nome: String, compassos: Int) {
         self.nome = nome
         self.compassos = compassos
@@ -86,12 +107,23 @@ extension Plano {
     /// Lê um plano já aprovado por `validarPlano`, com a semântica do `Plano.de_dict` do Python, inclusive a do `or`: `fonte` nula vira `""`,
     /// `baixo` nulo vira `{}`, `graus` vazio ou nulo do baixo e dos chops vira `[1]`, `graus` nulo dos sintes vira `[]` e `tom.tonica` passa por
     /// `classeDaNota`. `bpm` pode ser inteiro ou real e chaves desconhecidas são ignoradas.
-    public init(json: JSONValor) throws {
+    public init(json: JSONValor) throws { try self.init(json: json, camposDoFormato2: CampoDoFormato2.catalogo) }
+
+    /// O mesmo, com os campos do formato 2 dados (os testes usam um catálogo sintético, porque o de verdade nasce vazio).
+    init(json: JSONValor, camposDoFormato2 campos: [CampoDoFormato2]) throws {
         guard case .objeto(let dados) = json else { throw ErroDeModelo("O plano precisa ser um objeto JSON.") }
+        // sem "formato", o plano já é do formato 2 (padrão desde a R9); com ele, só o inteiro 2, como no validador e no motor
+        if let formato = dados["formato"], formato != .inteiro(2) { throw ErroDeModelo("Plano: 'formato' só aceita o inteiro 2.") }
         guard let bpm = dados["bpm"]?.comoDoublePython else { throw ErroDeModelo("Plano: 'bpm' precisa ser um número.") }
         guard case .lista(let itens)? = dados["secoes"] else { throw ErroDeModelo("Plano: 'secoes' precisa ser uma lista.") }
         var secoes: [SecaoDoPlano] = []
-        for (i, item) in itens.enumerated() { secoes.append(try SecaoDoPlano(json: item, rotulo: "Plano: secoes[\(i)]")) }
+        for (i, item) in itens.enumerated() {
+            var secao = try SecaoDoPlano(json: item, rotulo: "Plano: secoes[\(i)]")
+            if case .objeto(let s) = item {
+                for campo in campos { if let valor = s[campo.nome], valor != .nulo { secao.camposDoFormato2[campo.nome] = valor } }
+            }
+            secoes.append(secao)
+        }
         self.init(bpm: bpm, secoes: secoes)
         transporSemitons = try Leitura.inteiro(dados["transpor_semitons"], padrao: 0, "Plano: 'transpor_semitons'")
         justificativa = Leitura.texto(dados["justificativa"])
@@ -228,7 +260,8 @@ enum Leitura {
 // MARK: - Escrita (`Plano.para_dict`)
 
 extension Plano {
-    /// O JSON de `Plano.para_dict()`: todos os campos, na ordem do `dataclass`.
+    /// O JSON de `Plano.para_dict()`: todos os campos, na ordem do `dataclass`. Com algum campo do formato 2, ele vai depois dos campos de
+    /// sempre da seção, e o plano ganha `"formato": 2` na frente (Requisito 37.2); sem nenhum, o JSON é o de sempre.
     public func paraDict() -> JSONValor {
         func inteiros(_ x: [Int]) -> JSONValor { .lista(x.map { .inteiro(Int64($0)) }) }
         let secoesJSON: [JSONValor] = secoes.map { s in
@@ -246,18 +279,22 @@ extension Plano {
                     ("seguir_original", .booleano(c.seguirOriginal)), ("volume", .real(c.volume)),
                 ]))
             })
-            return .objeto(ObjetoJSON([
+            var pares: [(String, JSONValor)] = [
                 ("nome", .texto(s.nome)), ("compassos", .inteiro(Int64(s.compassos))), ("fonte", .texto(s.fonte)), ("vocal", .texto(s.vocal.rawValue)),
                 ("loop_compassos", .inteiro(Int64(s.loopCompassos))), ("bateria_original", .booleano(s.bateriaOriginal)),
                 ("kick", .texto(s.kick)), ("clap", .texto(s.clap)), ("hat", .texto(s.hat)), ("baixo", baixoJSON),
                 ("fx", .lista(s.fx.map { .texto($0.rawValue) })), ("perc", .texto(s.perc)), ("harmonia_original", .booleano(s.harmoniaOriginal)),
                 ("chops", chopsJSON), ("sintes", sintesJSON),
-            ]))
+            ]
+            for par in s.camposDoFormato2.pares { pares.append((par.chave, par.valor)) }
+            return .objeto(ObjetoJSON(pares))
         }
         let tomJSON: JSONValor = tom.map { .objeto(ObjetoJSON([("tonica", .texto(Notas.nomes[$0.tonica])), ("modo", .texto($0.modo.rawValue))])) } ?? .nulo
-        return .objeto(ObjetoJSON([
+        var pares: [(String, JSONValor)] = secoes.contains { $0.camposDoFormato2.count > 0 } ? [("formato", .inteiro(2))] : []
+        pares += [
             ("bpm", .real(bpm)), ("transpor_semitons", .inteiro(Int64(transporSemitons))), ("secoes", .lista(secoesJSON)),
             ("justificativa", .texto(justificativa)), ("kit", .texto(kit.rawValue)), ("tom", tomJSON), ("swing", .real(swing)),
-        ]))
+        ]
+        return .objeto(ObjetoJSON(pares))
     }
 }

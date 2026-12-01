@@ -19,31 +19,6 @@ private func planoCurto(_ musica: MusicaSinteticaDeRender) throws -> Plano {
     return Plano(bpm: 118, secoes: [secao])
 }
 
-/// O resultado de um render pelo C cru: o status, o render.json lido e a mensagem de erro.
-private struct RenderCru {
-    let status: RMStatus
-    let json: [String: Any]
-    let erro: String
-}
-
-/// Renderiza pelo `rm_renderizar`, com o opcoes_render.json escrito à mão (o `MotorNativo` só manda o que o Swift sabe montar).
-private func renderizarCru(_ musica: MusicaSinteticaDeRender, _ plano: Plano, opcoes: String) throws -> RenderCru {
-    let analiseJSON = EscritorJSON.escrever(musica.analise.paraDict(), indentacao: nil)
-    let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
-    let motorC = rm_motor_criar(#"{"threads": 2, "cache_compassos_mb": 64}"#)
-    defer { rm_motor_destruir(motorC) }
-    var render: OpaquePointer?, erro: OpaquePointer?
-    let status = withExtendedLifetime(musica.stems) {
-        var stems = RMStemsDoRender(vocal: musica.stems.vocal.handle, bateria: musica.stems.bateria?.handle, harmonia: musica.stems.harmonia?.handle,
-                                    samples: (nil, nil, nil, nil))
-        return rm_renderizar(motorC, nil, analiseJSON, planoJSON, &stems, opcoes, &render, &erro)
-    }
-    defer { rm_render_destruir(render) }
-    let texto = render.map { String(cString: rm_render_json($0)) } ?? "{}"
-    let json = try JSONDecoder().decode(JSONExato.self, from: Data(texto.utf8)).comoAny as? [String: Any] ?? [:]
-    return RenderCru(status: status, json: json, erro: consumir(erro))
-}
-
 /// O catálogo sintético do `resolver_flags`: F-A e F-B valem sempre; F-C fica de fora porque falta o pré-requisito dela.
 private let catalogoSintetico = #"[{"id": "F-A"}, {"id": "F-B"}, {"id": "F-C", "ignorar": "a análise não tem os detalhes"}]"#
 

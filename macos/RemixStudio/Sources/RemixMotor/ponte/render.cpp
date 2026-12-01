@@ -117,7 +117,15 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (render) *render = nullptr;
         if (!motor || !render || !analise_json || !plano_json || !stems) throw ErroDeEntrada("rm_renderizar: argumento ausente.");
         const auto analise = remix::lerAnaliseJSON(analise_json);
-        const auto plano = remix::lerPlanoJSON(plano_json);
+        // o JSON do plano fica, além do Plano lido, para o aviso dos campos do formato 2 sem a flag (tarefa 33.5)
+        json planoJSON;
+        remix::Plano plano;
+        try {
+            planoJSON = json::parse(plano_json);
+            plano = remix::lerPlano(planoJSON);
+        } catch (const json::exception &e) {
+            throw ErroDeEntrada(std::string("Plano: JSON inválido: ") + e.what());
+        }
         auto opcoes = lerOpcoes(opcoes_json);
         conferirEntrada(analise, plano, *stems);
 
@@ -128,6 +136,9 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
         for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
         opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada});
+        for (auto &aviso : remix::flags::avisosDosCamposDoFormato2(planoJSON, remix::flags::catalogo(), opcoes.render.flags)) {
+            opcoes.render.flags.avisos.push_back(std::move(aviso));
+        }
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;
