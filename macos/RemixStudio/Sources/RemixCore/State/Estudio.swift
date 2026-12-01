@@ -78,13 +78,15 @@ extension OpcoesDoJob {
         exportarStems = salvas.exportarStems
         recalcularAnalise = salvas.recalcularAnalise
         separador = salvas.separador == "stems-prontos" ? .stemsProntos : .demucsNativo
+        perfil = PerfilDoMotor(nome: salvas.perfil ?? PerfilDoMotor.v1.nome, flags: Set(salvas.flags ?? []))
     }
 
     public var paraProjeto: OpcoesDoProjeto {
         OpcoesDoProjeto(planejador: planejador.rawValue, modelo: modelo, nivel: nivel?.rawValue, estilo: estilo, bpmAlvo: Int(bpmAlvo.rounded()),
                         pedido: pedido, promptExtra: promptExtra, secoes: secoes, revisar: revisar, exportarMidi: exportarMIDI,
                         exportarStems: exportarStems, recalcularAnalise: recalcularAnalise,
-                        separador: separador == .stemsProntos ? "stems-prontos" : "htdemucs-cpp")
+                        separador: separador == .stemsProntos ? "stems-prontos" : "htdemucs-cpp",
+                        perfil: perfil.nome, flags: perfil.flags.sorted())
     }
 }
 

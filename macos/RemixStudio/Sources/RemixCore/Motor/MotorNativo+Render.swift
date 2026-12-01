@@ -35,12 +35,15 @@ public struct OpcoesDeRender: Sendable {
     public var metricasV2: Bool
     /// Teto de memória do render, em MB. `nil` usa 80% da memória física.
     public var limiteDeMemoriaMB: Int?
+    /// `"perfil"` e `"flags"` (tarefa 33.2). `nil` não manda os campos, e o motor renderiza no v1.
+    public var perfil: PerfilDoMotor?
 
-    public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil) {
+    public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil, perfil: PerfilDoMotor? = nil) {
         self.buses = buses
         self.metricas = metricas
         self.metricasV2 = metricasV2
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
+        self.perfil = perfil
     }
 
     /// O valor de `"metricas"`: `true`, `false` ou `"v2"`, os únicos que o motor aceita.
@@ -61,6 +64,10 @@ public struct ResultadoDoRender: Sendable {
     public let json: String
     /// O `metricas-v2.json` (Modelo 8), só com `OpcoesDeRender.metricasV2`.
     public let metricasV2: MetricasV2?
+    /// O perfil e as flags que o motor usou, e os avisos das flags que ele desligou ("Flag <id> ignorada: <motivo>.").
+    public let perfil: String
+    public let flagsEfetivas: [String]
+    public let avisos: [String]
 }
 
 extension MotorNativo {
@@ -72,6 +79,10 @@ extension MotorNativo {
         var opcoesObjeto = ObjetoJSON([("taxa", .inteiro(44100)), ("buses", .lista(opcoes.buses.map { .texto($0) })),
                                        ("metricas", opcoes.valorDasMetricas)])
         if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
+        if let perfil = opcoes.perfil {
+            opcoesObjeto["perfil"] = .texto(perfil.nome)
+            opcoesObjeto["flags"] = .lista(perfil.flags.sorted().map { .texto($0) })
+        }
         let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
 
         return try await noMotor(progresso: progresso) { job in
@@ -106,9 +117,11 @@ extension MotorNativo {
         let json: JSONValor
         do { json = try LeitorJSON.ler(texto) } catch { throw ErroDoMotor.interno("rm_renderizar devolveu um JSON inválido: \(error)") }
         guard case .objeto(let objeto) = json, let fim = objeto["fim_musical"]?.comoDoublePython, let alvo = objeto["lufs_alvo"]?.comoDoublePython,
-              case .lista(let listaDeMarcos)? = objeto["marcos"], case .lista(let nomes)? = objeto["buses"] else {
+              case .lista(let listaDeMarcos)? = objeto["marcos"], case .lista(let nomes)? = objeto["buses"],
+              case .texto(let perfil)? = objeto["perfil"], case .lista(let efetivas)? = objeto["flags_efetivas"], case .lista(let avisos)? = objeto["avisos"] else {
             throw ErroDoMotor.interno("O render.json do motor está incompleto.")
         }
+        func textos(_ lista: [JSONValor]) -> [String] { lista.compactMap { if case .texto(let t) = $0 { t } else { nil } } }
         var marcos: [MarcoDoRemix] = []
         for item in listaDeMarcos {
             guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoDoublePython,
@@ -126,9 +139,10 @@ extension MotorNativo {
         let textoV2 = String(cString: rm_render_metricas_v2(render))
         return ResultadoDoRender(
             master: try copiar(master), buses: buses,
-            nomesDosBuses: nomes.compactMap { if case .texto(let t) = $0 { t } else { nil } },
+            nomesDosBuses: textos(nomes),
             fimMusical: Int(fim), lufsAlvo: alvo, marcos: marcos, metricas: metricas, json: texto,
-            metricasV2: textoV2.isEmpty ? nil : try MetricasV2(texto: textoV2))
+            metricasV2: textoV2.isEmpty ? nil : try MetricasV2(texto: textoV2),
+            perfil: perfil, flagsEfetivas: textos(efetivas), avisos: textos(avisos))
     }
 
     /// O áudio do `RMRender` morre com ele; o chamador recebe uma cópia que o Swift possui.

@@ -3,16 +3,35 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads) e Armazenamento
-/// (pastas, caches e importação do Python).
+/// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads), Armazenamento
+/// (pastas, caches e importação do Python) e Qualidade (o perfil padrão do motor).
 struct AjustesView: View {
     var body: some View {
         TabView {
             AjustesGeminiView().tabItem { Label("Gemini", systemImage: "sparkles") }
             AjustesSeparacaoView().tabItem { Label("Separação", systemImage: "waveform.path") }
             AjustesArmazenamentoView().tabItem { Label("Armazenamento", systemImage: "internaldrive") }
+            AjustesQualidadeView().tabItem { Label("Qualidade", systemImage: "slider.horizontal.3") }
         }
         .frame(width: 560, height: 460)
+    }
+}
+
+/// Ajustes ▸ Qualidade (tarefa 33.2): o perfil padrão dos projetos fica v1 até a Q5 testar as flags aprovadas juntas (Requisito 49.6).
+/// O transporte, o `store`, o áudio experimental e o orçamento do v2 entram na Q4.
+struct AjustesQualidadeView: View {
+    var body: some View {
+        Form {
+            Section("Motor") {
+                Picker("Perfil padrão", selection: .constant(PerfilDoMotor.v1.nome)) {
+                    Text("v1 (paridade)").tag("v1")
+                    Text("v2 (com flags)").tag("v2")
+                }
+                .disabled(true)
+                Text("Fica v1 até a fase Q5. Para comparar uma flag, escolha o v2 na Saída do projeto.").font(Tema.legenda).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

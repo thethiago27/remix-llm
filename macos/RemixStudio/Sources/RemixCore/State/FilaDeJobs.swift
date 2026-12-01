@@ -53,6 +53,8 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var versaoDoPlano: Int?
     /// `prepararAB`: as músicas, as duas versões de plano de cada uma e a semente da sessão.
     public var pedidoAB: PedidoDeVersoesAB?
+    /// Saída ▸ Perfil do motor (tarefa 33.2): o v1, que é a paridade, ou o v2 com as flags escolhidas.
+    public var perfil = PerfilDoMotor.v1
 
     public init() {}
 }

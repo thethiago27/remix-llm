@@ -101,7 +101,7 @@ struct PlanejadorView: View {
     }
 }
 
-/// Saída: preview parcial, loop de crítica, exportar MIDI (ligado por padrão) e exportar stems.
+/// Saída: preview parcial, loop de crítica, exportar MIDI (ligado por padrão), exportar stems e o perfil do motor com as flags do v2.
 struct SaidaView: View {
     @Environment(EstudioStore.self) private var estudio
 
@@ -112,6 +112,50 @@ struct SaidaView: View {
             Toggle("Loop de crítica (LLM)", isOn: $estudio.opcoes.revisar)
             Toggle("Exportar MIDI", isOn: $estudio.opcoes.exportarMIDI)
             Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
+            PerfilDoMotorView(perfil: $estudio.opcoes.perfil)
         }
+    }
+}
+
+/// O perfil do motor (tarefa 33.2): o v1 é a paridade; no v2, cada flag do catálogo do motor com o sintoma-alvo e o estado.
+private struct PerfilDoMotorView: View {
+    @Binding var perfil: PerfilDoMotor
+    @State private var catalogo = Result { try MotorNativo.catalogoDeFlags() }
+
+    var body: some View {
+        Picker("Perfil do motor", selection: Binding(get: { perfil.nome }, set: { perfil = PerfilDoMotor(nome: $0) })) {
+            Text("v1 (paridade)").tag("v1")
+            Text("v2 (com flags)").tag("v2")
+        }
+        .pickerStyle(.segmented)
+        if perfil.nome == "v2" {
+            switch catalogo {
+            case .failure(let erro):
+                Text(Pipeline.descrever(erro)).font(Tema.legenda).foregroundStyle(.orange)
+            case .success(let flags):
+                if flags.isEmpty {
+                    Text("O catálogo do motor ainda não tem flags: o v2 sem flags renderiza igual ao v1.").font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                ForEach(flags) { flag in
+                    Toggle(isOn: ligada(flag.id)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(flag.id)
+                            Text("Sintoma \(flag.rotuloDosSintomas) · \(flag.estado.rotulo)").font(Tema.legenda).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                ForEach(perfil.foraDoCatalogo(flags), id: \.self) { id in
+                    Toggle(isOn: ligada(id)) {
+                        Text("\(id): fora do catálogo do motor; desligue para renderizar").foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+    }
+
+    private func ligada(_ id: FlagDoMotor.ID) -> Binding<Bool> {
+        Binding(get: { perfil.flags.contains(id) }, set: { ligar in
+            if ligar { perfil.flags.insert(id) } else { perfil.flags.remove(id) }
+        })
     }
 }

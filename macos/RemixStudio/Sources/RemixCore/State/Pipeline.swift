@@ -119,6 +119,9 @@ public struct Pipeline: Sendable {
         if acao == .prepararAB { return try await prepararAB(opcoes.pedidoAB, eventos) }
         var projeto = try await repositorio.carregar(id)
         if acao == .musicaDeTeste { return try await gerarMusicaDeTeste(&projeto, eventos) }
+        // o perfil e as flags conferidos antes da separação e do planejamento (33.2): uma flag fora do catálogo só falharia no render
+        let usaPerfil = acao == .completo || acao == .planejar || acao == .renderizar
+        let flagsDaVersao = try usaPerfil ? opcoes.perfil.flagsEfetivas(catalogo: MotorNativo.catalogoDeFlags()) : []
 
         let pastaDoProjeto = repositorio.pasta(de: id)
         guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
@@ -201,7 +204,8 @@ public struct Pipeline: Sendable {
         if let origem {
             let versao = try await repositorio.salvarVersaoDoPlano(dados, origem: origem, planejador: llm == nil ? origem.rawValue : "gemini",
                                                                    transporte: llm == nil ? nil : TipoDeTransporte.interactions.rawValue,
-                                                                   modelo: llm?.modelo, skills: [], em: id)
+                                                                   modelo: llm?.modelo, skills: [], perfil: opcoes.perfil.nome,
+                                                                   flagsEfetivas: flagsDaVersao, em: id)
             numeroDaVersao = versao.numero
         }
         resultado.plano = dados
@@ -231,7 +235,8 @@ public struct Pipeline: Sendable {
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
-        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB)
+        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
+                                            perfil: opcoes.perfil)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -260,13 +265,18 @@ public struct Pipeline: Sendable {
                 dados = revisado
                 numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisado, origem: .revisao, planejador: "gemini",
                                                                            transporte: TipoDeTransporte.interactions.rawValue,
-                                                                           modelo: llm.modelo, skills: [], em: id).numero
+                                                                           modelo: llm.modelo, skills: [], perfil: opcoes.perfil.nome,
+                                                                           flagsEfetivas: flagsDaVersao, em: id).numero
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 eventos.yield(.log("Revisão automática ignorada (\(Self.descrever(error))); mantido render inicial."))
             }
         }
+
+        // as flags que o motor desligou no render (Error Scenario 21) vão para o log e para os avisos do job
+        for aviso in render.avisos { eventos.yield(.log("Aviso: \(aviso)")) }
+        resultado.avisos += render.avisos
 
         // 4. Gravação de WAV, MIDI, stems, plano e relatório
         eventos.yield(.etapa("Salvando arquivos finais...", faixa: .gravacao))
@@ -297,7 +307,8 @@ public struct Pipeline: Sendable {
         }
 
         let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
-                                       perfil: "v1", flagsEfetivas: [], criadoEm: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
+                                       perfil: render.perfil, flagsEfetivas: render.flagsEfetivas,
+                                       criadoEm: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
         projeto = try await repositorio.atualizar(id) { $0.renders.append(registro) }
 
         resultado.plano = dados

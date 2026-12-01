@@ -217,6 +217,44 @@ struct PipelineTests {
         }
     }
 
+    @Test("33.2: o perfil e as flags do job ficam no render.json, no render e na versão do plano; flag fora do catálogo para o job antes de planejar")
+    func perfilDoJob() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        let pipeline = bancada.pipeline()
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+
+        var v2 = regras("house")
+        v2.perfil = PerfilDoMotor(nome: "v2")
+        let r = try await executar(pipeline, .completo, projeto.id, v2)
+        let render = try #require(r.render)
+        #expect(render.perfil == "v2" && render.flagsEfetivas.isEmpty)
+        let salvo = try await bancada.repositorio.carregar(projeto.id)
+        let versao = try #require(salvo.versoesDoPlano.last)
+        #expect(versao.numero == render.versaoDoPlano && versao.perfil == "v2" && versao.flagsEfetivas.isEmpty)
+        let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
+        let renderJSON = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8))
+        #expect(renderJSON.objeto?["perfil"]?.texto == "v2" && renderJSON.objeto?["flags_efetivas"]?.lista == [])
+        try FileManager.default.removeItem(at: pasta)  // ~40 MB por render: o disco é pequeno
+
+        // o padrão do job é o v1
+        let padrao = try #require(try await executar(pipeline, .renderizar, projeto.id).render)
+        #expect(padrao.perfil == "v1" && padrao.flagsEfetivas.isEmpty)
+        try FileManager.default.removeItem(at: bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(padrao.pasta, isDirectory: true))
+
+        // uma flag fora do catálogo para o job antes da separação e do planejamento: nenhuma versão nova e nenhum render novo
+        var desconhecida = regras("house")
+        desconhecida.perfil = PerfilDoMotor(nome: "v2", flags: ["F-NAO-EXISTE"])
+        let antes = try await bancada.repositorio.carregar(projeto.id)
+        let eventos = Eventos()
+        await #expect(throws: ErroDoMotor.entrada("Flag desconhecida: F-NAO-EXISTE.")) {
+            try await executar(pipeline, .completo, projeto.id, desconhecida, eventos: eventos)
+        }
+        let depois = try await bancada.repositorio.carregar(projeto.id)
+        #expect(depois.versoesDoPlano == antes.versoesDoPlano && depois.renders == antes.renders)
+        #expect(!eventos.logs.contains { $0.hasPrefix("Montando plano") || $0.hasPrefix("Analisando") }, "o job andou antes de conferir as flags: \(eventos.logs)")
+    }
+
     @Test("o planejador automático usa o Gemini quando há chave e as regras quando não há; planejar para no plano validado")
     func planejadorAutomatico() async throws {
         let bancada = try Bancada()

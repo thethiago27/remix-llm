@@ -74,6 +74,9 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
     public var exportarStems: Bool
     public var recalcularAnalise: Bool
     public var separador: String
+    /// O perfil do motor e as flags do v2 (tarefa 33.2); `nil` nos projetos de antes da Q2, que abrem no v1 sem flags.
+    public var perfil: String?
+    public var flags: [String]?
 
     public init(
         planejador: String = "automatico",
@@ -88,7 +91,9 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         exportarMidi: Bool = true,
         exportarStems: Bool = false,
         recalcularAnalise: Bool = false,
-        separador: String = "htdemucs-cpp"
+        separador: String = "htdemucs-cpp",
+        perfil: String? = nil,
+        flags: [String]? = nil
     ) {
         self.planejador = planejador
         self.modelo = modelo
@@ -103,6 +108,8 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         self.exportarStems = exportarStems
         self.recalcularAnalise = recalcularAnalise
         self.separador = separador
+        self.perfil = perfil
+        self.flags = flags
     }
 
     enum CodingKeys: String, CodingKey {
@@ -119,6 +126,8 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         case exportarStems = "exportar_stems"
         case recalcularAnalise = "recalcular_analise"
         case separador
+        case perfil
+        case flags
     }
 }
 
@@ -149,6 +158,9 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     public var transporte: String?
     public var modelo: String?
     public var skills: [SkillRegistrada]
+    /// O perfil do motor e as flags efetivas do job que criou a versão (tarefa 33.2).
+    public var perfil: String
+    public var flagsEfetivas: [String]
     public var criadoEm: Date
 
     public init(
@@ -159,6 +171,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         transporte: String? = nil,
         modelo: String? = nil,
         skills: [SkillRegistrada] = [],
+        perfil: String = "v1",
+        flagsEfetivas: [String] = [],
         criadoEm: Date
     ) {
         self.numero = numero
@@ -168,6 +182,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.transporte = transporte
         self.modelo = modelo
         self.skills = skills
+        self.perfil = perfil
+        self.flagsEfetivas = flagsEfetivas
         self.criadoEm = criadoEm
     }
 
@@ -179,6 +195,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case transporte
         case modelo
         case skills
+        case perfil
+        case flagsEfetivas = "flags_efetivas"
         case criadoEm = "criado_em"
     }
 
@@ -191,6 +209,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         transporte = try c.decodeIfPresent(String.self, forKey: .transporte)
         modelo = try c.decodeIfPresent(String.self, forKey: .modelo)
         skills = try c.decodeIfPresent([SkillRegistrada].self, forKey: .skills) ?? []
+        perfil = try c.decodeIfPresent(String.self, forKey: .perfil) ?? "v1"
+        flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
 }
