@@ -1,29 +1,3 @@
-# --- Python ---
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-*.egg-info/
-.eggs/
-build/
-dist/
-pip-wheel-metadata/
-
-# Ambientes virtuais
-.venv/
-venv/
-env/
-
-# Ferramentas de teste / lint / tipos
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.coverage
-.coverage.*
-htmlcov/
-.tox/
-.ipynb_checkpoints/
-
 # --- Projeto: cache de stems, análises, sessões/jobs da GUI e modelos ---
 .stems/
 /teste/
@@ -41,7 +15,7 @@ htmlcov/
 *.pth
 *.th
 
-# MIDI gerado na raiz pelo CLI (exemplos em subpastas continuam versionáveis)
+# MIDI solto na raiz (exemplos em subpastas continuam versionáveis)
 /*.mid
 /*.midi
 
