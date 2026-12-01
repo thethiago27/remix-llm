@@ -2,9 +2,9 @@
 
 ## Overview
 
-O plano entrega o editor de nível A em fatias que se podem ver: primeiro a área de trabalho com a timeline só de leitura, o tema e uma parada para o usuário; depois a grade com "Salvar versão", o inspector, o preview, o mixer, os atalhos, a limpeza e o fecho. Cada fatia começa pelos tipos puros do RemixCore, com teste vermelho antes do verde, e termina na tela, conferida à mão.
+O plano entrega o editor de nível A em fatias que se podem ver: primeiro a área de trabalho com a timeline só de leitura, o tema e uma parada para o usuário; depois a grade com "Salvar versão" e o rascunho, o inspector, o preview, o mixer, os atalhos, a limpeza e o fecho. Cada fatia começa pelos tipos puros do RemixCore, com teste vermelho antes do verde, e termina na tela, conferida à mão.
 
-Os comandos rodam em `/Users/thiagosouza/remix-llm-ui/macos/RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a essa pasta. A base é o `main` em `cbe2edf`, no branch `ui/editor-nivel-a`. Tasks da outra spec são citadas pelo número.
+Os comandos rodam em `/Users/thiagosouza/remix-llm-ui/macos/RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a essa pasta. A base é o `main` em `77e8094` (rebase de 2026-12-01, 16:27, com a 33.1 a 33.4 da outra linha), no branch `ui/editor-nivel-a`. Tasks da outra spec são citadas pelo número.
 
 As marcas `_Requirements:_` ficam em inglês, como na spec `app-nativo-macos`. Tarefas marcadas **Parada para o usuário** só avançam com uma resposta do usuário, que chega pelo condutor. O agente não simula a resposta.
 
@@ -23,10 +23,7 @@ As marcas `_Requirements:_` ficam em inglês, como na spec `app-nativo-macos`. T
 - Se uma task precisar de um arquivo fora dos donos, ela diz a linha e o motivo no relatório e para com `question` antes de mudar.
 - A cada rebase, comparar o `ProjetoView` do `main` com o da base (`git diff <base> main -- macos/RemixStudio/Sources/RemixStudio/Views/Shell/JanelaPrincipalView.swift`) e levar para a área de trabalho todo painel novo. Se um rebase der conflito num arquivo da outra linha, a task para com `question`.
 
-**Dependências da outra linha.**
-
-- O condutor passa o protocolo da trava (`trava-build.sh`) à outra linha antes da task 1.1. Esta spec não muda o `tasks.md` do `main`.
-- A 33.2 da outra spec (perfil e flags na Saída) chega ao `main` antes da task 2. Se ela não estiver no `main` quando a task 1 terminar, a task reporta `blocked` (dependência de outro item, sem `needs_human`) e espera.
+**Rebase.** A task 1 começa com `git -C /Users/thiagosouza/remix-llm-ui rebase main`, se o `main` andou desde `77e8094`, e refaz as citações que andarem. Depois, rebase no fim de cada task. A 33.2 da outra spec já está no `main` (`8d67b26`), então nenhuma task espera por ela.
 
 **TDD só no RemixCore.**
 
@@ -35,9 +32,12 @@ As marcas `_Requirements:_` ficam em inglês, como na spec `app-nativo-macos`. T
 - Sem `.skip`, `.only`, `.disabled` nem `withKnownIssue`. Suíte que depende de ambiente usa `.enabled(if:)`, como as que já existem.
 - Cada subtask de tela traz uma lista de conferência à mão. O app não tem alvo de teste e não ganha um (`Package.swift:60-69`).
 
-**Build, testes e app: um por vez nas duas linhas, pelo `trava-build.sh`.**
+**Build, testes e app: um por vez nas duas linhas, pelo script da trava.**
 
-Todo `swift build`, `swift test`, `swift run` e toda conferência à mão que roda jobs no app passa pelo script `/Users/thiagosouza/remix-llm-ui/.kiro/specs/editor-de-remix/trava-build.sh`. O agente roda o script em segundo plano e espera o arquivo do código de saída, para um tempo esgotado da ferramenta não deixar a trava presa.
+- O script de uso fica fora dos worktrees: `/Users/thiagosouza/.remix-llm-trava/trava-build.sh` (cópia, não link). A fonte, no git, é `.kiro/specs/editor-de-remix/trava-build.sh`. As tasks chamam só o caminho fixo. Mudar o script é decisão do condutor.
+- O dono da trava `/Users/thiagosouza/.remix-llm-compilando/dono` tem as linhas `chat:`, `pid:` (o PID de quem segura a trava), `hora:` e `comando:`. O condutor passa o caminho fixo e esse formato à outra linha.
+- Todo `swift build`, `swift test`, `swift run` e toda conferência à mão que roda jobs no app passa pelo script. A única exceção é a olhada do usuário na task 3.
+- O agente roda o script em segundo plano, guarda o PID (`$!`) e espera o arquivo do código de saída, para um tempo esgotado da ferramenta não deixar a trava presa.
 
 ```sh
 mkdir -p /Users/thiagosouza/remix-llm-ui/.build/tmp/editor
@@ -46,42 +46,72 @@ TRAVA_CHAT="<id da chat>" \
 TRAVA_CODIGO=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.codigo \
 TMPDIR=/Users/thiagosouza/remix-llm-ui/.build/tmp \
 REMIX_REFERENCIAS_LOCAIS=/Users/thiagosouza/remix-llm/.stems/referencias \
-  nohup /Users/thiagosouza/remix-llm-ui/.kiro/specs/editor-de-remix/trava-build.sh \
+  nohup /Users/thiagosouza/.remix-llm-trava/trava-build.sh \
     swift test --disable-sandbox --filter EditorGradeTests \
     > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.log 2>&1 &
+echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.pid
 # depois, de tempos em tempos (a espera do agente entre as leituras):
 cat /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/4.3-verde.codigo
 ```
 
-| Código no arquivo | O que o agente faz |
+| O que o agente lê | O que ele faz |
 |---|---|
-| 0 | segue |
+| código 0 | segue |
 | outro código do comando | teste vermelho ou build quebrado: lê o log e corrige |
 | 90 | a trava ficou ocupada por mais de 60 min: `blocked`, com o dono do log |
 | 91 | a trava tem dono sem PID ou com PID morto: `question` ao condutor, com o dono; nunca apaga a trava |
-| 92 ou 93 | uso errado do script ou disco sem gravação: confere o comando |
-| 130 ou 143 | o script foi interrompido e soltou a trava: roda de novo |
+| 92 | uso errado do script, ou a pasta do `TRAVA_CODIGO` não existe (o comando não rodou): confere o comando |
+| 93 | o script pegou a trava e não gravou o dono (soltou de novo): confere o disco |
+| 94 | o script não consegue criar a trava (permissão, pasta-mãe, arquivo no lugar): `blocked`, com o erro do `mkdir` do log |
+| 143 | o script recebeu TERM, parou o grupo do comando e soltou a trava: roda de novo |
+| 130 | INT, só quando o script roda em primeiro plano; em segundo plano o INT é ignorado |
+| sem arquivo de código e o PID guardado morto (`kill -0` diz "no such process") | o script morreu sem o `trap` (SIGKILL): trata como o 91, `question` com o dono |
 
 - Trava ocupada: o script espera de 2 em 2 min e escreve o dono no log a cada espera. Na primeira espera, o agente manda `progress` com o dono.
+- No primeiro cruzamento com a outra linha, se uma das duas sair com 91 em vez de esperar, o agente manda `question` ao condutor, com o dono e o log (R2-B2).
 - `REMIX_REFERENCIAS_LOCAIS` aponta para as referências do `main`, só para leitura.
 - O primeiro build no worktree compila o motor inteiro. Leva minutos e cerca de 1 GB em `.build` (R0, P2).
 - Por subtask: os testes `Editor*` e o `swift build` do app. No fim de cada task: o alvo `RemixCoreTests` inteiro, uma vez. Na task 11: a suíte inteira, uma vez.
 - Cada relatório diz que suítes não rodaram: as de referências locais sem o manifesto, as lentas (`REMIX_TESTES_LENTOS=1`) e as de medição (`REMIX_MEDIR=1`), quando for o caso.
 
-**Teste da trava (2026-12-01, 15:53).** `trava-build-teste.sh`, nesta pasta, com a trava temporária em `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-teste/trava` e só comandos simples (nada de `swift`). A trava de verdade não foi criada.
+**Teste da trava (2026-12-01, 16:29 a 16:35).** Só travas temporárias, só comandos simples (nada de `swift`). A trava de verdade, `/Users/thiagosouza/.remix-llm-compilando`, existia nessa hora, era da outra linha e não foi tocada.
+
+`trava-build-teste.sh` (nesta pasta), na fonte e depois na cópia de uso, com as travas em `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-teste/`: 14 de 14 ok nas duas.
 
 | Caso | Esperado | Resultado |
 |---|---|---|
-| 1. `sleep 2` | código 0, trava solta | ok, 0 |
-| 2. `false` | código 1, trava solta | ok, 1 |
-| 3. TERM no próprio script durante `sleep 37` | código 143, o filho parado, trava solta | ok, 143 |
-| 4. Trava ocupada com PID morto | código 91, trava e dono intactos | ok, 91 |
-| 5. Trava ocupada sem dono (sem PID) | código 91 depois da graça, trava intacta | ok, 91 |
-| 6. Trava ocupada por PID vivo além do limite (passo 1 s, limite 3 s) | código 90, o dono no log a cada espera, trava intacta | ok, 90, 3 esperas |
-| 7. Trava que se solta durante a espera | pega, roda `true`, código 0 | ok, 0 |
-| 8. Sem comando | código 92 | ok, 92 |
+| 1. `sleep 2` | 0, trava solta | ok |
+| 2. `false` | 1, trava solta | ok |
+| 3. TERM no script durante `sleep 37` | 143, o filho parado, trava solta | ok |
+| 4. Trava ocupada com PID morto | 91, trava e dono intactos | ok |
+| 5. Trava ocupada sem dono (sem PID) | 91 depois da graça, trava intacta | ok |
+| 6. Trava ocupada por PID vivo além do limite (passo 1 s, limite 3 s) | 90, o dono no log a cada espera, trava intacta | ok, 3 esperas |
+| 7. Trava que se solta durante a espera | pega, roda `true`, 0 | ok |
+| 8. Sem comando | 92 | ok |
+| 9. TERM com um neto rodando (o caso C da R2) | 143, o neto também parado, trava solta | ok |
+| 10. A trava é um arquivo | 94, "File exists" no log | ok |
+| 11. A pasta-mãe da trava não existe | 94, "No such file" no log | ok |
+| 12. A trava de X é apagada e Y a pega | X não solta a de Y; Y solta a própria no fim | ok, 2 de 2 |
+| 13. A pasta do `TRAVA_CODIGO` não existe | 92, sem pegar a trava e sem rodar o comando | ok |
 
-Não testado: o INT (em segundo plano, o `sh` herda o INT ignorado, pela regra do POSIX, então só o TERM chega), o SIGKILL (o `trap` não roda; o caso 4 cobre a trava que fica) e os padrões de 120 s e 3600 s (o teste usou 1 s e 3 s). O `ps` e o `pgrep` são bloqueados no sandbox dos agentes, então o script usa `kill -0` e só conta como morto o "no such process".
+O teste da R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2/trava-r2-teste.sh`), numa cópia com a pasta de saída trocada para `/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/trava-r2/` (o resto igual), para não sobrescrever os resultados da R2:
+
+| Caso | Antes (R2, 16:15) | Agora (16:34) |
+|---|---|---|
+| A. 5 chamadas ao mesmo tempo | 0 0 0 0 0, sem sobreposição | igual |
+| B. Trava apagada à mão; Y pega | X soltou a trava de Y | X não mexe; Y solta a própria |
+| C. TERM com neto | o neto seguiu vivo | o neto parou |
+| D. INT em segundo plano | ignorado, saiu com 0 | igual, agora documentado |
+| E. KILL no script | trava presa, sem código, filho vivo; a próxima 91 | igual (o agente trata como 91 pelo PID) |
+| F1. A trava é um arquivo | laço sem fim, calado | 94 |
+| F2. Pasta-mãe que falta | laço sem fim, calado | 94 |
+| G. Espaços | ok | ok |
+| H. Chamado de dentro do `main` | ok | ok |
+| I. Pasta do código que falta | o comando rodava, o código se perdia | 92 antes de rodar |
+| J. Comando que não existe | 127 | 127 |
+| K. TERM durante a espera | 143, a trava do outro intacta | igual |
+
+Não testado: o `mkdir` na trava de verdade dentro do sandbox de outra chat (a 1.1 faz isso com um `true`), o `swift test` sob TERM, o SIGKILL além do caso E e os padrões de 120 s e 3600 s (os testes usam 1 s e 3 s). O `ps` e o `pgrep` são bloqueados no sandbox dos agentes, então o script usa `kill -0` e só conta como morto o "no such process".
 
 **Commits.**
 
@@ -97,9 +127,10 @@ TRAVA_CHAT="<id da chat>" \
 TRAVA_CODIGO=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.codigo \
 REMIX_ESTUDIO_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/estudio \
 REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
-  nohup /Users/thiagosouza/remix-llm-ui/.kiro/specs/editor-de-remix/trava-build.sh \
+  nohup /Users/thiagosouza/.remix-llm-trava/trava-build.sh \
     /Users/thiagosouza/remix-llm-ui/macos/RemixStudio/.build/debug/RemixStudio \
     > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.log 2>&1 &
+echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
 ```
 
 - O primeiro passo de toda conferência à mão é pôr o Planejador em Regras: projeto novo começa no Automático (`FilaDeJobs.swift:30`), e o Automático pode chamar o Gemini, que lê o Keychain e custa dinheiro. Nunca o Automático nem o Gemini.
@@ -108,14 +139,16 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
 
 **Relatórios.** Cada task grava `.kiro/specs/editor-de-remix/relatorios/task-<n>.md` (por exemplo `task-2.md`) com: as subtasks, os commits, os comandos e os códigos de saída, os resultados, as suítes que não rodaram, a conferência à mão item por item e os riscos. O condutor usa esse arquivo como aceite da task.
 
-**Proibido nesta linha.** Escrever em `/Users/thiagosouza/remix-llm` (lá é só leitura, sem `git status`); Python; ler `.env` ou o Keychain; usar o Gemini; `caffeinate`; `rm -rf`; abrir ou mudar os projetos `18C9FD48` e `FB5638F9` ou as sessões A/B de verdade (as pastas de teste garantem isso); preparar sessões A/B ou pedir ao usuário que ouça alguma.
+**Proibido nesta linha.** Escrever em `/Users/thiagosouza/remix-llm` (lá é só leitura, sem `git status`); Python; ler `.env` ou o Keychain; usar o Gemini; `caffeinate`; `rm -rf`; mexer na trava de verdade fora do script; abrir ou mudar os projetos `18C9FD48` e `FB5638F9` ou as sessões A/B de verdade (as pastas de teste garantem isso); preparar sessões A/B ou pedir ao usuário que ouça alguma.
 
-**Relato.** `work_report` com `progress` ao começar cada task. `blocked` se algo travar; `blocked` com `reason=approval` se uma aprovação de ferramenta expirar; `question` se o Mac dormir, se a trava der 91 ou se um teste à mão mostrar um risco da seção "Riscos" do design. No fim de cada task, `done` com o `relatorios/task-<n>.md`, quando o próximo passo for do condutor.
+**Relato.** `work_report` com `progress` ao começar cada task. `blocked` se algo travar (90, 94); `blocked` com `reason=approval` se uma aprovação de ferramenta expirar; `question` se o Mac dormir, se a trava der 91 (ou o script morrer sem código) ou se um teste à mão mostrar um risco da seção "Riscos" do design. No fim de cada task, `done` com o `relatorios/task-<n>.md`, quando o próximo passo for do condutor.
 
 ## Tasks
 
 - [ ] 1. Base pura da timeline e do transporte (RemixCore)
+  - Começa com o rebase das notas, se o `main` andou
   - [ ] 1.1 `DocumentoDoPlano`
+    - Primeiro, um `true` pelo script de uso, na trava de verdade, para provar que o `mkdir` em `/Users/thiagosouza` funciona no sandbox (R2-B1); com 94, `blocked` com o erro do log
     - Tipo: `Sources/RemixCore/Editor/DocumentoDoPlano.swift`. Teste: `Tests/RemixCoreTests/EditorDocumentoTests.swift`
     - Ler as seções de `exemplos/plano_funk.json` com `nome`, `compassos` e o início de cada uma (0, 8, 24, 28, 44, 52, 56, 72), e a Forma Canônica
     - JSON quebrado dá a mensagem com linha e coluna, a mesma de `EditorDoPlano.verificar` (`Estudio.swift:50-58`)
@@ -137,14 +170,13 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7_
 
 - [ ] 2. Área de trabalho, timeline só de leitura e tema (RemixStudio)
-  - Começa só com a 33.2 da outra spec no `main` (ver "Dependências"); rebase antes da 2.1
   - [ ] 2.1 Ponte e estado do editor
     - `Sources/RemixStudio/State/EstudioStore+Editor.swift` (novo) com `pasta(doRender:)`; o resto da ponte chega nas tasks 4 e 6
     - `Sources/RemixStudio/Editor/EditorDoRemix.swift`: o `@Observable` da janela, recriado quando o projeto muda; refaz o `DocumentoDoPlano` quando o `textoDoPlano` muda; abre o Render de Referência (métricas, `plano.json`, marcos e lista de `stems/`)
     - Seção escolhida que some depois de uma mudança no JSON vira a última que existe
     - _Requirements: 2.10, 3.1, 6.6, 7.12_
   - [ ] 2.2 `AreaDeTrabalhoView` com os painéis de hoje
-    - `Sources/RemixStudio/Editor/AreaDeTrabalhoView.swift`: `VSplitView` com um `HSplitView` em cima (timeline e inspector) e o `PainelDeBaixoView` na largura toda; o inspector com as abas Seção (vazia por ora), Plano (vazia) e Projeto (`FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`); abas de baixo Grade e Mixer (vazias por ora), JSON (avançado) com o `PlanoView`, Log com o `ProgressoView`, Player, Análise, Crítica e Diagnóstico
+    - `Sources/RemixStudio/Editor/AreaDeTrabalhoView.swift`: `VSplitView` com um `HSplitView` em cima (timeline e inspector) e o `PainelDeBaixoView` na largura toda; o inspector com as abas Seção (vazia por ora), Plano (vazia) e Projeto (`FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, esta já com o perfil da 33.2); abas de baixo Grade e Mixer (vazias por ora), JSON (avançado) com o `PlanoView`, Log com o `ProgressoView`, Player, Análise, Crítica e Diagnóstico
     - Botões na barra para mostrar e esconder o inspector e o painel de baixo; só a visibilidade vai para `@SceneStorage`, não o tamanho (R1-M4)
     - Diff em `JanelaPrincipalView.swift:17`: `ProjetoView()` vira `AreaDeTrabalhoView()`; o `ProjetoView` fica no arquivo, sem uso; o `.dropDestination` e o `.navigationTitle` são repetidos na área de trabalho
     - Em cima do Player, da Crítica e do Diagnóstico, uma linha com o `job` do render do estúdio e se é completo ou preview (R1-M12)
@@ -166,7 +198,7 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
     - _Requirements: 14.3, 14.4_
   - Conferência à mão (pelo script, com as pastas de teste; primeiro passo: Planejador ▸ Regras; depois "Gerar remix completo"):
     - A janela abre com a lateral de projetos, a barra de hoje, a timeline, o inspector e o painel de baixo; o arrastar de uma música funciona
-    - Cada painel de hoje aparece no lugar da tabela do design e funciona como antes (Fonte, Direção, Planejador, Saída, Plano, Player, Análise, Crítica, Diagnóstico, Progresso)
+    - Cada painel de hoje aparece no lugar da tabela do design e funciona como antes (Fonte, Direção, Planejador, Saída com o perfil, Plano, Player, Análise, Crítica, Diagnóstico, Progresso)
     - Os blocos batem com o plano; a régua troca o passo dos rótulos com o zoom; clicar num bloco escolhe a seção
     - Sem stems, as faixas vêm do `metricas-v2.json`; editar o JSON muda os blocos e mostra o aviso de plano mudado
     - Tocar move a cabeça de leitura e para no fim; tocar o player da aba Player também move o transporte, porque é o mesmo player
@@ -177,14 +209,16 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
   - _Requirements: 1.1, 2.1, 3.1, 14.1_
 
 - [ ] 3. **Parada para o usuário:** ver o app de verdade e escolher o tema
-  - O agente reporta `done` da task 2 com o `relatorios/task-2.md`, o commit, as capturas das duas barras de verdade (seguir o sistema, claro e escuro, e escuro fixo) e o comando para abrir o binário pelo script, com as pastas de teste
+  - O agente reporta `done` da task 2 com o `relatorios/task-2.md`, o commit, as capturas das duas barras de verdade (seguir o sistema, claro e escuro, e escuro fixo) e o comando para o usuário abrir o binário, que já está compilado
+  - O usuário abre o binário sem a trava, porque ele não roda job nesta olhada e o app já tem a fila de um job por vez (R2-I5): `REMIX_ESTUDIO_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/estudio REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab /Users/thiagosouza/remix-llm-ui/macos/RemixStudio/.build/debug/RemixStudio`
+  - A mensagem da parada diz ao usuário para fechar o app no fim da olhada, antes de o agente voltar a compilar
   - O usuário diz se o layout serve e escolhe o tema, uma vez só (R1-I1, R1-I2). A task 4 só começa com essa resposta, e o que ele pedir entra como subtask antes dela
   - _Requirements: 1.1, 14.2_
 
-- [ ] 4. Grade de passos, desfazer e "Salvar versão"
+- [ ] 4. Grade de passos, desfazer, "Salvar versão" e o rascunho
   - [ ] 4.1 Medir o preview de uma seção
     - Teste: `Tests/RemixCoreTests/EditorMedicaoDoPreviewTests.swift`, ligado por `.enabled(if: REMIX_MEDIR == "1")`, como `Tests/RemixMotorTests/MedicaoTests.swift:130`
-    - Na música de teste, um `renderizar` com `planoManual`, `secoes` de uma seção de 8 compassos e de uma de 16, `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise` e `revisar` desligados, pelo `Pipeline` (o mesmo caminho de `Tests/RemixCoreTests/PipelineTests.swift:293`); registra o tempo do job e o tamanho da pasta do render
+    - Na música de teste, um `renderizar` com `planoManual`, `secoes` de uma seção de 8 compassos e de uma de 16, `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise` e `revisar` desligados, pelo `Pipeline` (o mesmo caminho de `Tests/RemixCoreTests/PipelineTests.swift:331`); registra o tempo do job e o tamanho da pasta do render
     - O relatório traz os números, que trocam a estimativa de 65 MB do design. Se o preview de 16 compassos passar de 10 s, a task reporta `question` ao condutor antes da task 6, com a medida
     - _Requirements: 7.1_
   - [ ] 4.2 `EdicaoDoPlano`
@@ -206,17 +240,20 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
     - Tipo: `Sources/RemixCore/Editor/HistoricoDoEditor.swift`. Teste: `Tests/RemixCoreTests/EditorHistoricoTests.swift`
     - Registrar, desfazer e refazer; registrar limpa o refazer; texto mudado por fora esvazia a pilha e devolve `nil`; limite de 200 passos
     - _Requirements: 9.2, 9.3, 9.4, 9.6, 9.7_
-  - [ ] 4.5 `GuardaDasEdicoes`
-    - Tipo: `Sources/RemixCore/Editor/GuardaDasEdicoes.swift`. Teste: `Tests/RemixCoreTests/EditorGuardaTests.swift`
-    - Edições não salvas pela Forma Canônica (um texto só reformatado não conta)
-    - Cópia no começo do job com edições não salvas; sem edições, nenhuma cópia; digitação durante o job atualiza a cópia
-    - Oferta só quando o texto difere da cópia; um job sem plano (Só analisar) não oferece, e a cópia sai na próxima edição do editor
-    - `restaurar` devolve a cópia e a apaga; `descartar` apaga
-    - _Requirements: 17.1, 17.6, 17.7, 17.8_
-  - [ ] 4.6 Telas da grade, do desfazer e do salvar
+  - [ ] 4.5 `GuardaDasEdicoes` e `RascunhoDoEditor`
+    - Tipos: `Sources/RemixCore/Editor/GuardaDasEdicoes.swift` e `RascunhoDoEditor.swift`. Teste: `Tests/RemixCoreTests/EditorGuardaTests.swift`
+    - Edições não salvas pela Forma Canônica (um texto só reformatado não conta; um texto que não abre conta)
+    - Quando gravar: cada mudança com edições não salvas, do editor ou de fora (a digitação no JSON também); nada com uma oferta aberta
+    - Quando apagar: no salvar, no "Descartar", quando o próprio editor volta o texto à versão atual, e ao abrir o projeto com um rascunho igual ao texto
+    - Quando oferecer: uma mudança de fora (o fim de um job, "Usar esta", "Importar") que deixa o texto sem edições não salvas e diferente do rascunho; ao abrir o projeto com um rascunho diferente do texto; um job sem plano (Só analisar) não oferece
+    - `restaurar` devolve o rascunho para virar o texto
+    - `RascunhoDoEditor` numa pasta de teste: ler, gravar atômico, apagar, texto com JSON quebrado guardado cru, arquivo ilegível dá `nil`
+    - _Requirements: 17.1, 17.6, 17.7, 17.8, 17.11, 17.12_
+  - [ ] 4.6 Telas da grade, do desfazer, do salvar e do rascunho
     - `Sources/RemixStudio/Editor/GradeDePassosView.swift`: as quatro linhas, botão 16/32, colunas A e B, linha desligada, aviso de `virada`, nota de que o clique só edita, rolagem horizontal com os nomes fixos (R1-M15); cada passo é um elemento com foco, toque e Return, com traço de botão
     - Ligação com o `UndoManager` da janela, com o nome no menu Editar; abrir outro projeto esvazia a pilha
-    - Ponte: `salvarVersaoDoEditor()` e `textoDaVersaoAtual()` em `EstudioStore+Editor.swift`
+    - Ponte: `salvarVersaoDoEditor()` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções e as flags efetivas como o pipeline (`Pipeline.swift:124, 205-208`) (R2-M4); `textoDaVersaoAtual()`; `rascunhoDoProjeto()`, `gravarRascunho` e `apagarRascunho` com `editor/rascunho.json` (R2-I4)
+    - O `EditorDoRemix` liga a `GuardaDasEdicoes` às mudanças do `textoDoPlano` (as dele com `origem: .editor`) e à abertura do projeto
     - `ComandosDoEditor.swift`: o menu Editor com "Salvar versão" (⌘S), "Restaurar edições" e "Descartar edições guardadas", e o `@FocusedValue` do `EditorDoRemix`, que a 6.3 e a 9.2 usam depois (R1-M7)
     - Barra de status: "edições não salvas", o botão "Salvar versão" e a oferta "Restaurar edições" / "Descartar"
     - Grade e inspector só para leitura enquanto `estudio.ocupado`, com "o estúdio está rodando um job"
@@ -224,12 +261,14 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
       - Clicar cicla o passo e muda só a linha do campo no JSON (avançado); a linha toda em `.` vira `""` e aparece desligada; a grade rola na janela mínima
       - ⌘Z e ⇧⌘Z desfazem e refazem com o nome certo no menu Editar
       - Digitar no JSON, clicar num passo, desfazer duas vezes: o texto não se corrompe e nada que foi digitado se perde sem aviso (risco I7 do design; se falhar, `question` ao condutor)
-      - O clique não cria job nem pasta em `renders/`; "edições não salvas" aparece
-      - ⌘S grava uma versão `edicao` no histórico e "edições não salvas" some; um plano reprovado não grava
+      - O clique não cria job nem pasta em `renders/`; "edições não salvas" aparece, e `editor/rascunho.json` aparece na pasta do projeto de teste
+      - ⌘S grava uma versão `edicao` no histórico, com o perfil da Saída (pôr v2 na Saída antes e conferir o perfil da versão no `projeto.json`); "edições não salvas" some; o rascunho some; um plano reprovado não grava
       - Editar e apertar ⇧⌘R: o render usa a versão salva, a grade fica só para leitura durante o job, e no fim "Restaurar edições" devolve as edições; ⌘Z desfaz o restauro
       - Editar e apertar "Só analisar": no fim não aparece oferta, e as edições continuam no texto
+      - Editar e escolher "Usar esta" numa versão velha, e depois "Importar plano JSON…": as duas vezes aparece "Restaurar edições"
+      - Editar, fechar o app e abrir de novo no mesmo projeto: aparece "Restaurar edições"; o mesmo trocando de projeto e voltando
     - Relatório: `relatorios/task-4.md`, com as medidas da 4.1
-    - _Requirements: 4.1, 4.9, 4.10, 4.11, 6.7, 9.1, 9.5, 10.1, 11.1, 11.2, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7, 17.9, 17.10_
+    - _Requirements: 4.1, 4.9, 4.10, 4.11, 6.7, 9.1, 9.5, 10.1, 11.1, 11.2, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7, 17.9, 17.10, 17.12_
 
 - [ ] 5. Inspector
   - [ ] 5.1 `CamposDoInspector`
@@ -254,8 +293,8 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
     - Tipos: `Sources/RemixCore/Editor/ControleDoPreview.swift`, `MapaDoPreview.swift` e `OpcoesDoEditor.swift`. Teste: `Tests/RemixCoreTests/EditorPreviewTests.swift`
     - O último pedido vence: preview em curso é cancelado uma vez; um pendente só, trocado pelo mais novo; o completo com stems não é cancelado; `terminou` devolve o pendente; um `UUID` que o editor não criou nunca aparece em `.cancelar`
     - `MapaDoPreview`: o tempo do preview vai para dentro do bloco da seção e para no fim dela
-    - `OpcoesDoEditor.preview(de:plano:secao:)` e `.completoComStems(de:plano:)`: `exportarStems` ligado; `exportarMIDI`, `recalcularAnalise` e `revisar` desligados (mesmo com eles ligados nas opções do projeto); `planoManual` e `secoes` postos; `versaoDoPlano` e `pedidoAB` vazios; o resto copiado; `OpcoesDoJob()` continua com os padrões de hoje
-    - Teste por `Mirror(reflecting: OpcoesDoJob())`: cada campo tem decisão em `OpcoesDoEditor.decisoes`; um campo novo reprova com "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste" (R1-I4)
+    - `OpcoesDoEditor.preview(de:plano:secao:)` e `.completoComStems(de:plano:)`: `exportarStems` ligado; `exportarMIDI`, `recalcularAnalise` e `revisar` desligados (mesmo com eles ligados nas opções do projeto); `planoManual` e `secoes` postos; `versaoDoPlano` e `pedidoAB` vazios; o `perfil` e o resto copiados (um projeto em v2 com flags dá um preview em v2 com as mesmas flags, R2-M4); `OpcoesDoJob()` continua com os padrões de hoje
+    - Teste por `Mirror(reflecting: OpcoesDoJob())`: cada campo, inclusive `perfil` (`.copiar`), tem decisão em `OpcoesDoEditor.decisoes`; um campo novo reprova com "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste" (R1-I4)
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.11, 7.14, 8.7_
   - [ ] 6.2 `RegistroDePreviews`
     - Tipo: `Sources/RemixCore/Editor/RegistroDePreviews.swift`. Teste: `Tests/RemixCoreTests/EditorRegistroTests.swift`
@@ -271,11 +310,12 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
       - Três cliques rápidos em seções diferentes: o primeiro é cancelado, o segundo nunca roda, o terceiro toca
       - O histórico ganha uma versão por preview que passou da validação, mesmo cancelado (R1-M10): nos três cliques, contar as versões e anotar
       - Com "Gerar remix completo" rodando, o preview espera e o job do estúdio não é cancelado
-      - O texto do plano não muda quando o preview termina, e "edições não salvas" some, porque o preview gravou a versão
+      - O texto do plano não muda quando o preview termina; "edições não salvas" some e o rascunho é apagado, porque o preview gravou a versão
+      - Com a Saída em v2, o render do preview registra o perfil v2 no `render.json`
       - Um `bpm` fora da faixa desliga "Ouvir seção" (vindo da 5.2, R1-M6)
       - As opções salvas da Saída continuam iguais (MIDI ligado, stems desligado), e "Recalcular análise" ligado na Fonte não faz o preview refazer a análise (o log diz "Análise reaproveitada do cache em disco.")
     - Relatório: `relatorios/task-6.md`
-    - _Requirements: 7.6, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 10.1, 12.1_
+    - _Requirements: 7.6, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 10.1, 12.1, 17.11_
 
 - [ ] 7. Mixer de escuta e `MotorDeEscuta`
   - [ ] 7.1 Os stems do job
@@ -323,13 +363,13 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
 - [ ] 9. Limpeza de previews e de stems
   - [ ] 9.1 `LimpezaDePreviews`
     - Tipo: `Sources/RemixCore/Editor/LimpezaDePreviews.swift`. Teste: `Tests/RemixCoreTests/EditorLimpezaTests.swift`
-    - Saem os previews do registro e a pasta `stems/` dos renders completos antigos do registro; o Render de Referência (com os stems dele), os renders em uso e os que o editor não criou ficam
-    - _Requirements: 12.3, 12.4_
+    - Saem os previews do registro e a pasta `stems/` dos renders completos antigos do registro; o Render de Referência (com os stems dele), os renders em uso e os que o editor não criou ficam; `editor/rascunho.json` e `editor/renders-do-editor.json` nunca entram no plano da limpeza
+    - _Requirements: 12.3, 12.4, 17.13_
   - [ ] 9.2 Tela da limpeza
     - Item "Limpar previews deste projeto…" no menu Editor (pelo `@FocusedValue` da 4.6), com o diálogo de contagem e tamanho; `trashItem` das pastas, `repositorio.atualizar` para tirar as entradas dos previews e os `stems/*.wav` dos completos, `estudio.recarregar()`
     - Conferência à mão (pelo script, pastas de teste, Planejador ▸ Regras primeiro):
       - Depois de três previews e de dois "Renderizar com stems", a limpeza mostra 3 previews, 1 pasta `stems/` (a do render velho) e o tamanho; depois dela, as pastas estão no Lixo, o `projeto.json` não lista os previews e o histórico de versões continua igual
-      - O Render de Referência, com os stems, e o render da aba Player continuam
+      - O Render de Referência, com os stems, e o render da aba Player continuam; com edições não salvas, o rascunho continua
     - Relatório: `relatorios/task-9.md`
     - _Requirements: 12.2, 12.5, 15.2_
 
@@ -359,9 +399,10 @@ REMIX_AB_RAIZ=/Users/thiagosouza/remix-llm-ui/.build/tmp/editor/ab \
 ## Ordem e dependências
 
 ```text
-1 → (33.2 no main) → 2 → 3 (parada) → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11
+1 → 2 → 3 (parada) → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11
 ```
 
+- A 1.1 começa com um `true` pelo script, na trava de verdade.
 - A 4.1 mede o preview antes de qualquer tela de preview. A 6 só começa se a medida não pediu decisão, ou depois da decisão.
 - A 4.6 cria o menu Editor e o `@FocusedValue`, que a 6.3 e a 9.2 usam.
 - A 7.1 é o primeiro passo do mixer, e o `MotorDeEscuta` só entra na task 7.

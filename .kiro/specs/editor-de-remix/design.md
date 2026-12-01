@@ -34,6 +34,27 @@ A revisão da spec (R1, `/Users/thiagosouza/remix-llm-gemini/.kiro/reports/edito
 | R1-M17 | O fecho prova com `git diff main` que o motor, o schema, o `Package.swift` e os painéis de hoje ficaram iguais; tasks da outra spec pelo número; F5 com `ensure_ascii=False` | Req 15.3, 13; F5; `tasks.md` 11.2 |
 | R1-M18 | No corte 1, o transporte usa o `PlayerDoEstudio` de hoje; o `MotorDeEscuta` entra na task 7 | Req 7.10; Transporte; `tasks.md` 1, 2.4, 6.3 e 7 |
 
+## Respostas à R2
+
+A conferência R2 (`/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r2-conferencia-da-spec.md`) e a decisão do condutor (2026-12-01, 16:25) mudaram:
+
+| Código | O que mudou | Onde |
+|---|---|---|
+| R2-B1 | Depois da graça, o script tenta o `mkdir` de novo; se falhar outra vez, sai com 94 e o erro do `mkdir` no log. A primeira chamada de verdade da 1.1 é um `true` pelo script | `trava-build.sh`; `tasks.md`, tabela dos códigos e 1.1 |
+| R2-B2 | A outra linha é do condutor (caminho fixo e formato do `dono`). Se no primeiro cruzamento uma linha sair com 91 em vez de esperar, `question` | `tasks.md`, notas |
+| R2-I1 | O comando roda num grupo de processos próprio (`set -m`); o TERM vai ao grupo inteiro, e o que sobrar em 10 s leva KILL, antes de soltar a trava. Caso 9 novo no teste | `trava-build.sh`; `trava-build-teste.sh` |
+| R2-I2 | O agente guarda o PID do script (`$!`); sem arquivo de código e com o PID morto, trata como 91 | `tasks.md`, notas |
+| R2-I3 | A cópia de uso fica em `/Users/thiagosouza/.remix-llm-trava/trava-build.sh` (cópia, não link, com `chmod +x`); a de `.kiro/specs/editor-de-remix/` é a fonte no git; a spec só chama o caminho fixo; mudar o script é decisão do condutor | `tasks.md`; cabeçalho do `trava-build.sh` |
+| R2-I4 | O rascunho `editor/rascunho.json`: gravado a cada mudança com edições não salvas, apagado no salvar, oferecido ao abrir o projeto, depois de "Usar esta" e de "Importar"; a limpeza nunca o apaga; teste no RemixCore | Req 17.6 a 17.13, 12.4; `GuardaDasEdicoes`; `tasks.md` 4.5, 4.6 e 9.1 |
+| R2-I5 | Na olhada da task 3, o usuário abre o binário sem a trava; a mensagem diz para fechar o app no fim | `tasks.md` 3 e notas |
+| R2-M1 | O script só solta a trava se o `dono` ainda tem o PID dele; senão loga "a trava não é mais minha". Caso 12 novo | `trava-build.sh`; `trava-build-teste.sh` |
+| R2-M2 | O cabeçalho e a tabela dizem que o INT só vale em primeiro plano (em segundo plano o `sh` o herda ignorado) | `trava-build.sh`; `tasks.md` |
+| R2-M3 | Sem a pasta do `TRAVA_CODIGO`, o script sai com 92 antes de pegar a trava e de rodar o comando. Caso 13 novo | `trava-build.sh`; `trava-build-teste.sh` |
+| R2-M4 | "Salvar versão" grava pela chamada longa, com o `perfil` e as flags efetivas das opções do projeto; o preview copia o `perfil`, e o teste por `Mirror` registra isso | Req 17.2, 7.1; ponte; `OpcoesDoEditor`; `tasks.md` 4.6 e 6.1 |
+| R2-M5 | Rebase no `main` (`77e8094`); citações refeitas nos arquivos que andaram (`Pipeline.swift`, `FilaDeJobs.swift`, `RepositorioDeProjetos.swift`, `Projeto.swift`, `Estudio.swift`, `MotorNativo+Render.swift`, `PipelineTests.swift`) | os três documentos |
+| R2-M6 | Sai da maquete a menção a "projetos protegidos" | `maquete.html` |
+| Seção 4 | A nota "a task 2 só começa com a 33.2 no `main`" sai: a 33.2 já está no `main` (`8d67b26`). A task 1 começa com outro rebase, se o `main` andar | `tasks.md`, notas e 1 |
+
 ## Overview
 
 O editor troca o projeto aberto de duas colunas (`ProjetoView`) por uma área de trabalho no estilo da Adobe e acrescenta a timeline do arranjo, a grade de bateria, o inspector dos campos do plano e o mixer de escuta. O usuário clica, salva a versão quando quer, ouve a seção num preview e desfaz com ⌘Z. Nenhuma edição some sem aviso.
@@ -52,7 +73,7 @@ O que é novo:
 
 A maquete (`maquete.html`, nesta pasta) mostra a janela inteira com os dados de `exemplos/plano_funk.json`.
 
-Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `cbe2edf`. Tasks da outra spec são citadas pelo número.
+Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `77e8094` (rebase de 2026-12-01, 16:27, com a 33.1 a 33.4 da outra linha). Tasks da outra spec são citadas pelo número.
 
 ## Base conferida no código
 
@@ -73,21 +94,23 @@ Cada linha abaixo foi conferida no worktree `ui/editor-nivel-a` em 2026-12-01, e
 | F11 | Só entram os buses que soam: os instrumentais com `temSom`, depois `vocal` e `fx` | `renderizador.cpp:520-542, 574-575` |
 | F12 | `lufs_por_bus` vem por seção, com `null` só para trecho menor que 0,5 s ou sem medida; um bus quase mudo pode vir com -52 a -58 LUFS (R1-M2) | `Sources/RemixMotor/metricas/v2/render.cpp:634-638` |
 | F13 | O bus `fx` recebe `impacto`, `sirene` e `riser`; os filtros varrem só a soma `musica`; a pausa silencia tudo | `Sources/RemixMotor/render/mix.cpp:236-275` |
-| F14 | Os stems só saem com `exportarStems`, em 24 bits, em `renders/<job>/stems/<bus>.wav`; o padrão é desligado e há testes que fixam isso | `Sources/RemixCore/State/Pipeline.swift:234, 283-288`; `Sources/RemixCore/State/FilaDeJobs.swift:40-41`; `Tests/RemixCoreTests/FilaDeJobsTests.swift:135`; `Tests/RemixCoreTests/PersistenciaTests.swift:155` |
+| F14 | Os stems só saem com `exportarStems`, em 24 bits, em `renders/<job>/stems/<bus>.wav`; o padrão é desligado e há testes que fixam isso | `Sources/RemixCore/State/Pipeline.swift:238, 293-298`; `Sources/RemixCore/State/FilaDeJobs.swift:40-41`; `Tests/RemixCoreTests/FilaDeJobsTests.swift:135`; `Tests/RemixCoreTests/PersistenciaTests.swift:155` |
 | F15 | O master acrescenta passa-alta de 28 Hz, compressor, ganho para o alvo, limiter, compensação de até 4 dB e corte em 0,99; o alvo é -8 LUFS no funk e -10 nos outros | `Sources/RemixMotor/render/master.cpp:35, 43-44, 62-77`; `renderizador.cpp:567` |
-| F16 | `renderizar` com `planoManual` valida, grava uma versão `edicao` e ela vira a atual; a versão é gravada antes do render, então um preview cancelado já gravou a dele | `Pipeline.swift:168-171, 194-205, 234`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:198-231` |
-| F17 | Cada render que termina cria `renders/<job>/` e entra em `projeto.renders` com `secoes` igual ao filtro | `Pipeline.swift:272-301` |
-| F18 | O preview parcial aceita índice a partir de 1 ou nome e conserva bpm, kit, tom e swing | `Sources/RemixCore/Models/Plano+Filtro.swift:9-27`; `Pipeline.swift:216-224` |
-| F19 | O preparo do A/B chama de "render completo" o v1 com `secoes` vazio e `remix.wav` no disco; o editor usa `secoes` vazio e `remix.wav` no disco, de qualquer perfil | `Pipeline.swift:353-358` |
-| F20 | A fila roda um job por vez, na ordem; cancelar um job na fila o marca cancelado; o que roda tem a `Task` cancelada; `atual` é público | `FilaDeJobs.swift:151-192` |
+| F16 | `renderizar` com `planoManual` valida, grava uma versão `edicao` e ela vira a atual; a versão é gravada antes do render, então um preview cancelado já gravou a dele | `Pipeline.swift:171-174, 197-209, 238`; `Sources/RemixCore/Persistencia/RepositorioDeProjetos.swift:201-238` |
+| F17 | Cada render que termina cria `renders/<job>/` e entra em `projeto.renders` com `secoes` igual ao filtro | `Pipeline.swift:282-312` |
+| F18 | O preview parcial aceita índice a partir de 1 ou nome e conserva bpm, kit, tom e swing | `Sources/RemixCore/Models/Plano+Filtro.swift:9-27`; `Pipeline.swift:220-228` |
+| F19 | O preparo do A/B chama de "render completo" o v1 com `secoes` vazio e `remix.wav` no disco; o editor usa `secoes` vazio e `remix.wav` no disco, de qualquer perfil | `Pipeline.swift:361-368` |
+| F20 | A fila roda um job por vez, na ordem; cancelar um job na fila o marca cancelado; o que roda tem a `Task` cancelada; `atual` é público | `FilaDeJobs.swift:153-194` |
 | F21 | No `EstudioStore`, `enfileirar`, `concluir`, `carregarRender`, `precisaDosPesos` e `pastaDoRender` são `private`; `fila`, `repositorio`, `caches`, `opcoes`, `player`, `ocupado`, `executar` e `recarregar` não são | `EstudioStore.swift:11-24, 70, 75, 239, 258, 264, 292, 335, 453` |
-| F22 | O `concluir` do estúdio troca o texto do plano pelo plano do job e abre o render do job; ao abrir o projeto, abre `renders.last`, que pode ser um preview; o "Renderizar" da barra usa a versão salva, e não o texto | `EstudioStore.swift:239-248, 300, 306, 327`; `Pipeline.swift:172` |
-| F23 | O repositório é um `actor` e tem `salvarVersaoDoPlano(_:origem:em:)`; a versão salva vira a atual | `RepositorioDeProjetos.swift:27, 34, 231` |
+| F22 | O `concluir` do estúdio troca o texto do plano pelo plano do job e abre o render do job; ao abrir o projeto, abre `renders.last`, que pode ser um preview; o "Renderizar" da barra usa a versão salva, e não o texto | `EstudioStore.swift:239-248, 300, 306, 327`; `Pipeline.swift:175` |
+| F23 | O repositório é um `actor`; a versão salva vira a atual; a chamada curta `salvarVersaoDoPlano(_:origem:em:)` grava perfil v1 sem flags, e a longa recebe `perfil` e `flagsEfetivas` | `RepositorioDeProjetos.swift:28-31, 37, 201-238` |
 | F24 | O player de hoje são dois `AVAudioPlayer`; o `PlayerView` lê a posição a cada 0,1 s | `Sources/RemixCore/Audio/Player.swift:34-75`; `Views/Player/PlayerView.swift:54` |
 | F25 | `REMIX_ESTUDIO_RAIZ` aponta projetos e caches para outra pasta; `REMIX_AB_RAIZ` aponta as sessões A/B | `EstudioStore.swift:51-56`; `Sources/RemixStudio/Store/AppStore.swift:15-17` |
 | F26 | Atalhos de hoje: ⌘O, ⌘R, ⇧⌘R, ⌘. e ⇧⌘B; a janela do A/B usa letras sem modificador e ⌘↩ nela mesma; os botões da barra só se desligam com job do estúdio | `Views/Shell/Comandos.swift:12-18, 51-63`; `RemixStudioApp.swift:58`; `Views/AB/ABEnsaioView.swift:63, 143` |
 | F27 | O app não tem alvo de teste; a lógica das telas mora no RemixCore | `Package.swift:60-69`; `Estudio.swift:3` |
-| F28 | "Recalcular análise" faz o job refazer a análise inteira e gravar o cache; projeto novo começa no planejador Automático | `Pipeline.swift:143-149`; `FilaDeJobs.swift:30` |
+| F28 | "Recalcular análise" faz o job refazer a análise inteira e gravar o cache; projeto novo começa no planejador Automático | `Pipeline.swift:146-151`; `FilaDeJobs.swift:30` |
+| F29 | Desde a 33.2, `OpcoesDoJob` tem `perfil` (v1 por padrão), e o pipeline grava a versão com o `perfil` e as flags efetivas calculadas pelo catálogo do motor | `FilaDeJobs.swift:57`; `Pipeline.swift:124, 205-208` |
+| F30 | Trocam o texto sem job: fechar o projeto (`fechar` zera o texto), "Importar plano JSON…" e "Usar esta" | `EstudioStore.swift:92-102, 384-403` |
 
 ## Decisões aplicadas
 
@@ -143,8 +166,12 @@ RemixStudio (app, conferido à mão)                     RemixCore (puro, com te
 extension EstudioStore {
     /// Job do editor: o `renderizar` de hoje com o plano do editor, sem mudar `opcoes` nem o projeto.json.
     func enfileirarDoEditor(_ opcoesDoJob: OpcoesDoJob) -> Result<Job.ID, ErroDoEditor>
-    /// "Salvar versão": valida o texto e grava uma versão `.edicao`, que vira a atual (R1-B1).
+    /// "Salvar versão": valida o texto e grava uma versão `.edicao` com o perfil do projeto, que vira a atual (R1-B1, R2-M4).
     func salvarVersaoDoEditor() async -> Result<Int, ErroDoEditor>
+    /// O rascunho `editor/rascunho.json` do projeto aberto: ler, gravar (atômico) e apagar (R2-I4).
+    func rascunhoDoProjeto() -> RascunhoDoEditor?
+    func gravarRascunho(_ rascunho: RascunhoDoEditor) throws
+    func apagarRascunho()
     /// A Forma Canônica da versão atual, para "edições não salvas".
     func textoDaVersaoAtual() async -> String?
     /// A pasta de um render do projeto aberto, pelo `resolverCaminho` do repositório.
@@ -155,7 +182,8 @@ extension EstudioStore {
 ```
 
 - `enfileirarDoEditor` recebe as opções montadas por `OpcoesDoEditor` (RemixCore, com teste) e põe `separacao = PadroesDaSeparacao.opcoes()`, que mora no app (`EstudioStore.swift:540`), como o `enfileirar` de hoje (`EstudioStore.swift:270`). Depois chama `fila.enfileirar(.renderizar, projeto:, opcoes:)`. Ela não chama `salvarOpcoes`, então o `projeto.json` guarda as opções do usuário, e não as do job. Ela recusa com `ErroDoEditor` quando os stems não estão prontos, para um clique de preview nunca começar uma separação.
-- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:384-393`), com outra origem: `EditorDoPlano.verificar` com a análise e os stems, e então `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, em: id)` e `recarregar()`. Sem análise, ela recusa com "Analise a música (Só analisar)".
+- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:384-393`), com outra origem e o perfil: `EditorDoPlano.verificar` com a análise e os stems, e então a chamada longa `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, planejador: "edicao", transporte: nil, modelo: nil, skills: [], perfil: opcoes.perfil.nome, flagsEfetivas: flags, em: id)`, com `flags` calculadas como o pipeline faz (`Pipeline.swift:124`), e `recarregar()`. A chamada curta gravaria v1 (F23). Sem análise, ela recusa com "Analise a música (Só analisar)". Depois de gravar, apaga o rascunho.
+- `rascunhoDoProjeto`, `gravarRascunho` e `apagarRascunho` usam `pastaDoProjeto` (`EstudioStore.swift:71`) e o `RascunhoDoEditor` do RemixCore, que lê e grava o arquivo.
 - `stemsProntosParaPreview` refaz a conta de `precisaDosPesos` (`EstudioStore.swift:258-262`), que é `private`: com `opcoes.separador == .stemsProntos`, os stems do projeto; senão, `caches.buscarStems(chave:pastaDoProjeto:)` diferente de `nil`.
 
 ## Layout
@@ -342,35 +370,58 @@ Ligação com o `UndoManager` da janela (`@Environment(\.undoManager)`):
 
 ### `GuardaDasEdicoes` (RemixCore)
 
-Nenhuma edição some sem aviso (R1-B1). O tipo guarda a Cópia das Edições durante um job do estúdio e diz quando oferecer "Restaurar edições".
+Nenhuma edição some sem aviso (R1-B1, R2-I4). A Cópia das Edições mora num arquivo do projeto, `editor/rascunho.json`, e não só na memória: assim ela sobrevive a um job, a "Usar esta", a "Importar", à troca de projeto (que zera o texto, F30) e ao fim do app. O tipo diz, para cada evento, se o editor grava, apaga ou oferece o rascunho; a ponte faz o disco.
 
 ```swift
+public struct RascunhoDoEditor: Codable, Sendable, Equatable {
+    public static let arquivo = "editor/rascunho.json"                      // relativo à pasta do projeto
+    public let texto: String                                                // o Texto do Plano cru, mesmo com JSON quebrado
+    public let versaoAtual: Int?                                            // a versão sobre a qual as edições foram feitas
+    public let gravadoEm: Date
+    public static func ler(pastaDoProjeto: URL) -> RascunhoDoEditor?        // ausente ou ilegível: nil
+    public func gravar(pastaDoProjeto: URL) throws                          // gravação atômica
+    public static func apagar(pastaDoProjeto: URL)
+}
+
 public struct GuardaDasEdicoes: Sendable, Equatable {
-    public private(set) var copia: String?
-    public private(set) var jobDoEstudioRodando = false
-    /// Edições não salvas: as Formas Canônicas do texto e da versão atual diferem (sem versão atual, todo texto não vazio conta).
+    public enum Origem: Sendable { case editor, fora }                      // editor: grade, inspector, desfazer, restaurar, preview do editor
+    public enum Acao: Sendable, Equatable { case gravar(String), apagar, oferecer }
+    public private(set) var rascunho: String?                               // espelho do arquivo
+    public private(set) var oferecendo = false
+    /// Edições não salvas: as Formas Canônicas do texto e da versão atual diferem (texto que não abre conta como não salvo).
     public static func temEdicoesNaoSalvas(formaDoTexto: String?, formaDaVersaoAtual: String?) -> Bool
-    public mutating func jobDoEstudioComecou(texto: String, naoSalvas: Bool)   // com edições não salvas, guarda a cópia
-    public mutating func textoMudouDuranteOJob(_ texto: String)                // a digitação no JSON durante o job atualiza a cópia
-    public mutating func jobDoEstudioTerminou()
-    /// "Restaurar edições" aparece quando há cópia e o texto atual difere dela.
-    public func oferecerRestauro(textoAtual: String) -> Bool
-    public mutating func restaurar() -> String?                                // devolve a cópia e a apaga
-    public mutating func descartar()
-    /// Antes de uma edição do editor: uma cópia que não está sendo oferecida é velha e sai.
-    public mutating func editorVaiEditar(textoAtual: String)
+    public init(rascunhoNoDisco: String?)
+    public mutating func projetoAbriu(texto: String) -> [Acao]              // rascunho diferente: oferecer; igual: apagar
+    public mutating func textoMudou(_ texto: String, naoSalvas: Bool, origem: Origem) -> [Acao]
+    public mutating func salvou() -> [Acao]                                 // apagar
+    public mutating func restaurar() -> String?                             // devolve o rascunho para virar o texto (passo do desfazer)
+    public mutating func descartar() -> [Acao]                              // apagar
 }
 ```
 
+As regras de `textoMudou`, nesta ordem:
+
+| Situação | Ação |
+|---|---|
+| Uma oferta está aberta | nada: o rascunho fica como está até "Restaurar" ou "Descartar" |
+| Há edições não salvas | `gravar(texto)`, venha a mudança do editor ou de fora (a digitação no JSON também) |
+| Sem edições não salvas, mudança do editor | `apagar` (desfazer tudo, um preview que gravou a versão) |
+| Sem edições não salvas, mudança de fora, rascunho diferente do texto | `oferecer` (o fim de um job, "Usar esta", "Importar") |
+| Sem edições não salvas, mudança de fora, sem rascunho ou igual | nada |
+
 Como o editor usa:
 
-- `estudio.ocupado` passando a verdadeiro chama `jobDoEstudioComecou`; passando a falso, `jobDoEstudioTerminou`. Enquanto `ocupado`, a grade e o inspector ficam só para leitura, com "o estúdio está rodando um job".
-- O `concluir` do estúdio troca o texto pouco depois de `ocupado` virar falso (F22). Por isso a oferta depende só de "há cópia e o texto difere dela", e não do momento da troca.
-- Um job que não traz plano (Só analisar) deixa o texto igual à cópia: não há oferta, e a cópia sai na próxima edição do editor.
-- "Restaurar edições" põe o texto da cópia de volta como um passo da `HistoricoDoEditor`, então ⌘Z desfaz o restauro.
+- O `EditorDoRemix` observa `estudio.textoDoPlano`. Ele sabe quais mudanças são dele (`origem: .editor`); as outras são `.fora`.
+- Ao abrir o projeto, a ponte lê o arquivo e o editor chama `projetoAbriu`. A "Música de teste" e um projeto novo começam sem rascunho.
+- Enquanto `estudio.ocupado`, a grade e o inspector ficam só para leitura, com "o estúdio está rodando um job". A digitação no JSON durante o job grava o rascunho, como fora do job.
+- O `concluir` do estúdio troca o texto pelo plano do job, que é a Versão Atual (F22): sem edições não salvas, mudança de fora, rascunho diferente, então `oferecer`. Um job sem plano (Só analisar) não troca o texto, e nada acontece.
+- "Usar esta" e "Importar" trocam o texto e a versão atual (F30), e caem na mesma regra.
+- "Restaurar edições" põe o rascunho de volta como um passo da `HistoricoDoEditor`, então ⌘Z desfaz o restauro. O texto volta a ter edições não salvas, e o rascunho é gravado de novo.
+- O rascunho guarda o texto cru, mesmo com JSON quebrado, para nunca perder uma digitação pela metade.
+- A limpeza de previews nunca apaga o rascunho (Req 17.13).
 - Com isso, ⇧⌘R com edições não salvas renderiza a versão atual (F22), e as edições voltam com um clique.
 
-Os arquivos dos donos bastam: a ponte (`salvarVersaoDoEditor`, `textoDaVersaoAtual`), o `ComandosDoEditor` (⌘S, Restaurar, Descartar) e o `EditorDoRemix`. Avisar antes do ⇧⌘R mudaria `Comandos.swift:61`, que é da outra linha; a cópia cobre o caso, e isso fica fora do nível A. Se a conferência da 4.6 mostrar que falta outro arquivo, a task diz a linha e o motivo e para com `question`.
+Os arquivos dos donos bastam: a ponte (`salvarVersaoDoEditor`, `textoDaVersaoAtual`, `rascunhoDoProjeto`, `gravarRascunho`, `apagarRascunho`), o `ComandosDoEditor` (⌘S, Restaurar, Descartar) e o `EditorDoRemix`. Avisar antes do ⇧⌘R mudaria `Comandos.swift:61`, que é da outra linha; a cópia cobre o caso, e isso fica fora do nível A. Se a conferência da 4.6 mostrar que falta outro arquivo, a task diz a linha e o motivo e para com `question`.
 
 ### `LayoutDaTimeline` e `RelogioDoArranjo` (RemixCore)
 
@@ -463,7 +514,7 @@ public enum OpcoesDoEditor {
 }
 ```
 
-As duas funções copiam as opções do projeto e trocam: `planoManual`, `secoes`, `exportarStems = true`, `exportarMIDI = false`, `recalcularAnalise = false` (F28: senão cada preview refaz a análise), `revisar = false`, `separarDeNovo = false`, `permitirDownloadDosPesos = false`, `versaoDoPlano = nil` e `pedidoAB = nil` (R1-I4).
+As duas funções copiam as opções do projeto e trocam: `planoManual`, `secoes`, `exportarStems = true`, `exportarMIDI = false`, `recalcularAnalise = false` (F28: senão cada preview refaz a análise), `revisar = false`, `separarDeNovo = false`, `permitirDownloadDosPesos = false`, `versaoDoPlano = nil` e `pedidoAB = nil` (R1-I4). O `perfil` é copiado (F29), para o preview soar como o render do projeto (R2-M4); em `decisoes`, `perfil` é `.copiar`.
 
 O teste por `Mirror(reflecting: OpcoesDoJob())` lista os campos e compara com `decisoes`. Um campo novo (a 33.2 e a 33.7 vão pôr perfil, flags e `verificar`) reprova com: "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste".
 
@@ -475,7 +526,7 @@ public struct MapaDoPreview: Sendable, Equatable {
 }
 ```
 
-O preview começa em 0 s (I6). O mapa usa o primeiro marco do `render.json` do preview (`MarcoDoRemix.lista`, `Estudio.swift:111-120`) e o começo da seção no arranjo para pôr a cabeça de leitura no bloco certo.
+O preview começa em 0 s (I6). O mapa usa o primeiro marco do `render.json` do preview (`MarcoDoRemix.lista`, `Estudio.swift:113-122`) e o começo da seção no arranjo para pôr a cabeça de leitura no bloco certo.
 
 ### Transporte, em dois cortes
 
@@ -554,7 +605,7 @@ public enum LimpezaDePreviews {
 - `emUso` tem o render que toca e o `renderAtual` do estúdio; `referencia` é o `job` do Render de Referência, que nunca perde nada.
 - O diálogo mostra quantos previews, quantas pastas `stems/` e o tamanho somado no disco, e só age com a confirmação.
 - A ponte move para o Lixo (`FileManager.trashItem`), para um engano ter volta, e atualiza `projeto.renders` com `repositorio.atualizar`: tira as entradas dos previews e tira `stems/*.wav` de `arquivos` dos completos. As versões do plano ficam.
-- A limpeza nunca abre o Armazém A/B.
+- A limpeza nunca abre o Armazém A/B e nunca apaga `editor/rascunho.json` nem o `editor/renders-do-editor.json`.
 
 ### `AtalhosDoEditor` (RemixCore)
 
@@ -591,18 +642,22 @@ Com o Acesso Total pelo Teclado ligado, o espaço num botão comum (barra, inspe
 **Clique num passo.**
 
 1. `GradeDePassosView` chama `editor.clicar(.kick, passo: 4)`. Com `estudio.ocupado`, a grade está só para leitura e nada acontece.
-2. O editor chama `guarda.editorVaiEditar`, calcula `GradeDePassos.clicar(padrão, passo: 4)` e `EdicaoDoPlano.trocar(.padrao(.kick), daSecao: i, por: .texto(novo), em: texto)`.
-3. O editor grava `estudio.textoDoPlano`, registra o passo na `HistoricoDoEditor` e no `UndoManager`, e refaz o `DocumentoDoPlano`.
+2. O editor calcula `GradeDePassos.clicar(padrão, passo: 4)` e `EdicaoDoPlano.trocar(.padrao(.kick), daSecao: i, por: .texto(novo), em: texto)`.
+3. O editor grava `estudio.textoDoPlano`, registra o passo na `HistoricoDoEditor` e no `UndoManager`, refaz o `DocumentoDoPlano` e chama `guarda.textoMudou(…, origem: .editor)`, que grava o rascunho.
 4. A timeline, a grade, o inspector e o `PlanoView` redesenham; a barra de status mostra "edições não salvas". Nenhum job, nenhum disco.
 
-**Salvar versão.** ⌘S, o menu Editor ou o botão da barra de status → `estudio.salvarVersaoDoEditor()` → `EditorDoPlano.verificar` → `salvarVersaoDoPlano(…, origem: .edicao, em:)` → `recarregar()` → o editor relê a Forma Canônica da Versão Atual, e "edições não salvas" some. Reprovado: os erros no inspector e na barra, nada gravado.
+**Salvar versão.** ⌘S, o menu Editor ou o botão da barra de status → `estudio.salvarVersaoDoEditor()` → `EditorDoPlano.verificar` → a chamada longa de `salvarVersaoDoPlano(…, origem: .edicao, …, perfil:, flagsEfetivas:, em:)` → `recarregar()` → `guarda.salvou()` apaga o rascunho → o editor relê a Forma Canônica da Versão Atual, e "edições não salvas" some. Reprovado: os erros no inspector e na barra, nada gravado.
+
+**Edições não salvas e o rascunho.** Cada mudança do texto com edições não salvas grava `editor/rascunho.json` (gravação atômica, pela ponte).
 
 **Job do estúdio com edições não salvas.**
 
-1. "Gerar remix completo", "Só planejar" ou "Renderizar" da barra. `estudio.ocupado` vira verdadeiro: `guarda.jobDoEstudioComecou(texto:naoSalvas: true)`; a grade e o inspector ficam só para leitura.
-2. O job termina; o `concluir` troca o texto pelo plano do job (F22).
-3. O texto difere da cópia: a barra de status e o menu Editor oferecem "Restaurar edições" e "Descartar".
-4. Restaurar põe a cópia de volta como passo do desfazer; as edições continuam não salvas até "Salvar versão".
+1. "Gerar remix completo", "Só planejar" ou "Renderizar" da barra. `estudio.ocupado` vira verdadeiro; a grade e o inspector ficam só para leitura. O rascunho já está no disco.
+2. O job termina; o `concluir` troca o texto pelo plano do job (F22). `guarda.textoMudou(…, naoSalvas: false, origem: .fora)` devolve `oferecer`.
+3. A barra de status e o menu Editor oferecem "Restaurar edições" e "Descartar".
+4. Restaurar põe o rascunho de volta como passo do desfazer; as edições continuam não salvas até "Salvar versão".
+
+**"Usar esta", "Importar" e abrir o projeto.** "Usar esta" e "Importar plano JSON…" trocam o texto por fora (F30), e a mesma regra oferece o rascunho. Ao abrir o projeto, inclusive depois de trocar de projeto ou de reabrir o app, `guarda.projetoAbriu(texto:)` oferece o rascunho se ele difere do texto, e o apaga se é igual.
 
 **Ouvir seção.**
 
@@ -689,7 +744,8 @@ Uma linha por linha do inventário de `.kiro/specs/app-nativo-macos/design.md:13
 | Sem análise | Grade funciona; `fonte` e limites de `bpm` só para leitura; "Ouvir seção" e "Salvar versão" pedem "Só analisar" |
 | Sem stems no cache | "Ouvir seção" pede "Só analisar"; nada de separação por clique |
 | Job do estúdio rodando | Grade e inspector só para leitura, com o motivo; a Cópia das Edições guarda o que não foi salvo |
-| Job do estúdio trocou o texto | "Restaurar edições" e "Descartar" na barra de status e no menu Editor |
+| Job do estúdio, "Usar esta" ou "Importar" trocou o texto com edições não salvas | "Restaurar edições" e "Descartar" na barra de status e no menu Editor, pelo rascunho |
+| O app fecha, ou o usuário troca de projeto, com edições não salvas | O rascunho fica no disco; ao reabrir o projeto, o editor oferece "Restaurar edições" |
 | Preview falha | Mensagem na barra de status e no log; o pendente, se houver, segue |
 | Preview cancelado | O log diz que a versão daquele pedido já foi gravada (F16) |
 | Cancelamento demora (o motor pode levar segundos sob carga, `.kiro/reports/fase4-relatorio.md:115-119`) | A barra mostra "cancelando…"; o pendente espera |
@@ -711,9 +767,9 @@ Lógica (TDD, Swift Testing, em `Tests/RemixCoreTests/`):
 | `EditorEdicaoTests.swift` | Propriedade: para cada plano de `exemplos/` (mais um com `formato`, `grave` e `breque`) e cada edição, a Forma Canônica só muda no campo; números `1.0` e inteiros; chave nova no fim; nada fora do formato |
 | `EditorGradeTests.swift` | Ciclo, linha desligada, 16/32, tudo `.` vira `""`, colunas e `repete` |
 | `EditorHistoricoTests.swift` | Desfazer e refazer, texto mudado por fora esvazia, limite de 200 |
-| `EditorGuardaTests.swift` | Edições não salvas pela Forma Canônica; cópia no começo do job; digitação durante o job; oferta só com texto diferente da cópia; job sem plano não oferece; restaurar e descartar; cópia velha sai na edição |
+| `EditorGuardaTests.swift` | Edições não salvas pela Forma Canônica; a tabela de `textoMudou` (gravar com edições não salvas, de qualquer origem; apagar quando o editor volta à versão atual; oferecer quando a troca vem de fora e o rascunho difere; nada com oferta aberta); `projetoAbriu` oferece ou apaga; `salvou` e `descartar` apagam; `restaurar`; e o `RascunhoDoEditor` numa pasta de teste: ler, gravar atômico, apagar, texto com JSON quebrado, arquivo ilegível dá `nil` (R2-I4) |
 | `EditorInspectorTests.swift` | Propriedade com `validarPlano`: borda passa, logo fora reprova; efeitos no fim e fora; motivos de só leitura |
-| `EditorPreviewTests.swift` | `ControleDoPreview` (último vence, um pendente, nunca cancela o completo com stems), `MapaDoPreview` e `OpcoesDoEditor`: stems ligado; MIDI, `recalcularAnalise` e `revisar` desligados; o resto copiado; o `Mirror` de `OpcoesDoJob` contra `decisoes`; os padrões de `OpcoesDoJob()` intactos |
+| `EditorPreviewTests.swift` | `ControleDoPreview` (último vence, um pendente, nunca cancela o completo com stems), `MapaDoPreview` e `OpcoesDoEditor`: stems ligado; MIDI, `recalcularAnalise` e `revisar` desligados; o `perfil` e o resto copiados (um projeto em v2 dá um preview em v2); o `Mirror` de `OpcoesDoJob` contra `decisoes`; os padrões de `OpcoesDoJob()` intactos |
 | `EditorRegistroTests.swift` | `RegistroDePreviews`: ler, gravar atômico, arquivo ausente ou ilegível dá vazio |
 | `EditorMedicaoDoPreviewTests.swift` | Com `REMIX_MEDIR=1`: o tempo do preview de uma seção, com stems e sem MIDI, na música de teste (P3) |
 | `EditorStemsDoJobTests.swift` | Um job com stems grava `stems/<bus>.wav` para cada bus de `nomesDosBuses`, em 24 bits, com o tamanho do `remix.wav` (M4) |
@@ -722,7 +778,7 @@ Lógica (TDD, Swift Testing, em `Tests/RemixCoreTests/`):
 | `EditorAtalhosTests.swift` | A tabela de atalhos por foco, com espaço e Return no passo da grade |
 | `EditorLimpezaTests.swift` | Só previews do registro saem; `stems/` de completos antigos do editor sai; referência, em uso e não registrados ficam |
 
-Telas: cada task traz uma lista de conferência à mão, num projeto novo da "Música de teste", com o planejador em Regras e as pastas de teste (`REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ`, F25), pelo `trava-build.sh`.
+Telas: cada task traz uma lista de conferência à mão, num projeto novo da "Música de teste", com o planejador em Regras e as pastas de teste (`REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ`, F25), pelo script de uso `/Users/thiagosouza/.remix-llm-trava/trava-build.sh`. A exceção é a olhada do usuário na task 3, sem a trava (R2-I5).
 
 Não rodam no worktree sem preparo: as suítes de referências locais (só com `REMIX_REFERENCIAS_LOCAIS`), as lentas (`REMIX_TESTES_LENTOS=1`) e as de medição (`REMIX_MEDIR=1`). Cada relatório diz quais não rodaram.
 
@@ -738,8 +794,11 @@ Não rodam no worktree sem preparo: as suítes de referências locais (só com `
 | O mixer não soa como o remix (B1 da R0) | Nome "antes do master", lista do que falta, aviso nos filtros e o botão Master |
 | O limiter do sistema deixa passar pico (R1-M13) | Teste com tolerância; plano B de folga fixa de -9 dB |
 | Disco: cerca de 65 MB por preview de 16 compassos com 7 buses (M3, estimativa) e cerca de 450 MB de stems por render completo de 4 min | Limpeza de previews e dos `stems/` de completos antigos, com o tamanho |
-| As tasks 33.2, 33.5, 33.7 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2 chega ao `main` antes das telas |
-| A trava fica presa se o processo morrer com SIGKILL (R1-B2) | O `trava-build.sh` nunca apaga trava alheia: sai com 91, e o agente pergunta ao condutor |
+| As tasks 33.2, 33.5, 33.7 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2 já está no `main` (`8d67b26`), e o rebase de 16:27 a trouxe |
+| A trava fica presa se o processo morrer com SIGKILL (R1-B2, R2-I2) | O script nunca apaga trava alheia: a próxima chamada sai com 91; o agente guarda o PID do script e trata "sem código e PID morto" como 91; ele pergunta ao condutor |
+| O `mkdir` da trava de verdade, em `/Users/thiagosouza`, pode ser negado no sandbox de uma chat (R2-B1) | O script sai com 94 e o erro do `mkdir`; a primeira chamada da 1.1 é um `true` pelo script |
+| A outra linha pega a pasta da trava sem o script e sem `pid:` no dono (R2-B2) | O condutor passa à outra linha o caminho fixo e o formato do dono; se no primeiro cruzamento uma linha sair com 91 em vez de esperar, `question` |
+| O rascunho é gravado a cada mudança do texto, até a cada tecla no JSON (R2-I4) | Gravação atômica de um arquivo pequeno (o plano tem cerca de 10 KB); o teste confere ler, gravar e apagar |
 | O espaço e as setas podem ir para o lugar errado com outro painel em foco | `AtalhosDoEditor` mais a conferência à mão em cada painel de hoje |
 | `toolbarBackground` na janela do macOS 27 não foi conferido | A 2.5 confere antes da parada; a captura da task 3 mostra o que saiu |
 | Duas janelas do app mostram o mesmo projeto, cada uma com a sua pilha | Caso não suportado no nível A; a conferência usa uma janela |
@@ -752,7 +811,7 @@ Pergunta para o usuário na aprovação: se ⌘↩ serve para "Ouvir seção". O
 |---|---|---|
 | R0 B3 | Preview sem versão e sem MIDI, mudando `Pipeline.swift` numa task da outra linha | O preview grava versão, como hoje; MIDI desligado e stems ligados só nos jobs do editor; `Pipeline.swift` não muda (E6) |
 | R0 M8 | Painel de propriedades só para leitura; a grade é a única edição | O inspector edita os campos do formato (E4, R1-M16) |
-| R0 B2 | Trava em `/Users/thiagosouza/remix-llm/.build/tmp/compilando.trava` | Trava em `/Users/thiagosouza/.remix-llm-compilando`, pelo `trava-build.sh` (R1-B2) |
+| R0 B2 | Trava em `/Users/thiagosouza/remix-llm/.build/tmp/compilando.trava` | Trava em `/Users/thiagosouza/.remix-llm-compilando`, pelo script de uso `/Users/thiagosouza/.remix-llm-trava/trava-build.sh` (R1-B2, R2-I3) |
 | R0 I8 | O integrador atualiza o `design.md` da outra spec | Igual, e a tabela de inventário fica aqui (E11) |
 | R1-B1 5 | Perguntar ao usuário se o editor salva sozinho | Não se pergunta: salvar é explícito (decisão do condutor) |
 | R1-I3 | Perguntar ao usuário sobre a trava nos dois projetos | Não se pergunta: sai do produto e fica nas notas dos agentes (decisão do condutor) |

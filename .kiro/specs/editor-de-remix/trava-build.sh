@@ -1,29 +1,37 @@
 #!/bin/sh
-# trava-build.sh: um build, teste ou app por vez nas duas linhas do remix-llm (R1-B2 da revisão da spec do editor).
+# trava-build.sh: um build, teste ou app por vez nas duas linhas do remix-llm (R1-B2 e R2 da revisão da spec do editor).
 #
-# Uso, sempre em segundo plano, esperando o arquivo do código de saída:
+# A cópia de uso fica fora dos worktrees, em /Users/thiagosouza/.remix-llm-trava/trava-build.sh. Esta, em
+# .kiro/specs/editor-de-remix/, é a fonte no git. Mudar o script é decisão do condutor.
+#
+# Uso, sempre em segundo plano, guardando o PID ($!) e esperando o arquivo do código de saída:
 #
 #   TRAVA_CHAT=<id da chat> TRAVA_CODIGO=<arquivo do código> \
-#     nohup /Users/thiagosouza/remix-llm-ui/.kiro/specs/editor-de-remix/trava-build.sh <comando> [args...] > <log> 2>&1 &
+#     nohup /Users/thiagosouza/.remix-llm-trava/trava-build.sh <comando> [args...] > <log> 2>&1 &
 #
 # Variáveis:
 #   TRAVA_DIR       pasta da trava (padrão /Users/thiagosouza/.remix-llm-compilando)
 #   TRAVA_CHAT      quem pega a trava (obrigatório)
-#   TRAVA_CODIGO    arquivo do código de saída (obrigatório); ele só aparece depois de a trava ser solta
+#   TRAVA_CODIGO    arquivo do código de saída (obrigatório; a pasta dele tem de existir); ele só aparece depois de a trava ser solta
 #   TRAVA_PASSO_S   espera entre tentativas, em segundos (padrão 120)
 #   TRAVA_LIMITE_S  espera máxima pela trava, em segundos (padrão 3600)
-#   TRAVA_GRACA_S   espera antes de ler de novo um dono sem PID, em segundos (padrão 5)
+#   TRAVA_GRACA_S   espera antes de tentar de novo um mkdir que falhou ou de ler de novo um dono sem PID (padrão 5)
+#
+# O dono da trava é o arquivo <TRAVA_DIR>/dono, com as linhas "chat: ...", "pid: <PID de quem segura a trava>", "hora: ..." e "comando: ...".
 #
 # Códigos de saída, também gravados em TRAVA_CODIGO:
 #   o do comando  o comando rodou com a trava, e a trava foi solta
-#   130 e 143     o script recebeu INT ou TERM: parou o comando e soltou a trava
+#   143           o script recebeu TERM: parou o grupo de processos do comando e soltou a trava
+#   130           o script recebeu INT; só em primeiro plano, porque em segundo plano o sh herda o INT ignorado (regra do POSIX)
 #   90            a trava ficou ocupada além de TRAVA_LIMITE_S: o agente reporta blocked
 #   91            a trava tem dono sem PID ou com PID morto: nada é apagado; o agente reporta question
-#   92            uso errado: falta TRAVA_CHAT, TRAVA_CODIGO ou o comando
+#   92            uso errado: falta TRAVA_CHAT, TRAVA_CODIGO ou o comando, ou a pasta de TRAVA_CODIGO não existe
 #   93            pegou a trava, mas não gravou o dono; a trava foi solta
+#   94            não consegue criar a trava (permissão, pasta-mãe que falta ou arquivo no lugar); o erro do mkdir vai no log
 #
-# O script nunca apaga uma trava que não pegou. Um SIGKILL não roda o trap: a trava fica com o PID morto,
-# e a próxima chamada sai com 91.
+# O script nunca apaga uma trava que não é dele: ele só solta a trava se o dono ainda tem o PID dele. Um SIGKILL não roda o
+# trap: a trava fica com o PID morto e nenhum código é gravado; a próxima chamada sai com 91, e o agente, que guardou o PID,
+# trata "sem código e PID morto" como o 91.
 
 set -u
 
@@ -34,44 +42,12 @@ GRACA=${TRAVA_GRACA_S:-5}
 DONO="$TRAVA_DIR/dono"
 peguei=0
 filho=""
+grupo=""
 codigo=""
+erro_mkdir=""
 
 agora() { date '+%Y-%m-%d %H:%M:%S %z'; }
 log() { printf '[trava %s] %s\n' "$(agora)" "$*"; }
-
-gravar_codigo() {
-    [ -n "${TRAVA_CODIGO:-}" ] || return 0
-    temporario="$TRAVA_CODIGO.tmp.$$"
-    printf '%s\n' "$1" > "$temporario" && mv -f "$temporario" "$TRAVA_CODIGO"
-}
-
-soltar() {
-    [ "$peguei" -eq 1 ] || return 0
-    peguei=0
-    rm -f "$DONO"
-    if rmdir "$TRAVA_DIR" 2>/dev/null; then log "trava solta"; else log "não consegui soltar $TRAVA_DIR"; fi
-}
-
-ao_sair() {
-    estado=$?
-    [ -n "$codigo" ] || codigo=$estado
-    soltar
-    gravar_codigo "$codigo"
-}
-
-ao_sinal() {
-    log "recebi $1"
-    if [ -n "$filho" ]; then
-        kill -TERM "$filho" 2>/dev/null
-        wait "$filho" 2>/dev/null
-    fi
-    codigo=$((128 + $2))
-    exit "$codigo"
-}
-
-trap ao_sair EXIT
-trap 'ao_sinal INT 2' INT
-trap 'ao_sinal TERM 15' TERM
 
 pid_do_dono() { sed -n 's/^pid: \([0-9][0-9]*\)$/\1/p' "$DONO" 2>/dev/null | head -n 1; }
 
@@ -83,8 +59,83 @@ pid_vivo() {
     return 0
 }
 
+gravar_codigo() {
+    [ -n "${TRAVA_CODIGO:-}" ] || return 0
+    [ -d "$(dirname "$TRAVA_CODIGO")" ] || return 0
+    temporario="$TRAVA_CODIGO.tmp.$$"
+    printf '%s\n' "$1" > "$temporario" && mv -f "$temporario" "$TRAVA_CODIGO"
+}
+
+soltar() {
+    [ "$peguei" -eq 1 ] || return 0
+    peguei=0
+    if [ "$(pid_do_dono)" = "$$" ]; then
+        rm -f "$DONO"
+        if rmdir "$TRAVA_DIR" 2>/dev/null; then log "trava solta"; else log "não consegui soltar $TRAVA_DIR"; fi
+    else
+        log "a trava não é mais minha (o dono mudou ou sumiu); não mexo nela"
+    fi
+}
+
+# Depois do TERM ao grupo: espera o grupo esvaziar por até 10 s; o que sobrar leva KILL, para a trava não se soltar com trabalho rodando.
+parar_grupo() {
+    [ -n "$grupo" ] || return 0
+    kill -TERM -- "-$grupo" 2>/dev/null
+    [ -n "$filho" ] && wait "$filho" 2>/dev/null
+    n=0
+    while kill -0 -- "-$grupo" 2>/dev/null && [ "$n" -lt 10 ]; do sleep 1; n=$((n + 1)); done
+    if kill -0 -- "-$grupo" 2>/dev/null; then
+        log "o grupo $grupo não parou em 10 s com TERM; mando KILL"
+        kill -KILL -- "-$grupo" 2>/dev/null
+    fi
+}
+
+ao_sair() {
+    estado=$?
+    [ -n "$codigo" ] || codigo=$estado
+    soltar
+    gravar_codigo "$codigo"
+}
+
+ao_sinal() {
+    log "recebi $1"
+    if [ -n "$grupo" ]; then
+        parar_grupo
+    elif [ -n "$filho" ]; then
+        kill -TERM "$filho" 2>/dev/null
+        wait "$filho" 2>/dev/null
+    fi
+    codigo=$((128 + $2))
+    exit "$codigo"
+}
+
+trap ao_sair EXIT
+trap 'ao_sinal INT 2' INT
+trap 'ao_sinal TERM 15' TERM
+
+tentar_mkdir() { erro_mkdir=$(mkdir "$TRAVA_DIR" 2>&1); }
+
+pegar() {
+    peguei=1
+    if printf 'chat: %s\npid: %s\nhora: %s\ncomando: %s\n' "$TRAVA_CHAT" "$$" "$(agora)" "$*" > "$DONO"; then
+        log "trava pega por $TRAVA_CHAT (pid $$)"
+        return 0
+    fi
+    log "não consegui gravar $DONO"
+    peguei=0
+    rm -f "$DONO"
+    rmdir "$TRAVA_DIR" 2>/dev/null
+    codigo=93
+    exit 93
+}
+
 if [ -z "${TRAVA_CHAT:-}" ] || [ -z "${TRAVA_CODIGO:-}" ] || [ "$#" -eq 0 ]; then
     log "uso: TRAVA_CHAT=<chat> TRAVA_CODIGO=<arquivo> trava-build.sh <comando> [args...]"
+    codigo=92
+    exit 92
+fi
+if [ ! -d "$(dirname "$TRAVA_CODIGO")" ]; then
+    log "a pasta de TRAVA_CODIGO não existe: $(dirname "$TRAVA_CODIGO"); o comando não rodou"
     codigo=92
     exit 92
 fi
@@ -92,15 +143,16 @@ rm -f "$TRAVA_CODIGO"
 
 esperado=0
 while :; do
-    if mkdir "$TRAVA_DIR" 2>/dev/null; then
-        peguei=1
-        if printf 'chat: %s\npid: %s\nhora: %s\ncomando: %s\n' "$TRAVA_CHAT" "$$" "$(agora)" "$*" > "$DONO"; then
-            log "trava pega por $TRAVA_CHAT (pid $$)"
-            break
+    if tentar_mkdir; then pegar "$@"; break; fi
+    if [ ! -d "$TRAVA_DIR" ]; then
+        # o mkdir falhou e a pasta não existe: ou a trava acabou de ser solta, ou há outro motivo (permissão, pasta-mãe, arquivo)
+        sleep "$GRACA"
+        if tentar_mkdir; then pegar "$@"; break; fi
+        if [ ! -d "$TRAVA_DIR" ]; then
+            log "não consigo criar a trava $TRAVA_DIR: $erro_mkdir"
+            codigo=94
+            exit 94
         fi
-        log "não consegui gravar $DONO"
-        codigo=93
-        exit 93
     fi
     pid=$(pid_do_dono)
     if [ -z "$pid" ]; then
@@ -109,7 +161,8 @@ while :; do
         pid=$(pid_do_dono)
     fi
     if [ -z "$pid" ]; then
-        log "trava ocupada sem PID em $DONO; não apago nada"
+        log "trava ocupada sem PID em $DONO; não apago nada. Dono:"
+        sed 's/^/  /' "$DONO" 2>/dev/null
         codigo=91
         exit 91
     fi
@@ -133,11 +186,17 @@ while :; do
     esperado=$((esperado + PASSO))
 done
 
+# o comando ganha um grupo de processos próprio (set -m), para o TERM chegar também aos netos (swift-build, compilador, testes)
+set -m
 "$@" &
 filho=$!
+set +m
+grupo=$filho
 log "rodando (pid $filho): $*"
+log "grupo de processos do comando: $grupo"
 wait "$filho"
 codigo=$?
 filho=""
+grupo=""
 log "o comando terminou com $codigo"
 exit "$codigo"

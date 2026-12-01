@@ -1143,7 +1143,7 @@ document.addEventListener("click", ev => {
     case "validar": { const r = validar(estado.plano); registrar(r.erros.length ? `Validar: ${r.erros.length} erro(s).` : "Validar: plano válido."); tudo(); break; }
     case "cancelar-job": if (estado.job) { estado.job.cancelando = true; estado.pendente = null; registrar("Cancelar: o editor cancela só o job que ele criou."); tudo(); } break;
     case "limpar":
-      if (confirm(`Mover para o Lixo os ${estado.previews} renders de preview que o editor criou neste projeto?\n\nSó as pastas renders/<job>/ de previews do editor. O render de referência, as versões do plano, os projetos protegidos e as sessões A/B ficam.`)) {
+      if (confirm(`Mover para o Lixo os ${estado.previews} renders de preview que o editor criou neste projeto?\n\nSó as pastas renders/<job>/ de previews do editor. O render de referência, as versões do plano, o rascunho das edições e as sessões A/B ficam.`)) {
         registrar(`${estado.previews} renders de preview do editor foram para o Lixo (renders/<job>/). As versões do plano ficam.`); estado.previews = 0; tudo();
       }
       break;
