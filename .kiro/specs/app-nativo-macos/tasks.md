@@ -634,8 +634,9 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 7: remoção do Python
 
 - [ ] 27. Fase 7 · Preparar a remoção
-  - [~] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
+  - [x] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
     - Para cada teste de `tests/test_*.py`, o teste Swift equivalente ou a justificativa escrita para não ter; escrever os testes Swift que faltarem
+    - Feito em 2026-12-01 (R6a): 35 com teste Swift igual, 19 com teste novo (os 18 testes de `RastreioPytestTests`, `RastreioPytestMotorTests` e `SchemaTests`, com o nome do pytest no título), 8 só pela paridade com o Python (funções do C++ sem entrada de diagnóstico) e 5 que não se aplicam (CLI, servidor HTTP e SDK Antigravity). O porte de `test_analise_comecando_em_zero_alinha_todos_compassos` achou um abort no `segmentar` com 3 frases, corrigido em `9ed332f`
     - Trocar a fixture `remixer/web_ui.html` de `Tests/RemixCoreTests/EstudioTests.swift` por cópia em `.stems/referencias/` e fazer o teste falhar se ela faltar (B3 da revisão do fecho da R5)
       - Feito em 2026-12-01 (R6a): cópia em `.stems/referencias/gui/web_ui.html` com o SHA-256 no `manifesto.json` da pasta; o teste `chipsDaGUI` lê só dela e reprova sem a cópia ou com outro hash. Num clone sem `.stems/referencias/`, não roda, como as outras suítes de referências locais
     - _Requirements: 50.2_

@@ -287,6 +287,22 @@ struct SchemaTests {
         #expect(!ValidadorDeSchemaJSON.validar(mutarPrimeiraSecao { $0["bateria_original"] = .booleano(true) }, contra: schema).isEmpty)
     }
 
+    // Tarefa 27.1 (rastreio dos pytest): test_todos_exemplos_validam_contra_schema e test_schema_aceita_o_plano_das_regras usam o SCHEMA_PLANO
+    // estático, sem a especialização por música.
+    @Test("test_todos_exemplos_validam_contra_schema e test_schema_aceita_o_plano_das_regras: os 7 planos de exemplos/ e o plano das regras passam no schema estático")
+    func exemplosNoSchemaEstatico() throws {
+        let pasta = Referencias.repositorio.appendingPathComponent("exemplos", isDirectory: true)
+        let arquivos = try FileManager.default.contentsOfDirectory(atPath: pasta.path).filter { $0.hasSuffix(".json") }.sorted()
+        #expect(arquivos.count == 7, "\(arquivos)")
+        for nome in arquivos {
+            let plano = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent(nome), encoding: .utf8))
+            let violacoes = ValidadorDeSchemaJSON.validar(plano, contra: SchemaDoPlano.base)
+            #expect(violacoes.isEmpty, "\(nome): \(violacoes)")
+        }
+        let demo = try AnalisesDeReferencia.carregar("demo")
+        #expect(ValidadorDeSchemaJSON.validar(PlanejadorPorRegras().planejar(demo, stems: nil), contra: SchemaDoPlano.base).isEmpty)
+    }
+
     @Test("propriedade (Property 11): coerência entre restrições de stems no schema e validarPlano, e todo plano das regras passa no schema")
     func propriedadeSchemaEStems() async throws {
         let universoStems = ["vocals", "drums", "bass", "other", "harmonia", "instrumental"]

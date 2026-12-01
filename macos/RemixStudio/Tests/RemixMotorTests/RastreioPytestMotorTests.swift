@@ -2,9 +2,10 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-// Tarefa 27.1: os testes pytest das notas dos sintes (`render.resolver_notas_camada`) que não tinham um equivalente direto em Swift. Os valores exatos
-// contra o Python já passam pelos bytes do MIDI (MIDITests) nos planos de referência; aqui ficam as mesmas perguntas dos pytest, com as mesmas análises
-// e camadas, pelo `rm_diagnostico("resolver_notas_camada")` do motor.
+// Tarefa 27.1: os testes pytest do motor que não tinham um equivalente direto em Swift (a tabela fica em `Tests/RASTREIO-PYTEST.md`). As notas dos
+// sintes (`render.resolver_notas_camada`) já tinham os valores exatos contra o Python nos bytes do MIDI (MIDITests); aqui ficam as mesmas perguntas
+// dos pytest, com as mesmas análises e camadas, pelo `rm_diagnostico("resolver_notas_camada")`. Vêm junto a análise de uma música curta que começa em
+// t = 0 e o render com buses contra o render sem eles.
 
 private func texto(_ valor: JSONValor) -> String { EscritorJSON.escrever(valor, indentacao: nil) }
 
@@ -56,7 +57,7 @@ private let analiseBase = Analise(
     duracao: 64, notasBaixo: Array(repeating: [9, 5, 0, 7], count: 8).flatMap { $0 },
     acordes: Array(repeating: [lam, fa, Acorde(tonica: 0, qualidade: .maior), sol], count: 8).flatMap { $0 })
 
-@Suite("Rastreio dos pytest: notas dos sintes (tarefa 27.1)")
+@Suite("Rastreio dos pytest: notas, análise curta e buses do motor (tarefa 27.1)")
 struct RastreioPytestMotorTests {
     @Test("test_notas_dos_sintes_seguem_os_acordes: acordes, power chord, arpejo e melodia seguem Lám, Fá, Dó5 e Sol da seção S2")
     func notasSeguemOsAcordes() throws {
@@ -116,6 +117,24 @@ struct RastreioPytestMotorTests {
         #expect(analise.notasBaixo.count == analise.nCompassos && analise.acordes.count == analise.nCompassos,
                 "\(analise.notasBaixo.count) e \(analise.acordes.count) para \(analise.nCompassos) compassos")
         #expect(analise.secoes.reduce(0) { $0 + $1.compassos } == analise.nCompassos)
+    }
+
+    @Test("test_renderizar_com_buses_exporta_stems_e_casa_com_renderizar: pedir os buses não muda o master, e cada bus tem o tamanho do master e só valores finitos")
+    func busesCasamComOMaster() async throws {
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
+        let plano = try Plano(json: ResumoDoRenderDePython("regras_big_room").plano)
+        let pedidos = ["vocal", "bateria", "baixo", "sintes", "fx"]
+        let semBuses = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems)
+        let comBuses = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems, opcoes: OpcoesDeRender(buses: pedidos))
+        #expect(semBuses.master.amostras == comBuses.master.amostras)
+        for c in 0..<2 {
+            #expect(semBuses.master.copiarCanal(c).map(\.bitPattern) == comBuses.master.copiarCanal(c).map(\.bitPattern), "o master mudou no canal \(c)")
+        }
+        #expect(Set(comBuses.buses.keys).isSuperset(of: pedidos), "\(comBuses.buses.keys.sorted())")
+        for (nome, bus) in comBuses.buses {
+            #expect(bus.amostras == comBuses.master.amostras && bus.canais == comBuses.master.canais, "\(nome): \(bus.canais) × \(bus.amostras)")
+            #expect((0..<bus.canais).allSatisfy { bus.copiarCanal($0).allSatisfy(\.isFinite) }, "\(nome) tem NaN ou infinito")
+        }
     }
 
     @Test("test_voice_leading_reduz_saltos_e_preserva_classes: a condução mantém as classes de cada compasso e anda menos que os acordes soltos")
