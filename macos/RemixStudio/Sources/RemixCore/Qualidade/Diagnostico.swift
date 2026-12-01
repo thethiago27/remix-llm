@@ -37,7 +37,7 @@ public struct DiagnosticoDoRender: Sendable, Equatable {
 
     /// As áreas que só ganham conteúdo nas fases Q2 e Q4.
     public static let areasPendentes: [(titulo: String, fase: String)] = [
-        ("Lint musical", "Q2"), ("Verificador", "Q2"), ("Skills", "Q4"), ("Orçamento", "Q4"),
+        ("Lint musical", "Q4"), ("Skills", "Q4"), ("Orçamento", "Q4"),
     ]
 
     public let lufsIntegrado: Double?

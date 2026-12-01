@@ -1673,6 +1673,8 @@ public struct ResultadoDeFerramenta: Sendable {
 | Build mais alto que o drop | Tira um efeito do build (na ordem `sirene`, `riser`, `rolo_de_caixa`) |
 | Impacto do drop baixo | Garante `pausa_antes_do_drop` (ou `breque` no formato 2) no build anterior e tira o rolo de kick do último compasso |
 
+Feito na 33.7 (`Qualidade/Verificador/Reparos.swift`): cada portão suave que reprovou ganha o reparo da linha dele, na ordem do relatório, e uma edição que deixaria o plano inválido não entra. O passo de volume é 0,1, até o mínimo de 0,2. O choque troca `seguir_original` por `graus: [1]` na seção inteira, porque o plano não tem graus por compasso. O impacto do drop só garante a pausa: o plano não tem um "rolo de kick" para tirar, porque o kick é um padrão da seção. `grave.dono` e `breque` entram com as flags deles (34.1 e 34.12). Os portões que só avisam (limiar "a validar") e os duros não pedem reparo. Com a medida atual (`grave_soma_menos_808_db`, a soma menos o 808), baixar o 808 tende a subir o número, e o laço descarta a rodada; o A/B da 34.3 decide se a linha muda.
+
 **Interface**:
 
 ```swift
@@ -2567,6 +2569,7 @@ extension Pipeline {
 - O plano devolvido é válido e é o original ou um reparo com dívida estritamente menor que a do anterior.
 - Um portão duro reprovado vira erro; portões suaves reprovados voltam no relatório, com o render (Propriedade 33).
 - Cada reparo aplicado vira uma versão do plano com origem "reparo" e a lista de edições.
+- Feito na 33.7: o laço é o `LacoDeVerificacao.executar`, genérico no render, e o pipeline o roda com a opção `verificar` do job, só no render inteiro (com preview parcial, o verificador não roda). As rodadas contam as tentadas; cada rodada aceita vira uma versão "reparo" (`planejador: "verificador"`, `reparos` com o portão e a edição), e o render que fica grava o `verificador.json`, que o painel Diagnóstico mostra. No portão duro, o log guarda o plano, as opções e o relatório antes do erro. Os detalhes da análise ainda não entram no pipeline clássico, então o portão do atraso da grade só roda quando quem chama os passa.
 
 **Loop Invariants:** `divida` decresce estritamente a cada rodada aceita, e `plano` é sempre válido.
 

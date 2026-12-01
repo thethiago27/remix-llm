@@ -112,6 +112,8 @@ struct SaidaView: View {
             Toggle("Loop de crítica (LLM)", isOn: $estudio.opcoes.revisar)
             Toggle("Exportar MIDI", isOn: $estudio.opcoes.exportarMIDI)
             Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
+            Toggle("Verificar o render (portões e até 2 reparos)", isOn: $estudio.opcoes.verificar)
+                .help("Confere o render inteiro nos portões do verificador; um portão duro reprovado vira erro, e os suaves com limiar a validar só avisam.")
             FlagsDoMotorView(flags: $estudio.opcoes.flags)
         }
     }

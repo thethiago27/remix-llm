@@ -64,9 +64,10 @@ private struct Bancada {
         motor = MotorNativo(threads: 4, cacheDeCompassosMB: 512)
     }
 
-    func pipeline(cofre: any CofreDeChaves = CofreDeChavesEmMemoria(), gemini: GeminiFalso? = nil, limiteDeMemoriaMB: Int? = nil) -> Pipeline {
+    func pipeline(cofre: any CofreDeChaves = CofreDeChavesEmMemoria(), gemini: GeminiFalso? = nil, limiteDeMemoriaMB: Int? = nil,
+                  limiares: Limiares? = nil) -> Pipeline {
         Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, pesos: pesos, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                 fabricaDoGemini: { _, _ in
+                 limiares: limiares, fabricaDoGemini: { _, _ in
                      guard let gemini else { throw ErroGemini.semChave }
                      return PlanejadorLLM(planejador: gemini, rotulo: "gemini-falso", modelo: "gemini-falso")
                  })
@@ -215,6 +216,62 @@ struct PipelineTests {
             let arquivos = (try? FileManager.default.contentsOfDirectory(atPath: pastaDosRenders.appendingPathComponent(nome).path)) ?? []
             #expect(!arquivos.contains("metricas-v2.json") || arquivos.contains("render.json"), "pasta de render sem registro e com o metricas-v2.json solto: \(nome) \(arquivos)")
         }
+    }
+
+    @Test("33.7: com verificar, o portão suave reprovado é reparado em até 2 rodadas; cada rodada aceita reduz a dívida e vira a versão \"reparo\" com as edições, e o render sai com o verificador.json")
+    func verificacaoComReparo() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        // só o build mais alto que o drop reprova (limiar validado e baixo demais); os outros portões suaves seguem "a validar"
+        let limiares = try limiaresComMudancas(["L-BUILD-MAIOR-QUE-DROP-LU": (valor: -100, status: "validado em teste")])
+        let pipeline = bancada.pipeline(limiares: limiares)
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+        var opcoes = OpcoesDoJob()
+        opcoes.planoManual = try planoDoPython("completo_house").plano
+        opcoes.verificar = true
+        let eventos = Eventos()
+        let r = try await executar(pipeline, .renderizar, projeto.id, opcoes, eventos: eventos)
+        let relatorio = try #require(r.relatorioDoVerificador)
+        let salvo = try await bancada.repositorio.carregar(projeto.id)
+        let reparos = salvo.versoesDoPlano.filter { $0.origem == .reparo }
+        #expect((1...LacoDeVerificacao.rodadasMaximas).contains(relatorio.rodadasDeReparo) && !reparos.isEmpty, "\(relatorio) \(eventos.logs)")
+        #expect(reparos.first?.reparos == [ReparoAplicado(portao: "V-BUILD-MAIS-ALTO", edicao: "/secoes/2/fx: -sirene")], "\(reparos.map(\.reparos))")
+        #expect(reparos.count <= relatorio.rodadasDeReparo && relatorio.reparosAplicados == reparos.flatMap(\.reparos))
+        #expect(reparos.allSatisfy { $0.planejador == "verificador" })
+        #expect(r.versaoDoPlano == reparos.last?.numero && r.render?.versaoDoPlano == reparos.last?.numero)
+        let entregue = try Plano(json: try #require(r.plano)), original = try Plano(json: try #require(opcoes.planoManual))
+        #expect(!entregue.secoes[2].fx.contains(.sirene) && entregue.bpm == original.bpm && entregue.totalCompassos == original.totalCompassos)
+        #expect(entregue.secoes.map(\.fonte) == original.secoes.map(\.fonte) && entregue.secoes.map(\.nome) == original.secoes.map(\.nome))
+        #expect(relatorio.portoes.contains { $0.id == "V-BUILD-MAIS-ALTO" && $0.reprova }, "o limiar de -100 segue reprovando")
+        let render = try #require(r.render)
+        let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
+        let gravado = try RelatorioDoVerificador(json: try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8)))
+        #expect(render.arquivos.contains("verificador.json") && gravado.reparosAplicados == relatorio.reparosAplicados)
+        #expect(eventos.logs.contains { $0.hasPrefix("Reparo (V-BUILD-MAIS-ALTO): /secoes/2/fx: -sirene") })
+        try FileManager.default.removeItem(at: pasta)
+    }
+
+    @Test("33.7: com verificar, um portão duro reprovado termina o job com o erro, o log guarda o plano e as opções, e nenhum render novo é registrado")
+    func verificacaoComPortaoDuro() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        // toda seção com voz fica "sem voz" com o piso de +100 LUFS: a primeira é a 2 (verso)
+        let pipeline = bancada.pipeline(limiares: try limiaresComMudancas(["L-VOZ-MIN-LUFS": (valor: 100, status: nil)]))
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+        var opcoes = OpcoesDoJob()
+        opcoes.planoManual = try planoDoPython("completo_house").plano
+        opcoes.verificar = true
+        let antes = try await bancada.repositorio.carregar(projeto.id)
+        let eventos = Eventos()
+        do {
+            try await executar(pipeline, .renderizar, projeto.id, opcoes, eventos: eventos)
+            Issue.record("o job terminou sem erro")
+        } catch let erro as ErroDoVerificador {
+            #expect(erro.localizedDescription == "O render reprovou num portão duro (V-VOZ-AUSENTE, seção 2).")
+        }
+        #expect(eventos.logs.contains { $0.hasPrefix("Plano do render reprovado: {") } && eventos.logs.contains { $0.hasPrefix("Opções do render reprovado: ") })
+        let depois = try await bancada.repositorio.carregar(projeto.id)
+        #expect(depois.renders == antes.renders, "o render reprovado não pode ser entregue")
     }
 
     @Test("33.2, perfil único desde a R9: as flags do job ficam no render.json, no render e na versão do plano, sem \"perfil\"; flag fora do catálogo para o job antes de planejar")

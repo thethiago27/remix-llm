@@ -27,6 +27,8 @@ final class EstudioStore {
     private(set) var relatorio: RelatorioCritica?
     /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo (os importados do Python).
     private(set) var diagnostico: DiagnosticoDoRender?
+    /// O relatório do verificador do render aberto (`verificador.json`, tarefa 33.7); `nil` quando o job não pediu a verificação.
+    private(set) var relatorioDoVerificador: RelatorioDoVerificador?
     private(set) var marcos: [MarcoDoRemix] = []
     private(set) var formaDeOnda: [Float] = []
     private(set) var duracaoDoRemix = 0.0
@@ -95,6 +97,7 @@ final class EstudioStore {
         stemsDisponiveis = []
         relatorio = nil
         diagnostico = nil
+        relatorioDoVerificador = nil
         marcos = []
         formaDeOnda = []
         duracaoDoRemix = 0
@@ -302,6 +305,7 @@ final class EstudioStore {
             verificacao = nil
             if let relatorio = r.relatorio { self.relatorio = relatorio }
             if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas) }
+            if r.render != nil { relatorioDoVerificador = r.relatorioDoVerificador }
             if !r.marcos.isEmpty { marcos = r.marcos }
             if let render = r.render { await carregarRender(render) }
             if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
@@ -346,6 +350,8 @@ final class EstudioStore {
         }
         diagnostico = (try? String(contentsOf: pasta.appendingPathComponent("metricas-v2.json"), encoding: .utf8))
             .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0) }
+        relatorioDoVerificador = (try? String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8))
+            .flatMap { try? LeitorJSON.ler($0) }.flatMap { try? RelatorioDoVerificador(json: $0) }
         do {
             try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
             let audio = try await motor.decodificar(remix)

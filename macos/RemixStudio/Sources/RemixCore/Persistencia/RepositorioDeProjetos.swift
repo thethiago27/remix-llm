@@ -19,6 +19,7 @@ public protocol RepositorioDeProjetos: Sendable {
         modelo: String?,
         skills: [SkillRegistrada],
         flagsEfetivas: [String],
+        reparos: [ReparoAplicado],
         em id: Projeto.ID
     ) async throws -> VersaoDoPlano
 }
@@ -27,7 +28,7 @@ public extension RepositorioDeProjetos {
     /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills, sem flags).
     func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
         try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [],
-                                      flagsEfetivas: [], em: id)
+                                      flagsEfetivas: [], reparos: [], em: id)
     }
 }
 
@@ -205,6 +206,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         modelo: String? = nil,
         skills: [SkillRegistrada] = [],
         flagsEfetivas: [String] = [],
+        reparos: [ReparoAplicado] = [],
         em id: Projeto.ID
     ) throws -> VersaoDoPlano {
         var projeto = try carregar(id)
@@ -229,6 +231,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             modelo: modelo,
             skills: skills,
             flagsEfetivas: flagsEfetivas,
+            reparos: reparos,
             criadoEm: agora
         )
         projeto.versoesDoPlano.append(versao)

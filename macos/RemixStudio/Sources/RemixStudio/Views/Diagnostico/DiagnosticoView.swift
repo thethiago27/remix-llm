@@ -1,8 +1,8 @@
 import RemixCore
 import SwiftUI
 
-/// Diagnóstico (tarefa 31.1): as métricas v2 do render por seção e por compasso, sobre a forma de onda. Lint, verificador, skills e orçamento ficam
-/// vazios até a Q2 e a Q4. A conta fica no `DiagnosticoDoRender` (com teste); aqui só se desenha.
+/// Diagnóstico (tarefa 31.1): as métricas v2 do render por seção e por compasso, sobre a forma de onda, e o relatório do verificador (33.7). Lint, skills e orçamento ficam
+/// vazios até a Q4. A conta fica no `DiagnosticoDoRender` e no `Verificador` (com teste); aqui só se desenha.
 struct DiagnosticoView: View {
     @Environment(EstudioStore.self) private var estudio
 
@@ -35,6 +35,7 @@ struct DiagnosticoView: View {
                     }
                 }
                 Divider()
+                VerificadorView(relatorio: estudio.relatorioDoVerificador)
                 ForEach(DiagnosticoDoRender.areasPendentes, id: \.titulo) { area in
                     HStack {
                         Text(area.titulo)
@@ -44,6 +45,35 @@ struct DiagnosticoView: View {
                     .font(.callout)
                 }
             }
+        }
+    }
+
+    private struct VerificadorView: View {
+        let relatorio: RelatorioDoVerificador?
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Verificador")
+                    Spacer()
+                    Text(resumo).foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                ForEach(Array((relatorio?.portoes ?? []).enumerated()), id: \.offset) { _, p in
+                    Text("\(p.id) · seções \(p.secoes.map(String.init).joined(separator: ", ")) · \(p.valor.map { String(format: "%.2f", $0) } ?? "-")"
+                         + " contra \(p.limiar ?? "-") \(p.valorDoLimiar.map { String(format: "%.2f", $0) } ?? "")")
+                        .font(Tema.legenda).foregroundStyle(p.reprova ? .orange : .secondary)
+                }
+                ForEach(Array((relatorio?.reparosAplicados ?? []).enumerated()), id: \.offset) { _, r in
+                    Text("Reparo (\(r.portao)): \(r.edicao)").font(Tema.legenda)
+                }
+            }
+        }
+
+        private var resumo: String {
+            guard let relatorio else { return "não rodou neste render" }
+            let avisos = relatorio.portoes.filter { !$0.reprova }.count, reprovados = relatorio.portoes.filter(\.reprova).count
+            return "\(relatorio.aprovado ? "aprovado" : "reprovado") · \(reprovados) reprovado(s), \(avisos) aviso(s) · \(relatorio.rodadasDeReparo) rodada(s) de reparo"
         }
     }
 

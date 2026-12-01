@@ -55,6 +55,8 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var pedidoAB: PedidoDeVersoesAB?
     /// Saída ▸ Flags do motor (tarefa 33.2): as correções escolhidas. O motor tem um perfil só desde a R9; sem flags, é a linha de base do A/B.
     public var flags: Set<FlagDoMotor.ID> = []
+    /// Saída ▸ Verificar o render (tarefa 33.7): os portões do verificador e até 2 rodadas de reparo depois do render inteiro (Algoritmo 10).
+    public var verificar = false
 
     public init() {}
 }
@@ -117,6 +119,8 @@ public struct ResultadoDoJob: Sendable {
     public var metricasV2: MetricasV2?
     /// `prepararAB`: a sessão A/B preparada no armazém.
     public var sessaoAB: UUID?
+    /// Com `verificar`: o relatório do verificador do render entregue, o mesmo do `verificador.json` (tarefa 33.7).
+    public var relatorioDoVerificador: RelatorioDoVerificador?
 
     public init() {}
 }

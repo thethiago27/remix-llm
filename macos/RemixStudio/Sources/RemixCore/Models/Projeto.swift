@@ -157,6 +157,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     public var skills: [SkillRegistrada]
     /// As flags efetivas do job que criou a versão (tarefa 33.2). O "perfil" que a R8 gravava saiu na R9; as versões que o têm abrem igual.
     public var flagsEfetivas: [String]
+    /// Nas versões com origem "reparo" (tarefa 33.7): o portão e a edição de cada reparo, em caminho JSON.
+    public var reparos: [ReparoAplicado]
     public var criadoEm: Date
 
     public init(
@@ -168,6 +170,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         modelo: String? = nil,
         skills: [SkillRegistrada] = [],
         flagsEfetivas: [String] = [],
+        reparos: [ReparoAplicado] = [],
         criadoEm: Date
     ) {
         self.numero = numero
@@ -178,6 +181,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.modelo = modelo
         self.skills = skills
         self.flagsEfetivas = flagsEfetivas
+        self.reparos = reparos
         self.criadoEm = criadoEm
     }
 
@@ -190,6 +194,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case modelo
         case skills
         case flagsEfetivas = "flags_efetivas"
+        case reparos
         case criadoEm = "criado_em"
     }
 
@@ -203,6 +208,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         modelo = try c.decodeIfPresent(String.self, forKey: .modelo)
         skills = try c.decodeIfPresent([SkillRegistrada].self, forKey: .skills) ?? []
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
+        reparos = try c.decodeIfPresent([ReparoAplicado].self, forKey: .reparos) ?? []
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
 }

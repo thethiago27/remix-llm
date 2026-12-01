@@ -61,11 +61,13 @@ public struct Pipeline: Sendable {
     public let limiteDeMemoriaMB: Int?
     /// Onde `prepararAB` grava as sessões A/B.
     public let armazemAB: ArmazemAB
+    /// Os limiares do verificador; `nil` lê o limiares.json do bundle a cada job (os testes passam outros).
+    public let limiares: Limiares?
     let fabricaDoGemini: FabricaDoGemini
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
-                armazemAB: ArmazemAB = ArmazemAB(), fabricaDoGemini: FabricaDoGemini? = nil) {
+                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -74,6 +76,7 @@ public struct Pipeline: Sendable {
         self.pesos = pesos ?? GerenciadorDePesos()
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
         self.armazemAB = armazemAB
+        self.limiares = limiares
         self.fabricaDoGemini = fabricaDoGemini ?? { opcoes, log in
             let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
             return PlanejadorLLM(planejador: gemini, rotulo: gemini.rotuloDoModelo, modelo: gemini.modelo.id)
@@ -274,6 +277,51 @@ public struct Pipeline: Sendable {
             }
         }
 
+        // Verificador com reparo (Algoritmo 10, tarefa 33.7): só no render inteiro, porque os portões conferem o remix todo
+        var relatorioDoVerificador: RelatorioDoVerificador?
+        if opcoes.verificar && !filtro.isEmpty {
+            eventos.yield(.log("Verificador desligado no preview parcial: ele confere o render inteiro."))
+        } else if opcoes.verificar {
+            eventos.yield(.etapa("Conferindo o render nos portões do verificador...", faixa: .critica))
+            let limiares = try self.limiares ?? Limiares.doBundle()
+            let verificador = Verificador()
+            func verificar(_ planoJSON: JSONValor, _ feito: (ResultadoDoRender, RelatorioCritica)) throws -> RelatorioDoVerificador {
+                guard let metricas = feito.0.metricasV2 else { throw ErroDoMotor.interno("O render não trouxe as métricas v2 para o verificador.") }
+                return try verificador.verificar(metricas, master: SinalDoMaster(feito.0.master), plano: try Plano(json: planoJSON), analise: analise,
+                                                 detalhes: nil, limiares: limiares)
+            }
+            do {
+                let laco = try await LacoDeVerificacao.executar(
+                    plano: dados, render: (render, relatorio), relatorio: try verificar(dados, (render, relatorio)), analise: analise, stems: disponiveis,
+                    renderizar: { novo in
+                        eventos.yield(.etapa("Reparando o plano e renderizando de novo...", faixa: .revisao))
+                        return try await renderizar(try Plano(json: novo), faixa: .revisao)
+                    },
+                    verificar: verificar)
+                for rodada in laco.aceitas {
+                    numeroDaVersao = try await repositorio.salvarVersaoDoPlano(rodada.plano, origem: .reparo, planejador: "verificador", transporte: nil,
+                                                                               modelo: nil, skills: [], flagsEfetivas: flagsDaVersao, reparos: rodada.reparos,
+                                                                               em: id).numero
+                    for reparo in rodada.reparos { eventos.yield(.log("Reparo (\(reparo.portao)): \(reparo.edicao)")) }
+                }
+                dados = laco.plano
+                plano = try Plano(json: dados)
+                (render, relatorio) = laco.render
+                for portao in laco.relatorio.portoes {
+                    eventos.yield(.log("Verificador: \(portao.id) \(portao.reprova ? "reprovou" : "avisou") (seções \(portao.secoes.map(String.init).joined(separator: ", ")))."))
+                }
+                relatorioDoVerificador = laco.relatorio
+            } catch let erro as ErroDoVerificador {
+                // Error Scenarios 12 e 18: o log guarda o plano e as opções (nunca o áudio) para reproduzir o caso num teste
+                if case .portaoDuro(_, _, let planoReprovado, let relatorioReprovado) = erro {
+                    eventos.yield(.log("Plano do render reprovado: \(EscritorJSON.escrever(planoReprovado, indentacao: nil))"))
+                    eventos.yield(.log("Opções do render reprovado: buses \(opcoesDeRender.buses), métricas v2, flags \(opcoesDeRender.flags.sorted())"))
+                    eventos.yield(.log("Relatório do verificador: \(EscritorJSON.escrever(relatorioReprovado.paraDict(), indentacao: nil))"))
+                }
+                throw erro
+            }
+        }
+
         // as flags que o motor desligou no render (Error Scenario 21) vão para o log e para os avisos do job
         for aviso in render.avisos { eventos.yield(.log("Aviso: \(aviso)")) }
         resultado.avisos += render.avisos
@@ -305,6 +353,10 @@ public struct Pipeline: Sendable {
             try gravarTexto(metricasV2.texto, em: pasta.appendingPathComponent("metricas-v2.json"))
             arquivos.append("metricas-v2.json")
         }
+        if let relatorioDoVerificador {
+            try gravarTexto(EscritorJSON.escrever(relatorioDoVerificador.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("verificador.json"))
+            arquivos.append("verificador.json")
+        }
 
         let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
                                        perfil: RenderDoProjeto.perfilNativo, flagsEfetivas: render.flagsEfetivas,
@@ -317,6 +369,7 @@ public struct Pipeline: Sendable {
         resultado.duracaoS = (Double(render.master.amostras) / 44100 * 10).rounded() / 10
         resultado.relatorio = relatorio
         resultado.metricasV2 = render.metricasV2
+        resultado.relatorioDoVerificador = relatorioDoVerificador
         resultado.render = registro
         resultado.projeto = projeto
         eventos.yield(.etapa("Remix pronto!", fracao: 1.0))

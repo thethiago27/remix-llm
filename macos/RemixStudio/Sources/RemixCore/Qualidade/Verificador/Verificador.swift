@@ -46,7 +46,7 @@ public struct PortaoDoVerificador: Sendable, Equatable {
 }
 
 /// Um reparo que virou versão do plano: o portão e a edição em caminho JSON ("/secoes/2/fx: -sirene"), como no Modelo 11 (tarefa 33.7).
-public struct ReparoAplicado: Sendable, Equatable {
+public struct ReparoAplicado: Codable, Hashable, Sendable {
     public let portao: String
     public let edicao: String
 
@@ -86,6 +86,31 @@ public struct RelatorioDoVerificador: Sendable, Equatable {
             ("rodadas_de_reparo", .inteiro(Int64(rodadasDeReparo))), ("reparos_aplicados", .lista(reparos)),
         ]))
     }
+
+    /// Lê o `verificador.json` que o pipeline grava ao lado do render (o `paraDict`), para o painel Diagnóstico. O excesso de cada portão não
+    /// vai ao arquivo: o lido tem excesso 0 e a dívida do arquivo fica em `dividaGravada`.
+    public init(json: JSONValor) throws {
+        guard case .objeto(let o) = json, case .lista(let itens)? = o["portoes"] else { throw ErroDeModelo("verificador.json sem 'portoes'.") }
+        portoes = try itens.map { item in
+            guard case .objeto(let p) = item, case .texto(let id)? = p["id"], case .texto(let tipo)? = p["tipo"], let tipoLido = PortaoDoVerificador.Tipo(rawValue: tipo),
+                  case .lista(let secoes)? = p["secoes"], case .texto(let situacao)? = p["situacao"] else { throw ErroDeModelo("verificador.json: portão incompleto.") }
+            var limiar: String?
+            if case .texto(let t)? = p["limiar"] { limiar = t }
+            return PortaoDoVerificador(id: id, tipo: tipoLido, secoes: secoes.compactMap { $0.comoDoublePython.map { Int($0) } }, valor: p["valor"]?.comoDoublePython,
+                                       limiar: limiar, valorDoLimiar: p["valor_do_limiar"]?.comoDoublePython, reprova: situacao == "reprovado", excesso: 0)
+        }
+        rodadasDeReparo = Int(o["rodadas_de_reparo"]?.comoDoublePython ?? 0)
+        if case .lista(let lidos)? = o["reparos_aplicados"] {
+            reparosAplicados = lidos.compactMap { item in
+                guard case .objeto(let r) = item, case .texto(let portao)? = r["portao"], case .texto(let edicao)? = r["edicao"] else { return nil }
+                return ReparoAplicado(portao: portao, edicao: edicao)
+            }
+        }
+        dividaGravada = o["divida"]?.comoDoublePython
+    }
+
+    /// A dívida que o arquivo lido trazia (`nil` no relatório que o verificador acabou de montar).
+    public private(set) var dividaGravada: Double?
 }
 
 public struct Verificador: Sendable {

@@ -113,9 +113,9 @@ struct DiagnosticoTests {
         }
     }
 
-    @Test("as áreas de lint, verificador, skills e orçamento ficam vazias até a Q2 e a Q4")
+    @Test("as áreas de lint, skills e orçamento ficam vazias até a Q4; o verificador saiu das pendentes na 33.7")
     func areasPendentes() {
-        #expect(DiagnosticoDoRender.areasPendentes.map(\.titulo) == ["Lint musical", "Verificador", "Skills", "Orçamento"])
-        #expect(DiagnosticoDoRender.areasPendentes.map(\.fase) == ["Q2", "Q2", "Q4", "Q4"])
+        #expect(DiagnosticoDoRender.areasPendentes.map(\.titulo) == ["Lint musical", "Skills", "Orçamento"])
+        #expect(DiagnosticoDoRender.areasPendentes.map(\.fase) == ["Q4", "Q4", "Q4"])
     }
 }
