@@ -70,7 +70,9 @@ enum EntradasDaTriagem {
 
     struct Ausente: Error, CustomStringConvertible {
         let o: String
-        var description: String { "faltam \(o) em qualidade/entradas-2026-11-30/ (rode scripts/captura/copiar_entradas_da_triagem.py)" }
+        var description: String {
+            "faltam \(o) em qualidade/entradas-2026-11-30/ (a pasta veio do copiar_entradas_da_triagem.py, que tem cópia nela e está no commit 043392b; o Python saiu na Fase 7)"
+        }
     }
 
     private static let trava = NSLock()
