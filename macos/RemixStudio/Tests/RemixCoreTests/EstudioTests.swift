@@ -3,8 +3,26 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-/// `remixer/web_ui.html`, enquanto o Python existir (Fase 7 o apaga).
-private let paginaDaGUI = Referencias.repositorio.appendingPathComponent("remixer/web_ui.html")
+/// A página da GUI web do Python (`remixer/web_ui.html`), copiada para `.stems/referencias/gui/` com o SHA-256 no `manifesto.json` da pasta (achado B3
+/// da revisão do fecho da R5): a 28.1 apaga `remixer/` e a cópia fica. Só leitura.
+private enum PaginaDaGUI {
+    static let pasta = Referencias.locais.appendingPathComponent("gui", isDirectory: true)
+    static let arquivo = pasta.appendingPathComponent("web_ui.html")
+
+    struct Alterada: Error, CustomStringConvertible {
+        let esperado: String, lido: String
+        var description: String { "\(PaginaDaGUI.arquivo.path): SHA-256 \(lido), o manifesto de gui/ diz \(esperado)" }
+    }
+
+    /// O texto da página, conferido pelo SHA-256 do manifesto. Sem a cópia, sem o manifesto ou com outro hash, lança erro e o teste reprova.
+    static func conferida() throws -> String {
+        let manifesto = try JSONSerialization.jsonObject(with: Data(contentsOf: pasta.appendingPathComponent("manifesto.json"))) as? [String: Any]
+        let esperado = (manifesto?["arquivos"] as? [String: [String: Any]])?["web_ui.html"]?["sha256"] as? String ?? "(fora do manifesto)"
+        let lido = GerenciadorDePesos.sha256(de: arquivo) ?? "(arquivo ausente)"
+        guard lido == esperado else { throw Alterada(esperado: esperado, lido: lido) }
+        return try String(contentsOf: arquivo, encoding: .utf8)
+    }
+}
 
 @Suite("Lógica das telas do estúdio (tarefas 22.2 a 22.5)")
 struct EstudioTests {
@@ -17,14 +35,20 @@ struct EstudioTests {
         var opcoes = OpcoesDoJob()
         ChipDeDirecao.todos[3].aplicar(em: &opcoes)
         #expect(opcoes.estilo == "funk" && opcoes.bpmAlvo == 120 && opcoes.pedido.hasPrefix("Funk de baile a 120 BPM"))
+    }
 
-        guard FileManager.default.fileExists(atPath: paginaDaGUI.path) else { return }
-        let html = try String(contentsOf: paginaDaGUI, encoding: .utf8)
+    // Com `.stems/referencias/` (as referências locais) e sem a cópia da página, reprova; num clone sem `.stems/referencias/`, não roda, como as
+    // outras suítes de referências locais.
+    @Test("os 6 chips são os botões da GUI web, lidos da cópia de remixer/web_ui.html em .stems/referencias/gui/ conferida pelo SHA-256; sem a cópia, reprova",
+          .enabled(if: Referencias.locaisDisponiveis))
+    func chipsDaGUI() throws {
+        let html = try PaginaDaGUI.conferida()
         let padrao = try Regex(#"<button class="chip" type="button" data-estilo="([^"]+)" data-bpm="(\d+)" data-prompt="([^"]+)">([^<]+)</button>"#)
         let daGUI = html.matches(of: padrao).map { m in
             ChipDeDirecao(rotulo: String(m.output[4].substring ?? ""), estilo: String(m.output[1].substring ?? ""),
                           bpm: Double(String(m.output[2].substring ?? "")) ?? 0, pedido: String(m.output[3].substring ?? ""))
         }
+        #expect(daGUI.count == 6)
         #expect(daGUI == ChipDeDirecao.todos)
     }
 

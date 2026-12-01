@@ -636,6 +636,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - [ ] 27. Fase 7 · Preparar a remoção
   - [~] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
     - Para cada teste de `tests/test_*.py`, o teste Swift equivalente ou a justificativa escrita para não ter; escrever os testes Swift que faltarem
+    - Trocar a fixture `remixer/web_ui.html` de `Tests/RemixCoreTests/EstudioTests.swift` por cópia em `.stems/referencias/` e fazer o teste falhar se ela faltar (B3 da revisão do fecho da R5)
+      - Feito em 2026-12-01 (R6a): cópia em `.stems/referencias/gui/web_ui.html` com o SHA-256 no `manifesto.json` da pasta; o teste `chipsDaGUI` lê só dela e reprova sem a cópia ou com outro hash. Num clone sem `.stems/referencias/`, não roda, como as outras suítes de referências locais
     - _Requirements: 50.2_
   - [~] 27.2 Conferência do critério para apagar o Python
     - Conferir os checkpoints 3, 8, 12, 17, 20, 24 e 26, a tabela de 27.1, as referências locais em `.stems/referencias/` e os pesos com hash, a tag `python-referencia` no commit com o Python e as fixtures, as sessões ABX aprovadas (16.5, 19.11 e 25.9) e a linha de base de qualidade em `.stems/referencias/qualidade/`
