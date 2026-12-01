@@ -1,95 +1,96 @@
 # remix-llm
 
-Remix automático em que **o LLM faz o papel de produtor**: ele lê a análise da música e escreve um
-plano de arranjo em JSON. Um motor determinístico em Python transforma esse plano em áudio.
-O LLM nunca toca no áudio.
+App nativo para macOS que faz remixes. **O LLM faz o papel de produtor**: ele lê a análise da música e escreve
+um plano de arranjo em JSON. Um motor determinístico em C++ transforma esse plano em áudio. O LLM nunca toca
+no áudio. Sem chave de API, um planejador por regras escreve o plano.
 
 ```
-música.mp3
-   │  separacao.py   Demucs → vocals / drums / bass / other   (o "unzip" aproximado, em cache)
+música (MP3, WAV, AIFF…)
+   │  separação    htdemucs no demucs.cpp → vocals / drums / bass / other (em cache)
    ▼
-   │  analise.py     grade de compassos, BPM, tom, seções, energia, onde tem vocal
+   │  análise      grade de compassos, BPM, tom, seções, energia, acordes, onde tem voz (em cache)
    ▼
-   │  planejamento/  LLM (tool use forçado) ou template de regras → plano JSON
+   │  plano        Gemini (com ferramentas) ou regras por estilo → plano JSON
    ▼
-   │  validacao.py   erros voltam pro LLM corrigir; avisos só são exibidos
+   │  validação    os erros voltam para o Gemini corrigir; os avisos só aparecem na tela
    ▼
-   │  render.py      vocal esticado compasso a compasso + bateria e baixo programados + efeitos + master
+   │  render       voz esticada compasso a compasso, bateria, baixo e sintes programados, efeitos e master
    ▼
-remix.wav
+remix.wav, stems, MIDI e o relatório da crítica
 ```
 
-## Instalação
+## Requisitos
+
+- Mac com Apple Silicon e macOS 27 ou mais novo (o `Package.swift` pede `.macOS("27.0")`).
+- Swift 6.2 ou mais novo (Xcode ou Command Line Tools). Testado com Swift 6.4.2 no macOS 27.2.
+- Rede só para três coisas: o pacote `swift-property-based` dos testes, no primeiro build; os pesos do htdemucs
+  (84 MB, uma vez, depois de perguntar); e as chamadas ao Gemini. O resto roda offline.
+
+## Construir, testar e rodar
 
 ```bash
-uv sync                             # ou: pip install -e . (já inclui demucs + google-antigravity)
-uv sync --extra dev                 # adiciona pytest, jsonschema e ruff
-export GEMINI_API_KEY=...           # usa Google Antigravity SDK (ou .env); crie em https://aistudio.google.com/app/api-keys
+cd macos/RemixStudio
+swift build            # o app e as bibliotecas
+swift test             # RemixMotorTests e RemixCoreTests
+swift run RemixStudio  # abre o app
 ```
 
-## Uso
+Se o SwiftPM falhar ao ler o `Package.swift` por causa do sandbox (quando o terminal já roda dentro de outro
+sandbox), acrescente `--disable-sandbox` ao `swift build` e ao `swift test`.
 
-```bash
-# Completo: separa, analisa (em cache), pede o plano ao LLM e renderiza
-python -m remixer musica.mp3 --pedido "deep house a 122 BPM, break longo e só um drop" --salvar-plano plano.json
+Os testes comparam o motor com referências fixas:
 
-# Com relatório objetivo pós-render e revisão automática pelo LLM (loop de crítica)
-python -m remixer musica.mp3 --pedido "piano house a 124 BPM" --relatorio --revisar --salvar-plano plano.json
+- `macos/RemixStudio/Tests/Referencias/`: as fixtures versionadas, com as tolerâncias no `manifesto.json`.
+- `.stems/referencias/`: as referências das músicas reais, fora do git. Sem essa pasta, as suítes que dependem
+  dela não rodam. `REMIX_REFERENCIAS_LOCAIS` aponta para outra pasta.
 
-# Sem chave de API (presets: house, brazilian_bass, piano_house, big_room, funk, garage)
-python -m remixer musica.mp3 --planejador regras --estilo brazilian_bass --bpm 124
+Algumas suítes só rodam quando uma variável pede:
 
-# Editar o plano à mão, exportar stems + MIDI para a DAW ou fazer preview rápido só do build+drop
-python -m remixer musica.mp3 --plano plano.json --exportar-stems stems_remix/ --exportar-midi arranjo.mid
-python -m remixer musica.mp3 --plano plano.json --secoes build,drop --saida preview_drop.wav
+| Variável | O que liga |
+|---|---|
+| `REMIX_TESTES_LENTOS=1` | separação com os pesos de verdade e outros testes demorados |
+| `REMIX_MEDIR=1` | medição de tempo e memória, sem asserção |
+| `REMIX_AUDICAO=1` | preparo das sessões de audição (grava no armazém do app) |
+| `REMIX_TESTE_GEMINI=1` | chamadas reais ao Gemini (custam dinheiro) |
+| `REMIX_Q1_PARTE2=1` | passos da linha de base no armazém real do app |
 
-# Interface gráfica local (Studio Web em Python puro: upload, prompt extra, seletor de modelos Gemini 4, player, editor, MIDI e stems)
-remixer-gui                         # ou: python -m remixer.web --port 7860
+## Como usar
 
-# Escolher modelos Gemini modernos (gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-4-argon, gemini-3.8-flash...)
-python -m remixer musica.mp3 --modelo gemini-4-neon --thinking high --pedido "UK garage com tétrades"
-python -m remixer musica.mp3 --modelo gemini-4-carbon --pedido "piano house a 124 BPM" --relatorio --revisar
+1. Na barra lateral, **Novo projeto** e depois arraste a música para a janela ou use **Arquivo ▸ Abrir música…** (⌘O).
+   **Música de teste** gera uma música sintética.
+2. Na Direção, escreva o pedido (ou toque num dos 6 chips de estilo) e escolha o planejador: **Automático** usa o
+   Gemini quando há chave e, sem ela, as regras (com estilo e BPM alvo). Ali também ficam o modelo, o raciocínio,
+   o **Loop de crítica (LLM)** e o **Preview parcial**, que renderiza só algumas seções (ex.: `build,drop`).
+3. **Remix ▸ Gerar remix completo** (⌘R) separa, analisa, planeja e renderiza. Também dá para ir por partes:
+   **Só analisar**, **Só planejar** e **Renderizar** (⇧⌘R). **Cancelar** é ⌘. (ponto).
+4. O plano abre num editor de JSON com validação. **Importar plano JSON…** traz um plano escrito à mão.
+5. **Exportar**: remix WAV, MIDI, plano JSON e stems do remix.
+6. **Qualidade ▸ Teste A/B…** (⇧⌘B) abre as sessões ABX e de preferência às cegas.
 
-# Vocal mais limpo com MDX-Net (pip install -e ".[uvr]"); não separa bateria
-python -m remixer musica.mp3 --separador uvr
+Nos Ajustes:
 
-# Stems já separados (por outro modelo, pela DAW) e samples seus (mono ou estéreo)
-python -m remixer musica.mp3 --stems pasta_com_vocals/ --samples minha_lib/   # kick, clap, hat, perc (.wav)
-```
+- **Gemini**: a chave vai para o Keychain (item `RemixStudio.Gemini`); dá para importar de um arquivo `.env`.
+  O modelo padrão é o `gemini-4-hydrogen`.
+- **Separação**: situação dos pesos (baixar, verificar, apagar, apontar um arquivo local) e número de threads.
+- **Armazenamento**: as pastas, o tamanho dos caches e o botão de limpar. Ali também fica **Importar os dados do
+  remix-llm em Python…**, que traz os jobs, os stems e as análises da pasta `.stems/` da versão antiga.
 
-### Estilos
+## Onde ficam os dados
 
-O prompt do LLM traz três receitas, inspiradas nos estilos (timbres e convenções de arranjo, sempre com
-melodias originais):
+| O quê | Onde |
+|---|---|
+| Projetos (música, versões do plano, renders) | `~/Library/Application Support/RemixStudio/Projetos/` |
+| Sessões A/B | `~/Library/Application Support/RemixStudio/AB/` |
+| Pesos do htdemucs (`ggml-model-htdemucs-4s-f16.bin`, 84 MB, SHA-256 conferido) | `~/Library/Application Support/RemixStudio/Modelos/` |
+| Caches (stems, análises e detalhes da análise) | `~/Library/Caches/RemixStudio/` |
+| Chave do Gemini | Keychain, item `RemixStudio.Gemini` |
 
-| Estilo | Na linha de | Ingredientes |
-|---|---|---|
-| Brazilian bass / slap house | Alok | 120–126 BPM, baixo `slap` sincopado, pluck em arpejo, pad de supersaw grave, vocal chops, `impacto` |
-| Piano / disco house | Calvin Harris | 120–126 BPM, stabs de piano em 3+3+2, órgão no contratempo, chimbal disco, swing leve |
-| Big room / future rave | David Guetta | 126–130 BPM, piano na intro, `rolo_de_caixa` no build, `impacto`, stabs e lead de supersaw |
+`REMIX_ESTUDIO_RAIZ` aponta projetos, caches e pesos para outra pasta, e `REMIX_AB_RAIZ` faz o mesmo com as
+sessões A/B. Servem para testes à mão sem mexer nos dados de verdade.
 
-Os planos das demos estão em `exemplos/plano_radio_brazilian_bass.json`, `exemplos/plano_nse_piano_house.json`
-e `exemplos/plano_telefone_big_room.json`.
+## O plano
 
-Exemplos de planos escritos para músicas reais:
-[`plano_telefone.json`](exemplos/plano_telefone.json) (funk a 144 BPM levado para tech house a 130),
-[`plano_funk.json`](exemplos/plano_funk.json) (indie rock a 127 BPM levado para funk a 120, com tamborzão e 808) e
-[`plano_garage.json`](exemplos/plano_garage.json) (country a 122 BPM levado para UK garage a 130, com swing e um
-gancho novo de vocal chops).
-
-Para testar sem música nem Demucs:
-
-```bash
-python scripts/gerar_musica_teste.py teste/
-python -m remixer teste/musica_teste.wav --stems teste/stems --saida teste/remix.wav
-python -m pytest tests            # pip install pytest jsonschema
-```
-
-O modelo padrão vem do Google Antigravity SDK (`gemini-4-hydrogen`); troque com `--modelo` (`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`) ou com a variável `REMIX_MODELO`, e ajuste o raciocínio com `--thinking`.
-
-## O que o LLM recebe e o que devolve
-
-Ele recebe o resumo da análise (`Analise.resumo_para_llm()`), porque não ouve o áudio:
+O Gemini recebe um resumo da análise, porque não ouve o áudio:
 
 ```json
 {"bpm": 118.0, "tom": "Lá menor", "camelot": "8A", "compassos": 52,
@@ -110,91 +111,82 @@ E devolve um plano ([exemplo completo](exemplos/plano_gerado_pelas_regras.json))
 ]}
 ```
 
-- **Padrões de 16 passos** (`x` batida, `o` batida fraca, `.` silêncio) são fáceis para o LLM escrever e triviais de renderizar.
-  Com 32 passos o padrão vale para 2 compassos e alterna. Instrumentos: `kick`, `clap`, `hat` e `perc` (tambor do tamborzão).
-- **`"kit"`**: `"house"` (sons com corpo, baixo com sidechain) ou `"funk"` (kick de 76 ms, tapa, tambor estalado,
-  808 que some em 180 ms, bateria comprimida e saturada, master a −8 LUFS, vocal seco).
-- **`harmonia_original`**: o instrumental da original sem percussão (o `other` do Demucs, ou o instrumental do UVR
-  passado por HPSS), dos mesmos compassos do vocal. Entra como cama, com passa-alta e sidechain do kick.
-- **`chops`** (vocal chop): uma melodia nova tocada com sílabas da própria voz. O render recorta sílabas
-  sustentadas da seção-fonte, mede a nota de cada uma (pYIN + teste de série harmônica contra erro de oitava),
-  limpa o vazamento abaixo da fundamental e afina cada batida no grau pedido, usando a sílaba mais próxima
-  (zona de tecla) para afinar o mínimo. Passa por delay pontuado, no estilo UK garage.
-- **`swing`** (0–0,4): atrasa as semicolcheias pares; 0,2 ≈ 60% de swing de MPC.
-- **`sintes`**: camadas de sintetizador, cada uma com `instrumento` (`supersaw`, `pluck`, `piano`, `orgao`),
-  `papel` (`acordes`, `arpejo`, `melodia`) e `padrao`. Acordes e arpejos seguem os acordes detectados nos compassos
-  da fonte; `"voicing": "5"` toca só tônica, quinta e oitava (seguro quando a terça é duvidosa). O supersaw bombeia
-  forte no sidechain, o pluck tem delay pontuado.
-- **`tom`**: corrige o tom da análise para melodias, chops e graus quando os acordes mostram outro.
-- **Baixo**: `"sintetizado"` (curto, para house), `"808"` e `"slap"` (estalado, de brazilian bass / slap house). Com `"seguir_original": true` ele toca,
-  compasso a compasso, a nota do baixo da original (analisada sem percussão), então acompanha os acordes do vocal.
-- **Graus da escala** no baixo, em vez de notas: o código converte para o tom detectado, então o LLM não erra de tom.
-- **`fonte`** aponta para uma seção da original; o vocal (e opcionalmente a bateria original) sai dali.
-- O LLM decide a forma; **contas de tempo ficam no código** (`render._Grade`).
+- **Padrões de 16 passos** (`x` batida, `o` batida fraca, `.` silêncio). Com 32 passos, o padrão vale para 2
+  compassos e alterna. Instrumentos: `kick`, `clap`, `hat` e `perc`.
+- **`kit`**: `house` (sons com corpo, baixo com sidechain) ou `funk` (kick curto, tapa, tambor, 808 que some
+  rápido, master a −8 LUFS, voz seca).
+- **`fonte`** aponta para uma seção da original; a voz (e, se pedido, a bateria original) sai dali.
+- **`harmonia_original`**: o instrumental da original sem percussão, dos mesmos compassos da voz, como cama.
+- **`chops`**: uma melodia nova tocada com sílabas da própria voz, afinadas no grau pedido.
+- **`swing`** (0 a 0,4): atrasa as semicolcheias pares.
+- **`sintes`**: camadas com `instrumento` (`supersaw`, `pluck`, `piano`, `orgao`), `papel` (`acordes`, `arpejo`,
+  `melodia`) e `padrao`. Seguem os acordes detectados na fonte. `"voicing": "5"` toca só tônica, quinta e oitava.
+- **`tom`**: corrige o tom da análise quando os acordes mostram outro.
+- **Baixo**: `sintetizado`, `808` ou `slap`, por **graus da escala** (o código converte para o tom). Com
+  `"seguir_original": true`, toca a nota do baixo da original, compasso a compasso.
+- O plano decide a forma. As contas de tempo ficam no motor.
 
-## Decisões que importam
+### Estilos
 
-- **Acordes por compasso**: o croma do instrumental (sem percussão) é comparado com as 24 tríades, com a nota
-  do baixo desempatando. Quando maior e menor empatam (power chord, guitarra distorcida), o acorde vira "5", sem
-  terça, para nenhum sintetizador arriscar a terça errada. O LLM recebe os acordes de cada seção.
-- **Cortes só nas pausas da voz**: cortar o vocal na linha do compasso parte palavras. Cada seção acha as pausas
-  da voz (24 dB abaixo do nível dela): a frase que atravessa o fim termina no compasso seguinte; a que começa até
-  um tempo antes do compasso (anacruse) entra inteira; um pedaço de frase no começo é pulado até a pausa; loops são
-  aparados antes de repetir. Quando duas frases se encontram, a que termina cede numa pausa, e o stutter cede
-  para uma frase inteira. Voz contínua sem pausa nenhuma sai com rampa de 80 ms.
+O planejador por regras tem 6 estilos: `house`, `brazilian_bass`, `piano_house`, `big_room`, `funk` e
+`garage`. O prompt do Gemini traz três receitas, com melodias sempre originais:
 
-- **Cada compasso da original é esticado sozinho** até caber num compasso do remix. O vocal cai na
-  grade nova sem acumular atraso, e o mesmo código serve para músicas ao vivo com andamento oscilando.
-- **BPM pelo compasso**: o beat tracker às vezes trava em 1,5× o tempo real (ritmos pontuados 3+3+2;
-  numa das músicas reais ele deu 86 em vez de 127). O compasso é o pico mais forte da autocorrelação dos
-  ataques entre 1,3 e 3,2 s, e o BPM sai dele.
-- **Grade rígida em música de estúdio**: o beat tracker vem quantizado (~23 ms) e às vezes pula meio
-  tempo entre seções. Quando o BPM local é estável, a análise ignora a fase dele e ajusta um "pente"
-  aos ataques: o período que mais concentra os ataques, a fase na grade de semicolcheias (onde até ritmo
-  sincopado cai) e o "1" entre as 16 semicolcheias, pelo grave e pela mudança de acorde. Na música de
-  teste o primeiro compasso fica a 9 ms do real.
-- **Seções por novidade entre frases de 4 compassos**: a média por frase apaga o ciclo de acordes e deixa
-  aparecer a diferença entre verso e refrão. As 4 maneiras de agrupar compassos em frases são testadas
-  (músicas com anacruse não começam a frase no compasso 0). O mesmo limiar decide quais seções recebem a mesma letra.
-- **Harmonia sem o baixo original**: o instrumental da original passa por um passa-alta de 4ª ordem em 180 Hz.
-  O do pedalboard é de 1ª ordem e deixava o baixo original vazar por baixo do baixo novo.
-- **Vocal na frente**: o vocal separado chega no nível que tinha na mix original, e a base sintetizada em
-  escala cheia (num funk com 808, o vocal ficou 11 LU abaixo). O render mede os dois em LUFS e põe o
-  vocal 1 LU acima da base.
-- **Mascarar a separação**: passa-alta, compressão e reverb no vocal, e a validação avisa quando o
-  vocal ficaria sozinho, que é quando os artefatos aparecem.
-- **Master**: −10 LUFS com `BrickwallLimiter` (teto −1 dBFS, true peak). O `Limiter` comum do pedalboard
-  aplica ganho e clipa em 0 dB.
+| Estilo | Na linha de | Ingredientes |
+|---|---|---|
+| Brazilian bass / slap house | Alok | 120–126 BPM, baixo `slap` sincopado, pluck em arpejo, pad de supersaw grave, vocal chops, `impacto` |
+| Piano / disco house | Calvin Harris | 120–126 BPM, stabs de piano em 3+3+2, órgão no contratempo, chimbal disco, swing leve |
+| Big room / future rave | David Guetta | 126–130 BPM, piano na intro, `rolo_de_caixa` no build, `impacto`, stabs e lead de supersaw |
+
+Os planos de `exemplos/` validam no schema e nos testes:
+[`plano_radio_brazilian_bass.json`](exemplos/plano_radio_brazilian_bass.json),
+[`plano_nse_piano_house.json`](exemplos/plano_nse_piano_house.json),
+[`plano_telefone_big_room.json`](exemplos/plano_telefone_big_room.json),
+[`plano_telefone.json`](exemplos/plano_telefone.json) (funk a 144 BPM levado para tech house a 130),
+[`plano_funk.json`](exemplos/plano_funk.json) (indie rock a 127 BPM levado para funk a 120, com tamborzão e 808) e
+[`plano_garage.json`](exemplos/plano_garage.json) (country a 122 BPM levado para UK garage a 130).
 
 ## Estrutura
 
-| Arquivo | Papel |
+| Pasta (em `macos/RemixStudio/`) | Papel |
 |---|---|
-| `remixer/dominio.py` | Entidades (`Analise`, `Secao`, `Plano`...), sem dependências de áudio |
-| `remixer/analise.py` | librosa: grade de compassos, tom (Krumhansl), seções, energia, baixo, acordes e cache em disco |
-| `remixer/separacao.py` | `Separador` (Protocol), `SeparadorDemucs` e `SeparadorUVR` com cache por hash, `PastaDeStems` |
-| `remixer/planejamento/` | `PlanejadorAntigravity` (Google Antigravity SDK / Gemini 4 & 3.8), `PlanejadorPorRegras` (6 presets), schema dinâmico |
-| `remixer/validacao.py` | Regras do plano (incluindo stems disponíveis, `voicing: "7"` e `volume` por camada); erros em português para o LLM ler |
-| `remixer/sintese.py` | Kit de bateria (sintetizado ou WAVs mono/estéreo), baixo sintetizado e 808 |
-| `remixer/instrumentos.py` | Sintetizadores melódicos (`supersaw`, `pluck`, `piano`, `orgao`), baixo `slap`, `caixa_de_rolo`, `impacto` |
-| `remixer/chops.py` | Extração de sílabas (pYIN em passagem única), correção de oitava e vocal chops afinados |
-| `remixer/render.py` | Grade, time-stretch por stem, bateria, baixo, sintes com voice-leading/tétrades, sidechain, `LadderFilter`, buses e master |
-| `remixer/midi.py` | Exportação MIDI Format 1 multi-track (bateria GM, baixo, sintes, chops e marcadores de seção) em Python puro |
-| `remixer/critica.py` | Medição objetiva pós-render (LUFS por seção, relação voz/base, vocal exposto, choques harmônicos) |
-| `remixer/web.py` | Interface gráfica web local em Python puro (`remixer-gui` / `python -m remixer.web`) + `web_ui.html` |
-| `remixer/cli.py` | Orquestração da CLI |
+| `Sources/RemixMotor/` | o motor em C++20: separação, análise, render, chops, síntese, efeitos, métricas e MIDI, com uma ABI em C |
+| `Sources/RemixCore/` | Swift: ponte com o motor, planejamento (regras, Gemini, validação, schema, crítica), pipeline, projetos, caches, pesos e A/B |
+| `Sources/RemixStudio/` | o app em SwiftUI |
+| `Vendor/` | Rubber Band, libsoxr e demucs.cpp (com o Eigen), com versões e patches em `Vendor/VENDOR.md` |
+| `Tests/` | os testes e as fixtures; `Tests/RASTREIO-PYTEST.md` diz qual teste Swift cobre cada pytest antigo |
 
-## Limitações e próximos passos
+A especificação está em `.kiro/specs/app-nativo-macos/` e os relatórios de cada fase em `.kiro/reports/`.
+
+## O Python antigo
+
+O remix-llm começou como um pipeline em Python. Ele saiu na Fase 7, depois que cada pytest ganhou um teste Swift
+ou um motivo escrito (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`). A tag `python-referencia` guarda o Python da
+Fase 1 e as fixtures capturadas dele. Para recriar aquele ambiente
+pelo `uv.lock` da tag, numa pasta separada:
+
+```bash
+git worktree add ../remix-llm-python python-referencia
+cd ../remix-llm-python
+uv sync
+```
+
+A última versão do Python, com os scripts de captura que vieram depois da tag, está no commit `e0c0ac7`.
+
+## Licenças e uso pessoal
+
+- O app inclui o Rubber Band (GPL-2.0-or-later) e código portado do pedalboard 0.9.26 (GPL-3.0) e do JUCE
+  `ddaa091` (AGPLv3). **O resultado é GPL** e não pode ser distribuído sob outros termos.
+- As outras bibliotecas: libsoxr (LGPL-2.1), demucs.cpp (MIT), Eigen (MPL-2.0) e nlohmann/json (MIT). Versões e
+  licenças em `macos/RemixStudio/Vendor/VENDOR.md`.
+- O app é de **uso pessoal**: não usa App Sandbox nem hardened runtime, porque lê pastas quaisquer e
+  `~/Library`. Distribuir exigiria rever a licença e o sandbox.
+
+## Limitações
 
 - Só 4/4, e as seções começam em frases de 4 compassos.
-- Tom relativo é ambíguo: Lá menor e Dó maior têm as mesmas notas (na música de teste, Am–F–C–G sai como Dó maior).
-  Na roda de Camelot 8A e 8B combinam, então o remix não sai do tom.
-- A análise usa só librosa. `allin1` (estrutura e downbeats) e Essentia (`KeyExtractor`) são mais precisos;
-  basta devolver a mesma `Analise`.
-- O LLM continua sem ouvir diretamente: ele combina a análise inicial com o loop de crítica (`--revisar`) e
-  `seguir_original`/`harmonia_original`, que o render resolve sozinho.
-- Os sons do kit de funk são sintetizados. Com `--samples` (kick.wav, clap.wav, hat.wav, perc.wav) dá para usar
-  um kit de verdade, que é o maior ganho possível de timbre.
-- Ritmos em que o "1" é ambíguo (funk, reggaeton) podem ter o compasso começando um ou dois tempos fora;
-  o vocal continua alinhado, só a frase fica deslocada em relação à bateria nova.
-- Mais instrumentos: acordes/pads com FluidSynth + SoundFont, ou VST3 via `pedalboard.load_plugin`.
+- Tom relativo é ambíguo: Lá menor e Dó maior têm as mesmas notas. Na roda de Camelot, 8A e 8B combinam, então o
+  remix não sai do tom.
+- O LLM não ouve: ele combina a análise com o relatório da crítica e com `seguir_original` e
+  `harmonia_original`, que o motor resolve sozinho.
+- Em ritmos em que o "1" é ambíguo (funk, reggaeton), o compasso pode começar um ou dois tempos fora. A voz
+  continua alinhada; só a frase fica deslocada em relação à bateria nova.
