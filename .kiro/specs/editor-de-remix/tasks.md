@@ -161,23 +161,23 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
 
 ## Tasks
 
-- [ ] 1. Base pura da timeline e do transporte (RemixCore)
+- [x] 1. Base pura da timeline e do transporte (RemixCore)
   - Começa com o rebase das notas, se o `main` andou
-  - [ ] 1.1 `DocumentoDoPlano`
+  - [x] 1.1 `DocumentoDoPlano`
     - Primeiro, um `true` pelo script de uso, na trava de verdade, para provar que o `mkdir` em `/Users/thiagosouza` funciona no sandbox (R2-B1); com 94, `blocked` com o erro do log
     - Tipo: `Sources/RemixCore/Editor/DocumentoDoPlano.swift`. Teste: `Tests/RemixCoreTests/EditorDocumentoTests.swift`
     - Ler as seções de `exemplos/plano_funk.json` com `nome`, `compassos` e o início de cada uma (0, 8, 24, 28, 44, 52, 56, 72), e a Forma Canônica
     - JSON quebrado dá a mensagem com linha e coluna, a mesma de `EditorDoPlano.verificar` (`Estudio.swift:50-58`)
     - `compassos` que não é inteiro dá erro e a seção não entra
     - _Requirements: 2.1, 2.9, 2.10, 6.5_
-  - [ ] 1.2 `LayoutDaTimeline` e `RelogioDoArranjo`
+  - [x] 1.2 `LayoutDaTimeline` e `RelogioDoArranjo`
     - Tipos: `Sources/RemixCore/Editor/LayoutDaTimeline.swift` e `RelogioDoArranjo.swift`. Teste: `Tests/RemixCoreTests/EditorLayoutTests.swift`
     - Blocos com `x` e largura proporcionais; `temFiltro` com `filtro_abrindo` ou `filtro_fechando`
     - Passo dos rótulos (1, 2, 4, 8 ou 16, o menor com 30 pt ou mais); zoom limitado a 4...80; `ajustar` à largura
     - `x(doCompasso:)` e `compasso(emX:)` são inversos
     - `RelogioDoArranjo`: 240/bpm segundos por compasso, com o BPM do render; com marcos, o começo de cada seção vem de `inicio_s`; `andar` vai para o começo do compasso e não passa do fim; um `bpm` editado no texto não muda o relógio (R1-M3)
     - _Requirements: 2.2, 2.3, 2.4, 2.6, 2.8, 2.11_
-  - [ ] 1.3 `FaixasDosBuses` e `RenderDeReferencia`
+  - [x] 1.3 `FaixasDosBuses` e `RenderDeReferencia`
     - Tipos: `Sources/RemixCore/Editor/FaixasDosBuses.swift` e `RenderDeReferencia.swift`. Teste: `Tests/RemixCoreTests/EditorFaixasTests.swift`
     - `doRender` lê `lufs_por_bus` de um `metricas-v2.json` de teste montado no próprio teste, na ordem de `Pipeline.buses`; `null` e valores abaixo de -45 LUFS (por exemplo -52,2) dão silêncio; seções que não batem (nome ou compassos) dão `nil`
     - `peloPlano` com `plano_funk.json`: `bateria`, `baixo`, `harmonia`, `vocal` e `fx` soam; `chops` e `sintes` não aparecem; `fx` só nos dois breques (riser e sirene); `vocal` em silêncio no outro
