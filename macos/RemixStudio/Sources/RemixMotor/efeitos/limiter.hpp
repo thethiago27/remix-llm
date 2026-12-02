@@ -67,6 +67,10 @@ public:
     void resetar() override;
     int latencia_estimada() const noexcept override { return lookahead_ativo_; }
 
+    // O maior pico que o detector viu desde o último resetar (linear; 4× true peak com true_peak). Só registra: a saída não muda. A F-MASTER-DINAMICO
+    // (tarefa 34.6) lê dele a redução de ganho que o limiter aplicou no maior pico, que é teto / pico.
+    float maior_pico() const noexcept { return maior_pico_; }
+
 private:
     // Parâmetros requisitados
     float teto_db_ = -1.0f;
@@ -85,6 +89,7 @@ private:
     float ganho_atual_ = 1.0f;
     int contador_hold_ = 0;
     int amostras_fornecidas_ = 0;
+    float maior_pico_ = 0.0f;
 
     LinhaDeAtraso linha_atraso_{441000};
     std::unique_ptr<Oversampling4x> oversampler_;

@@ -265,6 +265,7 @@ void BrickwallLimiter::resetar() {
     ganho_atual_ = 1.0f;
     contador_hold_ = 0;
     amostras_fornecidas_ = 0;
+    maior_pico_ = 0.0f;
 }
 
 int BrickwallLimiter::processar(BlocoDeAudio bloco) {
@@ -311,6 +312,7 @@ int BrickwallLimiter::processar(BlocoDeAudio bloco) {
     // Etapa 2: envelope de ganho com lookahead + hold + hold-refresh e clipe de segurança
     for (int i = 0; i < n_amostras; ++i) {
         const float pico = picos_[static_cast<std::size_t>(i)];
+        maior_pico_ = std::max(maior_pico_, pico);
         const float ganho_alvo = (pico > teto_linear) ? (teto_linear / std::max(pico, 1.0e-30f)) : 1.0f;
 
         if (ganho_alvo < ganho_atual_) {

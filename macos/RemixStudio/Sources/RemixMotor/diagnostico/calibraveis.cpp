@@ -18,7 +18,9 @@ void registrar_calibraveis(Registro &r) {
                    {"L-GRAVE-CORTE-HZ", k::CORTE_DO_GRAVE_HZ},
                    {"L-GRAVE-DUCK-PROFUNDIDADE", k::GRAVE_DUCK_PROFUNDIDADE},
                    {"L-GRAVE-DUCK-RECUPERACAO-S", k::GRAVE_DUCK_RECUPERACAO_S},
-                   {"L-GRAVE-SAT-CROSSOVER-HZ", k::GRAVE_SAT_CROSSOVER_HZ}};
+                   {"L-GRAVE-SAT-CROSSOVER-HZ", k::GRAVE_SAT_CROSSOVER_HZ},
+                   {"L-MASTER-DINAMICO-REDUCAO-MAX-DB", k::MASTER_DINAMICO_REDUCAO_MAX_DB},
+                   {"L-MASTER-DINAMICO-LUFS-FUNK", k::MASTER_DINAMICO_LUFS_FUNK}};
     };
 }
 

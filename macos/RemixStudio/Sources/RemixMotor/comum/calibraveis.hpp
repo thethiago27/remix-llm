@@ -27,5 +27,9 @@ inline constexpr double GRAVE_DUCK_RECUPERACAO_S = 0.06;
 // F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): o crossover abaixo do qual a pegada do funk não satura. Começa no corte do grave das métricas v2
 // (120 Hz, a fundamental do 808 fica abaixo dele); o A/B da 34.5 decide se fica.
 inline constexpr double GRAVE_SAT_CROSSOVER_HZ = 120.0;
+// F-MASTER-DINAMICO (tarefa 34.6): a maior redução de ganho que o limiter do master pode aplicar, e o alvo de LUFS do funk com a flag (o house
+// segue em -10). O alvo começa no do render sem flags (-8); o A/B da 34.7 decide os dois.
+inline constexpr double MASTER_DINAMICO_REDUCAO_MAX_DB = 3.0;
+inline constexpr double MASTER_DINAMICO_LUFS_FUNK = -8.0;
 
 }  // namespace remix::calibraveis

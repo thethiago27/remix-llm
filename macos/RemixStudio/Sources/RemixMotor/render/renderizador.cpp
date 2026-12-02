@@ -7,10 +7,12 @@
 #include <new>
 #include <tuple>
 
+#include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
 #include "metricas/v2/render.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/master_dinamico.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
@@ -630,9 +632,12 @@ ResultadoDoRender Renderizador::executar() {
         etapa_ = "masterizar";
         informar(0.8, "Masterizando");
         resultado_.fimMusical = fimMusical;
-        resultado_.lufsAlvo = funk ? -8.0 : -10.0;
+        // F-MASTER-DINAMICO (tarefa 34.6): o alvo do funk sai de L-MASTER-DINAMICO-LUFS-FUNK, e o limiter tira no máximo L-MASTER-DINAMICO-REDUCAO-MAX-DB
+        const bool masterDinamico = opcoes_.flags.ligada(flags::F_MASTER_DINAMICO);
+        resultado_.lufsAlvo = funk ? (masterDinamico ? calibraveis::MASTER_DINAMICO_LUFS_FUNK : -8.0) : -10.0;
         CapturaDoMaster captura;  // só com as métricas v2; a saída do master não muda
-        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr);
+        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
+                                      masterDinamico);
 
         etapa_ = "medir o render";
         std::vector<std::pair<std::string, Audio>> todos = std::move(instrumentais);

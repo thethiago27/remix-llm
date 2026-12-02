@@ -14,6 +14,22 @@ struct CapturaDoMaster {
     double compensacaoDb = 0.0;  // 0 quando a segunda passada não acontece
 };
 
-Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura = nullptr);
+// Com `dinamico` (F-MASTER-DINAMICO, tarefa 34.6), a normalização, o limiter e a segunda passada dão lugar aos da flag
+// (render/flags/master_dinamico.cpp); o resto do master é o mesmo.
+Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura = nullptr,
+                 bool dinamico = false);
 
+// O que a normalização e o limiter do master usam, também na F-MASTER-DINAMICO.
+namespace master {
+
+// `10 ** (db / 20)` do Python em float64; o produto com o float32 do áudio usa o valor arredondado para float.
+float ganhoLinear(double db);
+void multiplicar(Audio &audio, float ganho);
+// O limiter do master: BrickwallLimiter de -1 dBFS, release de 80 ms, lookahead de 5 ms e true peak. `maiorPico`, quando vem, recebe o maior
+// pico que o detector dele viu.
+Audio limitar(const Audio &entrada, float *maiorPico = nullptr);
+// O teto desse limiter em amplitude, na conta em float do próprio limiter.
+float tetoLinear();
+
+}  // namespace master
 }  // namespace remix

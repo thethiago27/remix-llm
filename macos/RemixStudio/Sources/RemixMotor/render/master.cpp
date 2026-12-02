@@ -8,28 +8,41 @@
 #include "dsp/filtros.hpp"
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
+#include "render/flags/master_dinamico.hpp"
 
 namespace remix {
+namespace master {
 namespace {
 
-// `10 ** (db / 20)` do Python em float64; o produto com o float32 do áudio usa o valor arredondado para float.
-float ganhoLinear(double db) { return static_cast<float>(std::pow(10.0, db / 20.0)); }
-
-Audio limitar(const Audio &entrada) {
-    efeitos::BrickwallLimiter teto(-1.0f, 80.0f, 5.0f, true);
-    return efeitos::processar_efeito(entrada, teto);
-}
-
-void multiplicar(Audio &audio, float g) {
-    for (std::int32_t c = 0; c < audio.canais; ++c) {
-        float *p = audio.canal(c);
-        for (std::int64_t i = 0; i < audio.amostras; ++i) p[i] *= g;
-    }
-}
+constexpr float TETO_DB = -1.0f;
 
 }  // namespace
 
-Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura) {
+float ganhoLinear(double db) { return static_cast<float>(std::pow(10.0, db / 20.0)); }
+
+Audio limitar(const Audio &entrada, float *maiorPico) {
+    efeitos::BrickwallLimiter teto(TETO_DB, 80.0f, 5.0f, true);
+    Audio saida = efeitos::processar_efeito(entrada, teto);
+    if (maiorPico) *maiorPico = teto.maior_pico();
+    return saida;
+}
+
+float tetoLinear() { return std::pow(10.0f, TETO_DB / 20.0f); }
+
+void multiplicar(Audio &audio, float ganho) {
+    for (std::int32_t c = 0; c < audio.canais; ++c) {
+        float *p = audio.canal(c);
+        for (std::int64_t i = 0; i < audio.amostras; ++i) p[i] *= ganho;
+    }
+}
+
+}  // namespace master
+
+using master::ganhoLinear;
+using master::limitar;
+using master::multiplicar;
+
+Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico) {
     const auto n = mix.amostras;
     // remove DC e energia subsônica (< 28 Hz) que roubam headroom do compressor e do limiter
     const auto sos = dsp::butter(2, {28.0}, "highpass", sr);
@@ -59,17 +72,22 @@ Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agres
         return lufs_integrado(parte);
     };
     const auto lufs = medir(mix);
-    if (lufs) multiplicar(mix, ganhoLinear(std::clamp(lufsAlvo - *lufs, -40.0, 24.0)));
-    if (captura) captura->preLimiter = mix;
-    Audio saida = limitar(mix);
-    if (lufs) {
-        // compensa a queda de LUFS causada pelos picos absorvidos pelo limiter (até +4 dB)
-        const auto lufsPos = medir(saida);
-        if (lufsPos && lufsAlvo - *lufsPos > 0.5) {
-            const float ganho = ganhoLinear(std::clamp(lufsAlvo - *lufsPos, 0.0, 4.0));
-            if (captura) captura->compensacaoDb = 20.0 * std::log10(static_cast<double>(ganho));
-            multiplicar(saida, ganho);
-            saida = limitar(saida);
+    Audio saida;
+    if (dinamico) {
+        saida = flags::normalizarELimitarComReducaoMaxima(mix, lufs, lufsAlvo, captura);
+    } else {
+        if (lufs) multiplicar(mix, ganhoLinear(std::clamp(lufsAlvo - *lufs, -40.0, 24.0)));
+        if (captura) captura->preLimiter = mix;
+        saida = limitar(mix);
+        if (lufs) {
+            // compensa a queda de LUFS causada pelos picos absorvidos pelo limiter (até +4 dB)
+            const auto lufsPos = medir(saida);
+            if (lufsPos && lufsAlvo - *lufsPos > 0.5) {
+                const float ganho = ganhoLinear(std::clamp(lufsAlvo - *lufsPos, 0.0, 4.0));
+                if (captura) captura->compensacaoDb = 20.0 * std::log10(static_cast<double>(ganho));
+                multiplicar(saida, ganho);
+                saida = limitar(saida);
+            }
         }
     }
     for (std::int32_t c = 0; c < saida.canais; ++c) {

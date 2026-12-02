@@ -112,6 +112,24 @@
       "data": "2026-12-01"
     },
     {
+      "id": "L-MASTER-DINAMICO-REDUCAO-MAX-DB",
+      "tipo": "motor",
+      "valor": 3.0,
+      "unidade": "dB (a maior redução de ganho do limiter do master, no maior pico)",
+      "status": "a validar",
+      "origem": "F-MASTER-DINAMICO (tarefa 34.6): a triagem de 28/11 mediu até 7,5 dB de redução no limiter do master (m7); com a flag, a normalização baixa o que passaria deste valor, e o master fica abaixo do alvo de LUFS. O design não dá número (Componente 12: não há base para um alvo de LRA ou PLR); 3 dB é o ponto de partida, e o A/B da 34.7 decide (render/flags/master_dinamico.cpp)",
+      "data": "2026-12-01"
+    },
+    {
+      "id": "L-MASTER-DINAMICO-LUFS-FUNK",
+      "tipo": "motor",
+      "valor": -8.0,
+      "unidade": "LUFS integrado",
+      "status": "a validar",
+      "origem": "F-MASTER-DINAMICO (tarefa 34.6): o alvo de LUFS do funk com a flag; começa no do render sem flags (-8, LUFS_ALVO do render.py), e o A/B da 34.7 decide o valor. O house segue em -10 (render/flags/master_dinamico.cpp)",
+      "data": "2026-12-01"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,
