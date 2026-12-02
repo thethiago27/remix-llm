@@ -97,7 +97,7 @@ _Deriva de: E2; M5; R1-M1, R1-M2; `Sources/RemixMotor/metricas/v2/render.cpp:634
 
 #### Acceptance Criteria
 
-1. THE Editor SHALL usar como Render de Referência o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco. Ao contrário do preparo do A/B (`Pipeline.swift:414-422`), o perfil não importa.
+1. THE Editor SHALL usar como Render de Referência o último render do projeto com `secoes` vazio cujo `remix.wav` existe no disco. Ao contrário do preparo do A/B (`Pipeline.swift:414-422`), que só usa o render sem flags, o perfil (`v2` ou `python`) e as flags não importam.
 2. WHERE o Render de Referência tem `metricas-v2.json`, THE Timeline do Arranjo SHALL mostrar uma Faixa de Bus para cada bus que aparece em `lufs_por_bus`, na ordem `bateria`, `baixo`, `harmonia`, `chops`, `sintes`, `vocal`, `fx`.
 3. THE Faixa de Bus SHALL mostrar o LUFS do bus em cada seção e SHALL mostrar como silêncio o `null` e todo valor abaixo de -45 LUFS (quase silêncio, R1-M2).
 4. IF o projeto não tem Render de Referência, ou ele não tem `metricas-v2.json`, ou as seções do `metricas-v2.json` (nome e compassos, na ordem) não batem com as do Texto do Plano, THEN THE Timeline do Arranjo SHALL estimar as faixas pelo plano, com traço e legenda diferentes das faixas medidas.
@@ -172,7 +172,7 @@ _Deriva de: E6; B3, I6, P3; R1-I4, R1-M10, R1-M18; R2-M4; `FilaDeJobs.swift:29-6
 
 #### Acceptance Criteria
 
-1. WHEN o usuário aperta "Ouvir seção" ou ⌘↩, THE Editor SHALL enfileirar na `FilaDeJobs` um job `renderizar` com `planoManual` igual ao Texto do Plano lido, `secoes` igual ao índice da seção escolhida (a partir de 1), `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise` e `revisar` desligados, e as outras opções do projeto aberto, inclusive o `perfil` (`FilaDeJobs.swift:57`), para o Preview soar como o render do projeto (R2-M4).
+1. WHEN o usuário aperta "Ouvir seção" ou ⌘↩, THE Editor SHALL enfileirar na `FilaDeJobs` um job `renderizar` com `planoManual` igual ao Texto do Plano lido, `secoes` igual ao índice da seção escolhida (a partir de 1), `exportarStems` ligado, `exportarMIDI`, `recalcularAnalise`, `revisar` e `verificar` desligados, e as outras opções do projeto aberto, inclusive as `flags` (`FilaDeJobs.swift:57`), para o Preview soar como o render do projeto (R2-M4).
 2. THE Editor SHALL NOT mudar os padrões de `OpcoesDoJob` (`exportarMIDI = true` e `exportarStems = false`, `FilaDeJobs.swift:40-41`) nem as opções salvas no `projeto.json`.
 3. WHEN chega um pedido de Preview e já há um Preview do Editor na fila ou rodando, THE Editor SHALL cancelar esse Preview e guardar o pedido novo como pendente; THE Editor SHALL guardar no máximo um pedido pendente, e o mais novo SHALL trocar o anterior.
 4. WHEN o job cancelado chega ao fim, THE Editor SHALL enfileirar o pedido pendente.
@@ -201,7 +201,7 @@ _Deriva de: E7; B1, M4, M9, P1; R1-M13; `Pipeline.swift:241, 341-346`; `renderiz
 4. THE Mixer de Escuta SHALL ter uma proteção na soma dos buses, porque a soma passa de 0 dBFS (até +8,4 dBFS no render medido pela R0): o limiter do sistema com ataque e soltura fixados no design, e um teste com tolerância; IF o teste não passar, THEN um ganho fixo de folga de -9 dB na soma, em vez do limiter. O nó do Master SHALL NOT passar por essa proteção.
 5. THE Mixer de Escuta SHALL se chamar "Escuta dos buses, antes do master" e dizer o que falta nele: o compressor, o limiter do master, o passa-alta de 28 Hz e as varreduras de filtro.
 6. WHILE a cabeça de leitura está numa seção com `filtro_abrindo` ou `filtro_fechando` e o Master está desligado, THE Mixer de Escuta SHALL avisar que os buses tocam sem a varredura.
-7. IF o render que toca não tem stems, THEN THE Mixer de Escuta SHALL ficar desligado e oferecer "Renderizar com stems", um Job do Editor completo com `exportarStems` ligado e `exportarMIDI`, `recalcularAnalise` e `revisar` desligados.
+7. IF o render que toca não tem stems, THEN THE Mixer de Escuta SHALL ficar desligado e oferecer "Renderizar com stems", um Job do Editor completo com `exportarStems` ligado e `exportarMIDI`, `recalcularAnalise`, `revisar` e `verificar` desligados.
 8. THE Mixer de Escuta SHALL NOT mudar o render, o plano nem a exportação.
 9. WHILE algum bus está em solo, THE Mixer de Escuta SHALL tocar só os buses em solo e sem mudo; sem solo, SHALL tocar todos os buses sem mudo.
 10. WHEN o transporte começa a tocar, THE Editor SHALL pausar o player do Estúdio (`PlayerDoEstudio.pausar`); WHEN o player do Estúdio passa a tocar, THE Editor SHALL pausar o transporte.
@@ -325,7 +325,7 @@ _Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.sw
 #### Acceptance Criteria
 
 1. WHILE há Edições Não Salvas, THE barra de status SHALL mostrar "edições não salvas".
-2. WHEN o usuário escolhe "Salvar versão" (⌘S, no menu Editor e na barra de status), THE Editor SHALL validar o Texto do Plano com `EditorDoPlano.verificar` e, aprovado, gravar uma versão `.edicao` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções do projeto e as flags efetivas dele, como o pipeline faz (`Pipeline.swift:127, 208-211`), e não pela curta, que grava v1 (`RepositorioDeProjetos.swift:28-31`); a versão salva SHALL virar a Versão Atual.
+2. WHEN o usuário escolhe "Salvar versão" (⌘S, no menu Editor e na barra de status), THE Editor SHALL validar o Texto do Plano com `EditorDoPlano.verificar` e, aprovado, gravar uma versão `.edicao` pela chamada longa de `salvarVersaoDoPlano`, com as flags efetivas das opções do projeto, como o pipeline faz (`Pipeline.swift:127, 208-211`), e não pela curta, que grava sem flags (`RepositorioDeProjetos.swift:28-31`); a versão salva SHALL virar a Versão Atual.
 3. IF o Texto do Plano não passa na validação, THEN "Salvar versão" SHALL NOT gravar nada e SHALL mostrar os erros.
 4. THE Editor SHALL NOT salvar sozinho a cada edição; "Ouvir seção" continua gravando a versão dele, como diz o Requisito 7.8.
 5. WHILE um job do Estúdio está na fila ou roda (`EstudioStore.ocupado`), THE Grade de Passos e o Inspector SHALL ficar só para leitura, com o motivo na tela ("o estúdio está rodando um job").

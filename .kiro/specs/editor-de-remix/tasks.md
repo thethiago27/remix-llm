@@ -181,7 +181,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - Tipos: `Sources/RemixCore/Editor/FaixasDosBuses.swift` e `RenderDeReferencia.swift`. Teste: `Tests/RemixCoreTests/EditorFaixasTests.swift`
     - `doRender` lê `lufs_por_bus` de um `metricas-v2.json` de teste montado no próprio teste, na ordem de `Pipeline.buses`; `null` e valores abaixo de -45 LUFS (por exemplo -52,2) dão silêncio; seções que não batem (nome ou compassos) dão `nil`
     - `peloPlano` com `plano_funk.json`: `bateria`, `baixo`, `harmonia`, `vocal` e `fx` soam; `chops` e `sintes` não aparecem; `fx` só nos dois breques (riser e sirene); `vocal` em silêncio no outro
-    - `RenderDeReferencia.escolher`: o último com `secoes` vazio cujo `remix.wav` existe, com uma pasta de teste; preview, render sem o arquivo no disco e render só listado não contam; o perfil não importa
+    - `RenderDeReferencia.escolher`: o último com `secoes` vazio cujo `remix.wav` existe, com uma pasta de teste; preview, render sem o arquivo no disco e render só listado não contam; o perfil (`v2` ou `python`) e as flags não importam
     - Relatório: `relatorios/task-1.md`
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7_
 
@@ -192,7 +192,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - Seção escolhida que some depois de uma mudança no JSON vira a última que existe
     - _Requirements: 2.10, 3.1, 6.6, 7.12_
   - [ ] 2.2 `AreaDeTrabalhoView` com os painéis de hoje
-    - `Sources/RemixStudio/Editor/AreaDeTrabalhoView.swift`: `VSplitView` com um `HSplitView` em cima (timeline e inspector) e o `PainelDeBaixoView` na largura toda; o inspector com as abas Seção (vazia por ora), Plano (vazia) e Projeto (`FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, esta já com o perfil da 33.2); abas de baixo Grade e Mixer (vazias por ora), JSON (avançado) com o `PlanoView`, Log com o `ProgressoView`, Player, Análise, Crítica e Diagnóstico
+    - `Sources/RemixStudio/Editor/AreaDeTrabalhoView.swift`: `VSplitView` com um `HSplitView` em cima (timeline e inspector) e o `PainelDeBaixoView` na largura toda; o inspector com as abas Seção (vazia por ora), Plano (vazia) e Projeto (`FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, esta já com as flags da 33.2 e o "Verificar o render" da 33.7); abas de baixo Grade e Mixer (vazias por ora), JSON (avançado) com o `PlanoView`, Log com o `ProgressoView`, Player, Análise, Crítica e Diagnóstico
     - Botões na barra para mostrar e esconder o inspector e o painel de baixo; só a visibilidade vai para `@SceneStorage`, não o tamanho (R1-M4)
     - Diff em `JanelaPrincipalView.swift:17`: `ProjetoView()` vira `AreaDeTrabalhoView()`; o `ProjetoView` fica no arquivo, sem uso; o `.dropDestination` e o `.navigationTitle` são repetidos na área de trabalho
     - Em cima do Player, da Crítica e do Diagnóstico, uma linha com o `job` do render do estúdio e se é completo ou preview (R1-M12)
@@ -214,7 +214,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - _Requirements: 14.3, 14.4_
   - Conferência à mão (pelo script, com as pastas de teste; primeiro passo: Planejador ▸ Regras; depois "Gerar remix completo"):
     - A janela abre com a lateral de projetos, a barra de hoje, a timeline, o inspector e o painel de baixo; o arrastar de uma música funciona
-    - Cada painel de hoje aparece no lugar da tabela do design e funciona como antes (Fonte, Direção, Planejador, Saída com o perfil, Plano, Player, Análise, Crítica, Diagnóstico, Progresso)
+    - Cada painel de hoje aparece no lugar da tabela do design e funciona como antes (Fonte, Direção, Planejador, Saída com as flags e o "Verificar o render", Plano, Player, Análise, Crítica, Diagnóstico, Progresso)
     - Os blocos batem com o plano; a régua troca o passo dos rótulos com o zoom; clicar num bloco escolhe a seção
     - Sem stems, as faixas vêm do `metricas-v2.json`; editar o JSON muda os blocos e mostra o aviso de plano mudado
     - Tocar move a cabeça de leitura e para no fim; tocar o player da aba Player também move o transporte, porque é o mesmo player
@@ -239,7 +239,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - _Requirements: 7.1_
   - [ ] 4.2 `EdicaoDoPlano`
     - Tipo: `Sources/RemixCore/Editor/EdicaoDoPlano.swift`. Teste: `Tests/RemixCoreTests/EditorEdicaoTests.swift`
-    - Propriedade: para cada plano de `exemplos/` e para um plano de teste com `formato`, `grave`, `breque`, um `1.0` e uma chave desconhecida dentro de uma seção, cada edição dá uma Forma Canônica igual à de antes em tudo menos o valor editado (comparar os `JSONValor` com o campo trocado de volta e as linhas do texto)
+    - Propriedade: para cada plano de `exemplos/` e para um plano de teste com `"formato": 2`, `grave`, `breque`, um `1.0` e uma chave desconhecida dentro de uma seção, cada edição dá uma Forma Canônica igual à de antes em tudo menos o valor editado (comparar os `JSONValor` com o campo trocado de volta e as linhas do texto)
     - Campo do formato que falta vai para o fim do objeto; `baixo` ausente ou `null` vira objeto com o campo; nenhuma chave some; nenhuma chave fora do formato nasce
     - Inteiro continua inteiro; real continua real; campo novo segue o tipo do schema
     - Texto fora da Forma Canônica sai na Forma Canônica, igual ao `EditorDoPlano.formatar`
@@ -268,7 +268,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
   - [ ] 4.6 Telas da grade, do desfazer, do salvar e do rascunho
     - `Sources/RemixStudio/Editor/GradeDePassosView.swift`: as quatro linhas, botão 16/32, colunas A e B, linha desligada, aviso de `virada`, nota de que o clique só edita, rolagem horizontal com os nomes fixos (R1-M15); cada passo é um elemento com foco, toque e Return, com traço de botão
     - Ligação com o `UndoManager` da janela, com o nome no menu Editar; abrir outro projeto esvazia a pilha
-    - Ponte: `salvarVersaoDoEditor()` pela chamada longa de `salvarVersaoDoPlano`, com o `perfil` das opções e as flags efetivas como o pipeline (`Pipeline.swift:127, 208-211`) (R2-M4); `textoDaVersaoAtual()`; `rascunhoDoProjeto()`, `gravarRascunho` e `apagarRascunho` com `editor/rascunho.json` (R2-I4)
+    - Ponte: `salvarVersaoDoEditor()` pela chamada longa de `salvarVersaoDoPlano`, com as flags efetivas das opções, calculadas e passadas como o pipeline (`Pipeline.swift:127, 208-211`), sem reparos (R2-M4); `textoDaVersaoAtual()`; `rascunhoDoProjeto()`, `gravarRascunho` e `apagarRascunho` com `editor/rascunho.json` (R2-I4)
     - O `EditorDoRemix` liga a `GuardaDasEdicoes` às mudanças do `textoDoPlano` (as dele com `origem: .editor`) e à abertura do projeto
     - `ComandosDoEditor.swift`: o menu Editor com "Salvar versão" (⌘S), "Restaurar edições" e "Descartar edições guardadas", e o `@FocusedValue` do `EditorDoRemix`, que a 6.3 e a 9.2 usam depois (R1-M7)
     - Barra de status: "edições não salvas", o botão "Salvar versão" e a oferta "Restaurar edições" / "Descartar"
@@ -278,7 +278,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
       - ⌘Z e ⇧⌘Z desfazem e refazem com o nome certo no menu Editar
       - Digitar no JSON, clicar num passo, desfazer duas vezes: o texto não se corrompe e nada que foi digitado se perde sem aviso (risco I7 do design; se falhar, `question` ao condutor)
       - O clique não cria job nem pasta em `renders/`; "edições não salvas" aparece, e `editor/rascunho.json` aparece na pasta do projeto de teste
-      - ⌘S grava uma versão `edicao` no histórico, com o perfil da Saída (pôr v2 na Saída antes e conferir o perfil da versão no `projeto.json`); "edições não salvas" some; o rascunho some; um plano reprovado não grava
+      - ⌘S grava uma versão `edicao` no histórico, com as flags da Saída (conferir as `flags_efetivas` da versão no `projeto.json`; com o catálogo de flags vazio, `[]`); "edições não salvas" some; o rascunho some; um plano reprovado não grava
       - Editar e apertar ⇧⌘R: o render usa a versão salva, a grade fica só para leitura durante o job, e no fim "Restaurar edições" devolve as edições; ⌘Z desfaz o restauro
       - Editar e apertar "Só analisar": no fim não aparece oferta, e as edições continuam no texto
       - Editar e escolher "Usar esta" numa versão velha, e depois "Importar plano JSON…": as duas vezes aparece "Restaurar edições"
@@ -309,8 +309,8 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - Tipos: `Sources/RemixCore/Editor/ControleDoPreview.swift`, `MapaDoPreview.swift` e `OpcoesDoEditor.swift`. Teste: `Tests/RemixCoreTests/EditorPreviewTests.swift`
     - O último pedido vence: preview em curso é cancelado uma vez; um pendente só, trocado pelo mais novo; o completo com stems não é cancelado; `terminou` devolve o pendente; um `UUID` que o editor não criou nunca aparece em `.cancelar`
     - `MapaDoPreview`: o tempo do preview vai para dentro do bloco da seção e para no fim dela
-    - `OpcoesDoEditor.preview(de:plano:secao:)` e `.completoComStems(de:plano:)`: `exportarStems` ligado; `exportarMIDI`, `recalcularAnalise` e `revisar` desligados (mesmo com eles ligados nas opções do projeto); `planoManual` e `secoes` postos; `versaoDoPlano` e `pedidoAB` vazios; o `perfil` e o resto copiados (um projeto em v2 com flags dá um preview em v2 com as mesmas flags, R2-M4); `OpcoesDoJob()` continua com os padrões de hoje
-    - Teste por `Mirror(reflecting: OpcoesDoJob())`: cada campo, inclusive `perfil` (`.copiar`), tem decisão em `OpcoesDoEditor.decisoes`; um campo novo reprova com "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste" (R1-I4)
+    - `OpcoesDoEditor.preview(de:plano:secao:)` e `.completoComStems(de:plano:)`: `exportarStems` ligado; `exportarMIDI`, `recalcularAnalise`, `revisar` e `verificar` desligados (mesmo com eles ligados nas opções do projeto); `planoManual` e `secoes` postos; `versaoDoPlano` e `pedidoAB` vazios; as `flags` e o resto copiados (um projeto com flags dá um preview com as mesmas flags, R2-M4); `OpcoesDoJob()` continua com os padrões de hoje
+    - Teste por `Mirror(reflecting: OpcoesDoJob())`: cada campo, inclusive `flags` (`.copiar`) e `verificar` (fixo em `false`, não copiado), tem decisão em `OpcoesDoEditor.decisoes`; um campo novo reprova com "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste" (R1-I4)
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.11, 7.14, 8.7_
   - [ ] 6.2 `RegistroDePreviews`
     - Tipo: `Sources/RemixCore/Editor/RegistroDePreviews.swift`. Teste: `Tests/RemixCoreTests/EditorRegistroTests.swift`
@@ -327,7 +327,7 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
       - O histórico ganha uma versão por preview que passou da validação, mesmo cancelado (R1-M10): nos três cliques, contar as versões e anotar
       - Com "Gerar remix completo" rodando, o preview espera e o job do estúdio não é cancelado
       - O texto do plano não muda quando o preview termina; "edições não salvas" some e o rascunho é apagado, porque o preview gravou a versão
-      - Com a Saída em v2, o render do preview registra o perfil v2 no `render.json`
+      - O render do preview registra no `render.json` as `flags_efetivas` da Saída (com o catálogo de flags vazio, `[]`); com "Verificar o render" ligado na Saída, o log do preview não fala do verificador, porque o job do editor vai com `verificar` desligado
       - Um `bpm` fora da faixa desliga "Ouvir seção" (vindo da 5.2, R1-M6)
       - As opções salvas da Saída continuam iguais (MIDI ligado, stems desligado), e "Recalcular análise" ligado na Fonte não faz o preview refazer a análise (o log diz "Análise reaproveitada do cache em disco.")
     - Relatório: `relatorios/task-6.md`
