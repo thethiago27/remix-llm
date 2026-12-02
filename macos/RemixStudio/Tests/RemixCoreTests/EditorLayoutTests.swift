@@ -234,4 +234,22 @@ struct EditorLayoutTests {
         #expect(semMarcos.andar(-5, de: 4) == 0)
         #expect(semMarcos.andar(3, de: 4) == 10)
     }
+
+    @Test("sem marcos (render importado do Python), andar para no total de compassos do plano.json do render; com marcos, valem os marcos (R4-M5)")
+    func andarSemMarcosParaNoFimDoPlano() {
+        // a 120 BPM o compasso dura 2 s; o plano_funk.json tem 80 compassos, então o fim musical fica em 160 s
+        let relogio = RelogioDoArranjo(bpmDoRender: 120, marcos: [], compassosDoRender: 80)
+
+        #expect(relogio.andar(100, de: relogio.segundos(doCompasso: 70)) == 160)
+        #expect(relogio.andar(1, de: 159) == 160)
+        #expect(relogio.andar(1, de: 160) == 160)
+        #expect(relogio.andar(1, de: 163) == 160, "na cauda do remix.wav, depois do fim musical")
+        #expect(relogio.andar(-1, de: 163) == 160)
+        #expect(relogio.andar(-5, de: 4) == 0)
+        #expect(relogio.andar(3, de: 4) == 10, "dentro do arranjo, o total não muda nada")
+        #expect(RelogioDoArranjo(bpmDoRender: 120, marcos: [], compassosDoRender: 0).andar(1, de: 0) == 0)
+
+        let comMarcos = RelogioDoArranjo(bpmDoRender: 120, marcos: marcosDoFunk(deslocamento: 0.5), compassosDoRender: 40)
+        #expect(comMarcos.andar(100, de: comMarcos.segundos(doCompasso: 70)) == comMarcos.segundos(doCompasso: 80))
+    }
 }

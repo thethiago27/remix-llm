@@ -9,10 +9,13 @@ public struct RelogioDoArranjo: Sendable, Equatable {
     private let marcos: [MarcoDoRemix]
     /// O primeiro compasso de cada marco no arranjo.
     private let inicios: [Int]
+    /// O total de compassos do `plano.json` do render, que é o fim do arranjo quando o render não tem marcos (R4-M5).
+    private let compassosDoRender: Int?
 
-    public init(bpmDoRender: Double, marcos: [MarcoDoRemix]) {
+    public init(bpmDoRender: Double, marcos: [MarcoDoRemix], compassosDoRender: Int? = nil) {
         segundosPorCompasso = 240 / bpmDoRender
         self.marcos = marcos
+        self.compassosDoRender = compassosDoRender
         var inicio = 0
         inicios = marcos.map { marco in
             defer { inicio += marco.compassos }
@@ -38,9 +41,9 @@ public struct RelogioDoArranjo: Sendable, Equatable {
         let atual = compasso(emSegundos: segundos)
         let base = abs(atual - atual.rounded()) <= Self.tolerancia ? atual.rounded() : atual
         let alvo = (compassos < 0 ? base.rounded(.up) : base.rounded(.down)) + Double(compassos)
-        // shortcut: sem marcos, o relógio não sabe onde o arranjo acaba e só limita o começo; o render.json de hoje sempre traz os marcos, então
-        // isso só muda se um render sem marcos tiver de tocar
-        let fim = marcos.last.map { Double(inicios[inicios.count - 1] + $0.compassos) } ?? .infinity
+        // o fim do arranjo vem dos marcos; sem eles (render importado do Python, que não tem render.json), do total de compassos do plano.json
+        // desse render (R4-M5); sem os dois, só o começo limita
+        let fim = marcos.last.map { Double(inicios[inicios.count - 1] + $0.compassos) } ?? compassosDoRender.map(Double.init) ?? .infinity
         return self.segundos(doCompasso: min(max(alvo, 0), fim))
     }
 
