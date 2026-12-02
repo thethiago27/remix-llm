@@ -29,9 +29,19 @@ bool temSom(const Audio &bus) noexcept;  // arr.any()
 // `_silenciar`: rampa de 5 ms até `a` e silêncio de `a` a `b`.
 void silenciar(Audio &bus, std::int64_t a, std::int64_t b, int sr);
 
+// O bombeado do render sem flags: o do baixo sintetizado e do slap (os padrões de `sidechain`) e o do 808 fora do funk.
+inline constexpr double SIDECHAIN_PROFUNDIDADE = 0.75;
+inline constexpr double SIDECHAIN_RECUPERACAO_S = 0.09;
+inline constexpr double SIDECHAIN_808_PROFUNDIDADE = 0.65;
+inline constexpr double SIDECHAIN_808_RECUPERACAO_S = 0.06;
+
 // `_sidechain`: o bombeado de cada kick (1 - profundidade · exp(-t / recuperação)), com ataque de 3 ms.
-std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_t n, int sr, double profundidade = 0.75,
-                             double recuperacaoS = 0.09);
+std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_t n, int sr, double profundidade = SIDECHAIN_PROFUNDIDADE,
+                             double recuperacaoS = SIDECHAIN_RECUPERACAO_S);
+
+// O mesmo bombeado, aplicado num envelope que já existe: cada kick de `kicks` baixa o envelope para o mínimo entre ele e a curva. Com
+// vários grupos de kicks, a ordem não muda o resultado. `sidechain` é um envelope de uns com uma chamada desta.
+void aplicarSidechain(std::vector<float> &envelope, const std::vector<std::int64_t> &kicks, int sr, double profundidade, double recuperacaoS);
 
 // `_ganho_relativo`: ganho que põe `audio` a `relativoLufs` da `referencia`, limitado a [0,1, 8]; 1 se algum dos dois for silêncio.
 double ganhoRelativo(const Audio &audio, const Audio &referencia, double relativoLufs);
@@ -44,8 +54,9 @@ std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808
 Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr);
 
 // `_aplicar_efeitos`: varreduras de filtro, impacto, sirene, riser e a pausa antes do drop. `busesPausa` são os buses de instrumentos
-// (já misturados) que também silenciam na pausa.
+// (já misturados) que também silenciam na pausa. `outrasMusicas` recebem as mesmas varreduras e a mesma pausa de `musica`, cada uma com um
+// filtro novo: é a música com as flags do grave, ao lado da música sem elas, que dá os ganhos da voz e dos efeitos (tarefa 34.1).
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr);
+                           int sr, const std::vector<Audio *> &outrasMusicas = {});
 
 }  // namespace remix

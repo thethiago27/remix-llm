@@ -330,3 +330,30 @@ private struct Validador {
         return escalares.allSatisfy { $0 == "x" || $0 == "o" || $0 == "." }
     }
 }
+
+// MARK: - Campos do formato 2
+
+extension CampoDoFormato2 {
+    /// `secoes[].grave` (Modelo 9, Requisito 37.3, tarefa 34.1), que só a F-GRAVE-DUCK honra: `dono` é kick, 808, baixo ou compartilhado (o
+    /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo e não tem o Python
+    /// para copiar, então uma chave fora dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.
+    public static let grave = CampoDoFormato2(nome: "grave", flag: "F-GRAVE-DUCK") { valor, _, prefixo in
+        guard case .objeto(let grave) = valor else { return ["\(prefixo): grave deve ser um objeto com 'dono' e, se quiser, 'ducking'."] }
+        var erros: [String] = []
+        let desconhecidas = grave.chaves.filter { $0 != "dono" && $0 != "ducking" }
+        if !desconhecidas.isEmpty {
+            erros.append("\(prefixo): grave só aceita 'dono' e 'ducking' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        let donos = ["kick", "808", "baixo", "compartilhado"]
+        let dono = grave["dono"].flatMap { $0 == .nulo ? nil : $0 }
+        if let dono, !Validador.pertence(dono, donos) { erros.append("\(prefixo): grave.dono deve ser um de \(donos.joined(separator: ", ")).") }
+        if let ducking = grave["ducking"], ducking != .nulo {
+            if !(ducking.ehNumeroFinitoPython && Validador.dentro(ducking, 0, 1)) {
+                erros.append("\(prefixo): grave.ducking deve ser um número entre 0 e 1.")
+            } else if !Validador.pertence(dono, ["kick", "808", "baixo"]) {
+                erros.append("\(prefixo): grave.ducking só vale com grave.dono kick, 808 ou baixo.")
+            }
+        }
+        return erros
+    }
+}

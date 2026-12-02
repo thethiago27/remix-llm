@@ -15,7 +15,9 @@ void registrar_calibraveis(Registro &r) {
                    {"L-EMENDA-VOZ-QUIETA-DB", k::VOZ_QUIETA_DB},
                    {"L-LIMITER-FAIXA-ATIVA-DB", k::FAIXA_ATIVA_LIMITER_DB},
                    {"L-GRAVE-FAIXA-ATIVA-DB", k::FAIXA_ATIVA_GRAVE_DB},
-                   {"L-GRAVE-CORTE-HZ", k::CORTE_DO_GRAVE_HZ}};
+                   {"L-GRAVE-CORTE-HZ", k::CORTE_DO_GRAVE_HZ},
+                   {"L-GRAVE-DUCK-PROFUNDIDADE", k::GRAVE_DUCK_PROFUNDIDADE},
+                   {"L-GRAVE-DUCK-RECUPERACAO-S", k::GRAVE_DUCK_RECUPERACAO_S}};
     };
 }
 

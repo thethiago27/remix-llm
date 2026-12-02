@@ -24,14 +24,15 @@ extension Verificador {
     static let efeitosQueSaemDoBuild = ["sirene", "riser", "rolo_de_caixa"]
 
     /// O plano com um reparo para cada portão suave reprovado que tem reparo na tabela do Componente 12, na ordem do relatório, e as edições em
-    /// caminho JSON. Uma edição que deixaria o plano inválido não entra. `nil` quando nenhum portão reprovado tem reparo.
-    public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?)
-        -> (plano: JSONValor, reparos: [ReparoAplicado])? {
+    /// caminho JSON. Uma edição que deixaria o plano inválido não entra. `nil` quando nenhum portão reprovado tem reparo. `flags` são as do job:
+    /// com a F-GRAVE-DUCK, o reparo do grave somado usa o campo `grave` do formato 2 (tarefa 34.1).
+    public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?,
+                        flags: Set<FlagDoMotor.ID> = []) -> (plano: JSONValor, reparos: [ReparoAplicado])? {
         guard case .objeto(var raiz) = plano, case .lista(var secoes)? = raiz["secoes"] else { return nil }
         var reparos: [ReparoAplicado] = []
         for portao in relatorio.portoes where portao.tipo == .suave && portao.reprova {
             var candidatas = secoes
-            guard let edicao = Self.reparo(portao, &candidatas) else { continue }
+            guard let edicao = Self.reparo(portao, &candidatas, flags: flags) else { continue }
             var candidato = raiz
             candidato["secoes"] = .lista(candidatas)
             guard validarPlano(.objeto(candidato), analise: analise, stems: stems).ok else { continue }
@@ -44,10 +45,11 @@ extension Verificador {
     }
 
     /// O reparo de um portão em `secoes`, e a edição dele; `nil` sem reparo (o portão não tem, ou já não há o que mudar).
-    private static func reparo(_ portao: PortaoDoVerificador, _ secoes: inout [JSONValor]) -> String? {
+    private static func reparo(_ portao: PortaoDoVerificador, _ secoes: inout [JSONValor], flags: Set<FlagDoMotor.ID>) -> String? {
         guard let primeira = portao.secoes.first else { return nil }
         switch portao.id {
-        case "V-GRAVE-SOMADO": return baixarO808(primeira - 1, &secoes)
+        case "V-GRAVE-SOMADO":
+            return flags.contains(CampoDoFormato2.grave.flag) ? kickDonoDoGrave(primeira - 1, &secoes) : baixarO808(primeira - 1, &secoes)
         case "V-CHOQUE": return baixoNaTonica(primeira - 1, &secoes)
         case "V-SMR-DA-VOZ": return abrirEspacoParaAVoz(primeira - 1, &secoes)
         case "V-BUILD-MAIS-ALTO": return tirarEfeitoDoBuild(primeira - 1, &secoes)
@@ -56,7 +58,7 @@ extension Verificador {
         }
     }
 
-    /// Kick e 808 somando sub: baixa o volume do 808 um passo, até o mínimo da faixa (no formato 2, a 34.1 passa a definir `grave.dono`).
+    /// Kick e 808 somando sub, sem a F-GRAVE-DUCK no job: baixa o volume do 808 um passo, até o mínimo da faixa.
     private static func baixarO808(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
         guard var s = secao(i, secoes), case .objeto(var baixo)? = s["baixo"], baixo["timbre"] == .texto("808") else { return nil }
         let volume = baixo["volume"]?.comoDoublePython ?? 1
@@ -65,6 +67,20 @@ extension Verificador {
         s["baixo"] = .objeto(baixo)
         secoes[i] = .objeto(s)
         return "/secoes/\(i)/baixo/volume: \(reprPython(volume)) -> \(reprPython(novo))"
+    }
+
+    /// Kick e 808 somando sub, com a F-GRAVE-DUCK no job (tarefa 34.1): o kick vira o dono do grave da seção, com `ducking` 1, a exclusão mútua
+    /// do Componente 12 (o baixo some no ataque de cada kick e volta com a recuperação da flag); o volume do 808 não muda. `nil` quando a seção
+    /// já tem o kick como dono, com ducking 1.
+    private static func kickDonoDoGrave(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
+        guard var s = secao(i, secoes) else { return nil }
+        let antes = s["grave"].flatMap { $0 == .nulo ? nil : $0 }
+        if case .objeto(let grave)? = antes, grave["dono"] == .texto("kick"), grave["ducking"]?.comoDoublePython == 1 { return nil }
+        let novo = JSONValor.objeto(ObjetoJSON([("dono", .texto("kick")), ("ducking", .inteiro(1))]))
+        s["grave"] = novo
+        secoes[i] = .objeto(s)
+        let descricao = antes.map { EscritorJSON.escrever($0, indentacao: nil) } ?? "ausente"
+        return "/secoes/\(i)/grave: \(descricao) -> \(EscritorJSON.escrever(novo, indentacao: nil))"
     }
 
     /// Choque do baixo que segue a original: troca `seguir_original` por `graus` com a tônica. O plano não tem graus por compasso, então a troca
@@ -160,7 +176,7 @@ public enum LacoDeVerificacao {
     /// descartada e encerra o laço. `plano` é o plano válido do `render`, e `relatorio` o verificador dele. Um portão duro reprovado no render
     /// que fica é `ErroDoVerificador.portaoDuro`.
     public static func executar<R>(plano: JSONValor, render: R, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?,
-                                   renderizar: (JSONValor) async throws -> R,
+                                   flags: Set<FlagDoMotor.ID> = [], renderizar: (JSONValor) async throws -> R,
                                    verificar: (JSONValor, R) throws -> RelatorioDoVerificador) async throws -> Resultado<R> {
         var atual = (plano: plano, render: render, relatorio: relatorio)
         var aceitas: [Rodada<R>] = []
@@ -168,7 +184,7 @@ public enum LacoDeVerificacao {
         let verificador = Verificador()
         while !atual.relatorio.aprovado, !atual.relatorio.temPortaoDuroReprovado, rodadas < rodadasMaximas {
             try Task.checkCancellation()
-            guard let (novo, reparos) = verificador.reparar(atual.plano, relatorio: atual.relatorio, analise: analise, stems: stems),
+            guard let (novo, reparos) = verificador.reparar(atual.plano, relatorio: atual.relatorio, analise: analise, stems: stems, flags: flags),
                   validarPlano(novo, analise: analise, stems: stems).ok else { break }
             let novoRender = try await renderizar(novo)
             let novoRelatorio = try verificar(novo, novoRender)

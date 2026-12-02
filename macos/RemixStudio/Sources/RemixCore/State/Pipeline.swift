@@ -293,7 +293,7 @@ public struct Pipeline: Sendable {
             do {
                 let laco = try await LacoDeVerificacao.executar(
                     plano: dados, render: (render, relatorio), relatorio: try verificar(dados, (render, relatorio)), analise: analise, stems: disponiveis,
-                    renderizar: { novo in
+                    flags: opcoes.flags, renderizar: { novo in
                         eventos.yield(.etapa("Reparando o plano e renderizando de novo...", faixa: .revisao))
                         return try await renderizar(try Plano(json: novo), faixa: .revisao)
                     },

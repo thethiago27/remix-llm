@@ -103,6 +103,16 @@ bool ultimaPausa(const std::vector<bool> &quieto, std::int64_t de, std::int64_t 
 
 Audio estereoZerado(std::int64_t n) { return Audio(2, n, SR_MIX); }
 
+// baixo + 808 · GANHO_808, a soma do bus "baixo" do render.
+Audio somarO808(Audio baixo, const Audio &baixo808) {
+    for (std::int32_t c = 0; c < 2; ++c) {
+        for (std::int64_t i = 0; i < baixo.amostras; ++i) {
+            baixo.canal(c)[i] = baixo.canal(c)[i] + baixo808.canal(c)[i] * static_cast<float>(GANHO_808);
+        }
+    }
+    return baixo;
+}
+
 }  // namespace
 
 // ---------- DetectorDePausas ----------
@@ -207,7 +217,7 @@ void Renderizador::informar(double fracao, const std::string &etapa) const {
 }
 
 void Renderizador::conferirMemoria(std::int64_t n, std::size_t camadas) const {
-    // buses de trabalho vivos ao mesmo tempo: 8 do início, 5 misturados, as camadas, a soma e o master
+    // buses de trabalho vivos ao mesmo tempo: 8 do início, 5 misturados, as camadas (mais as cópias das flags do grave), a soma e o master
     const std::uint64_t estimativa = static_cast<std::uint64_t>(n) * 2 * sizeof(float) * (16 + camadas);
     std::uint64_t limite = opcoes_.limiteDeMemoriaBytes;
     if (limite == 0) {
@@ -447,7 +457,9 @@ ResultadoDoRender Renderizador::executar() {
         const std::int64_t n = fimMusical + CAUDA;
         std::size_t nCamadas = 0;
         for (const auto &s : plano_.secoes) nCamadas += s.sintes.size();
-        conferirMemoria(n, nCamadas);
+        // com uma flag do grave, mais 3 buses vivos: as cópias do baixo e do 808 e a música com a flag
+        const bool graveComFlags = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
+        conferirMemoria(n, nCamadas + (graveComFlags ? 3 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -463,6 +475,7 @@ ResultadoDoRender Renderizador::executar() {
               baixo808 = estereoZerado(n), harmonia = estereoZerado(n), chops = estereoZerado(n), fx = estereoZerado(n);
         std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
         std::vector<std::int64_t> kicks;
+        std::vector<std::vector<std::int64_t>> kicksPorSecao;  // os mesmos kicks, por seção, para a F-GRAVE-DUCK (tarefa 34.1)
         std::vector<TrechoDeVocal> trechosVocal;
 
         etapa_ = "programar as seções";
@@ -474,7 +487,8 @@ ResultadoDoRender Renderizador::executar() {
             for (auto &t : trechosDeVocal(secao, inicio)) trechosVocal.push_back(std::move(t));
             if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicio, bateriaOriginal);
             if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
-            for (std::int64_t k : programarBateria(secao, inicio, bateria)) kicks.push_back(k);
+            kicksPorSecao.push_back(programarBateria(secao, inicio, bateria));
+            kicks.insert(kicks.end(), kicksPorSecao.back().begin(), kicksPorSecao.back().end());
             if (secao.chops) programarChops(secao, inicio, chops);
             for (const auto &camada : secao.sintes) {
                 auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == camada.instrumento; });
@@ -490,14 +504,28 @@ ResultadoDoRender Renderizador::executar() {
         const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
         for (const auto &t : resultado_.sobreposicoes.back()) somar(vocal, t.posicao, t.audio);
+        const bool funk = plano_.kit == Kit::funk;
+        // F-GRAVE-DUCK (tarefa 34.1) muda só o baixo. O grave sem a flag sai como sempre e dá os ganhos dos outros buses, para a flag só mudar o
+        // que declara (Propriedade 28); o grave com a flag sai de cópias do baixo, e fora do funk também do 808, feitas antes do bombeado.
+        Audio baixoComFlags, baixo808ComFlags;
+        if (graveComFlags) {
+            baixoComFlags = baixo;
+            if (!funk) baixo808ComFlags = baixo808;
+        }
         multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
-        if (plano_.kit == Kit::funk) {
+        if (funk) {
             auto par = pegadaDeFunk(bateria, baixo808, SR_MIX);
             bateria = std::move(par.first);
             baixo808 = std::move(par.second);
         } else if (temSom(baixo808) && !kicks.empty()) {
             // no house/big room/garage, o 808 dá espaço ao kick para não embolar o sub-grave
-            multiplicarPorEnvelope(baixo808, sidechain(kicks, n, SR_MIX, 0.65, 0.06));
+            multiplicarPorEnvelope(baixo808, sidechain(kicks, n, SR_MIX, SIDECHAIN_808_PROFUNDIDADE, SIDECHAIN_808_RECUPERACAO_S));
+        }
+        if (graveComFlags) {
+            const auto duck = flags::envelopesDoGrave(plano_, opcoes_.grave, kicksPorSecao, n, SR_MIX);
+            multiplicarPorEnvelope(baixoComFlags, duck.baixo);
+            if (funk) baixo808ComFlags = baixo808;  // a pegada do funk é a mesma com e sem a flag: o 808 abaixa depois dela
+            if (funk || (temSom(baixo808ComFlags) && !kicks.empty())) multiplicarPorEnvelope(baixo808ComFlags, duck.b808);
         }
         verificarCancelamento();
 
@@ -506,41 +534,48 @@ ResultadoDoRender Renderizador::executar() {
             for (std::int64_t i = 0; i < n; ++i) bateriaMix.canal(c)[i] = bateriaMix.canal(c)[i] + bateriaOriginal.canal(c)[i] * 0.9f;
         }
         bateriaOriginal = Audio();
-        Audio baixoMix = std::move(baixo);
-        for (std::int32_t c = 0; c < 2; ++c) {
-            for (std::int64_t i = 0; i < n; ++i) baixoMix.canal(c)[i] = baixoMix.canal(c)[i] + baixo808.canal(c)[i] * static_cast<float>(GANHO_808);
-        }
+        Audio baixoMix = somarO808(std::move(baixo), baixo808);
         baixo808 = Audio();
-        Audio base = bateriaMix;
+        Audio base = bateriaMix;  // a base e a música sem as flags do grave: os ganhos dos outros buses saem delas
         somarBus(base, baixoMix);
         Audio musica = base;
+        Audio musicaComFlags;  // com uma flag do grave, a música que vai ao master
+        if (graveComFlags) {
+            baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
+            baixo808ComFlags = Audio();
+            musicaComFlags = bateriaMix;
+            somarBus(musicaComFlags, baixoMix);
+        }
 
         std::vector<std::pair<std::string, Audio>> instrumentais;
         instrumentais.reserve(5);
         if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(bateriaMix));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
-        const bool funk = plano_.kit == Kit::funk;
+        const auto somarNasMusicas = [&](const Audio &bus) {
+            somarBus(musica, bus);
+            if (graveComFlags) somarBus(musicaComFlags, bus);
+        };
         if (temSom(harmonia)) {
             // o grave fica com o baixo novo: passa-alta de 4ª ordem (o do pedalboard é de 1ª e deixa o baixo original vazar)
             Audio tratada = filtroPassaAltaDeQuartaOrdem(harmonia, 180.0, SR_MIX);
             harmonia = Audio();
             multiplicarPorEnvelope(tratada, sidechain(kicks, n, SR_MIX, 0.6, 0.12));  // abre espaço para o kick
             multiplicarPorEscalar(tratada, static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0)));
-            somarBus(musica, tratada);
+            somarNasMusicas(tratada);
             instrumentais.emplace_back("harmonia", std::move(tratada));
         }
         if (temSom(chops)) {
             Audio tratados = tratarChops(chops, grade_, SR_MIX);
             chops = Audio();
             multiplicarPorEscalar(tratados, static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS)));
-            somarBus(musica, tratados);
+            somarNasMusicas(tratados);
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (!camadas.empty()) {
             Audio sintes = tratarSintes(camadas, kicks);
             camadas.clear();
             multiplicarPorEscalar(sintes, static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS)));
-            somarBus(musica, sintes);
+            somarNasMusicas(sintes);
             instrumentais.emplace_back("sintes", std::move(sintes));
         }
         verificarCancelamento();
@@ -548,16 +583,19 @@ ResultadoDoRender Renderizador::executar() {
         etapa_ = "aplicar os efeitos";
         std::vector<Audio *> busesPausa;
         for (auto &par : instrumentais) busesPausa.push_back(&par.second);
-        aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX);
+        std::vector<Audio *> outrasMusicas;
+        if (graveComFlags) outrasMusicas.push_back(&musicaComFlags);
+        aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }
         vocal = tratarVocal(vocal, plano_, grade_, SR_MIX);
         multiplicarPorEscalar(vocal, static_cast<float>(ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0)));
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
-        somarBus(mix, musica);
+        somarBus(mix, graveComFlags ? musicaComFlags : musica);
         somarBus(mix, fx);
         musica = Audio();
+        musicaComFlags = Audio();
         base = Audio();
         verificarCancelamento();
 

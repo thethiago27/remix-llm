@@ -20,5 +20,9 @@ inline constexpr double VOZ_QUIETA_DB = 30.0;
 inline constexpr double FAIXA_ATIVA_LIMITER_DB = 30.0;
 inline constexpr double FAIXA_ATIVA_GRAVE_DB = 10.0;
 inline constexpr double CORTE_DO_GRAVE_HZ = 120.0;
+// F-GRAVE-DUCK (tarefa 34.1): o bombeado do 808 sob o kick com a flag, em todo kit. Começam iguais ao do 808 no house do render sem flags
+// (0,65 e 60 ms), que a flag leva também ao funk; o A/B da 34.3 decide se ficam.
+inline constexpr double GRAVE_DUCK_PROFUNDIDADE = 0.65;
+inline constexpr double GRAVE_DUCK_RECUPERACAO_S = 0.06;
 
 }  // namespace remix::calibraveis

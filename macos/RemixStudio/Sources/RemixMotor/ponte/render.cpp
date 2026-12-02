@@ -8,6 +8,7 @@
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/grave_duck.hpp"
 #include "render/renderizador.hpp"
 
 namespace {
@@ -139,6 +140,8 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         for (auto &aviso : remix::flags::avisosDosCamposDoFormato2(planoJSON, remix::flags::catalogo(), opcoes.render.flags)) {
             opcoes.render.flags.avisos.push_back(std::move(aviso));
         }
+        // cada flag lê do JSON os campos do formato 2 dela, só quando está ligada (tarefa 34.1): sem a flag, o campo fica ignorado, com o aviso
+        if (opcoes.render.flags.ligada(remix::flags::F_GRAVE_DUCK)) opcoes.render.grave = remix::flags::lerGrave(planoJSON);
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;

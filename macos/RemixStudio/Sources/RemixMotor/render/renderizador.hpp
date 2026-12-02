@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/grave_duck.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
 #include "sintese/sintese.hpp"
@@ -74,6 +76,7 @@ struct OpcoesDoRender {
     bool metricasV2 = false;                  // `"metricas": "v2"`: as métricas v1 de sempre e, à parte, o metricas-v2.json (tarefa 30.3)
     std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
     flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
+    std::vector<std::optional<flags::GraveDaSecao>> grave;  // `secoes[].grave`, lido só com a F-GRAVE-DUCK (tarefa 34.1)
 };
 
 struct ContextoDoRender {

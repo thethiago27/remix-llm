@@ -57,7 +57,7 @@ public struct CampoDoFormato2: Sendable {
     /// Os campos do formato 2, na ordem em que o escritor os grava. Nasce vazio, como o catálogo de flags do motor: um campo só entra junto da
     /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1) e `breque` com a F-BREQUE-COM-CAUDA (34.12). O motor tem a mesma lista, nos
     /// `camposDoPlano` de cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = []
+    public static let catalogo: [CampoDoFormato2] = [.grave]
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {

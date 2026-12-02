@@ -85,6 +85,24 @@
       "data": "2026-11-28"
     },
     {
+      "id": "L-GRAVE-DUCK-PROFUNDIDADE",
+      "tipo": "motor",
+      "valor": 0.65,
+      "unidade": "fração do 808 que sai no ataque do kick (0 a 1)",
+      "status": "a validar",
+      "origem": "F-GRAVE-DUCK (tarefa 34.1): começa igual ao bombeado do 808 sob o kick no house do render sem flags (render.py, _sidechain(kicks, n, 0.65, 0.06)), que a flag leva também ao funk; o A/B da 34.3 decide se fica (render/flags/grave_duck.cpp)",
+      "data": "2026-12-01"
+    },
+    {
+      "id": "L-GRAVE-DUCK-RECUPERACAO-S",
+      "tipo": "motor",
+      "valor": 0.06,
+      "unidade": "s (constante de tempo da volta do 808 depois do kick)",
+      "status": "a validar",
+      "origem": "F-GRAVE-DUCK (tarefa 34.1): começa igual à recuperação do bombeado do 808 no house do render sem flags (60 ms); o A/B da 34.3 decide se fica (render/flags/grave_duck.cpp)",
+      "data": "2026-12-01"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

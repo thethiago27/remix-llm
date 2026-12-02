@@ -109,6 +109,13 @@ void silenciar(Audio &bus, std::int64_t a, std::int64_t b, int sr) {
 
 std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_t n, int sr, double profundidade,
                              double recuperacaoS) {
+    std::vector<float> envelope(static_cast<std::size_t>(n), 1.0f);
+    aplicarSidechain(envelope, kicks, sr, profundidade, recuperacaoS);
+    return envelope;
+}
+
+void aplicarSidechain(std::vector<float> &envelope, const std::vector<std::int64_t> &kicks, int sr, double profundidade, double recuperacaoS) {
+    const auto n = static_cast<std::int64_t>(envelope.size());
     const auto janela = static_cast<std::int64_t>(0.35 * sr);
     const auto ataque = static_cast<std::int64_t>(0.003 * sr);
     std::vector<double> curva(static_cast<std::size_t>(janela));
@@ -119,7 +126,6 @@ std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_
     for (std::int64_t t = 0; t < std::min(ataque, janela); ++t) {
         curva[static_cast<std::size_t>(t)] = 1.0 - profundidade * static_cast<double>(t) / static_cast<double>(ataque);
     }
-    std::vector<float> envelope(static_cast<std::size_t>(n), 1.0f);
     for (std::int64_t p : kicks) {
         if (p < 0 || p >= n) continue;
         const std::int64_t fim = std::min(p + janela, n);
@@ -128,7 +134,6 @@ std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_
             envelope[static_cast<std::size_t>(i)] = static_cast<float>(std::min(atual, curva[static_cast<std::size_t>(i - p)]));
         }
     }
-    return envelope;
 }
 
 double ganhoRelativo(const Audio &audio, const Audio &referencia, double relativoLufs) {
@@ -222,7 +227,9 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr) {
+                           int sr, const std::vector<Audio *> &outrasMusicas) {
+    std::vector<Audio *> musicas = {&musica};
+    musicas.insert(musicas.end(), outrasMusicas.begin(), outrasMusicas.end());
     int inicio = 0;
     const int ultima = static_cast<int>(plano.secoes.size()) - 1;
     const auto rampaBorda = static_cast<std::int64_t>(0.015 * sr);
@@ -234,12 +241,16 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
         const std::int64_t fimFiltro = idx == ultima ? musica.amostras : b;
         const std::int64_t crossfade = idx == ultima ? 0 : rampaBorda;
         if (contem(secao.fx, Efeito::filtroAbrindo)) {
-            efeitos::LadderFilter filtro(efeitos::ModoLadder::LPF24, 250.0f, 0.15f);
-            varrerNaSecao(musica, a, fimFiltro, filtro, 250.0f, 18000.0f, b - a, crossfade);
+            for (Audio *alvo : musicas) {
+                efeitos::LadderFilter filtro(efeitos::ModoLadder::LPF24, 250.0f, 0.15f);
+                varrerNaSecao(*alvo, a, fimFiltro, filtro, 250.0f, 18000.0f, b - a, crossfade);
+            }
         }
         if (contem(secao.fx, Efeito::filtroFechando)) {
-            efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF24, 30.0f, 0.12f);
-            varrerNaSecao(musica, a, fimFiltro, filtro, 30.0f, 1100.0f, b - a, crossfade);
+            for (Audio *alvo : musicas) {
+                efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF24, 30.0f, 0.12f);
+                varrerNaSecao(*alvo, a, fimFiltro, filtro, 30.0f, 1100.0f, b - a, crossfade);
+            }
         }
         if (contem(secao.fx, Efeito::impacto)) {
             const std::int64_t duracao = std::min(static_cast<std::int64_t>(2.5 * sr), b - a);
@@ -270,7 +281,7 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
         if (contem(secao.fx, Efeito::pausaAntesDoDrop)) {
             // breque: a base para e a voz segue (a anacruse da próxima frase puxa o drop)
             const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
-            silenciar(musica, ultimoTempo, b, sr);
+            for (Audio *alvo : musicas) silenciar(*alvo, ultimoTempo, b, sr);
             silenciar(fx, ultimoTempo, b, sr);
             for (Audio *bus : busesPausa) silenciar(*bus, ultimoTempo, b, sr);
         }

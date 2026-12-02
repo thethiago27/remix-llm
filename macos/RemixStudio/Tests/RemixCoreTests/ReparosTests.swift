@@ -65,6 +65,31 @@ struct ReparosTests {
         }
     }
 
+    @Test("com a F-GRAVE-DUCK no job, o reparo do grave somado faz do kick o dono do grave da seção, com ducking 1, e não baixa o 808; sem a flag, baixa o volume como antes (tarefa 34.1)")
+    func reparoDoGraveComAFlag() throws {
+        let analise = try analiseDoVerificador()
+        let relatorio = RelatorioDoVerificador(portoes: [portao("V-GRAVE-SOMADO", [3])])
+        let antes = planoJSON(analise, [2: { $0.baixo.timbre = .b808; $0.baixo.volume = 1.2 }])
+        let (depois, reparos) = try #require(Verificador().reparar(antes, relatorio: relatorio, analise: analise, stems: nil, flags: ["F-GRAVE-DUCK"]))
+        #expect(reparos == [ReparoAplicado(portao: "V-GRAVE-SOMADO", edicao: #"/secoes/2/grave: ausente -> {"dono": "kick", "ducking": 1}"#)], "\(reparos)")
+        #expect(depois["secoes"]?.lista?[2]["baixo"]?["volume"] == .real(1.2), "o reparo com a flag baixou o 808")
+        #expect(validarPlano(depois, analise: analise, stems: nil).ok)
+        #expect(try estrutura(depois) == estrutura(antes))
+        // um dono que já existe vira o kick; com o kick dono e ducking 1, não há o que mudar
+        var outro = try #require(antes.objeto)
+        var secoes = try #require(outro["secoes"]?.lista)
+        var secao = try #require(secoes[2].objeto)
+        secao["grave"] = .objeto(ObjetoJSON([("dono", .texto("808"))]))
+        secoes[2] = .objeto(secao)
+        outro["secoes"] = .lista(secoes)
+        let (_, doOutro) = try #require(Verificador().reparar(.objeto(outro), relatorio: relatorio, analise: analise, stems: nil, flags: ["F-GRAVE-DUCK"]))
+        #expect(doOutro.map(\.edicao) == [#"/secoes/2/grave: {"dono": "808"} -> {"dono": "kick", "ducking": 1}"#], "\(doOutro)")
+        #expect(Verificador().reparar(depois, relatorio: relatorio, analise: analise, stems: nil, flags: ["F-GRAVE-DUCK"]) == nil)
+        // sem a flag, o reparo de sempre
+        let (_, semFlag) = try #require(Verificador().reparar(antes, relatorio: relatorio, analise: analise, stems: nil))
+        #expect(semFlag == [ReparoAplicado(portao: "V-GRAVE-SOMADO", edicao: "/secoes/2/baixo/volume: 1.2 -> 1.1")])
+    }
+
     @Test("o reparo do build tira um efeito por rodada, na ordem sirene, riser e rolo de caixa; sem nada a mudar, reparar devolve nil")
     func semNadaAMudar() throws {
         let analise = try analiseDoVerificador()

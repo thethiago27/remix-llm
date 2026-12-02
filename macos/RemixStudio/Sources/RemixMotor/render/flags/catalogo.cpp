@@ -1,12 +1,14 @@
 // O catálogo das flags do motor (tarefa 33.1). O registro é explícito, como o do diagnóstico (diagnostico/registro.cpp), porque
 // inicializadores estáticos de bibliotecas estáticas podem ser descartados pelo linker. Uma flag nova é um arquivo render/flags/<flag>.cpp
-// com os desvios e um `void registrar_<flag>(Catalogo &)`, a declaração dele aqui e uma linha na lista abaixo. O catálogo começa vazio;
-// a primeira flag é a F-GRAVE-DUCK (tarefa 34.1).
+// com os desvios e um `void registrar_<flag>(Catalogo &)`, a declaração dele aqui e uma linha na lista abaixo. O catálogo nasceu vazio
+// (33.1); a primeira flag é a F-GRAVE-DUCK (tarefa 34.1).
 #include <string>
 
 #include "render/flags/flags.hpp"
 
 namespace remix::flags {
+
+void registrar_grave_duck(Catalogo &catalogo);  // render/flags/grave_duck.cpp (tarefa 34.1)
 
 namespace {
 
@@ -24,6 +26,7 @@ std::string nome(EstadoDaFlag estado) {
 const Catalogo &catalogo() {
     static const Catalogo tabela = [] {
         Catalogo registradas;
+        registrar_grave_duck(registradas);
         return registradas;
     }();
     return tabela;
@@ -33,7 +36,7 @@ nlohmann::json paraJSON(const Catalogo &catalogo) {
     nlohmann::json lista = nlohmann::json::array();
     for (const auto &flag : catalogo) {
         lista.push_back({{"id", flag.id}, {"sintomas", flag.sintomas}, {"buses", flag.buses}, {"altera_analise", flag.alteraAnalise},
-                         {"estado", nome(flag.estado)}});
+                         {"estado", nome(flag.estado)}, {"campos", flag.camposDoPlano}});
     }
     return nlohmann::json{{"flags", std::move(lista)}};
 }

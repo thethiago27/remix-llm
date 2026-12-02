@@ -99,8 +99,9 @@ void rm_render_destruir(RMRender *render) RM_NOEXCEPT;
 // Flags (D22, Modelo 7, ABI 5). O motor tem um perfil só desde a ABI 5: o opcoes_json do rm_renderizar aceita "flags" (ids do catálogo
 // abaixo), e "perfil" é RM_ERRO_ENTRADA. Flag desconhecida é RM_ERRO_ENTRADA; a flag sem o pré-requisito fica de fora, com o aviso
 // "Flag <id> ignorada: <motivo>.". O render.json traz sempre "flags_efetivas" (na ordem do catálogo) e "avisos". O catálogo:
-// {"flags": [{"id": "F-GRAVE-DUCK", "sintomas": [3], "buses": ["baixo", "master"], "altera_analise": false, "estado": "experimental"}]},
-// na ordem de registro; "estado" é "experimental", "aprovada" ou "padrao_do_v2".
+// {"flags": [{"id": "F-GRAVE-DUCK", "sintomas": [3], "buses": ["baixo", "master"], "altera_analise": false, "estado": "experimental",
+// "campos": ["grave"]}]}, na ordem de registro; "estado" é "experimental", "aprovada" ou "padrao_do_v2", e "campos" são os campos de seção
+// do formato 2 que só a flag honra (tarefa 34.1: uma chave a mais, sem mudar a ABI).
 RMStatus rm_catalogo_de_flags(RMTexto **catalogo_json, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, const char *caminho,
                           RMTexto **erro) RM_NOEXCEPT;

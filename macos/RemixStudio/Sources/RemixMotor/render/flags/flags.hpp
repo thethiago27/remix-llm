@@ -44,7 +44,7 @@ using Catalogo = std::vector<DefinicaoDeFlag>;
 // O catálogo do motor, na ordem de registro (catalogo.cpp).
 const Catalogo &catalogo();
 
-// {"flags": [{"id", "sintomas", "buses", "altera_analise", "estado"}]}: o JSON do rm_catalogo_de_flags.
+// {"flags": [{"id", "sintomas", "buses", "altera_analise", "estado", "campos"}]}: o JSON do rm_catalogo_de_flags.
 nlohmann::json paraJSON(const Catalogo &catalogo);
 
 // As flags de um render, já resolvidas contra o catálogo.

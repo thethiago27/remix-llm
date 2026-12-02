@@ -8,13 +8,15 @@ import Testing
 // 2 também com stems mudos), o render sem flags precisa dar, bit a bit, o mesmo master e os mesmos buses, o mesmo render.json (fora das chaves
 // da Q2) e o mesmo metricas-v2.json do commit 9c6096b, o último antes da 33.1, gravados em `Tests/Impressoes/render-antes-da-q2.json`.
 // Nenhum número foi melhorado: as impressões são as do render de antes, e as Propriedades 6 a 19 e 24 seguem contra o Python. A segunda frase
-// da propriedade (tarefa 33.5): o plano formato 2, com campos que nenhuma flag ligada honra, dá o mesmo render do plano sem eles; o aviso que
-// lista os campos ignorados está em `Formato2MotorTests`, num catálogo sintético, porque nenhuma flag do catálogo do motor tem campo ainda.
+// da propriedade (tarefa 33.5): o plano formato 2, com campos que nenhuma flag ligada honra, dá o mesmo render do plano sem eles. Desde a 34.1,
+// o caso usa também o campo de verdade, `grave`, sem a F-GRAVE-DUCK, e o aviso lista exatamente as seções que o trazem; o aviso num catálogo
+// sintético, com várias flags, segue em `Formato2MotorTests`.
 
-private func conferirSemFlags(_ musica: MusicaSinteticaDeRender, _ plano: Plano, stems: StemsDoRender? = nil, _ caso: String) async throws {
+private func conferirSemFlags(_ musica: MusicaSinteticaDeRender, _ plano: Plano, stems: StemsDoRender? = nil, _ caso: String,
+                              avisos: [String] = []) async throws {
     let antes = try ImpressaoAntesDaQ2.caso(caso)
     let agora = try await musica.impressao(plano, stems: stems)
-    #expect(agora.flagsEfetivas.isEmpty && agora.avisos.isEmpty, "\(caso): \(agora.flagsEfetivas), \(agora.avisos)")
+    #expect(agora.flagsEfetivas.isEmpty && agora.avisos == avisos, "\(caso): \(agora.flagsEfetivas), \(agora.avisos)")
     #expect(agora.audio == antes.audio, "\(caso): mudou o áudio de \(Set(agora.audio.keys).union(antes.audio.keys).filter { agora.audio[$0] != antes.audio[$0] }.sorted())")
     #expect(agora.shaDoRenderJSONSemAsChavesDaQ2 == antes.renderJSON, "\(caso): o render.json mudou além das chaves da Q2")
     #expect(agora.shaDasMetricasV2 == antes.metricasV2, "\(caso): o metricas-v2.json mudou")
@@ -24,27 +26,30 @@ private func conferirSemFlags(_ musica: MusicaSinteticaDeRender, _ plano: Plano,
 /// grava, com "formato": 2, mas o motor o ignora, como a qualquer chave que não conhece.
 private let campoSemFlag = CampoDoFormato2(nome: "teste_v2_sem_flag", flag: "F-TESTE-SEM-FLAG") { _, _, _ in [] }
 
-/// O plano formato 2 do mesmo plano: "formato": 2 e o campo sintético em todas as seções.
+/// O plano formato 2 do mesmo plano: "formato": 2, o campo sintético e o `grave` da F-GRAVE-DUCK (tarefa 34.1) em todas as seções.
 private func formato2(_ json: JSONValor) throws -> Plano {
     guard case .objeto(var plano) = json, case .lista(let secoes)? = plano["secoes"] else { throw ErroDeModelo("plano sem seções") }
     plano["secoes"] = .lista(secoes.map { secao in
         guard case .objeto(var objeto) = secao else { return secao }
         objeto["teste_v2_sem_flag"] = .objeto(ObjetoJSON([("dono", .texto("808")), ("ducking", .real(0.5))]))
+        objeto["grave"] = .objeto(ObjetoJSON([("dono", .texto("kick")), ("ducking", .inteiro(1))]))
         return .objeto(objeto)
     })
     plano["formato"] = .inteiro(2)
-    let lido = try Plano(json: .objeto(plano), camposDoFormato2: [campoSemFlag])
+    let lido = try Plano(json: .objeto(plano), camposDoFormato2: [campoSemFlag] + CampoDoFormato2.catalogo)
     #expect(lido.paraDict().objeto?["formato"] == .inteiro(2), "o escritor não marcou o formato 2")
     return lido
 }
 
 @Suite("Sem flags, o render é o de antes da Q2 (Property 27)", .serialized)
 struct SemFlagsTests {
-    @Test("o plano formato 2 de cada plano de teste da paridade, com campos que nenhuma flag do catálogo honra, dá o mesmo render bit a bit do commit 9c6096b, sem aviso")
+    @Test("o plano formato 2 de cada plano de teste da paridade, com o grave e um campo que nenhuma flag honra, dá sem flags o mesmo render bit a bit do commit 9c6096b, e o aviso lista cada grave ignorado")
     func planosFormato2() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
         for nome in ResumoDoRenderDePython.nomes {
-            try await conferirSemFlags(musica, try formato2(ResumoDoRenderDePython(nome).plano), nome)
+            let plano = try formato2(ResumoDoRenderDePython(nome).plano)
+            let caminhos = plano.secoes.indices.map { "secoes[\($0)].grave" }.joined(separator: ", ")
+            try await conferirSemFlags(musica, plano, nome, avisos: ["Campos do formato 2 ignorados sem a flag F-GRAVE-DUCK: \(caminhos)."])
         }
     }
 
