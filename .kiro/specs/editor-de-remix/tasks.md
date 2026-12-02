@@ -186,29 +186,29 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7_
 
 - [ ] 2. Área de trabalho, timeline só de leitura e tema (RemixStudio)
-  - [ ] 2.1 Ponte e estado do editor
+  - [x] 2.1 Ponte e estado do editor
     - `Sources/RemixStudio/State/EstudioStore+Editor.swift` (novo) com `pasta(doRender:)`; o resto da ponte chega nas tasks 4 e 6
     - `Sources/RemixStudio/Editor/EditorDoRemix.swift`: o `@Observable` da janela, recriado quando o projeto muda; refaz o `DocumentoDoPlano` quando o `textoDoPlano` muda; abre o Render de Referência (métricas, `plano.json`, marcos e lista de `stems/`)
     - Seção escolhida que some depois de uma mudança no JSON vira a última que existe
     - _Requirements: 2.10, 3.1, 6.6, 7.12_
-  - [ ] 2.2 `AreaDeTrabalhoView` com os painéis de hoje
+  - [x] 2.2 `AreaDeTrabalhoView` com os painéis de hoje
     - `Sources/RemixStudio/Editor/AreaDeTrabalhoView.swift`: `VSplitView` com um `HSplitView` em cima (timeline e inspector) e o `PainelDeBaixoView` na largura toda; o inspector com as abas Seção (vazia por ora), Plano (vazia) e Projeto (`FonteView`, `DirecaoView`, `PlanejadorView`, `SaidaView`, esta já com as flags da 33.2 e o "Verificar o render" da 33.7); abas de baixo Grade e Mixer (vazias por ora), JSON (avançado) com o `PlanoView`, Log com o `ProgressoView`, Player, Análise, Crítica e Diagnóstico
     - Botões na barra para mostrar e esconder o inspector e o painel de baixo; só a visibilidade vai para `@SceneStorage`, não o tamanho (R1-M4)
     - Diff em `JanelaPrincipalView.swift:17`: `ProjetoView()` vira `AreaDeTrabalhoView()`; o `ProjetoView` fica no arquivo, sem uso; o `.dropDestination` e o `.navigationTitle` são repetidos na área de trabalho
     - Em cima do Player, da Crítica e do Diagnóstico, uma linha com o `job` do render do estúdio e se é completo ou preview (R1-M12)
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.11_
-  - [ ] 2.3 `TimelineDoArranjoView` só de leitura
+  - [x] 2.3 `TimelineDoArranjoView` só de leitura
     - Régua, blocos (botões com rótulo de acessibilidade), faixas do Render de Referência ou pelo plano, com estilos diferentes, aviso de plano mudado e de filtro, o `job` do Render de Referência, cabeça de leitura, clique na régua, seleção de seção, zoom (botões e pinça)
     - Com JSON quebrado ou `compassos` em texto, a timeline mostra a mensagem do erro, com linha e coluna quando houver, no lugar dos blocos (Req 2.9); com o texto vazio (projeto sem plano), mostra "sem plano" (R4-M7)
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.2, 3.4, 3.6, 11.3, 11.4_
-  - [ ] 2.4 Transporte e barra de status, com o player de hoje
+  - [x] 2.4 Transporte e barra de status, com o player de hoje
     - `TransporteDoEditor` (`ToolbarContent`): voltar ao início, tocar e parar, compasso.tempo e mm:ss, fonte Arranjo (Preview desligado até a task 6), tocando o `PlayerDoEstudio` de hoje (`estudio.player`, faixa Remix); o relógio usa o `plano.json` e os marcos do render que toca (R1-M18, R1-M3)
     - Os marcos vêm do `render.json` do render que toca, lido pela `pasta(doRender:)`, e não do `estudio.marcos`. Sem marcos (render importado do Python), `andar` para no total de compassos do `plano.json` desse render: TDD no `RelogioDoArranjo`, em `EditorLayoutTests.swift`, com o vermelho antes do verde, e o comentário de `RelogioDoArranjo.swift:41-42` corrigido (R4-M5)
     - Com `estudio.renderAtual?.secoes` não vazio (o estúdio tocou um preview), a cabeça de leitura não aparece no arranjo, e a barra de status diz que o estúdio tocou um preview; o mapa certo do preview fica para a task 6 (R4-I1)
     - Nada de `AVAudioEngine` nesta task: o `MotorDeEscuta` entra na task 7
     - `BarraDeStatusView`: o job de `fila.atual` (etapa e porcentagem), o Render de Referência e a validação do texto; Cancelar só para o job do estúdio
     - _Requirements: 1.9, 1.10, 2.11, 8.10, 11.6_
-  - [ ] 2.5 Tema: as duas opções
+  - [x] 2.5 Tema: as duas opções
     - Diff em `Theme/Tema.swift`: a paleta do escuro fixo e a chave `editor.tema` no `UserDefaults`
     - `.preferredColorScheme` na `AreaDeTrabalhoView` (R1-I6)
     - `Sources/RemixStudio/Editor/ComandosDoEditor.swift` (novo) com Visualização ▸ Tema (`CommandGroup(after: .toolbar)`), e a linha `.commands { ComandosDoEditor() }` no `RemixStudioApp.swift`
