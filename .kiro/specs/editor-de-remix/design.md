@@ -196,7 +196,7 @@ extension EstudioStore {
 ```
 
 - `enfileirarDoEditor` recebe as opções montadas por `OpcoesDoEditor` (RemixCore, com teste) e põe `separacao = PadroesDaSeparacao.opcoes()`, que mora no app (`EstudioStore.swift:546`), como o `enfileirar` de hoje (`EstudioStore.swift:273`). Depois chama `fila.enfileirar(.renderizar, projeto:, opcoes:)`. Ela não chama `salvarOpcoes`, então o `projeto.json` guarda as opções do usuário, e não as do job. Ela recusa com `ErroDoEditor` quando os stems não estão prontos, para um clique de preview nunca começar uma separação.
-- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:390-399`), com outra origem e as flags: `EditorDoPlano.verificar` com a análise e os stems, e então a chamada longa `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, planejador: "edicao", transporte: nil, modelo: nil, skills: [], flagsEfetivas: flags, em: id)`, a mesma do pipeline (`Pipeline.swift:208-211`), com `flags = try FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags())`, como o pipeline calcula (`Pipeline.swift:127`), e `recarregar()`. `reparos` fica no padrão vazio (`RepositorioDeProjetos.swift:209`): reparos só nascem no laço do verificador, nas versões `.reparo`. A chamada curta gravaria a versão sem as flags da Saída (F23). Sem análise, ela recusa com "Analise a música (Só analisar)". Depois de gravar, apaga o rascunho.
+- `salvarVersaoDoEditor` faz o que o `importarPlano` de hoje faz (`EstudioStore.swift:390-399`), com outra origem e as flags: `EditorDoPlano.verificar` com a análise e os stems, e então a chamada longa `repositorio.salvarVersaoDoPlano(plano, origem: .edicao, planejador: "edicao", transporte: nil, modelo: nil, skills: [], flagsEfetivas: flags, em: id)`, a mesma do pipeline (`Pipeline.swift:208-211`), com `flags = try FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags())`, como o pipeline calcula (`Pipeline.swift:127`), e `recarregar()`. `reparos` fica no padrão vazio (`RepositorioDeProjetos.swift:209`): reparos só nascem no laço do verificador, nas versões `.reparo`. A chamada curta gravaria a versão sem as flags da Saída (F23). Sem análise, ela recusa com "Analise a música (Só analisar)". Com uma flag fora do catálogo do motor (por exemplo, uma removida depois do A/B), `FlagDoMotor.efetivas` lança "Flag desconhecida" (`Flags.swift:60`): o ⌘S recusa com essa mensagem do motor e não grava nada, como o pipeline, que falha antes do job (`Pipeline.swift:125-127`) (R4-M2). Depois de gravar, apaga o rascunho.
 - `rascunhoDoProjeto`, `gravarRascunho` e `apagarRascunho` usam `pastaDoProjeto` (`EstudioStore.swift:73`) e o `RascunhoDoEditor` do RemixCore, que lê e grava o arquivo.
 - `stemsProntosParaPreview` refaz a conta de `precisaDosPesos` (`EstudioStore.swift:261-265`), que é `private`: com `opcoes.separador == .stemsProntos`, os stems do projeto; senão, `caches.buscarStems(chave:pastaDoProjeto:)` diferente de `nil`.
 
@@ -455,8 +455,9 @@ public struct LayoutDaTimeline: Sendable, Equatable {
 }
 
 public struct RelogioDoArranjo: Sendable, Equatable {
-    /// O BPM vem do plano.json e os marcos do render.json do render que toca, nunca do texto editado (R1-M3).
-    public init(bpmDoRender: Double, marcos: [MarcoDoRemix])
+    /// O BPM vem do plano.json e os marcos do render.json do render que toca, nunca do texto editado (R1-M3). Sem marcos (render importado
+    /// do Python), `compassosDoRender`, o total do plano.json desse render, é o fim do arranjo para `andar` (R4-M5).
+    public init(bpmDoRender: Double, marcos: [MarcoDoRemix], compassosDoRender: Int? = nil)
     public func segundos(doCompasso compasso: Double) -> Double
     public func compasso(emSegundos segundos: Double) -> Double
     public func andar(_ compassos: Int, de segundos: Double) -> Double  // para o começo do compasso, limitado ao arranjo
@@ -528,7 +529,7 @@ public enum OpcoesDoEditor {
 }
 ```
 
-As duas funções copiam as opções do projeto e trocam: `planoManual`, `secoes`, `exportarStems = true`, `exportarMIDI = false`, `recalcularAnalise = false` (F28: senão cada preview refaz a análise), `revisar = false`, `separarDeNovo = false`, `permitirDownloadDosPesos = false`, `versaoDoPlano = nil`, `pedidoAB = nil` (R1-I4) e `verificar = false`. Os jobs do editor são prévias, e o editor só muda o plano com ⌘S; o verificador pode gravar versões `.reparo` e trocar o plano do job (`Pipeline.swift:280-323`), então não roda neles, e o "Verificar o render" da Saída vale só para o render da Saída. As `flags` são copiadas (F29), para o preview soar como o render do projeto (R2-M4); em `decisoes`, `flags` é `.copiar` e `verificar` é fixo em `false`, não copiado.
+As duas funções copiam as opções do projeto e trocam: `planoManual`, `secoes`, `exportarStems = true`, `exportarMIDI = false`, `recalcularAnalise = false` (F28: senão cada preview refaz a análise), `revisar = false`, `separarDeNovo = false`, `permitirDownloadDosPesos = false`, `versaoDoPlano = nil`, `pedidoAB = nil` (R1-I4) e `verificar = false`. Os jobs do editor são prévias, e o editor só muda o plano com ⌘S; o verificador pode gravar versões `.reparo` e trocar o plano do job (`Pipeline.swift:280-323`), então não roda neles, e o "Verificar o render" da Saída vale só para o render da Saída. As `flags` são copiadas (F29), para o preview soar como o render do projeto (R2-M4); em `decisoes`, `flags` é `.copiar` e `verificar` é `.trocar` (para `false`) (R4-M3).
 
 O teste por `Mirror(reflecting: OpcoesDoJob())` lista os campos e compara com `decisoes`. Um campo novo (como foram `flags`, na 33.2 e na R9, e `verificar`, na 33.7) reprova com: "OpcoesDoJob ganhou o campo X: decida em OpcoesDoEditor se o job do editor copia ou troca o valor, ponha em `decisoes` e teste".
 
@@ -544,7 +545,7 @@ O preview começa em 0 s (I6). O mapa usa o primeiro marco do `render.json` do p
 
 ### Transporte, em dois cortes
 
-- **Corte 1 (tasks 2 a 6).** O transporte toca o `PlayerDoEstudio` de hoje (`estudio.player`, F24), na faixa Remix, que tem o render que o estúdio abriu. A timeline diz se ele não é o Render de Referência (R1-M12). O preview da task 6 toca num `PlayerDoEstudio` só do editor, com o `remix.wav` do preview. Nada de `AVAudioEngine` antes da parada da task 3 (R1-M18).
+- **Corte 1 (tasks 2 a 6).** O transporte toca o `PlayerDoEstudio` de hoje (`estudio.player`, F24), na faixa Remix, que tem o render que o estúdio abriu. A timeline diz se ele não é o Render de Referência (R1-M12). O relógio lê o `plano.json` e o `render.json` desse render pela `pasta(doRender:)`, e não o `estudio.marcos` (R4-M5). Quando o estúdio abriu um preview (`renderAtual.secoes` não vazio), os marcos só têm as seções do preview, a partir de 0 s: a cabeça de leitura não aparece no arranjo, e a barra de status diz que o estúdio tocou um preview, até o `MapaDoPreview` da task 6 (R4-I1). O preview da task 6 toca num `PlayerDoEstudio` só do editor, com o `remix.wav` do preview. Nada de `AVAudioEngine` antes da parada da task 3 (R1-M18).
 - **Corte 2 (task 7).** O `MotorDeEscuta` toca o Render de Referência e o preview, com os buses e o Master.
 - Em todo corte, tocar um player pausa o outro: a `AreaDeTrabalhoView` confere `estudio.player.tocando` a cada 0,1 s, como o `PlayerView`.
 
@@ -808,7 +809,7 @@ Não rodam no worktree sem preparo: as suítes de referências locais (só com `
 | O mixer não soa como o remix (B1 da R0) | Nome "antes do master", lista do que falta, aviso nos filtros e o botão Master |
 | O limiter do sistema deixa passar pico (R1-M13) | Teste com tolerância; plano B de folga fixa de -9 dB |
 | Disco: cerca de 65 MB por preview de 16 compassos com 7 buses (M3, estimativa) e cerca de 450 MB de stems por render completo de 4 min | Limpeza de previews e dos `stems/` de completos antigos, com o tamanho |
-| As tasks 33.2, 33.5, 33.7 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2 já está no `main` (`8d67b26`), e o rebase de 16:27 a trouxe |
+| As tasks 33.2, 33.5, 33.7, 34.1 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2, a 33.5, a 33.7 e a 34.1 (o campo `grave` do formato 2) já estão no `main` (`1995c30`, rebase da task 2); a 40.6 ainda não (R4-M6) |
 | A trava fica presa se o processo morrer com SIGKILL (R1-B2, R2-I2) | O script nunca apaga trava alheia: a próxima chamada sai com 91; o agente guarda o PID do script e trata "sem código e PID morto" como 91; ele pergunta ao condutor |
 | O `mkdir` da trava de verdade, em `/Users/thiagosouza`, pode ser negado no sandbox de uma chat (R2-B1) | O script sai com 94 e o erro do `mkdir`; a primeira chamada da 1.1 é um `true` pelo script |
 | A outra linha pega a pasta da trava sem o script e sem `pid:` no dono (R2-B2) | O condutor passa à outra linha o caminho fixo e o formato do dono; se no primeiro cruzamento uma linha sair com 91 em vez de esperar, `question` |

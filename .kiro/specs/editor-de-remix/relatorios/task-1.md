@@ -220,6 +220,7 @@ A ponte `salvarVersaoDoEditor` passa `repositorio.salvarVersaoDoPlano(plano, ori
 Pontos que pediriam comportamento novo ou ficaram fora da troca (não inventei nada):
 
 - O catálogo de flags nasce vazio (`DirecaoView.swift:134`), então as conferências da 4.6 e da 6.3 só podem ver `[]`. A cópia de flags de verdade só se confere quando o catálogo ganhar a primeira (34.1 ou 34.12).
+- Correção (R4-M1): a fonte do catálogo é `Sources/RemixMotor/render/flags/catalogo.cpp`, que no `main` `1995c30` já tem a F-GRAVE-DUCK, a F-GRAVE-SAT-MULTIBANDA e a F-MASTER-DINAMICO; as conferências da 4.6 e da 6.3 ligam a F-GRAVE-DUCK e esperam `["F-GRAVE-DUCK"]`.
 - O Req 6.3 ainda cita `formato` entre as chaves que o app não conhece; desde a 33.5 a validação conhece (só o inteiro 2). A propriedade não muda, e o texto ficou como estava.
 - A linha de riscos do design sobre a 33.2, a 33.5, a 33.7 e a 40.6 ainda diz que só a 33.2 está no `main`; a 33.5 e a 33.7 também estão. O texto ficou como estava.
 - Os documentos dizem que a base é `253f543`; o código é igual ao de `8ae12a0`, a base depois do rebase do fim.

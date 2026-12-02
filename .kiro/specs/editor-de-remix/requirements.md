@@ -158,7 +158,7 @@ _Deriva de: E5; I2; R1-B1; `Sources/RemixCore/Models/Plano.swift:106-114, 262-29
 
 1. THE Editor SHALL fazer cada edição da Grade de Passos e do Inspector assim: ler o Texto do Plano com `LeitorJSON.ler`, trocar só o valor do campo no `JSONValor` e escrever o texto com `EscritorJSON.escrever(_, indentacao: 2)`.
 2. THE Editor SHALL NOT gravar o plano passando por `Plano(json:)` ou `paraDict()`.
-3. FOR ALL Texto do Plano que abre como JSON e toda edição do Editor, a Forma Canônica do texto depois SHALL ser igual à Forma Canônica do texto antes em tudo menos o valor editado, inclusive chaves que o app não conhece (`formato`, `grave`, `breque`), a ordem das chaves e a escrita dos números (`1.0` continua `1.0`).
+3. FOR ALL Texto do Plano que abre como JSON e toda edição do Editor, a Forma Canônica do texto depois SHALL ser igual à Forma Canônica do texto antes em tudo menos o valor editado, inclusive as chaves que o Editor não edita: `formato` (a validação só aceita o inteiro 2), `grave` (campo do formato 2) e as que o app não conhece (`breque`), a ordem das chaves e a escrita dos números (`1.0` continua `1.0`).
 4. IF o Texto do Plano não estava na Forma Canônica, THEN a primeira edição SHALL deixá-lo na Forma Canônica, como o botão Formatar (`Estudio.swift:61`), sem mudar o conteúdo além do campo editado.
 5. IF o Texto do Plano não abre como JSON, THEN a Grade de Passos e o Inspector SHALL ficar desligados e mostrar o erro com linha e coluna.
 6. IF a seção escolhida deixa de existir depois de uma mudança no JSON (avançado), THEN THE Editor SHALL escolher a última seção que existe.
