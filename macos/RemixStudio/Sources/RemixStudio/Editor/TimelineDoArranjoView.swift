@@ -71,6 +71,8 @@ struct TimelineDoArranjoView: View {
         if let referencia = editor.referencia {
             let stems = referencia.stems.isEmpty ? "" : ", com stems"
             partes.append("Render de referência: \(referencia.render.job) (completo\(stems))")
+        } else if editor.documento.secoes.isEmpty {
+            partes.append("Sem render de referência")  // sem seções não há faixa estimada (R5-M7)
         } else {
             partes.append("Sem render de referência: as faixas são estimadas pelo plano")
         }
