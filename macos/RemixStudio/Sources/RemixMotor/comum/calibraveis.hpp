@@ -31,5 +31,13 @@ inline constexpr double GRAVE_SAT_CROSSOVER_HZ = 120.0;
 // segue em -10). O alvo começa no do render sem flags (-8); o A/B da 34.7 decide os dois.
 inline constexpr double MASTER_DINAMICO_REDUCAO_MAX_DB = 3.0;
 inline constexpr double MASTER_DINAMICO_LUFS_FUNK = -8.0;
+// F-VOZ-POR-SECAO (tarefa 34.8): a voz menos a música de cada seção, em Short-term, por kit; começam nos alvos do ganho único do render sem
+// flags (0 LU no funk e +1 LU no house, VOCAL_RELATIVO_LUFS do render.py). E quanto a presença (1,6–4 kHz) das camadas novas abaixa com a voz
+// ativa: a triagem mediu a voz só 2,8 a 4,3 dB acima do resto na presença, e o ótimo de Vega & Janer é 10 dB. O A/B da 34.9 decide os três.
+inline constexpr double VOZ_POR_SECAO_ALVO_FUNK_LU = 0.0;
+inline constexpr double VOZ_POR_SECAO_ALVO_HOUSE_LU = 1.0;
+inline constexpr double VOZ_DESMASCARAR_DB = 6.0;
+// O quanto o ganho da voz de uma seção pode se afastar do ganho único: numa seção quase sem música, o alvo contra ela enterraria a voz.
+inline constexpr double VOZ_POR_SECAO_DESVIO_MAX_DB = 6.0;
 
 }  // namespace remix::calibraveis

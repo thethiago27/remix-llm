@@ -13,6 +13,7 @@
 #include "metricas/v2/render.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/master_dinamico.hpp"
+#include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
@@ -473,7 +474,11 @@ ResultadoDoRender Renderizador::executar() {
         const bool duck = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
         const bool saturacao = plano_.kit == Kit::funk && opcoes_.flags.ligada(flags::F_GRAVE_SAT_MULTIBANDA);
         const bool graveComFlags = duck || saturacao;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0));
+        // F-VOZ-POR-SECAO (tarefa 34.8): a voz e as camadas novas mudam, e os ganhos delas e dos efeitos saem da música sem a flag; a música que
+        // vai ao master é outra, e o envelope da presença e o filtro dela são 2 buses a mais
+        const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
+        const bool outraMusica = graveComFlags || vozPorSecao;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -494,11 +499,15 @@ ResultadoDoRender Renderizador::executar() {
 
         etapa_ = "programar as seções";
         int inicio = 0;
+        int indiceDaSecao = 0;
         for (const auto &secao : plano_.secoes) {
             verificarCancelamento();
             resultado_.marcos.push_back(Marco{secao.nome, static_cast<double>(grade_.amostra(inicio)) / SR_MIX, secao.compassos,
                                               secao.fonte.empty() ? "-" : secao.fonte, std::string(nome(secao.vocal))});
-            for (auto &t : trechosDeVocal(secao, inicio)) trechosVocal.push_back(std::move(t));
+            for (auto &t : trechosDeVocal(secao, inicio)) {
+                t.secao = indiceDaSecao;
+                trechosVocal.push_back(std::move(t));
+            }
             if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicio, bateriaOriginal);
             if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
             kicksPorSecao.push_back(programarBateria(secao, inicio, bateria));
@@ -511,6 +520,7 @@ ResultadoDoRender Renderizador::executar() {
             }
             programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk);
             inicio += secao.compassos;
+            ++indiceDaSecao;
             informar(0.4 + 0.3 * inicio / plano_.totalCompassos(), "Renderizando " + secao.nome);
         }
 
@@ -518,6 +528,9 @@ ResultadoDoRender Renderizador::executar() {
         const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
         for (const auto &t : resultado_.sobreposicoes.back()) somar(vocal, t.posicao, t.audio);
+        // F-VOZ-POR-SECAO (34.8): onde a voz seca, antes do tratamento e do reverb, está ativa, a presença das camadas novas abaixa
+        std::vector<float> ganhoDaPresenca;
+        if (vozPorSecao) ganhoDaPresenca = flags::ganhoDaPresenca(vocal, SR_MIX);
         const bool funk = plano_.kit == Kit::funk;
         // F-GRAVE-DUCK (34.1) muda o baixo, e F-GRAVE-SAT-MULTIBANDA (34.4) muda a bateria e o baixo. O grave sem as flags sai como sempre e dá
         // os ganhos dos outros buses, para cada flag só mudar o que declara (Propriedade 28); o grave com as flags sai de cópias da bateria, do
@@ -567,13 +580,15 @@ ResultadoDoRender Renderizador::executar() {
         Audio base = bateriaMix;  // a base e a música sem as flags do grave: os ganhos dos outros buses saem delas
         somarBus(base, baixoMix);
         Audio musica = base;
-        Audio musicaComFlags;  // com uma flag do grave, a música que vai ao master
+        Audio musicaComFlags;  // com uma flag do grave ou da voz, a música que vai ao master
         if (graveComFlags) {
             if (saturacao) bateriaMix = somarABateriaOriginal(std::move(bateriaComFlags), bateriaOriginal);
             baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
             baixo808ComFlags = Audio();
             musicaComFlags = bateriaMix;
             somarBus(musicaComFlags, baixoMix);
+        } else if (outraMusica) {
+            musicaComFlags = base;
         }
         bateriaOriginal = Audio();
 
@@ -581,9 +596,11 @@ ResultadoDoRender Renderizador::executar() {
         instrumentais.reserve(5);
         if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(bateriaMix));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
-        const auto somarNasMusicas = [&](const Audio &bus) {
+        // a camada sem o desmascaramento entra na música que dá os ganhos; a desmascarada (F-VOZ-POR-SECAO) vai ao bus e ao master
+        const auto somarNasMusicas = [&](Audio &bus) {
             somarBus(musica, bus);
-            if (graveComFlags) somarBus(musicaComFlags, bus);
+            if (vozPorSecao) flags::desmascarar(bus, ganhoDaPresenca, SR_MIX);
+            if (outraMusica) somarBus(musicaComFlags, bus);
         };
         if (temSom(harmonia)) {
             // o grave fica com o baixo novo: passa-alta de 4ª ordem (o do pedalboard é de 1ª e deixa o baixo original vazar)
@@ -614,15 +631,27 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<Audio *> busesPausa;
         for (auto &par : instrumentais) busesPausa.push_back(&par.second);
         std::vector<Audio *> outrasMusicas;
-        if (graveComFlags) outrasMusicas.push_back(&musicaComFlags);
+        if (outraMusica) outrasMusicas.push_back(&musicaComFlags);
         aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }
+        if (vozPorSecao && temSom(fx)) flags::desmascarar(fx, ganhoDaPresenca, SR_MIX);
+        ganhoDaPresenca = std::vector<float>();
         vocal = tratarVocal(vocal, plano_, grade_, SR_MIX);
-        multiplicarPorEscalar(vocal, static_cast<float>(ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0)));
+        const double ganhoDaVoz = ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0);
+        if (vozPorSecao) {
+            // F-VOZ-POR-SECAO (34.8): um ganho por seção, contra a música sem a flag, que vale do começo de cada trecho de voz até o seguinte
+            const double alvo = funk ? calibraveis::VOZ_POR_SECAO_ALVO_FUNK_LU : calibraveis::VOZ_POR_SECAO_ALVO_HOUSE_LU;
+            std::vector<flags::InicioDeTrecho> inicios;
+            for (const auto &t : resultado_.sobreposicoes.back()) inicios.push_back({t.inicioSom, t.secao});
+            flags::aplicarGanhosPorTrecho(vocal, std::move(inicios), flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz),
+                                          SR_MIX);
+        } else {
+            multiplicarPorEscalar(vocal, static_cast<float>(ganhoDaVoz));
+        }
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
-        somarBus(mix, graveComFlags ? musicaComFlags : musica);
+        somarBus(mix, outraMusica ? musicaComFlags : musica);
         somarBus(mix, fx);
         musica = Audio();
         musicaComFlags = Audio();

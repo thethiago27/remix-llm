@@ -130,6 +130,42 @@
       "data": "2026-12-01"
     },
     {
+      "id": "L-VOZ-POR-SECAO-ALVO-FUNK-LU",
+      "tipo": "motor",
+      "valor": 0.0,
+      "unidade": "LU (Short-term mediano da voz menos o da música da seção, no funk)",
+      "status": "a validar",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no funk do render sem flags (VOCAL_RELATIVO_LUFS['funk'] = 0.0 do render.py), agora por seção; o design pede o alvo calibrável por A/B, e a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "data": "2026-12-02"
+    },
+    {
+      "id": "L-VOZ-POR-SECAO-ALVO-HOUSE-LU",
+      "tipo": "motor",
+      "valor": 1.0,
+      "unidade": "LU (Short-term mediano da voz menos o da música da seção, no house)",
+      "status": "a validar",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no house do render sem flags (o '1 LU acima' do README, VOCAL_RELATIVO_LUFS do render.py), agora por seção; a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "data": "2026-12-02"
+    },
+    {
+      "id": "L-VOZ-DESMASCARAR-DB",
+      "tipo": "motor",
+      "valor": 6.0,
+      "unidade": "dB (quanto a faixa de 1,6 a 4 kHz das camadas novas abaixa com a voz ativa)",
+      "status": "a validar",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): a triagem de 28/11 mediu a voz só 2,8 e 4,3 dB acima do resto em 1,6–4 kHz (medianas nos drops), e o ótimo perceptivo de Vega & Janer (2010) é um SMR de 10 dB; 6 dB é a distância até ele. Vale para a harmonia, os chops, os sintes e os efeitos; a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "data": "2026-12-02"
+    },
+    {
+      "id": "L-VOZ-POR-SECAO-DESVIO-MAX-DB",
+      "tipo": "motor",
+      "valor": 6.0,
+      "unidade": "dB (o quanto o ganho da voz de uma seção pode se afastar do ganho único do render sem a flag, para cima ou para baixo)",
+      "status": "a validar",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): numa seção quase sem música, o alvo contra a música da seção enterraria a voz; a triagem de 28/11 mediu 1,9 dB entre o build e o drop de Guess (bus vocal em -7,7 e -9,6 LUFS), bem dentro do limite. O design não dá número; a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "data": "2026-12-02"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

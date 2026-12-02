@@ -43,6 +43,7 @@ struct TrechoDeVocal {
     std::int64_t inicioSom = 0;
     std::int64_t fimSom = 0;
     bool picotado = false;  // stutter: o corte é proposital, então é ele quem cede numa sobreposição
+    int secao = -1;         // o índice da seção do plano que o criou (o ganho da voz por seção da F-VOZ-POR-SECAO, tarefa 34.8)
 };
 
 struct CorteDeVocal {
