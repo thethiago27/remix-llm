@@ -1,0 +1,80 @@
+import Combine
+import RemixCore
+import SwiftUI
+
+/// O projeto aberto como área de trabalho (Requisito 1, E1): o transporte na barra, a timeline do arranjo no centro, o inspector à direita,
+/// o painel de baixo com abas na largura toda e a barra de status. Os painéis de hoje entram sem edição, nos lugares da tabela do design.
+/// O `.dropDestination` e o `.navigationTitle` são os do `ProjetoView`, repetidos.
+struct AreaDeTrabalhoView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        ConteudoDaAreaDeTrabalho()
+            .id(estudio.projeto?.id)  // um EditorDoRemix novo a cada projeto aberto
+            .navigationTitle(estudio.projeto?.nome ?? "Remix Studio")
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first, url.isFileURL else { return false }
+                Task { await estudio.abrirMusica(url) }
+                return true
+            }
+    }
+}
+
+private struct ConteudoDaAreaDeTrabalho: View {
+    @Environment(EstudioStore.self) private var estudio
+    @AppStorage(TemaDoEditor.chave) private var tema = TemaDoEditor.sistema
+    /// Só a visibilidade vai para a cena; o tamanho das divisórias não é guardado no nível A (R1-M4).
+    @SceneStorage("editor.mostrarInspector") private var mostrarInspector = true
+    @SceneStorage("editor.mostrarPainelDeBaixo") private var mostrarPainelDeBaixo = true
+    @State private var editor = EditorDoRemix()
+    private let relogio = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VSplitView {
+            HSplitView {
+                TimelineDoArranjoView(editor: editor)
+                    .frame(minWidth: 420, maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
+                if mostrarInspector {
+                    InspectorDoEditorView(editor: editor)
+                        .frame(minWidth: 280, idealWidth: 340, maxWidth: 480)
+                }
+            }
+            .frame(minHeight: 220, idealHeight: 330)
+            if mostrarPainelDeBaixo {
+                PainelDeBaixoView()
+                    .frame(maxWidth: .infinity, minHeight: 160, idealHeight: 300)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { BarraDeStatusView(editor: editor) }
+        .toolbar {
+            TransporteDoEditor(editor: editor)
+            ToolbarItemGroup(placement: .primaryAction) {
+                Toggle(isOn: $mostrarPainelDeBaixo) { Label("Painel de baixo", systemImage: "rectangle.bottomthird.inset.filled") }
+                    .help(mostrarPainelDeBaixo ? "Esconder o painel de baixo" : "Mostrar o painel de baixo")
+                Toggle(isOn: $mostrarInspector) { Label("Inspector", systemImage: "sidebar.right") }
+                    .help(mostrarInspector ? "Esconder o inspector" : "Mostrar o inspector")
+            }
+        }
+        .tint(tema.acento)
+        .toolbarBackground(tema == .escuroFixo ? AnyShapeStyle(Tema.Escuro.elevado) : AnyShapeStyle(Material.bar), for: .windowToolbar)
+        .toolbarBackgroundVisibility(tema == .escuroFixo ? .visible : .automatic, for: .windowToolbar)
+        .preferredColorScheme(tema.esquema)  // R1-I6: o tema é posto pela área de trabalho
+        .onAppear {
+            editor.textoMudou(estudio.textoDoPlano, analise: estudio.analise, stems: estudio.stemsDisponiveis)
+            rendersMudaram()
+            editor.lerPlayer(estudio.player)
+        }
+        .onChange(of: estudio.textoDoPlano) { _, texto in
+            editor.textoMudou(texto, analise: estudio.analise, stems: estudio.stemsDisponiveis)
+        }
+        .onChange(of: estudio.analise) { _, analise in editor.verificar(analise: analise, stems: estudio.stemsDisponiveis) }
+        .onChange(of: estudio.stemsDisponiveis) { _, stems in editor.verificar(analise: estudio.analise, stems: stems) }
+        .onChange(of: estudio.projeto?.renders) { rendersMudaram() }
+        .onChange(of: estudio.renderAtual) { rendersMudaram() }
+        .onReceive(relogio) { _ in editor.lerPlayer(estudio.player) }
+    }
+
+    private func rendersMudaram() {
+        editor.rendersMudaram(estudio.projeto?.renders ?? [], renderAtual: estudio.renderAtual) { estudio.pasta(doRender: $0) }
+    }
+}
