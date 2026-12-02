@@ -56,8 +56,7 @@ private struct ConteudoDaAreaDeTrabalho: View {
             }
         }
         .tint(tema.acento)
-        .toolbarBackground(tema == .escuroFixo ? AnyShapeStyle(Tema.Escuro.elevado) : AnyShapeStyle(Material.bar), for: .windowToolbar)
-        .toolbarBackgroundVisibility(tema == .escuroFixo ? .visible : .automatic, for: .windowToolbar)
+        .modifier(BarraDoEscuroFixo(ligada: tema == .escuroFixo))
         .preferredColorScheme(tema.esquema)  // R1-I6: o tema é posto pela área de trabalho
         .onAppear {
             editor.textoMudou(estudio.textoDoPlano, analise: estudio.analise, stems: estudio.stemsDisponiveis)
@@ -76,5 +75,22 @@ private struct ConteudoDaAreaDeTrabalho: View {
 
     private func rendersMudaram() {
         editor.rendersMudaram(estudio.projeto?.renders ?? [], renderAtual: estudio.renderAtual) { estudio.pasta(doRender: $0) }
+    }
+}
+
+/// A barra opaca com a paleta do editor só no escuro fixo; no "seguir o sistema" a barra fica sem modificador, como no `ProjetoView` de hoje
+/// (Requisito 14.4, R5-M1). Trocar o tema troca o ramo, e os `@State` dos painéis voltam ao começo (a aba de baixo, por exemplo); o
+/// `EditorDoRemix` fica, porque mora na `ConteudoDaAreaDeTrabalho`.
+private struct BarraDoEscuroFixo: ViewModifier {
+    let ligada: Bool
+
+    func body(content: Content) -> some View {
+        if ligada {
+            content
+                .toolbarBackground(Tema.Escuro.elevado, for: .windowToolbar)
+                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        } else {
+            content
+        }
     }
 }
