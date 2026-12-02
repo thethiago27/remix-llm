@@ -24,5 +24,8 @@ inline constexpr double CORTE_DO_GRAVE_HZ = 120.0;
 // (0,65 e 60 ms), que a flag leva também ao funk; o A/B da 34.3 decide se ficam.
 inline constexpr double GRAVE_DUCK_PROFUNDIDADE = 0.65;
 inline constexpr double GRAVE_DUCK_RECUPERACAO_S = 0.06;
+// F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): o crossover abaixo do qual a pegada do funk não satura. Começa no corte do grave das métricas v2
+// (120 Hz, a fundamental do 808 fica abaixo dele); o A/B da 34.5 decide se fica.
+inline constexpr double GRAVE_SAT_CROSSOVER_HZ = 120.0;
 
 }  // namespace remix::calibraveis

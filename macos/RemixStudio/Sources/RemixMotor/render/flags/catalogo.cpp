@@ -9,6 +9,7 @@
 namespace remix::flags {
 
 void registrar_grave_duck(Catalogo &catalogo);  // render/flags/grave_duck.cpp (tarefa 34.1)
+void registrar_grave_sat(Catalogo &catalogo);   // render/flags/grave_sat.cpp (tarefa 34.4)
 
 namespace {
 
@@ -27,6 +28,7 @@ const Catalogo &catalogo() {
     static const Catalogo tabela = [] {
         Catalogo registradas;
         registrar_grave_duck(registradas);
+        registrar_grave_sat(registradas);
         return registradas;
     }();
     return tabela;

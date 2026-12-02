@@ -103,6 +103,15 @@
       "data": "2026-12-01"
     },
     {
+      "id": "L-GRAVE-SAT-CROSSOVER-HZ",
+      "tipo": "motor",
+      "valor": 120.0,
+      "unidade": "Hz",
+      "status": "a validar",
+      "origem": "F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): abaixo deste crossover a pegada do funk não satura a bateria nem o 808. Começa no corte do grave das métricas v2 (L-GRAVE-CORTE-HZ, 120 Hz), com a fundamental do 808 abaixo dele; o A/B da 34.5 decide se fica (render/flags/grave_sat.cpp)",
+      "data": "2026-12-01"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

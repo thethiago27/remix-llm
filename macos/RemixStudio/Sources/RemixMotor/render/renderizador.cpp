@@ -10,6 +10,7 @@
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
 #include "metricas/v2/render.hpp"
+#include "render/flags/grave_sat.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
@@ -102,6 +103,14 @@ bool ultimaPausa(const std::vector<bool> &quieto, std::int64_t de, std::int64_t 
 }
 
 Audio estereoZerado(std::int64_t n) { return Audio(2, n, SR_MIX); }
+
+// bateria + bateria original · 0,9, a soma do bus "bateria" do render.
+Audio somarABateriaOriginal(Audio bateria, const Audio &original) {
+    for (std::int32_t c = 0; c < 2; ++c) {
+        for (std::int64_t i = 0; i < bateria.amostras; ++i) bateria.canal(c)[i] = bateria.canal(c)[i] + original.canal(c)[i] * 0.9f;
+    }
+    return bateria;
+}
 
 // baixo + 808 · GANHO_808, a soma do bus "baixo" do render.
 Audio somarO808(Audio baixo, const Audio &baixo808) {
@@ -457,9 +466,12 @@ ResultadoDoRender Renderizador::executar() {
         const std::int64_t n = fimMusical + CAUDA;
         std::size_t nCamadas = 0;
         for (const auto &s : plano_.secoes) nCamadas += s.sintes.size();
-        // com uma flag do grave, mais 3 buses vivos: as cópias do baixo e do 808 e a música com a flag
-        const bool graveComFlags = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
-        conferirMemoria(n, nCamadas + (graveComFlags ? 3 : 0));
+        // as flags do grave (tarefas 34.1 e 34.4) e os 4 buses vivos a mais com elas: as cópias da bateria, do baixo e do 808 e a música com
+        // as flags. Fora do funk, a pegada não satura, e a F-GRAVE-SAT-MULTIBANDA não muda nada.
+        const bool duck = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
+        const bool saturacao = plano_.kit == Kit::funk && opcoes_.flags.ligada(flags::F_GRAVE_SAT_MULTIBANDA);
+        const bool graveComFlags = duck || saturacao;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -505,12 +517,14 @@ ResultadoDoRender Renderizador::executar() {
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
         for (const auto &t : resultado_.sobreposicoes.back()) somar(vocal, t.posicao, t.audio);
         const bool funk = plano_.kit == Kit::funk;
-        // F-GRAVE-DUCK (tarefa 34.1) muda só o baixo. O grave sem a flag sai como sempre e dá os ganhos dos outros buses, para a flag só mudar o
-        // que declara (Propriedade 28); o grave com a flag sai de cópias do baixo, e fora do funk também do 808, feitas antes do bombeado.
-        Audio baixoComFlags, baixo808ComFlags;
+        // F-GRAVE-DUCK (34.1) muda o baixo, e F-GRAVE-SAT-MULTIBANDA (34.4) muda a bateria e o baixo. O grave sem as flags sai como sempre e dá
+        // os ganhos dos outros buses, para cada flag só mudar o que declara (Propriedade 28); o grave com as flags sai de cópias da bateria, do
+        // baixo e do 808 feitas antes do bombeado e da pegada.
+        Audio bateriaComFlags, baixoComFlags, baixo808ComFlags;
         if (graveComFlags) {
             baixoComFlags = baixo;
-            if (!funk) baixo808ComFlags = baixo808;
+            if (!funk || saturacao) baixo808ComFlags = baixo808;
+            if (saturacao) bateriaComFlags = bateria;
         }
         multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
         if (funk) {
@@ -522,18 +536,30 @@ ResultadoDoRender Renderizador::executar() {
             multiplicarPorEnvelope(baixo808, sidechain(kicks, n, SR_MIX, SIDECHAIN_808_PROFUNDIDADE, SIDECHAIN_808_RECUPERACAO_S));
         }
         if (graveComFlags) {
-            const auto duck = flags::envelopesDoGrave(plano_, opcoes_.grave, kicksPorSecao, n, SR_MIX);
-            multiplicarPorEnvelope(baixoComFlags, duck.baixo);
-            if (funk) baixo808ComFlags = baixo808;  // a pegada do funk é a mesma com e sem a flag: o 808 abaixa depois dela
-            if (funk || (temSom(baixo808ComFlags) && !kicks.empty())) multiplicarPorEnvelope(baixo808ComFlags, duck.b808);
+            std::optional<flags::EnvelopesDoGrave> envelopes;
+            if (duck) envelopes = flags::envelopesDoGrave(plano_, opcoes_.grave, kicksPorSecao, n, SR_MIX);
+            if (envelopes) {
+                multiplicarPorEnvelope(baixoComFlags, envelopes->baixo);
+            } else {
+                multiplicarPorEnvelope(baixoComFlags, sidechain(kicks, n, SR_MIX));
+            }
+            if (funk) {
+                if (saturacao) {
+                    // a pegada com a saturação só acima do crossover, cada bus com a energia da pegada sem a flag
+                    auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX);
+                    bateriaComFlags = std::move(par.first);
+                    baixo808ComFlags = std::move(par.second);
+                } else {
+                    baixo808ComFlags = baixo808;  // sem a saturação da flag, a pegada do funk é a de sempre: o 808 abaixa depois dela
+                }
+                if (envelopes) multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
+            } else if (envelopes && temSom(baixo808ComFlags) && !kicks.empty()) {
+                multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
+            }
         }
         verificarCancelamento();
 
-        Audio bateriaMix = std::move(bateria);
-        for (std::int32_t c = 0; c < 2; ++c) {
-            for (std::int64_t i = 0; i < n; ++i) bateriaMix.canal(c)[i] = bateriaMix.canal(c)[i] + bateriaOriginal.canal(c)[i] * 0.9f;
-        }
-        bateriaOriginal = Audio();
+        Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = somarO808(std::move(baixo), baixo808);
         baixo808 = Audio();
         Audio base = bateriaMix;  // a base e a música sem as flags do grave: os ganhos dos outros buses saem delas
@@ -541,11 +567,13 @@ ResultadoDoRender Renderizador::executar() {
         Audio musica = base;
         Audio musicaComFlags;  // com uma flag do grave, a música que vai ao master
         if (graveComFlags) {
+            if (saturacao) bateriaMix = somarABateriaOriginal(std::move(bateriaComFlags), bateriaOriginal);
             baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
             baixo808ComFlags = Audio();
             musicaComFlags = bateriaMix;
             somarBus(musicaComFlags, baixoMix);
         }
+        bateriaOriginal = Audio();
 
         std::vector<std::pair<std::string, Audio>> instrumentais;
         instrumentais.reserve(5);

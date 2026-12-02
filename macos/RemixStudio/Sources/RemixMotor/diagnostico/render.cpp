@@ -1,4 +1,4 @@
-// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags).
+// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, grave_sat_multibanda).
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -6,11 +6,14 @@
 #include <string>
 #include <vector>
 
+#include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
 #include "diagnostico/registro.hpp"
+#include "efeitos/efeitos.hpp"
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/grave_sat.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
 
@@ -302,6 +305,17 @@ void registrar_render(Registro &r) {
         const std::vector<double> anterior = p.value("anterior", std::vector<double>{});
         c.saida = {{"notas", resolverNotasCamada(analise, tom, secao.sintes.at(p.at("camada").get<std::size_t>()), secao, fonte,
                                                  p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
+    };
+
+    // F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): a saturação da flag, a mesma da pegada do render com a flag.
+    // {"drive_db", "crossover_hz"? (L-GRAVE-SAT-CROSSOVER-HZ)} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
+    r["grave_sat_multibanda"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("grave_sat_multibanda: áudio de entrada ausente.");
+        const auto drive = c.parametros.at("drive_db").get<float>();
+        const double crossover = c.parametros.value("crossover_hz", calibraveis::GRAVE_SAT_CROSSOVER_HZ);
+        auto saida = flags::saturarSoAcimaDoCrossover(*c.entrada, drive, crossover, static_cast<int>(c.entrada->taxa));
+        c.saida = descreverAudio(saida);
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 
     // flags::resolver e os avisos dos campos do formato 2 com um catálogo sintético (tarefas 33.1 e 33.5), porque o do motor nasce vazio.
