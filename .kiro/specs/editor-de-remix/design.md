@@ -87,7 +87,7 @@ O que é novo:
 
 A maquete (`maquete.html`, nesta pasta) mostra a janela inteira com os dados de `exemplos/plano_funk.json`.
 
-Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `253f543` (rebase da task 1, 2026-12-01, 19:27, com a R9 e a 33.5 a 33.8 da outra linha). Tasks da outra spec são citadas pelo número.
+Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a `macos/RemixStudio/`. A base é o `main` em `aee2b40` (rebase da task 4, 2026-12-02, 15:53; depois de `1995c30`, só docs) (R5-M3). Tasks da outra spec são citadas pelo número.
 
 ## Base conferida no código
 
@@ -809,14 +809,15 @@ Não rodam no worktree sem preparo: as suítes de referências locais (só com `
 | O mixer não soa como o remix (B1 da R0) | Nome "antes do master", lista do que falta, aviso nos filtros e o botão Master |
 | O limiter do sistema deixa passar pico (R1-M13) | Teste com tolerância; plano B de folga fixa de -9 dB |
 | Disco: cerca de 65 MB por preview de 16 compassos com 7 buses (M3, estimativa) e cerca de 450 MB de stems por render completo de 4 min | Limpeza de previews e dos `stems/` de completos antigos, com o tamanho |
-| As tasks 33.2, 33.5, 33.7, 34.1 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2, a 33.5, a 33.7 e a 34.1 (o campo `grave` do formato 2) já estão no `main` (`1995c30`, rebase da task 2); a 40.6 ainda não (R4-M6) |
+| As tasks 33.2, 33.5, 33.7, 34.1 e 40.6 mexem em `SaidaView`, `ProjetoView`, `Plano.swift`, `Validacao.swift`, `OpcoesDoJob` e no Diagnóstico (P5, R1-I6) | O editor não edita esses arquivos; `ProjetoView` comparado a cada rebase; o `Mirror` reprova campo novo de `OpcoesDoJob`; a 33.2, a 33.5, a 33.7 e a 34.1 (o campo `grave` do formato 2) já estão no `main` (`1995c30`, rebase da task 2; a base da task 4 é `aee2b40`, que só trouxe docs, R5-M3); a 40.6 ainda não (R4-M6) |
 | A trava fica presa se o processo morrer com SIGKILL (R1-B2, R2-I2) | O script nunca apaga trava alheia: a próxima chamada sai com 91; o agente guarda o PID do script e trata "sem código e PID morto" como 91; ele pergunta ao condutor |
 | O `mkdir` da trava de verdade, em `/Users/thiagosouza`, pode ser negado no sandbox de uma chat (R2-B1) | O script sai com 94 e o erro do `mkdir`; a primeira chamada da 1.1 é um `true` pelo script |
 | A outra linha pega a pasta da trava sem o script e sem `pid:` no dono (R2-B2) | O condutor passa à outra linha o caminho fixo e o formato do dono; se no primeiro cruzamento uma linha sair com 91 em vez de esperar, `question` |
 | Um neto noutro grupo que ignora o INT segue vivo depois de um cancelamento, e a trava se solta com ele rodando (R3-I2, o N2 da R3) | O script manda INT, TERM e KILL ao grupo; as tasks não mandam TERM ao script; um build lento demais vira `blocked`, para o condutor decidir. Não foi conferido se o `swift test` para os próprios filhos com o INT |
 | O rascunho é gravado a cada mudança do texto, até a cada tecla no JSON (R2-I4) | Gravação atômica de um arquivo pequeno (o plano tem cerca de 10 KB); o teste confere ler, gravar e apagar |
 | O espaço e as setas podem ir para o lugar errado com outro painel em foco | `AtalhosDoEditor` mais a conferência à mão em cada painel de hoje |
-| `toolbarBackground` na janela do macOS 27 não foi conferido | A 2.5 confere antes da parada; a captura da task 3 mostra o que saiu |
+| `toolbarBackground` na janela do macOS 27 não foi conferido | A 2.5 confere antes da parada; a captura da task 3 mostra o que saiu. Desde a R5-M1, ele só vale no escuro fixo; no seguir o sistema, a barra é a do `ProjetoView` de hoje (Req 14.4) |
+| No escuro fixo, a tela sem projeto fica no esquema do sistema, porque o `.preferredColorScheme` mora na área de trabalho (R5-M2) | Limite conhecido, anotado na task 10 para o integrador: o conserto põe o esquema na `JanelaPrincipalView.swift:16-27` ou no `WindowGroup`, fora dos diffs desta linha. Com o padrão em seguir o sistema, só aparece se alguém escolher o escuro fixo no menu |
 | Duas janelas do app mostram o mesmo projeto, cada uma com a sua pilha | Caso não suportado no nível A; a conferência usa uma janela |
 
 Pergunta para o usuário na aprovação: se ⌘↩ serve para "Ouvir seção". O tema fica para a parada da task 3.
