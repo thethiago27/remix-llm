@@ -45,6 +45,44 @@ enum Tema {
     /// A coluna de preparo (remix e set) tem largura fixa: o formulário fica no mesmo lugar em toda visão.
     static let colunaDePreparo: CGFloat = 360
     static let inspetor: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (300, 360, 560)
+
+    /// A paleta do escuro fixo do editor (design, "Tema"): fundos cinza de #1d1d1d a #2c2c2c, acento azul #2d8ceb e cantos de 3 pt, como a Adobe.
+    enum Escuro {
+        static let fundo = cinza(0x1d)
+        static let painel = cinza(0x24)
+        static let elevado = cinza(0x2c)
+        static let acento = Color(red: 0x2d / 255, green: 0x8c / 255, blue: 0xeb / 255)
+        static let raio: CGFloat = 3
+
+        private static func cinza(_ nivel: Double) -> Color { Color(red: nivel / 255, green: nivel / 255, blue: nivel / 255) }
+    }
+}
+
+/// O tema do editor (Requisito 14): seguir o sistema, como hoje, ou o escuro fixo. A escolha fica no `UserDefaults`, na chave `editor.tema`,
+/// e no item Visualização ▸ Tema.
+enum TemaDoEditor: String, CaseIterable, Identifiable {
+    case sistema
+    case escuroFixo
+
+    static let chave = "editor.tema"
+
+    var id: String { rawValue }
+
+    var nome: String {
+        switch self {
+        case .sistema: "Seguir o sistema"
+        case .escuroFixo: "Escuro fixo"
+        }
+    }
+
+    /// O esquema que a área de trabalho pede à janela (R1-I6); `nil` segue o sistema.
+    var esquema: ColorScheme? { self == .escuroFixo ? .dark : nil }
+    /// Os fundos do editor; `nil` deixa os do sistema.
+    var fundo: Color? { self == .escuroFixo ? Tema.Escuro.fundo : nil }
+    var painel: Color? { self == .escuroFixo ? Tema.Escuro.painel : nil }
+    var elevado: Color? { self == .escuroFixo ? Tema.Escuro.elevado : nil }
+    var acento: Color { self == .escuroFixo ? Tema.Escuro.acento : .accentColor }
+    var raio: CGFloat { self == .escuroFixo ? Tema.Escuro.raio : 4 }
 }
 
 /// Uma seção de uma área de trabalho: cabeçalho (título e, à direita, um acessório opcional) e o conteúdo, sem caixa em volta. As seções se

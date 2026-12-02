@@ -54,6 +54,7 @@ struct RemixStudioApp: App {
         }
         .defaultSize(width: 1360, height: 860)
         .commands { ComandosDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
+        .commands { ComandosDoEditor() }
         Window("Teste A/B", id: JanelaAB.id) {
             ABView()
                 .environment(store)
