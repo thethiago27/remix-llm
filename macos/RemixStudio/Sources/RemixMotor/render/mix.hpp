@@ -48,15 +48,17 @@ double ganhoRelativo(const Audio &audio, const Audio &referencia, double relativ
 
 Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr);  // sosfiltfilt(butter(4, corte, "highpass"))
 
-// `_tratar_chops`, `_pegada_de_funk` e `_tratar_vocal`.
-Audio tratarChops(const Audio &chops, const Grade &grade, int sr);
+// `_tratar_chops`, `_pegada_de_funk` e `_tratar_vocal`. Com `semSubNoMolhado`, tratarChops também devolve nele a mesma saída sem o sub do
+// eco e do reverb (F-FX-SEM-SUB, tarefa 34.10); a saída de sempre não muda.
+Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado = nullptr);
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr);
 Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr);
 
 // `_aplicar_efeitos`: varreduras de filtro, impacto, sirene, riser e a pausa antes do drop. `busesPausa` são os buses de instrumentos
 // (já misturados) que também silenciam na pausa. `outrasMusicas` recebem as mesmas varreduras e a mesma pausa de `musica`, cada uma com um
 // filtro novo: é a música com as flags do grave, ao lado da música sem elas, que dá os ganhos da voz e dos efeitos (tarefa 34.1).
+// `crossoverDaSireneEDoRiser` > 0 tira da sirene e do riser o que fica abaixo dele (F-FX-SEM-SUB, tarefa 34.10).
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr, const std::vector<Audio *> &outrasMusicas = {});
+                           int sr, const std::vector<Audio *> &outrasMusicas = {}, double crossoverDaSireneEDoRiser = 0.0);
 
 }  // namespace remix

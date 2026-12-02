@@ -26,6 +26,8 @@ public:
 
     void definir_parametros(const Parametros &params);
     const Parametros &parametros() const noexcept { return params_; }
+    // O ganho do seco na saída (dry_level vezes o dryScaleFactor 2 do juce::Reverb). Só lê: a F-FX-SEM-SUB (tarefa 34.10) separa o molhado.
+    float ganho_seco() const noexcept { return dry_gain_.alvo(); }
 
     void preparar(const Especificacao &spec) override;
     int processar(BlocoDeAudio bloco) override;

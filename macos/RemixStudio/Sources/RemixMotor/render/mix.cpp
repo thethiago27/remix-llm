@@ -4,10 +4,12 @@
 #include <cmath>
 #include <memory>
 
+#include "comum/calibraveis.hpp"
 #include "comum/numerico.hpp"
 #include "dsp/filtros.hpp"
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
+#include "render/flags/fx_sem_sub.hpp"
 #include "sintese/instrumentos.hpp"
 #include "sintese/sintese.hpp"
 
@@ -154,15 +156,34 @@ Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr) {
     return saida;
 }
 
-Audio tratarChops(const Audio &chops, const Grade &grade, int sr) {
-    (void)sr;
-    const double tempo = 60.0 / grade.bpm;
-    CadeiaOffline cadeia;
+namespace {
+
+// O filtro e o compressor dos chops, o seco que entra no eco e no reverb deles.
+void adicionarSecoDosChops(CadeiaOffline &cadeia) {
     cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(200.0f));
     cadeia.adicionar(std::make_unique<efeitos::Compressor>(-18.0f, 3.0f, 3.0f, 80.0f));
-    cadeia.adicionar(std::make_unique<efeitos::Delay>(paraFloat(0.75 * tempo), 0.3f, 0.22f));
-    cadeia.adicionar(std::make_unique<efeitos::Reverb>(0.3f, 0.5f, 0.1f, 0.95f));
-    return processarCadeia(cadeia, chops);
+}
+
+}  // namespace
+
+Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado) {
+    const double tempo = 60.0 / grade.bpm;
+    CadeiaOffline cadeia;
+    adicionarSecoDosChops(cadeia);
+    auto eco = std::make_unique<efeitos::Delay>(paraFloat(0.75 * tempo), 0.3f, 0.22f);
+    auto reverb = std::make_unique<efeitos::Reverb>(0.3f, 0.5f, 0.1f, 0.95f);
+    const double ganhoDoSeco = static_cast<double>(1.0f - eco->mix()) * static_cast<double>(reverb->ganho_seco());
+    cadeia.adicionar(std::move(eco));
+    cadeia.adicionar(std::move(reverb));
+    Audio tratados = processarCadeia(cadeia, chops);
+    if (semSubNoMolhado) {
+        // F-FX-SEM-SUB (tarefa 34.10): a mesma saída, sem o sub do eco e do reverb
+        CadeiaOffline seco;
+        adicionarSecoDosChops(seco);
+        *semSubNoMolhado = tratados;
+        flags::tirarOSubDoMolhado(*semSubNoMolhado, processarCadeia(seco, chops), ganhoDoSeco, calibraveis::FX_SEM_SUB_CROSSOVER_HZ, sr);
+    }
+    return tratados;
 }
 
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr) {
@@ -227,7 +248,7 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr, const std::vector<Audio *> &outrasMusicas) {
+                           int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser) {
     std::vector<Audio *> musicas = {&musica};
     musicas.insert(musicas.end(), outrasMusicas.begin(), outrasMusicas.end());
     int inicio = 0;
@@ -257,7 +278,9 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
             somar(fx, a, sintese::impacto(duracao, sr), 0.5);
         }
         if (contem(secao.fx, Efeito::sirene)) {
-            somar(fx, a, sintese::sirene(b - a, 60.0 / grade.bpm, sr), 0.12);
+            Audio sirene = sintese::sirene(b - a, 60.0 / grade.bpm, sr);
+            if (crossoverDaSireneEDoRiser > 0.0) flags::tirarOSub(sirene, crossoverDaSireneEDoRiser, sr);
+            somar(fx, a, sirene, 0.12);
         }
         if (contem(secao.fx, Efeito::riser)) {
             const std::int64_t n = b - a;
@@ -267,7 +290,8 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
             std::copy_n(esq.canal(0), n, ruido.canal(0));
             std::copy_n(dir.canal(0), n, ruido.canal(1));
             efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF12, 300.0f, 0.2f);
-            const Audio varrido = efeitos::varrer_filtro(ruido, filtro, 300.0f, 7000.0f);
+            Audio varrido = efeitos::varrer_filtro(ruido, filtro, 300.0f, 7000.0f);
+            if (crossoverDaSireneEDoRiser > 0.0) flags::tirarOSub(varrido, crossoverDaSireneEDoRiser, sr);
             const auto rampa = linspace(0.0, 1.0, n, true);
             for (std::int32_t c = 0; c < 2; ++c) {
                 float *d = fx.canal(c) + a;

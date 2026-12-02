@@ -12,6 +12,7 @@
 #include "comum/numerico.hpp"
 #include "metricas/v2/render.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
@@ -477,8 +478,10 @@ ResultadoDoRender Renderizador::executar() {
         // F-VOZ-POR-SECAO (tarefa 34.8): a voz e as camadas novas mudam, e os ganhos delas e dos efeitos saem da música sem a flag; a música que
         // vai ao master é outra, e o envelope da presença e o filtro dela são 2 buses a mais
         const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
-        const bool outraMusica = graveComFlags || vozPorSecao;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0));
+        // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do molhado são uma cópia a mais, e o filtro outra
+        const bool fxSemSub = opcoes_.flags.ligada(flags::F_FX_SEM_SUB);
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -596,9 +599,11 @@ ResultadoDoRender Renderizador::executar() {
         instrumentais.reserve(5);
         if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(bateriaMix));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
-        // a camada sem o desmascaramento entra na música que dá os ganhos; a desmascarada (F-VOZ-POR-SECAO) vai ao bus e ao master
-        const auto somarNasMusicas = [&](Audio &bus) {
+        // a camada sem as flags entra na música que dá os ganhos; a que vai ao bus e ao master é a sem o sub do molhado (`semSub`, da
+        // F-FX-SEM-SUB), quando há, e desmascarada (F-VOZ-POR-SECAO)
+        const auto somarNasMusicas = [&](Audio &bus, Audio *semSub) {
             somarBus(musica, bus);
+            if (semSub) bus = std::move(*semSub);
             if (vozPorSecao) flags::desmascarar(bus, ganhoDaPresenca, SR_MIX);
             if (outraMusica) somarBus(musicaComFlags, bus);
         };
@@ -608,23 +613,30 @@ ResultadoDoRender Renderizador::executar() {
             harmonia = Audio();
             multiplicarPorEnvelope(tratada, sidechain(kicks, n, SR_MIX, 0.6, 0.12));  // abre espaço para o kick
             multiplicarPorEscalar(tratada, static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0)));
-            somarNasMusicas(tratada);
+            somarNasMusicas(tratada, nullptr);
             instrumentais.emplace_back("harmonia", std::move(tratada));
         }
+        // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do eco e do reverb, com o ganho da versão sem a flag
+        Audio semSub;
         if (temSom(chops)) {
-            Audio tratados = tratarChops(chops, grade_, SR_MIX);
+            Audio tratados = tratarChops(chops, grade_, SR_MIX, fxSemSub ? &semSub : nullptr);
             chops = Audio();
-            multiplicarPorEscalar(tratados, static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS)));
-            somarNasMusicas(tratados);
+            const auto ganho = static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS));
+            multiplicarPorEscalar(tratados, ganho);
+            if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
+            somarNasMusicas(tratados, fxSemSub ? &semSub : nullptr);
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (!camadas.empty()) {
-            Audio sintes = tratarSintes(camadas, kicks);
+            Audio sintes = tratarSintes(camadas, kicks, fxSemSub ? &semSub : nullptr);
             camadas.clear();
-            multiplicarPorEscalar(sintes, static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS)));
-            somarNasMusicas(sintes);
+            const auto ganho = static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS));
+            multiplicarPorEscalar(sintes, ganho);
+            if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
+            somarNasMusicas(sintes, fxSemSub ? &semSub : nullptr);
             instrumentais.emplace_back("sintes", std::move(sintes));
         }
+        semSub = Audio();
         verificarCancelamento();
 
         etapa_ = "aplicar os efeitos";
@@ -632,7 +644,8 @@ ResultadoDoRender Renderizador::executar() {
         for (auto &par : instrumentais) busesPausa.push_back(&par.second);
         std::vector<Audio *> outrasMusicas;
         if (outraMusica) outrasMusicas.push_back(&musicaComFlags);
-        aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas);
+        aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas,
+                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }

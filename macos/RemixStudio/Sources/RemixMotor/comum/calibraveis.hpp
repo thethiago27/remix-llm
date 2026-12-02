@@ -39,5 +39,8 @@ inline constexpr double VOZ_POR_SECAO_ALVO_HOUSE_LU = 1.0;
 inline constexpr double VOZ_DESMASCARAR_DB = 6.0;
 // O quanto o ganho da voz de uma seção pode se afastar do ganho único: numa seção quase sem música, o alvo contra ela enterraria a voz.
 inline constexpr double VOZ_POR_SECAO_DESVIO_MAX_DB = 6.0;
+// F-FX-SEM-SUB (tarefa 34.10): abaixo deste crossover, a sirene, o riser e o molhado dos chops e dos sintes não soam. Começa no corte do grave
+// das métricas v2 (120 Hz), o mesmo da F-GRAVE-SAT-MULTIBANDA; o A/B da 34.11 decide.
+inline constexpr double FX_SEM_SUB_CROSSOVER_HZ = 120.0;
 
 }  // namespace remix::calibraveis

@@ -1,4 +1,4 @@
-// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, grave_sat_multibanda).
+// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, grave_sat_multibanda, fx_sem_sub).
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -13,6 +13,7 @@
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
@@ -314,6 +315,17 @@ void registrar_render(Registro &r) {
         const auto drive = c.parametros.at("drive_db").get<float>();
         const double crossover = c.parametros.value("crossover_hz", calibraveis::GRAVE_SAT_CROSSOVER_HZ);
         auto saida = flags::saturarSoAcimaDoCrossover(*c.entrada, drive, crossover, static_cast<int>(c.entrada->taxa));
+        c.saida = descreverAudio(saida);
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-FX-SEM-SUB (tarefa 34.10): o passa-alta da flag, o mesmo da sirene, do riser e do molhado dos chops e dos sintes no render.
+    // {"crossover_hz"? (L-FX-SEM-SUB-CROSSOVER-HZ)} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
+    r["fx_sem_sub"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("fx_sem_sub: áudio de entrada ausente.");
+        const double crossover = c.parametros.value("crossover_hz", calibraveis::FX_SEM_SUB_CROSSOVER_HZ);
+        Audio saida = *c.entrada;
+        flags::tirarOSub(saida, crossover, static_cast<int>(c.entrada->taxa));
         c.saida = descreverAudio(saida);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };

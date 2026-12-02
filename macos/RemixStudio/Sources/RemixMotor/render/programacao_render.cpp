@@ -3,8 +3,10 @@
 #include <cmath>
 #include <memory>
 
+#include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
 #include "efeitos/efeitos.hpp"
+#include "render/flags/fx_sem_sub.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
 #include "sintese/instrumentos.hpp"
@@ -164,7 +166,8 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
     }
 }
 
-Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks) {
+Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,
+                                Audio *semSubNoMolhado) {
     const double tempo = 60.0 / grade_.bpm;
     Audio total;
     bool primeiro = true;
@@ -172,13 +175,32 @@ Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>
         const auto t = tratamentoDe(instrumento);
         efeitos::CadeiaOffline cadeia;
         cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
+        double ganhoDoSeco = 1.0;  // o quanto do seco atravessa o eco e o reverb (F-FX-SEM-SUB)
         if (t.delay != 0.0) {
-            cadeia.adicionar(std::make_unique<efeitos::Delay>(static_cast<float>(0.75 * tempo), 0.3f, static_cast<float>(t.delay)));
+            auto eco = std::make_unique<efeitos::Delay>(static_cast<float>(0.75 * tempo), 0.3f, static_cast<float>(t.delay));
+            ganhoDoSeco = static_cast<double>(1.0f - eco->mix());
+            cadeia.adicionar(std::move(eco));
         }
-        cadeia.adicionar(std::make_unique<efeitos::Reverb>(static_cast<float>(t.sala), 0.5f, static_cast<float>(t.molhado), 0.9f, 1.0f));
+        auto reverb = std::make_unique<efeitos::Reverb>(static_cast<float>(t.sala), 0.5f, static_cast<float>(t.molhado), 0.9f, 1.0f);
+        ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
+        cadeia.adicionar(std::move(reverb));
         Audio tratado = cadeia.processar(bus);
+        const auto envelope = sidechain(kicks, bus.amostras, SR_MIX, t.profundidade, 0.15);
+        if (semSubNoMolhado) {
+            // F-FX-SEM-SUB (tarefa 34.10): a mesma camada sem o sub do eco e do reverb, com o mesmo ganho e o mesmo bombeado
+            efeitos::FiltroPassaAlta filtro(150.0f);
+            Audio semSub = tratado;
+            flags::tirarOSubDoMolhado(semSub, efeitos::processar_efeito(bus, filtro), ganhoDoSeco, calibraveis::FX_SEM_SUB_CROSSOVER_HZ, SR_MIX);
+            multiplicarPorEscalar(semSub, static_cast<float>(t.ganho));
+            multiplicarPorEnvelope(semSub, envelope);
+            if (primeiro) {
+                *semSubNoMolhado = std::move(semSub);
+            } else {
+                somarBus(*semSubNoMolhado, semSub);
+            }
+        }
         multiplicarPorEscalar(tratado, static_cast<float>(t.ganho));
-        multiplicarPorEnvelope(tratado, sidechain(kicks, bus.amostras, SR_MIX, t.profundidade, 0.15));
+        multiplicarPorEnvelope(tratado, envelope);
         if (primeiro) {
             total = std::move(tratado);
             primeiro = false;

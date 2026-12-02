@@ -42,7 +42,9 @@ private:
     void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus);
     void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus);
 
-    Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks);
+    // Com `semSubNoMolhado`, também devolve nele os sintes sem o sub do eco e do reverb (F-FX-SEM-SUB, tarefa 34.10).
+    Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,
+                       Audio *semSubNoMolhado = nullptr);
     void verificarCancelamento() const;
     void informar(double fracao, const std::string &etapa) const;
     void conferirMemoria(std::int64_t n, std::size_t camadas) const;

@@ -166,6 +166,15 @@
       "data": "2026-12-02"
     },
     {
+      "id": "L-FX-SEM-SUB-CROSSOVER-HZ",
+      "tipo": "motor",
+      "valor": 120.0,
+      "unidade": "Hz",
+      "status": "a validar",
+      "origem": "F-FX-SEM-SUB (tarefa 34.10): abaixo deste crossover, a sirene, o riser e o molhado (eco e reverb) dos chops e dos sintes não soam, como os botões FX Frequency dos mixers de DJ. Começa no corte do grave das métricas v2 (L-GRAVE-CORTE-HZ, 120 Hz), o mesmo da F-GRAVE-SAT-MULTIBANDA; o A/B da 34.11 decide (render/flags/fx_sem_sub.cpp)",
+      "data": "2026-12-02"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,
