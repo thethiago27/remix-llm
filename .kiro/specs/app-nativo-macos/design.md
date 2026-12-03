@@ -1683,6 +1683,11 @@ Feito na 34.1 (R10): com a F-GRAVE-DUCK entre as flags do job, o reparo do grave
 - **F-GRAVE-SAT-MULTIBANDA** (`render/flags/grave_sat.*`): só no funk, onde a pegada satura. O Distortion da bateria e o do 808 viram uma saturação que divide o sinal em `L-GRAVE-SAT-CROSSOVER-HZ` (Butterworth de 2ª ordem ida e volta, que soma o sinal de volta): abaixo, o ganho do drive sem saturar; acima, metade seco e metade saturado, e o que a saturação gera abaixo do crossover sai de novo. Cada bus sai com a energia da pegada sem a flag.
 - **F-MASTER-DINAMICO** (`render/flags/master_dinamico.*`): o limiter tira no máximo `L-MASTER-DINAMICO-REDUCAO-MAX-DB` no maior pico do detector dele (a normalização baixa o resto, então o master pode ficar abaixo do alvo), não há segunda passada, e o alvo do funk é `L-MASTER-DINAMICO-LUFS-FUNK`.
 
+**Flags da Q2 feitas na R11** (02/12/2026; só código e testes, sem o A/B). Cada uma passa sozinha nas Propriedades 27 e 28, com os ganhos dos outros buses tirados da música sem a flag:
+- **F-VOZ-POR-SECAO** (`render/flags/voz_por_secao.*`): a voz tem um ganho por seção, que põe o Short-term mediano dela a `L-VOZ-POR-SECAO-ALVO-FUNK-LU` (0) ou `L-VOZ-POR-SECAO-ALVO-HOUSE-LU` (+1) da música da seção, a até `L-VOZ-POR-SECAO-DESVIO-MAX-DB` (6 dB) do ganho único do render sem a flag; e a faixa de 1,6 a 4 kHz da harmonia, dos chops, dos sintes e do fx abaixa `L-VOZ-DESMASCARAR-DB` (6 dB) onde a voz está ativa.
+- **F-FX-SEM-SUB** (`render/flags/fx_sem_sub.*`): a sirene, o riser e o molhado dos chops e dos sintes perdem o que fica abaixo de `L-FX-SEM-SUB-CROSSOVER-HZ` (120 Hz). O impacto fica de fora, porque o sub dele é o golpe do drop.
+- **F-BREQUE-COM-CAUDA** (`render/flags/breque_com_cauda.*`): o breque (o do campo `secoes[].breque`, ou o da `pausa_antes_do_drop`, que vale 1 tempo com cauda) cala a música e o fx, e a cauda de um reverb do último tempo, acima de `L-BREQUE-CAUDA-CORTE-HZ` (250 Hz) e com `L-BREQUE-CAUDA-MOLHADO` (0,3), soa no fx até o drop. Os buses de instrumento só calam no breque da pausa, como sem a flag; no do campo, eles ficam como sem a flag, para a Propriedade 28 valer, e o A/B decide se passam a calar.
+
 **Interface**:
 
 ```swift
