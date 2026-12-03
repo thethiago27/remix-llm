@@ -183,10 +183,11 @@ int BancoDeSilabas::alvo(int base, int grau, const std::array<int, 7> *escalaDas
     return base + escala[static_cast<std::size_t>(r)] + 12 * q;
 }
 
-Audio BancoDeSilabas::tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor, double limiteSemitons) {
+Audio BancoDeSilabas::tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor, double limiteSemitons,
+                            double desvioSemitons) {
     if (duracao <= 0) return Audio(2, 0, sr_);
 
-    const double ajuste = ajusteDeAfinacao(silaba, alvoMidi, transpor, limiteSemitons);
+    const double ajuste = ajusteDeAfinacao(silaba, alvoMidi, transpor, limiteSemitons) + desvioSemitons;
     const ChaveCache chave{
         silaba.inicio,
         silaba.fim,

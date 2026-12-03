@@ -9,20 +9,23 @@ struct DetalhesDeTeste {
     var candidatos: [(tonica: Int, modo: String, r: Double)] = [(0, "maior", 0.7), (9, "menor", 0.2), (7, "maior", 0.1)]
     var fortesDaHarmonia = [0, 4, 7]
     var fortesDaVoz: [Int]? = [0, 4, 7]
+    /// A afinação de referência, em cents (a F-AFINACAO-REFERENCIA, tarefa 36.15).
+    var afinacaoCents = 0.0
     /// O contraste e o atraso de cada bloco de 8 compassos da grade.
     var bloco: (_ primeiro: Int) -> (contraste: Double, atrasoMs: Double) = { _ in (8.0, 0.0) }
     /// O segundo estimador do baixo em cada compasso, a partir do compasso e da nota da análise (-1 sem nota).
     var baixo: (_ compasso: Int, _ daAnalise: Int) -> (alternativo: Int, confianca: Double?) = { _, a in (a, a < 0 ? nil : 1.0) }
 
     /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
-    /// de Dó maior vira Si bemol), a grade sem trava e o baixo com confiança zero, ora com um segundo estimador de que a nota da análise é a
-    /// quinta (o baixo toca a fundamental), ora sem relação (o baixo recua para a tônica ou a quinta).
+    /// de Dó maior vira Si bemol), a afinação de referência 20 cents acima, a grade sem trava e o baixo com confiança zero, ora com um segundo
+    /// estimador de que a nota da análise é a quinta (o baixo toca a fundamental), ora sem relação (o baixo recua para a tônica ou a quinta).
     static var quePedemCorrecao: DetalhesDeTeste {
         var d = DetalhesDeTeste()
         d.margem = 0.0
         d.candidatos = [(0, "maior", 0.6), (0, "menor", 0.6), (5, "maior", 0.3)]
         d.fortesDaHarmonia = [0, 10, 3]
         d.fortesDaVoz = [7, 8, 5]
+        d.afinacaoCents = 20  // acima de L-AFINACAO-REFERENCIA-CENTS: a síntese sobe 0,2 semitom
         d.bloco = { _ in (1.2, 0.0) }
         d.baixo = { k, a in a < 0 ? (-1, nil) : (k % 2 == 0 ? ((a + 5) % 12, 0.0) : ((a + 1) % 12, 0.0)) }
         return d
@@ -51,7 +54,7 @@ struct DetalhesDeTeste {
             ("classes_fortes_voz", fortesDaVoz.map { .lista($0.map { .inteiro(Int64($0)) }) } ?? .nulo),
         ])
         let raiz = ObjetoJSON([
-            ("versao", .inteiro(1)), ("tom", .objeto(tom)), ("afinacao_cents", .real(0)),
+            ("versao", .inteiro(1)), ("tom", .objeto(tom)), ("afinacao_cents", .real(afinacaoCents)),
             ("grade", .objeto(ObjetoJSON([("blocos", .lista(blocos)), ("forca_grave_por_tempo", .lista([.real(1), .real(0.8), .real(0.9), .real(0.8)])),
                                           ("fonte", .texto("bateria"))]))),
             ("frases_vocais", .lista([])), ("baixo", .lista(listaDoBaixo)),

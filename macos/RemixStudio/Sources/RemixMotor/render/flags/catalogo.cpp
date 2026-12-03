@@ -21,6 +21,7 @@ void registrar_esticar_continuo(Catalogo &catalogo); // render/flags/esticar_con
 void registrar_baixo_robusto(Catalogo &catalogo);    // render/flags/baixo_robusto.cpp (tarefa 36.11)
 void registrar_tom_confianca(Catalogo &catalogo);    // render/flags/tom_confianca.cpp (tarefa 36.13)
 void registrar_grade_local(Catalogo &catalogo);      // render/flags/grade_local.cpp (tarefa 36.9)
+void registrar_afinacao_referencia(Catalogo &catalogo);  // render/flags/afinacao_referencia.cpp (tarefa 36.15)
 
 namespace {
 
@@ -51,6 +52,7 @@ const Catalogo &catalogo() {
         registrar_baixo_robusto(registradas);
         registrar_tom_confianca(registradas);
         registrar_grade_local(registradas);
+        registrar_afinacao_referencia(registradas);
         return registradas;
     }();
     return tabela;

@@ -42,12 +42,13 @@ private:
     // partes programadas (programacao.cpp)
     std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
-    // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`) e a escala dos
-    // graus da F-TOM-CONFIANCA (tarefa 36.13, `opcoes_.escalaComFlags`).
+    // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`), a escala dos
+    // graus da F-TOM-CONFIANCA (tarefa 36.13, `opcoes_.escalaComFlags`) e a afinação da F-AFINACAO-REFERENCIA (tarefa 36.15, `opcoes_.desvioDaAfinacao`).
     void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false);
     void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags = false);
     // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
-    // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA.
+    // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA
+    // e a afinação da F-AFINACAO-REFERENCIA.
     void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons = 12.0, bool todasAsCandidatas = false,
                         bool comFlags = false);
 

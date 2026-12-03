@@ -12,12 +12,14 @@ void registrar_sintese(Registro &r) {
         const Audio *escolhido = som == "kick" ? &kit.kick : som == "clap" ? &kit.clap : som == "hat" ? &kit.hat : &kit.perc;
         c.audio_saida = std::make_unique<Audio>(*escolhido);
     };
-    r["sintese_808"] = [](Contexto &c) {  // {"midi", "n", "seco"}
+    r["sintese_808"] = [](Contexto &c) {  // {"midi", "n", "seco", "desvio_semitons"? (F-AFINACAO-REFERENCIA, 36.15)}
         c.audio_saida = std::make_unique<Audio>(sintese::nota_808(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
-                                                                  sintese::SR, c.parametros.value("seco", false)));
+                                                                  sintese::SR, c.parametros.value("seco", false),
+                                                                  c.parametros.value("desvio_semitons", 0.0)));
     };
-    r["sintese_baixo"] = [](Contexto &c) {  // {"midi", "n"}
-        c.audio_saida = std::make_unique<Audio>(sintese::nota_de_baixo(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>()));
+    r["sintese_baixo"] = [](Contexto &c) {  // {"midi", "n", "desvio_semitons"?}
+        c.audio_saida = std::make_unique<Audio>(sintese::nota_de_baixo(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
+                                                                       sintese::SR, c.parametros.value("desvio_semitons", 0.0)));
     };
     r["sintese_sirene"] = [](Contexto &c) {  // {"n", "tempo_s"}
         c.audio_saida = std::make_unique<Audio>(sintese::sirene(c.parametros.at("n").get<std::int64_t>(), c.parametros.at("tempo_s").get<double>()));
@@ -35,8 +37,9 @@ void registrar_instrumentos(Registro &r) {
                                                                c.parametros.at("notas").get<std::vector<double>>(),
                                                                c.parametros.at("n").get<std::int64_t>()));
     };
-    r["sintese_slap"] = [](Contexto &c) {  // {"midi", "n"} -> áudio mono float32
-        c.audio_saida = std::make_unique<Audio>(sintese::nota_slap(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>()));
+    r["sintese_slap"] = [](Contexto &c) {  // {"midi", "n", "desvio_semitons"? (F-AFINACAO-REFERENCIA, 36.15)} -> áudio mono float32
+        c.audio_saida = std::make_unique<Audio>(sintese::nota_slap(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
+                                                                   sintese::SR, c.parametros.value("desvio_semitons", 0.0)));
     };
     r["sintese_caixa_de_rolo"] = [](Contexto &c) {  // {"pitch_semitons"} -> áudio mono float32
         c.audio_saida = std::make_unique<Audio>(sintese::caixa_de_rolo(sintese::SR, c.parametros.value("pitch_semitons", 0.0)));

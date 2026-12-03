@@ -85,6 +85,8 @@ struct OpcoesDoRender {
     std::optional<std::vector<int>> notasDoBaixoComFlags;
     // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma
     std::optional<Escala> escalaComFlags;
+    // O quanto a síntese sobe, em semitons, com a F-AFINACAO-REFERENCIA (tarefa 36.15); sem a flag, ou abaixo do limiar, nenhum
+    std::optional<double> desvioDaAfinacao;
 };
 
 struct ContextoDoRender {

@@ -221,10 +221,10 @@ KitDeBateria kit_com_samples(const std::string &estilo, const Audio *samples[4],
     return kit;
 }
 
-Audio nota_808(int midi, std::int64_t duracao, double sr, bool seco) {
+Audio nota_808(int midi, std::int64_t duracao, double sr, bool seco, double desvioSemitons) {
     if (duracao <= 0) return Audio(1, 0, sr);
     const auto t = tempo(duracao, sr);
-    const double f0 = 440.0 * std::pow(2.0, static_cast<double>(midi - 69) / 12);
+    const double f0 = 440.0 * std::pow(2.0, (static_cast<double>(midi - 69) + desvioSemitons) / 12);
     const double queda = seco ? 0.012 : 0.025, cauda = seco ? 0.2 : 0.9, drive = seco ? 3.5 : 2.2;
     Vetor f(t.size());
     for (std::size_t i = 0; i < t.size(); ++i) f[i] = f0 * (1 + std::exp(-t[i] / queda));
@@ -249,10 +249,10 @@ Audio nota_808(int midi, std::int64_t duracao, double sr, bool seco) {
     return a;
 }
 
-Audio nota_de_baixo(int midi, std::int64_t duracao, double sr) {
+Audio nota_de_baixo(int midi, std::int64_t duracao, double sr, double desvioSemitons) {
     if (duracao <= 0) return Audio(1, 0, sr);
     const auto t = tempo(duracao, sr);
-    const double f0 = 440.0 * std::pow(2.0, static_cast<double>(midi - 69) / 12);
+    const double f0 = 440.0 * std::pow(2.0, (static_cast<double>(midi - 69) + desvioSemitons) / 12);
     const int ate = std::max<int>(3, std::min<int>(12, static_cast<int>(4000 / f0)));
     Vetor som(t.size());
     for (std::size_t i = 0; i < t.size(); ++i) {

@@ -65,5 +65,9 @@ inline constexpr double TOM_MARGEM = 0.05;
 // chega a este valor; abaixo, a trava cai. É o critério da triagem (m2b) e do portão do atraso da grade (Verificador.contrasteMinimoDaGrade);
 // o A/B da 36.10 decide.
 inline constexpr double GRADE_LOCAL_CONTRASTE_MIN = 2.0;
+// F-AFINACAO-REFERENCIA (tarefa 36.15): a partir deste desvio da afinação de referência (`afinacao_cents` dos detalhes, em módulo), a síntese
+// sobe com ela. É o critério com que a triagem de 28/11 descartou a correção ("menos de 5 cents nas duas"), perto do limiar de discriminação de
+// altura; o A/B da 36.16 decide.
+inline constexpr double AFINACAO_REFERENCIA_CENTS = 5.0;
 
 }  // namespace remix::calibraveis

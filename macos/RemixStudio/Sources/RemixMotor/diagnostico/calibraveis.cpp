@@ -33,7 +33,8 @@ void registrar_calibraveis(Registro &r) {
                    {"L-ESTICAR-OPCOES-MOTOR-R2", k::ESTICAR_OPCOES_MOTOR_R2},
                    {"L-BAIXO-CONFIANCA-MIN", k::BAIXO_CONFIANCA_MIN},
                    {"L-TOM-MARGEM", k::TOM_MARGEM},
-                   {"L-GRADE-LOCAL-CONTRASTE-MIN", k::GRADE_LOCAL_CONTRASTE_MIN}};
+                   {"L-GRADE-LOCAL-CONTRASTE-MIN", k::GRADE_LOCAL_CONTRASTE_MIN},
+                   {"L-AFINACAO-REFERENCIA-CENTS", k::AFINACAO_REFERENCIA_CENTS}};
     };
 }
 

@@ -257,10 +257,10 @@ Audio tocar(const std::string &instrumento, const std::vector<double> &notas, st
     return a;
 }
 
-Audio nota_slap(int midi, std::int64_t n, double sr) {
+Audio nota_slap(int midi, std::int64_t n, double sr, double desvioSemitons) {
     if (n <= 0) return Audio(1, 0, sr);
     const auto t = tempo(n, sr);
-    const double f0 = hz(static_cast<double>(midi));
+    const double f0 = hz(static_cast<double>(midi) + desvioSemitons);
     Vetor frequencia(t.size());  // puxada de meio tom para cima no ataque
     for (std::size_t i = 0; i < t.size(); ++i) frequencia[i] = f0 * std::pow(2.0, -0.5 * std::exp(-t[i] / 0.02) / 12);
     const auto acumulada = soma_acumulada(frequencia);

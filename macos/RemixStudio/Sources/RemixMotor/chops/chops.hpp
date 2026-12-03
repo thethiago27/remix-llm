@@ -74,8 +74,9 @@ public:
     int alvo(int base, int grau, const std::array<int, 7> *escala = nullptr) const;
 
     // Recorta, aplica passa-alta de 4ª ordem, afina com Rubber Band preservando formantes e aplica envelope.
-    // Saída: estéreo (2 canais) com exatamente `max(0, duracao)` amostras, com cache. `limiteSemitons` limita a transposição (F-CHOPS-LIMITE).
-    Audio tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor = 0, double limiteSemitons = 12.0);
+    // Saída: estéreo (2 canais) com exatamente `max(0, duracao)` amostras, com cache. `limiteSemitons` limita a transposição (F-CHOPS-LIMITE);
+    // `desvioSemitons` sobe o alvo uma fração de semitom (a afinação de referência da F-AFINACAO-REFERENCIA, tarefa 36.15).
+    Audio tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor = 0, double limiteSemitons = 12.0, double desvioSemitons = 0.0);
 
 private:
     struct ChaveCache {

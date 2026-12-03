@@ -247,6 +247,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-AFINACAO-REFERENCIA-CENTS",
+      "tipo": "motor",
+      "valor": 5.0,
+      "unidade": "cents (o desvio da afinação de referência, afinacao_cents dos detalhes, em módulo)",
+      "status": "a validar",
+      "origem": "F-AFINACAO-REFERENCIA (tarefa 36.15): a partir dele, a síntese do baixo, dos sintes e dos chops sobe com a afinação de referência medida. É o critério com que a triagem de 28/11 descartou a correção para Guess e Hot & Sexy (menos de 5 cents), perto do limiar de discriminação de altura. Nos detalhes da linha de base (.stems/referencias/qualidade/linha-de-base-v1-2026-11-30/): Guess -0,4, Hot & Sexy 4,2, Danceteria 3,4 e I'm your girl right 9,2 cents (a voz; a harmonia 4,0 e o baixo 6,0), então só I'm your girl right passa, e a 36.15 implementa a flag. A medida (estimate_tuning com 60 bins por oitava) só vê de -10 a +10 cents. O A/B da 36.16 decide (render/flags/afinacao_referencia.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,
