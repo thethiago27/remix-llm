@@ -1,7 +1,7 @@
 import RemixCore
 import SwiftUI
 
-/// O painel de baixo, na largura toda (Requisito 1.3): Grade e Mixer (vazias até as tasks 4 e 7), JSON (avançado) com o `PlanoView`, Log
+/// O painel de baixo, na largura toda (Requisito 1.3): Grade (task 4) e Mixer (vazio até a task 7), JSON (avançado) com o `PlanoView`, Log
 /// com o `ProgressoView`, e depois Player, Análise, Crítica e Diagnóstico, os painéis de hoje sem edição.
 struct PainelDeBaixoView: View {
     enum Aba: String, CaseIterable, Identifiable {
@@ -19,6 +19,7 @@ struct PainelDeBaixoView: View {
 
     @Environment(EstudioStore.self) private var estudio
     @AppStorage(TemaDoEditor.chave) private var tema = TemaDoEditor.sistema
+    let editor: EditorDoRemix
     @State private var aba = Aba.json
 
     var body: some View {
@@ -41,7 +42,7 @@ struct PainelDeBaixoView: View {
 
     @ViewBuilder private var conteudo: some View {
         switch aba {
-        case .grade: PainelVazio(texto: "A grade de passos da seção ainda não está pronta.")
+        case .grade: GradeDePassosView(editor: editor)
         case .mixer: PainelVazio(texto: "O mixer de escuta dos buses ainda não está pronto.")
         case .json: PlanoView()
         case .log:

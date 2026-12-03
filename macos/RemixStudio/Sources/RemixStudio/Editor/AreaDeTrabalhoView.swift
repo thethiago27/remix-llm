@@ -27,6 +27,8 @@ private struct ConteudoDaAreaDeTrabalho: View {
     @SceneStorage("editor.mostrarInspector") private var mostrarInspector = true
     @SceneStorage("editor.mostrarPainelDeBaixo") private var mostrarPainelDeBaixo = true
     @State private var editor = EditorDoRemix()
+    /// O desfazer da janela, o mesmo do `TextEditor` do JSON (avançado); os passos do editor entram nele (Requisito 9.1).
+    @Environment(\.undoManager) private var undoManager
     private let relogio = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -41,7 +43,7 @@ private struct ConteudoDaAreaDeTrabalho: View {
             }
             .frame(minHeight: 220, idealHeight: 330)
             if mostrarPainelDeBaixo {
-                PainelDeBaixoView()
+                PainelDeBaixoView(editor: editor)
                     .frame(maxWidth: .infinity, minHeight: 160, idealHeight: 300)
             }
         }
@@ -58,14 +60,17 @@ private struct ConteudoDaAreaDeTrabalho: View {
         .tint(tema.acento)
         .modifier(BarraDoEscuroFixo(ligada: tema == .escuroFixo))
         .preferredColorScheme(tema.esquema)  // R1-I6: o tema é posto pela área de trabalho
+        .focusedSceneValue(\.editorDoRemix, editor)  // o menu Editor (ComandosDoEditor) age no editor da janela ativa (R1-M7)
         .onAppear {
             editor.textoMudou(estudio.textoDoPlano, analise: estudio.analise, stems: estudio.stemsDisponiveis)
+            editor.ligar(estudio: estudio, undoManager: undoManager)
             rendersMudaram()
             editor.lerPlayer(estudio.player)
         }
-        .onChange(of: estudio.textoDoPlano) { _, texto in
-            editor.textoMudou(texto, analise: estudio.analise, stems: estudio.stemsDisponiveis)
-        }
+        .onDisappear { editor.desligar() }
+        .onChange(of: undoManager) { _, novo in editor.undoManager = novo }
+        .onChange(of: estudio.textoDoPlano) { _, texto in editor.textoDoEstudioMudou(texto) }
+        .onChange(of: estudio.projeto?.versaoAtual) { editor.versaoDoEstudioMudou() }
         .onChange(of: estudio.analise) { _, analise in editor.verificar(analise: analise, stems: estudio.stemsDisponiveis) }
         .onChange(of: estudio.stemsDisponiveis) { _, stems in editor.verificar(analise: estudio.analise, stems: stems) }
         .onChange(of: estudio.projeto?.renders) { rendersMudaram() }

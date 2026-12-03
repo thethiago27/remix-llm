@@ -13,6 +13,7 @@ struct BarraDeStatusView: View {
             job
             Divider().frame(height: 14)
             validacao
+            edicoes
             Spacer(minLength: Tema.espaco)
             if let preview = editor.tocado?.render, editor.estudioAbriuPreview {
                 Label("O estúdio tocou um preview (seções \(preview.secoes)): a cabeça de leitura fica fora do arranjo", systemImage: "eye.slash")
@@ -28,6 +29,32 @@ struct BarraDeStatusView: View {
         .padding(.vertical, 5)
         .background(tema.elevado.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Material.bar))
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// "edições não salvas" com o "Salvar versão", ou a oferta "Restaurar edições" / "Descartar", e o erro do último salvar (Requisitos 17.1,
+    /// 17.2 e 17.7).
+    @ViewBuilder private var edicoes: some View {
+        if editor.guarda.oferecendo {
+            Divider().frame(height: 14)
+            Label("Há edições guardadas de antes", systemImage: "doc.on.clipboard").foregroundStyle(.orange)
+            Button("Restaurar edições") { editor.restaurarEdicoes() }
+                .controlSize(.small)
+                .disabled(estudio.ocupado)
+                .help("Põe de volta as edições guardadas em editor/rascunho.json (⌘Z desfaz)")
+            Button("Descartar") { editor.descartarEdicoes() }
+                .controlSize(.small)
+                .help("Apaga as edições guardadas")
+        } else if editor.naoSalvas && editor.pronto {
+            Divider().frame(height: 14)
+            Label("edições não salvas", systemImage: "pencil.circle.fill").foregroundStyle(.orange)
+            Button("Salvar versão") { Task { await editor.salvarVersao() } }
+                .controlSize(.small)
+                .disabled(!editor.podeSalvar)
+                .help("Grava uma versão edição com as flags da Saída (⌘S)")
+        }
+        if let mensagem = editor.mensagem {
+            Label(mensagem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).help(mensagem)
+        }
     }
 
     @ViewBuilder private var job: some View {

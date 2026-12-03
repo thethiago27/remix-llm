@@ -45,6 +45,9 @@ struct InspectorDoEditorView: View {
     }
 
     @ViewBuilder private var abaDaSecao: some View {
+        if let motivo = editor.motivoDeSoLeitura, editor.estudio?.ocupado == true {
+            Label(motivo, systemImage: "lock.fill").font(Tema.legenda).foregroundStyle(.orange)  // Requisito 17.5
+        }
         if let secao = editor.secao {
             Text("Seção \(secao.indice + 1): \(secao.nome)").font(Tema.secao)
             Text("\(secao.compassos) compassos, do \(secao.inicio + 1) ao \(secao.inicio + secao.compassos)").foregroundStyle(.secondary)

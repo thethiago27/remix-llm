@@ -69,6 +69,32 @@ final class EditorDoRemix {
     /// A faixa do player é a Remix (a aba Player pode trocar para a Original).
     private(set) var tocandoRemix = false
 
+    // MARK: Edições (task 4.6)
+
+    /// O rascunho e a oferta (R1-B1, R2-I4); só vale depois de `pronto`.
+    private(set) var guarda = GuardaDasEdicoes(rascunhoNoDisco: nil)
+    /// A pilha pura do desfazer, ligada ao `UndoManager` da janela (Requisito 9).
+    private(set) var historico = HistoricoDoEditor()
+    /// A versão atual lida do disco e a Forma Canônica do plano dela, para "edições não salvas".
+    private(set) var versaoAtual: Int?
+    private(set) var formaDaVersaoAtual: String?
+    /// O texto do projeto aberto já assentou e a guarda leu o rascunho do disco (`projetoAbriu`): antes disso, nada se edita.
+    private(set) var pronto = false
+    /// Uma mudança de fora espera o texto e a versão assentarem (`assentar`); enquanto isso, a grade não edita.
+    private(set) var assentando = false
+    private(set) var salvando = false
+    /// O erro do último "Salvar versão", de um clique ou do rascunho, para a barra de status.
+    var mensagem: String?
+
+    @ObservationIgnored weak var estudio: EstudioStore?
+    @ObservationIgnored weak var undoManager: UndoManager?
+    /// O último texto que o próprio editor pôs no estúdio: a mudança que chega com ele é do editor (`origem: .editor`), e as outras são de fora.
+    @ObservationIgnored private var textoDoEditor: String?
+    @ObservationIgnored private var tarefaDeAssentar: Task<Void, Never>?
+    /// Quanto uma mudança de fora espera por outras antes de ir à guarda: o "Importar" troca o texto duas vezes, e o "Usar esta" e o fim de um
+    /// job mudam a versão atual perto da troca do texto.
+    static let esperaDeAssentar = Duration.milliseconds(400)
+
     /// As faixas vêm do `metricas-v2.json` do Render de Referência, e não da estimativa pelo plano.
     var faixasMedidas: Bool { faixas.first?.medida ?? false }
 
@@ -159,6 +185,227 @@ final class EditorDoRemix {
 
     private func refazerFaixas() {
         faixas = referencia?.metricas.flatMap { FaixasDosBuses.doRender($0, documento: documento) } ?? FaixasDosBuses.peloPlano(documento)
+    }
+}
+
+// MARK: - Edições, desfazer, salvar e rascunho (task 4.6)
+
+extension EditorDoRemix {
+    /// Edições não salvas (Requisito 17.1): as Formas Canônicas do texto e da versão atual diferem; o texto que não abre conta.
+    var naoSalvas: Bool {
+        GuardaDasEdicoes.temEdicoesNaoSalvas(texto: documento.texto, formaDoTexto: documento.formaCanonica, formaDaVersaoAtual: formaDaVersaoAtual)
+    }
+
+    /// Por que a grade (e o inspector) não editam agora; `nil` quando editam (Requisitos 6.5 e 17.5).
+    var motivoDeSoLeitura: String? {
+        if estudio?.ocupado == true { return "O estúdio está rodando um job: a grade fica só para leitura até ele terminar." }
+        if guarda.oferecendo { return "Há edições guardadas: escolha Restaurar edições ou Descartar antes de editar." }
+        if let erro = documento.erro, documento.json == nil { return erro }
+        if !pronto || assentando { return "Lendo o plano…" }
+        return nil
+    }
+
+    /// "Salvar versão" só com edições não salvas e sem oferta aberta: salvar com a oferta aberta apagaria o rascunho das edições.
+    var podeSalvar: Bool { pronto && !assentando && !salvando && naoSalvas && !guarda.oferecendo && estudio?.ocupado != true }
+
+    /// Liga o editor ao estúdio e ao `UndoManager` da janela, e espera o texto do projeto assentar para ler o rascunho (`projetoAbriu`).
+    func ligar(estudio: EstudioStore, undoManager: UndoManager?) {
+        self.estudio = estudio
+        self.undoManager = undoManager
+        if !pronto { agendarAssentamento() }
+    }
+
+    /// A janela fechou ou trocou de projeto: os passos deste editor saem do menu Editar (Requisito 9.6).
+    func desligar() {
+        tarefaDeAssentar?.cancel()
+        undoManager?.removeAllActions(withTarget: self)
+        historico.esvaziar()
+    }
+
+    /// O texto do estúdio mudou. Se foi o editor, a guarda já soube; se veio de fora (a digitação no JSON, um job, "Usar esta", "Importar"), a
+    /// guarda só decide depois de o texto e a versão atual assentarem, com a versão relida do disco: assim o plano novo de um job nunca é
+    /// gravado por cima do rascunho como se fosse uma edição (o `concluir` do estúdio troca a versão e o texto em momentos diferentes).
+    func textoDoEstudioMudou(_ texto: String) {
+        if documento.texto != texto, let estudio { textoMudou(texto, analise: estudio.analise, stems: estudio.stemsDisponiveis) }
+        if texto == textoDoEditor {
+            textoDoEditor = nil
+            return
+        }
+        textoDoEditor = nil
+        agendarAssentamento()
+    }
+
+    /// A versão atual mudou sem o texto mudar (o próprio "Salvar versão", um "Usar esta" da mesma versão).
+    func versaoDoEstudioMudou() {
+        if pronto { agendarAssentamento() }
+    }
+
+    // MARK: Grade
+
+    /// O padrão de uma linha da seção: a chave que falta é a linha desligada; um valor que não é texto fica `nil` (só no JSON avançado).
+    func padrao(_ linha: LinhaDaBateria, em secao: DocumentoDoPlano.Secao) -> String? {
+        switch secao.objeto[linha.rawValue] {
+        case nil: ""
+        case .texto(let texto)?: texto
+        default: nil
+        }
+    }
+
+    /// Um clique num passo (Requisitos 4.2, 4.4, 4.7 e 4.9): só edita o texto, sem job e sem disco, além do rascunho.
+    func clicar(_ linha: LinhaDaBateria, passo: Int) {
+        guard let secao, let antes = padrao(linha, em: secao) else { return }
+        trocarPadrao(linha, secao: secao, de: antes, por: GradeDePassos.clicar(antes, passo: passo), nome: "passo \(passo + 1) do \(linha.rawValue)")
+    }
+
+    /// O botão 16/32 da linha (Requisito 4.5).
+    func alternarTamanho(_ linha: LinhaDaBateria) {
+        guard let secao, let antes = padrao(linha, em: secao) else { return }
+        trocarPadrao(linha, secao: secao, de: antes, por: GradeDePassos.alternarTamanho(antes), nome: "16/32 do \(linha.rawValue)")
+    }
+
+    private func trocarPadrao(_ linha: LinhaDaBateria, secao: DocumentoDoPlano.Secao, de antes: String, por novo: String, nome: String) {
+        guard motivoDeSoLeitura == nil, novo != antes, let estudio else { return }
+        do {
+            let texto = try EdicaoDoPlano.trocar(.padrao(linha), daSecao: secao.indice, por: .texto(novo), em: estudio.textoDoPlano)
+            aplicar(texto, nome: nome)
+        } catch {
+            mensagem = "A grade não editou o plano: \(error)"
+        }
+    }
+
+    /// Uma edição do editor: um passo na pilha e no `UndoManager`, o texto no estúdio e a guarda com `origem: .editor`.
+    private func aplicar(_ novo: String, nome: String) {
+        guard let estudio, novo != estudio.textoDoPlano else { return }
+        historico.registrar(.init(nome: nome, antes: estudio.textoDoPlano, depois: novo))
+        registrarDesfazer(nome)
+        trocarTexto(novo)
+    }
+
+    private func trocarTexto(_ novo: String) {
+        guard let estudio else { return }
+        mensagem = nil
+        textoDoEditor = novo
+        estudio.textoDoPlano = novo
+        textoMudou(novo, analise: estudio.analise, stems: estudio.stemsDisponiveis)
+        executar(guarda.textoMudou(novo, naoSalvas: naoSalvas, origem: .editor))
+    }
+
+    // MARK: Desfazer
+
+    private func registrarDesfazer(_ nome: String) {
+        undoManager?.registerUndo(withTarget: self) { $0.desfazerPasso() }
+        undoManager?.setActionName(nome)
+    }
+
+    /// O alvo do desfazer: o texto de antes, ou nada, com a pilha vazia, se o texto mudou por fora (Requisito 9.4).
+    private func desfazerPasso() {
+        guard let estudio else { return }
+        let nome = historico.paraDesfazer.last?.nome ?? ""
+        guard let texto = historico.desfazer(textoAtual: estudio.textoDoPlano) else {
+            esvaziarODesfazerDaJanela()
+            return
+        }
+        undoManager?.registerUndo(withTarget: self) { $0.refazerPasso() }
+        undoManager?.setActionName(nome)
+        trocarTexto(texto)
+    }
+
+    private func refazerPasso() {
+        guard let estudio else { return }
+        let nome = historico.paraRefazer.last?.nome ?? ""
+        guard let texto = historico.refazer(textoAtual: estudio.textoDoPlano) else {
+            esvaziarODesfazerDaJanela()
+            return
+        }
+        undoManager?.registerUndo(withTarget: self) { $0.desfazerPasso() }
+        undoManager?.setActionName(nome)
+        trocarTexto(texto)
+    }
+
+    /// Os passos velhos deste editor saem do menu Editar depois do desfazer em curso (o `UndoManager` não aceita bem mexer na pilha dentro dele).
+    private func esvaziarODesfazerDaJanela() {
+        DispatchQueue.main.async { [weak self, weak undoManager] in
+            guard let self else { return }
+            undoManager?.removeAllActions(withTarget: self)
+        }
+    }
+
+    // MARK: Salvar, restaurar e descartar
+
+    /// "Salvar versão" (⌘S, o menu Editor e a barra de status; Requisitos 17.2, 17.3 e 17.11).
+    func salvarVersao() async {
+        guard podeSalvar, let estudio else { return }
+        salvando = true
+        defer { salvando = false }
+        switch await estudio.salvarVersaoDoEditor() {
+        case .success:
+            mensagem = nil
+            let atual = await estudio.versaoAtualDoDisco()
+            versaoAtual = atual?.numero
+            formaDaVersaoAtual = atual?.forma
+            executar(guarda.salvou())
+        case .failure(let erro):
+            mensagem = erro.localizedDescription
+        }
+    }
+
+    /// "Restaurar edições" (Requisito 17.8): o rascunho volta a ser o texto como um passo do desfazer, então ⌘Z desfaz o restauro.
+    func restaurarEdicoes() {
+        guard estudio?.ocupado != true, let texto = guarda.restaurar() else { return }
+        aplicar(texto, nome: "restaurar edições")
+    }
+
+    /// "Descartar edições guardadas": apaga o rascunho.
+    func descartarEdicoes() {
+        executar(guarda.descartar())
+    }
+
+    // MARK: Assentar e rascunho
+
+    private func agendarAssentamento() {
+        tarefaDeAssentar?.cancel()
+        assentando = true
+        tarefaDeAssentar = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.esperaDeAssentar)
+            guard !Task.isCancelled else { return }
+            await self?.assentar()
+        }
+    }
+
+    /// O texto parou de mudar: relê a versão atual do disco e leva a mudança à guarda. A primeira vez é a abertura do projeto, com o rascunho
+    /// lido do disco (Requisito 17.12).
+    private func assentar() async {
+        guard let estudio else { return }
+        let atual = await estudio.versaoAtualDoDisco()
+        guard !Task.isCancelled else { return }
+        versaoAtual = atual?.numero
+        formaDaVersaoAtual = atual?.forma
+        let texto = estudio.textoDoPlano
+        if documento.texto != texto { textoMudou(texto, analise: estudio.analise, stems: estudio.stemsDisponiveis) }
+        if pronto {
+            executar(guarda.textoMudou(texto, naoSalvas: naoSalvas, origem: .fora))
+        } else {
+            guarda = GuardaDasEdicoes(rascunhoNoDisco: estudio.rascunhoDoProjeto()?.texto)
+            pronto = true
+            executar(guarda.projetoAbriu(texto: texto))
+        }
+        assentando = false
+    }
+
+    private func executar(_ acoes: [GuardaDasEdicoes.Acao]) {
+        guard let estudio else { return }
+        for acao in acoes {
+            switch acao {
+            case .gravar(let texto):
+                do { try estudio.gravarRascunho(RascunhoDoEditor(texto: texto, versaoAtual: versaoAtual, gravadoEm: Date())) } catch {
+                    mensagem = "A cópia das edições não foi gravada: \(error.localizedDescription)"
+                }
+            case .apagar:
+                estudio.apagarRascunho()
+            case .oferecer:
+                break  // a barra de status e o menu Editor leem `guarda.oferecendo`
+            }
+        }
     }
 }
 
