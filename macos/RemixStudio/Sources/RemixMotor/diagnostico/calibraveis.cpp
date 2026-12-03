@@ -27,7 +27,8 @@ void registrar_calibraveis(Registro &r) {
                    {"L-VOZ-POR-SECAO-DESVIO-MAX-DB", k::VOZ_POR_SECAO_DESVIO_MAX_DB},
                    {"L-FX-SEM-SUB-CROSSOVER-HZ", k::FX_SEM_SUB_CROSSOVER_HZ},
                    {"L-BREQUE-CAUDA-CORTE-HZ", k::BREQUE_CAUDA_CORTE_HZ},
-                   {"L-BREQUE-CAUDA-MOLHADO", k::BREQUE_CAUDA_MOLHADO}};
+                   {"L-BREQUE-CAUDA-MOLHADO", k::BREQUE_CAUDA_MOLHADO},
+                   {"L-SWING-VOCAL-FRACAO", k::SWING_VOCAL_FRACAO}};
     };
 }
 

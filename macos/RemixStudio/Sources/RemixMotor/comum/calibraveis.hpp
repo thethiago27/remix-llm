@@ -46,5 +46,8 @@ inline constexpr double FX_SEM_SUB_CROSSOVER_HZ = 120.0;
 // (o wet_level do juce::Reverb, de 0 a 1). O design não dá número; o A/B da 34.13 decide os dois.
 inline constexpr double BREQUE_CAUDA_CORTE_HZ = 250.0;
 inline constexpr double BREQUE_CAUDA_MOLHADO = 0.3;
+// F-SWING-VOCAL (tarefa 36.7): a fração do swing da grade que a voz recebe (0 a 1). Com 1, a voz ganha o mesmo atraso das semicolcheias das
+// partes novas; o design não dá número, e o A/B da 36.8 decide.
+inline constexpr double SWING_VOCAL_FRACAO = 1.0;
 
 }  // namespace remix::calibraveis

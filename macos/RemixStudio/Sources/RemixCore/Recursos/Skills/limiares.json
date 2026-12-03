@@ -193,6 +193,15 @@
       "data": "2026-12-02"
     },
     {
+      "id": "L-SWING-VOCAL-FRACAO",
+      "tipo": "motor",
+      "valor": 1.0,
+      "unidade": "fração do swing da grade que a voz recebe (0 a 1)",
+      "status": "a validar",
+      "origem": "F-SWING-VOCAL (tarefa 36.7): a voz esticada fica reta e o swing atrasa só as partes novas (design, sintoma 1); com 1, a voz ganha o mesmo atraso das semicolcheias ímpares da grade. O design não dá número, e o A/B da 36.8 decide (render/flags/swing_vocal.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

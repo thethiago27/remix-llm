@@ -15,6 +15,8 @@
 #include "render/flags/flags.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/swing_vocal.hpp"
+#include "render/grade.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
 
@@ -326,6 +328,21 @@ void registrar_render(Registro &r) {
         const double crossover = c.parametros.value("crossover_hz", calibraveis::FX_SEM_SUB_CROSSOVER_HZ);
         Audio saida = *c.entrada;
         flags::tirarOSub(saida, crossover, static_cast<int>(c.entrada->taxa));
+        c.saida = descreverAudio(saida);
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-SWING-VOCAL (tarefa 36.7): o atraso das semicolcheias da voz, o mesmo que o render aplica ao bus vocal.
+    // {"bpm", "swing", "compassos", "fracao"? (L-SWING-VOCAL-FRACAO), "sr"? (a da entrada)} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
+    r["swing_vocal"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("swing_vocal: áudio de entrada ausente.");
+        Grade grade;
+        grade.bpm = c.parametros.at("bpm").get<double>();
+        grade.swing = c.parametros.at("swing").get<double>();
+        grade.sr = static_cast<int>(c.parametros.value("sr", c.entrada->taxa));
+        const double fracao = c.parametros.value("fracao", calibraveis::SWING_VOCAL_FRACAO);
+        Audio saida = *c.entrada;
+        flags::aplicarSwingNaVoz(saida, grade, c.parametros.at("compassos").get<int>(), fracao);
         c.saida = descreverAudio(saida);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };

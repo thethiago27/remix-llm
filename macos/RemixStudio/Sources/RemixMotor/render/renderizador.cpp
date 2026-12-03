@@ -15,6 +15,7 @@
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
+#include "render/flags/swing_vocal.hpp"
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
@@ -483,6 +484,8 @@ ResultadoDoRender Renderizador::executar() {
         const bool fxSemSub = opcoes_.flags.ligada(flags::F_FX_SEM_SUB);
         // F-BREQUE-COM-CAUDA (tarefa 34.12): o breque cala a música dos ganhos e a que vai ao master, e a cauda entra no fx
         const bool brequeComCauda = opcoes_.flags.ligada(flags::F_BREQUE_COM_CAUDA);
+        // F-SWING-VOCAL (tarefa 36.7): a voz ganha o mesmo atraso das semicolcheias ímpares da grade; só o bus vocal muda
+        const bool swingVocal = opcoes_.flags.ligada(flags::F_SWING_VOCAL);
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
         const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub;
@@ -668,6 +671,8 @@ ResultadoDoRender Renderizador::executar() {
         } else {
             multiplicarPorEscalar(vocal, static_cast<float>(ganhoDaVoz));
         }
+        // F-SWING-VOCAL (tarefa 36.7): o atraso das semicolcheias da voz vem depois do ganho, só no bus vocal (que soma no master)
+        if (swingVocal) flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
         somarBus(mix, outraMusica ? musicaComFlags : musica);
         somarBus(mix, fx);

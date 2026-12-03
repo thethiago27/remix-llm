@@ -14,6 +14,7 @@ void registrar_master_dinamico(Catalogo &catalogo);  // render/flags/master_dina
 void registrar_voz_por_secao(Catalogo &catalogo);    // render/flags/voz_por_secao.cpp (tarefa 34.8)
 void registrar_fx_sem_sub(Catalogo &catalogo);       // render/flags/fx_sem_sub.cpp (tarefa 34.10)
 void registrar_breque_com_cauda(Catalogo &catalogo); // render/flags/breque_com_cauda.cpp (tarefa 34.12)
+void registrar_swing_vocal(Catalogo &catalogo);      // render/flags/swing_vocal.cpp (tarefa 36.7)
 
 namespace {
 
@@ -37,6 +38,7 @@ const Catalogo &catalogo() {
         registrar_voz_por_secao(registradas);
         registrar_fx_sem_sub(registradas);
         registrar_breque_com_cauda(registradas);
+        registrar_swing_vocal(registradas);
         return registradas;
     }();
     return tabela;
