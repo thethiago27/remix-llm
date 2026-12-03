@@ -8,6 +8,7 @@
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/renderizador.hpp"
 
@@ -142,6 +143,7 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         }
         // cada flag lê do JSON os campos do formato 2 dela, só quando está ligada (tarefa 34.1): sem a flag, o campo fica ignorado, com o aviso
         if (opcoes.render.flags.ligada(remix::flags::F_GRAVE_DUCK)) opcoes.render.grave = remix::flags::lerGrave(planoJSON);
+        if (opcoes.render.flags.ligada(remix::flags::F_BREQUE_COM_CAUDA)) opcoes.render.breque = remix::flags::lerBreque(planoJSON);
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;

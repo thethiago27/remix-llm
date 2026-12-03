@@ -12,6 +12,7 @@
 #include "comum/numerico.hpp"
 #include "metricas/v2/render.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/voz_por_secao.hpp"
@@ -480,6 +481,10 @@ ResultadoDoRender Renderizador::executar() {
         const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do molhado são uma cópia a mais, e o filtro outra
         const bool fxSemSub = opcoes_.flags.ligada(flags::F_FX_SEM_SUB);
+        // F-BREQUE-COM-CAUDA (tarefa 34.12): o breque cala a música dos ganhos e a que vai ao master, e a cauda entra no fx
+        const bool brequeComCauda = opcoes_.flags.ligada(flags::F_BREQUE_COM_CAUDA);
+        std::vector<std::optional<flags::BrequeDoRender>> breques;
+        if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
         const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub;
         conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0));
 
@@ -645,7 +650,7 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<Audio *> outrasMusicas;
         if (outraMusica) outrasMusicas.push_back(&musicaComFlags);
         aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas,
-                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0);
+                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0, brequeComCauda ? &breques : nullptr);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }

@@ -175,6 +175,24 @@
       "data": "2026-12-02"
     },
     {
+      "id": "L-BREQUE-CAUDA-CORTE-HZ",
+      "tipo": "motor",
+      "valor": 250.0,
+      "unidade": "Hz (abaixo dele, a cauda do breque não soa)",
+      "status": "a validar",
+      "origem": "F-BREQUE-COM-CAUDA (tarefa 34.12): a cauda de eco ou reverb do breque fica em médios e agudos (design, Qualidade: corte contra cauda), para o kick e o 808 voltarem sozinhos no drop. O design não dá número; 250 Hz deixa o grave e o médio-grave de fora, e o A/B da 34.13 decide (render/flags/breque_com_cauda.cpp)",
+      "data": "2026-12-02"
+    },
+    {
+      "id": "L-BREQUE-CAUDA-MOLHADO",
+      "tipo": "motor",
+      "valor": 0.3,
+      "unidade": "wet_level do reverb da cauda (0 a 1, o do juce::Reverb)",
+      "status": "a validar",
+      "origem": "F-BREQUE-COM-CAUDA (tarefa 34.12): o quanto da cauda soa no breque. O design não dá número; 0,3 é perto do wet_level padrão do juce::Reverb (0,33), e o A/B da 34.13 decide (render/flags/breque_com_cauda.cpp)",
+      "data": "2026-12-02"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

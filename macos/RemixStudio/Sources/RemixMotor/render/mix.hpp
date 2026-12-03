@@ -3,12 +3,14 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "comum/audio.hpp"
 #include "ponte/dominio.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/grade.hpp"
 
 namespace remix {
@@ -58,7 +60,9 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 // (já misturados) que também silenciam na pausa. `outrasMusicas` recebem as mesmas varreduras e a mesma pausa de `musica`, cada uma com um
 // filtro novo: é a música com as flags do grave, ao lado da música sem elas, que dá os ganhos da voz e dos efeitos (tarefa 34.1).
 // `crossoverDaSireneEDoRiser` > 0 tira da sirene e do riser o que fica abaixo dele (F-FX-SEM-SUB, tarefa 34.10).
+// `breques` (F-BREQUE-COM-CAUDA, tarefa 34.12), um por seção, troca a pausa antes do drop pelo breque do campo ou da pausa, com a cauda.
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr, const std::vector<Audio *> &outrasMusicas = {}, double crossoverDaSireneEDoRiser = 0.0);
+                           int sr, const std::vector<Audio *> &outrasMusicas = {}, double crossoverDaSireneEDoRiser = 0.0,
+                           const std::vector<std::optional<flags::BrequeDoRender>> *breques = nullptr);
 
 }  // namespace remix

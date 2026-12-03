@@ -53,7 +53,8 @@ extension Verificador {
         case "V-CHOQUE": return baixoNaTonica(primeira - 1, &secoes)
         case "V-SMR-DA-VOZ": return abrirEspacoParaAVoz(primeira - 1, &secoes)
         case "V-BUILD-MAIS-ALTO": return tirarEfeitoDoBuild(primeira - 1, &secoes)
-        case "V-IMPACTO-DO-DROP": return pausaAntesDoDrop(primeira - 2, &secoes)
+        case "V-IMPACTO-DO-DROP":
+            return flags.contains(CampoDoFormato2.breque.flag) ? brequeComCauda(primeira - 2, &secoes) : pausaAntesDoDrop(primeira - 2, &secoes)
         default: return nil
         }
     }
@@ -138,6 +139,18 @@ extension Verificador {
         s["fx"] = .lista(fx)
         secoes[i] = .objeto(s)
         return "/secoes/\(i)/fx: +pausa_antes_do_drop"
+    }
+
+    /// Impacto do drop baixo, com a F-BREQUE-COM-CAUDA no job (tarefa 34.12): o build ganha `breque` de 1 tempo com cauda, no lugar da pausa. `nil`
+    /// quando o build já tem breque ou `pausa_antes_do_drop`, que com a flag já tem a cauda.
+    private static func brequeComCauda(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
+        guard var s = secao(i, secoes) else { return nil }
+        if let atual = s["breque"], atual != .nulo { return nil }
+        if case .lista(let fx)? = s["fx"], fx.contains(.texto("pausa_antes_do_drop")) { return nil }
+        let novo = JSONValor.objeto(ObjetoJSON([("tempos", .inteiro(1)), ("cauda", .booleano(true))]))
+        s["breque"] = novo
+        secoes[i] = .objeto(s)
+        return "/secoes/\(i)/breque: ausente -> \(EscritorJSON.escrever(novo, indentacao: nil))"
     }
 
     private static func secao(_ i: Int, _ secoes: [JSONValor]) -> ObjetoJSON? {

@@ -13,6 +13,7 @@ void registrar_grave_sat(Catalogo &catalogo);   // render/flags/grave_sat.cpp (t
 void registrar_master_dinamico(Catalogo &catalogo);  // render/flags/master_dinamico.cpp (tarefa 34.6)
 void registrar_voz_por_secao(Catalogo &catalogo);    // render/flags/voz_por_secao.cpp (tarefa 34.8)
 void registrar_fx_sem_sub(Catalogo &catalogo);       // render/flags/fx_sem_sub.cpp (tarefa 34.10)
+void registrar_breque_com_cauda(Catalogo &catalogo); // render/flags/breque_com_cauda.cpp (tarefa 34.12)
 
 namespace {
 
@@ -35,6 +36,7 @@ const Catalogo &catalogo() {
         registrar_master_dinamico(registradas);
         registrar_voz_por_secao(registradas);
         registrar_fx_sem_sub(registradas);
+        registrar_breque_com_cauda(registradas);
         return registradas;
     }();
     return tabela;

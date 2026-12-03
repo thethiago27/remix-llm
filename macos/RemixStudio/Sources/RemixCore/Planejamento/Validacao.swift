@@ -334,6 +334,28 @@ private struct Validador {
 // MARK: - Campos do formato 2
 
 extension CampoDoFormato2 {
+    /// `secoes[].breque` (Modelo 9, Requisito 37.3, tarefa 34.12), que só a F-BREQUE-COM-CAUDA honra.
+    /// `tempos` é 1, 2 ou 4 e `cauda` é booleano, os dois opcionais (sem eles, 1 tempo e com cauda). Uma chave fora dessas duas é erro, como no
+    /// `grave`, e `breque` com `pausa_antes_do_drop` na mesma seção também: o equivalente da pausa é `{"tempos": 1, "cauda": false}`.
+    public static let breque = CampoDoFormato2(nome: "breque", flag: "F-BREQUE-COM-CAUDA") { valor, secao, prefixo in
+        guard case .objeto(let breque) = valor else { return ["\(prefixo): breque deve ser um objeto com 'tempos' e 'cauda'."] }
+        var erros: [String] = []
+        let desconhecidas = breque.chaves.filter { $0 != "tempos" && $0 != "cauda" }
+        if !desconhecidas.isEmpty {
+            erros.append("\(prefixo): breque só aceita 'tempos' e 'cauda' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        if let tempos = breque["tempos"], tempos != .nulo, ![JSONValor.inteiro(1), .inteiro(2), .inteiro(4)].contains(tempos) {
+            erros.append("\(prefixo): breque.tempos deve ser 1, 2 ou 4.")
+        }
+        if let cauda = breque["cauda"], cauda != .nulo {
+            if case .booleano = cauda {} else { erros.append("\(prefixo): breque.cauda deve ser true ou false.") }
+        }
+        if case .lista(let fx)? = secao["fx"], fx.contains(.texto("pausa_antes_do_drop")) {
+            erros.append("\(prefixo): breque e pausa_antes_do_drop na mesma seção; use um só.")
+        }
+        return erros
+    }
+
     /// `secoes[].grave` (Modelo 9, Requisito 37.3, tarefa 34.1), que só a F-GRAVE-DUCK honra: `dono` é kick, 808, baixo ou compartilhado (o
     /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo e não tem o Python
     /// para copiar, então uma chave fora dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.

@@ -90,6 +90,26 @@ struct ReparosTests {
         #expect(semFlag == [ReparoAplicado(portao: "V-GRAVE-SOMADO", edicao: "/secoes/2/baixo/volume: 1.2 -> 1.1")])
     }
 
+    @Test("com a F-BREQUE-COM-CAUDA no job, o reparo do impacto do drop põe um breque de 1 tempo com cauda no build, no lugar da pausa; com pausa ou breque no build, não há o que mudar (tarefa 34.12)")
+    func reparoDoImpactoComOBreque() throws {
+        let analise = try analiseDoVerificador()
+        let relatorio = RelatorioDoVerificador(portoes: [portao("V-IMPACTO-DO-DROP", [3])])
+        let flags: Set<FlagDoMotor.ID> = ["F-BREQUE-COM-CAUDA"]
+        let antes = planoJSON(analise)
+        let (depois, reparos) = try #require(Verificador().reparar(antes, relatorio: relatorio, analise: analise, stems: nil, flags: flags))
+        #expect(reparos == [ReparoAplicado(portao: "V-IMPACTO-DO-DROP", edicao: #"/secoes/1/breque: ausente -> {"tempos": 1, "cauda": true}"#)], "\(reparos)")
+        #expect(depois["secoes"]?.lista?[1]["fx"]?.lista?.contains(.texto("pausa_antes_do_drop")) != true, "o reparo com a flag pôs a pausa")
+        #expect(validarPlano(depois, analise: analise, stems: nil).ok)
+        #expect(try estrutura(depois) == estrutura(antes))
+        #expect(Verificador().reparar(depois, relatorio: relatorio, analise: analise, stems: nil, flags: flags) == nil)
+        // o build com a pausa já tem a cauda com a flag: não há o que mudar
+        let comPausa = planoJSON(analise, [1: { $0.fx = [.pausaAntesDoDrop] }])
+        #expect(Verificador().reparar(comPausa, relatorio: relatorio, analise: analise, stems: nil, flags: flags) == nil)
+        // sem a flag, o reparo de sempre
+        let (_, semFlag) = try #require(Verificador().reparar(antes, relatorio: relatorio, analise: analise, stems: nil))
+        #expect(semFlag == [ReparoAplicado(portao: "V-IMPACTO-DO-DROP", edicao: "/secoes/1/fx: +pausa_antes_do_drop")])
+    }
+
     @Test("o reparo do build tira um efeito por rodada, na ordem sirene, riser e rolo de caixa; sem nada a mudar, reparar devolve nil")
     func semNadaAMudar() throws {
         let analise = try analiseDoVerificador()

@@ -19,6 +19,7 @@
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
@@ -78,6 +79,7 @@ struct OpcoesDoRender {
     std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
     flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
     std::vector<std::optional<flags::GraveDaSecao>> grave;  // `secoes[].grave`, lido só com a F-GRAVE-DUCK (tarefa 34.1)
+    std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
 };
 
 struct ContextoDoRender {

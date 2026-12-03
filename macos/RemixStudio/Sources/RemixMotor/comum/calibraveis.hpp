@@ -42,5 +42,9 @@ inline constexpr double VOZ_POR_SECAO_DESVIO_MAX_DB = 6.0;
 // F-FX-SEM-SUB (tarefa 34.10): abaixo deste crossover, a sirene, o riser e o molhado dos chops e dos sintes não soam. Começa no corte do grave
 // das métricas v2 (120 Hz), o mesmo da F-GRAVE-SAT-MULTIBANDA; o A/B da 34.11 decide.
 inline constexpr double FX_SEM_SUB_CROSSOVER_HZ = 120.0;
+// F-BREQUE-COM-CAUDA (tarefa 34.12): a cauda do breque só soa acima deste corte, em médios e agudos, e o reverb dela tem este molhado
+// (o wet_level do juce::Reverb, de 0 a 1). O design não dá número; o A/B da 34.13 decide os dois.
+inline constexpr double BREQUE_CAUDA_CORTE_HZ = 250.0;
+inline constexpr double BREQUE_CAUDA_MOLHADO = 0.3;
 
 }  // namespace remix::calibraveis

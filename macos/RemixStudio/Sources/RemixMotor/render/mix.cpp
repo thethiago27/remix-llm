@@ -9,6 +9,7 @@
 #include "dsp/filtros.hpp"
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "sintese/instrumentos.hpp"
 #include "sintese/sintese.hpp"
@@ -248,7 +249,8 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser) {
+                           int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser,
+                           const std::vector<std::optional<flags::BrequeDoRender>> *breques) {
     std::vector<Audio *> musicas = {&musica};
     musicas.insert(musicas.end(), outrasMusicas.begin(), outrasMusicas.end());
     int inicio = 0;
@@ -302,7 +304,22 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
                 }
             }
         }
-        if (contem(secao.fx, Efeito::pausaAntesDoDrop)) {
+        if (breques) {
+            // F-BREQUE-COM-CAUDA (tarefa 34.12): o breque do campo, ou o da pausa (1 tempo, com cauda). A música e o fx calam; os buses de
+            // instrumento só calam no breque da pausa, como sem a flag, porque o campo é da flag e a Propriedade 28 prende os outros buses
+            const auto &breque = idx < static_cast<int>(breques->size()) ? (*breques)[static_cast<std::size_t>(idx)] : std::nullopt;
+            if (breque) {
+                const std::int64_t corte = grade.amostra(inicio + secao.compassos - breque->tempos * 0.25);
+                const std::int64_t tempo = (grade.amostra(inicio + 1) - a) / 4;
+                const Audio cauda = breque->cauda ? flags::caudaDoBreque(*musicas.back(), corte, b, tempo, sr) : Audio();
+                for (Audio *alvo : musicas) silenciar(*alvo, corte, b, sr);
+                silenciar(fx, corte, b, sr);
+                if (breque->daPausa) {
+                    for (Audio *bus : busesPausa) silenciar(*bus, corte, b, sr);
+                }
+                if (breque->cauda) somar(fx, corte, cauda);
+            }
+        } else if (contem(secao.fx, Efeito::pausaAntesDoDrop)) {
             // breque: a base para e a voz segue (a anacruse da próxima frase puxa o drop)
             const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
             for (Audio *alvo : musicas) silenciar(*alvo, ultimoTempo, b, sr);
