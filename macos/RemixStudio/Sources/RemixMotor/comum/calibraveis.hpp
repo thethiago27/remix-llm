@@ -61,5 +61,9 @@ inline constexpr double BAIXO_CONFIANCA_MIN = 0.5;
 // F-TOM-CONFIANCA (tarefa 36.13): abaixo desta margem do tom (o r do melhor candidato menos o do segundo, `tom.margem` dos detalhes), os graus
 // usam as classes presentes na voz e na harmonia. É o L-TOM-MARGEM que o lint da Q4 vai usar; o A/B da 36.14 decide.
 inline constexpr double TOM_MARGEM = 0.05;
+// F-GRADE-LOCAL (tarefa 36.9): um bloco de 8 compassos está travado quando o contraste do atraso dele (`grade.blocos[].contraste` dos detalhes)
+// chega a este valor; abaixo, a trava cai. É o critério da triagem (m2b) e do portão do atraso da grade (Verificador.contrasteMinimoDaGrade);
+// o A/B da 36.10 decide.
+inline constexpr double GRADE_LOCAL_CONTRASTE_MIN = 2.0;
 
 }  // namespace remix::calibraveis

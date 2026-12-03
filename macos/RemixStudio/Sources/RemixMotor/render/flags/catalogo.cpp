@@ -20,6 +20,7 @@ void registrar_esticar_opcoes(Catalogo &catalogo);   // render/flags/esticar_opc
 void registrar_esticar_continuo(Catalogo &catalogo); // render/flags/esticar_continuo.cpp (tarefa 36.1)
 void registrar_baixo_robusto(Catalogo &catalogo);    // render/flags/baixo_robusto.cpp (tarefa 36.11)
 void registrar_tom_confianca(Catalogo &catalogo);    // render/flags/tom_confianca.cpp (tarefa 36.13)
+void registrar_grade_local(Catalogo &catalogo);      // render/flags/grade_local.cpp (tarefa 36.9)
 
 namespace {
 
@@ -49,6 +50,7 @@ const Catalogo &catalogo() {
         registrar_esticar_continuo(registradas);
         registrar_baixo_robusto(registradas);
         registrar_tom_confianca(registradas);
+        registrar_grade_local(registradas);
         return registradas;
     }();
     return tabela;

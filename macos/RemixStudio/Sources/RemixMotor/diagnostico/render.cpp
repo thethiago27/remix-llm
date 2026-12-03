@@ -14,6 +14,7 @@
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/fx_sem_sub.hpp"
+#include "render/flags/grade_local.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/grade.hpp"
@@ -345,6 +346,17 @@ void registrar_render(Registro &r) {
         flags::aplicarSwingNaVoz(saida, grade, c.parametros.at("compassos").get<int>(), fracao);
         c.saida = descreverAudio(saida);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-GRADE-LOCAL (tarefa 36.9): a grade da análise por bloco, a mesma que o render usa com a flag.
+    // {"analise": análise JSON, "detalhes": detalhes.json} -> {"inicios_compasso": [...], "fases": [{"compassos", "contraste", "atraso_ms", "origem"}]}
+    r["grade_local"] = [](Contexto &c) {
+        const auto refinada = flags::gradeLocal(lerAnalise(c.parametros.at("analise")), c.parametros.at("detalhes"));
+        json fases = json::array();
+        for (const auto &f : refinada.fases) {
+            fases.push_back({{"compassos", {f.primeiro, f.ultimo}}, {"contraste", f.contraste}, {"atraso_ms", f.atrasoMs}, {"origem", f.origem}});
+        }
+        c.saida = {{"inicios_compasso", refinada.analise.iniciosCompasso}, {"fases", std::move(fases)}};
     };
 
     // flags::resolver e os avisos dos campos do formato 2 com um catálogo sintético (tarefas 33.1 e 33.5), porque o do motor nasce vazio.

@@ -32,7 +32,8 @@ void registrar_calibraveis(Registro &r) {
                    {"L-CHOPS-LIMITE-SEMITONS", k::CHOPS_LIMITE_SEMITONS},
                    {"L-ESTICAR-OPCOES-MOTOR-R2", k::ESTICAR_OPCOES_MOTOR_R2},
                    {"L-BAIXO-CONFIANCA-MIN", k::BAIXO_CONFIANCA_MIN},
-                   {"L-TOM-MARGEM", k::TOM_MARGEM}};
+                   {"L-TOM-MARGEM", k::TOM_MARGEM},
+                   {"L-GRADE-LOCAL-CONTRASTE-MIN", k::GRADE_LOCAL_CONTRASTE_MIN}};
     };
 }
 

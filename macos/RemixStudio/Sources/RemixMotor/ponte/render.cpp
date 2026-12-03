@@ -2,6 +2,7 @@
 // Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`, mais as flags efetivas e
 // os avisos delas (Modelo 7, tarefa 33.1).
 #include <cmath>
+#include <optional>
 #include <string>
 
 #include "comum/erros.hpp"
@@ -10,6 +11,7 @@
 #include "render/flags/flags.hpp"
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/grade_local.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/renderizador.hpp"
@@ -154,12 +156,19 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
             opcoes.render.notasDoBaixoComFlags = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
         }
         if (opcoes.render.flags.ligada(remix::flags::F_TOM_CONFIANCA)) opcoes.render.escalaComFlags = remix::flags::escalaComConfianca(tom, *detalhes);
+        // F-GRADE-LOCAL (tarefa 36.9): a análise com a grade por bloco entra no render no lugar da de sempre (alteraAnalise), com um cache de
+        // compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade
+        std::optional<remix::flags::GradeLocal> grade;
+        if (opcoes.render.flags.ligada(remix::flags::F_GRADE_LOCAL)) {
+            grade = remix::flags::gradeLocal(analise, *detalhes);
+            entrada.analise = &grade->analise;
+        }
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;
         contexto.progresso = job ? &job->progresso : nullptr;
         contexto.pool = &motor->pool;
-        contexto.cache = &motor->cache_compassos;
+        contexto.cache = grade ? nullptr : &motor->cache_compassos;
 
         auto resultado = remix::renderizar(plano, entrada, opcoes.render, contexto);
         if (job) job->cancelamento.verificar();
