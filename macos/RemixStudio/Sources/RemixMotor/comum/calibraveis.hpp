@@ -58,5 +58,8 @@ inline constexpr double ESTICAR_OPCOES_MOTOR_R2 = 1.0;
 // F-BAIXO-ROBUSTO (tarefa 36.11): abaixo desta confiança (a fração dos quadros do compasso em que o pYIN do stem de baixo soa na classe da nota
 // da análise, `baixo[].confianca` dos detalhes), a nota do baixo passa pelo segundo estimador. Começa na metade dos quadros; o A/B da 36.12 decide.
 inline constexpr double BAIXO_CONFIANCA_MIN = 0.5;
+// F-TOM-CONFIANCA (tarefa 36.13): abaixo desta margem do tom (o r do melhor candidato menos o do segundo, `tom.margem` dos detalhes), os graus
+// usam as classes presentes na voz e na harmonia. É o L-TOM-MARGEM que o lint da Q4 vai usar; o A/B da 36.14 decide.
+inline constexpr double TOM_MARGEM = 0.05;
 
 }  // namespace remix::calibraveis

@@ -19,6 +19,7 @@ void registrar_chops_limite(Catalogo &catalogo);     // render/flags/chops_limit
 void registrar_esticar_opcoes(Catalogo &catalogo);   // render/flags/esticar_opcoes.cpp (tarefa 36.3)
 void registrar_esticar_continuo(Catalogo &catalogo); // render/flags/esticar_continuo.cpp (tarefa 36.1)
 void registrar_baixo_robusto(Catalogo &catalogo);    // render/flags/baixo_robusto.cpp (tarefa 36.11)
+void registrar_tom_confianca(Catalogo &catalogo);    // render/flags/tom_confianca.cpp (tarefa 36.13)
 
 namespace {
 
@@ -47,6 +48,7 @@ const Catalogo &catalogo() {
         registrar_esticar_opcoes(registradas);
         registrar_esticar_continuo(registradas);
         registrar_baixo_robusto(registradas);
+        registrar_tom_confianca(registradas);
         return registradas;
     }();
     return tabela;

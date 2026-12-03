@@ -229,6 +229,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-TOM-MARGEM",
+      "tipo": "motor",
+      "valor": 0.05,
+      "unidade": "margem do tom (r de Krumhansl-Kessler do melhor candidato menos o do segundo, tom.margem dos detalhes)",
+      "status": "a validar",
+      "origem": "F-TOM-CONFIANCA (tarefa 36.13): abaixo dela, os graus usam as classes presentes na voz e na harmonia; é também o limiar do lint L-TOM-SEM-MARGEM da Q4 (design). O design não dá número. Nos detalhes da linha de base (.stems/referencias/qualidade/linha-de-base-v1-2026-11-30/), a margem é 0,006 em Guess (o empate de Dó maior e Dó menor da triagem), 0,097 em I'm your girl right, 0,228 em Hot & Sexy e 0,287 em Danceteria: 0,05 marca só o empate de Guess. O A/B da 36.14 decide (render/flags/tom_confianca.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

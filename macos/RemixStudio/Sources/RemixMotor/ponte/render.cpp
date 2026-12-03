@@ -11,6 +11,7 @@
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grave_duck.hpp"
+#include "render/flags/tom_confianca.hpp"
 #include "render/renderizador.hpp"
 
 namespace {
@@ -152,6 +153,7 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (opcoes.render.flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) {
             opcoes.render.notasDoBaixoComFlags = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
         }
+        if (opcoes.render.flags.ligada(remix::flags::F_TOM_CONFIANCA)) opcoes.render.escalaComFlags = remix::flags::escalaComConfianca(tom, *detalhes);
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;

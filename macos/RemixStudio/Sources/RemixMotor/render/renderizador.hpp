@@ -23,6 +23,7 @@
 #include "render/flags/grave_duck.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
+#include "render/programacao.hpp"
 #include "sintese/sintese.hpp"
 
 namespace remix {
@@ -82,6 +83,8 @@ struct OpcoesDoRender {
     std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
     // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
     std::optional<std::vector<int>> notasDoBaixoComFlags;
+    // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma
+    std::optional<Escala> escalaComFlags;
 };
 
 struct ContextoDoRender {

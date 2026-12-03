@@ -42,12 +42,14 @@ private:
     // partes programadas (programacao.cpp)
     std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
-    // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`).
+    // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`) e a escala dos
+    // graus da F-TOM-CONFIANCA (tarefa 36.13, `opcoes_.escalaComFlags`).
     void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false);
-    void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus);
+    void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags = false);
     // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
-    // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos.
-    void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons = 12.0, bool todasAsCandidatas = false);
+    // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA.
+    void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons = 12.0, bool todasAsCandidatas = false,
+                        bool comFlags = false);
 
     // Com `semSubNoMolhado`, também devolve nele os sintes sem o sub do eco e do reverb (F-FX-SEM-SUB, tarefa 34.10).
     Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,

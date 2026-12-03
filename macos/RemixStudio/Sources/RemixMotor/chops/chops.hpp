@@ -3,6 +3,7 @@
 // escolha por zona de tecla e toque com envelope de ataque/soltura.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -69,8 +70,8 @@ public:
     // Tônica na oitava em que o meio da escala fica próximo da mediana das sílabas.
     int notaBase(const std::vector<Silaba> &silabas) const;
 
-    // Nota MIDI alvo para o grau (1..14; 8..14 = oitava acima) a partir de `base`.
-    int alvo(int base, int grau) const;
+    // Nota MIDI alvo para o grau (1..14; 8..14 = oitava acima) a partir de `base`. `escala` troca a do modo pela da F-TOM-CONFIANCA (36.13).
+    int alvo(int base, int grau, const std::array<int, 7> *escala = nullptr) const;
 
     // Recorta, aplica passa-alta de 4ª ordem, afina com Rubber Band preservando formantes e aplica envelope.
     // Saída: estéreo (2 canais) com exatamente `max(0, duracao)` amostras, com cache. `limiteSemitons` limita a transposição (F-CHOPS-LIMITE).

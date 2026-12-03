@@ -96,8 +96,9 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
     if (secao.baixo.padrao.empty()) return;
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
     const Analise &notas = comFlags && analiseDoBaixoComFlags_ ? *analiseDoBaixoComFlags_ : analise_;
+    const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     std::vector<int> midis;
-    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons));
+    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons, escala));
     const auto batidas = batidasDoPadrao(secao.baixo.padrao, secao.compassos);
     for (std::size_t n = 0; n < batidas.size(); ++n) {
         const auto [k, i, simbolo] = batidas[n];
@@ -123,8 +124,9 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
     }
 }
 
-void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus) {
+void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags) {
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
+    const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     const auto batidas = batidasDoPadrao(camada.padrao, secao.compassos);
     std::vector<double> acordeAnterior;
     for (std::size_t n = 0; n < batidas.size(); ++n) {
@@ -134,7 +136,7 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
                                                             : grade_.amostra(inicio + secao.compassos);
         const std::int64_t duracao = proxima - a;
         const auto notas = resolverNotasCamada(analise_, tom_, camada, secao, fonte, k, static_cast<int>(n), plano_.transporSemitons,
-                                               acordeAnterior);
+                                               acordeAnterior, escala);
         if (camada.papel == Papel::acordes) acordeAnterior = notas;
         // quantiza a duração em múltiplos de 4 amostras (~0,09 ms) para evitar misses de ±1 amostra da grade
         const std::int64_t duracaoCache = ((duracao + 3) / 4) * 4;
@@ -145,8 +147,10 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
     }
 }
 
-void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons, bool todasAsCandidatas) {
+void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons, bool todasAsCandidatas,
+                                  bool comFlags) {
     const Chops &chops = *secao.chops;
+    const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     const Secao *fonte = analise_.secao(chops.fonte.empty() ? secao.fonte : chops.fonte);
     if (!fonte) throw ErroDeEntrada("render: seção-fonte dos chops inexistente.");
     const auto silabas = silabas_.silabas(*fonte);
@@ -162,7 +166,7 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
         const std::int64_t proxima = n + 1 < batidas.size() ? grade_.passo(inicio + batidas[n + 1].compasso, batidas[n + 1].passo)
                                                             : grade_.amostra(inicio + secao.compassos);
         const std::int64_t duracao = duracaoMaximaDoChop(grade_, inicio + k, i, proxima);  // no máximo uma colcheia
-        const int alvo = silabas_.alvo(base, chops.graus[n % chops.graus.size()]);
+        const int alvo = silabas_.alvo(base, chops.graus[n % chops.graus.size()], escala);
         const Silaba &silaba = escolherSilabaPorZona(paraEscolher, alvo, plano_.transporSemitons);  // zona de tecla: afina o mínimo possível
         const double velocidade = velocidadeDoSimbolo(simbolo) * chops.volume;
         somar(bus, a, silabas_.tocar(silaba, alvo, static_cast<std::int64_t>(static_cast<double>(duracao) * 0.95), plano_.transporSemitons,

@@ -171,8 +171,8 @@ int BancoDeSilabas::notaBase(const std::vector<Silaba> &silabas) const {
     return tonica + 12 * static_cast<int>(arredondar_par((med - 6.0 - static_cast<double>(tonica)) / 12.0));
 }
 
-int BancoDeSilabas::alvo(int base, int grau) const {
-    const auto &escala = (tonalidade.modo == Modo::maior) ? ESCALA_MAIOR : ESCALA_MENOR;
+int BancoDeSilabas::alvo(int base, int grau, const std::array<int, 7> *escalaDasFlags) const {
+    const auto &escala = escalaDasFlags ? *escalaDasFlags : ((tonalidade.modo == Modo::maior) ? ESCALA_MAIOR : ESCALA_MENOR);
     const int idx = grau - 1;
     int q = idx / 7;
     int r = idx % 7;

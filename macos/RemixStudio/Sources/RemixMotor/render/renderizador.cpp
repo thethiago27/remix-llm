@@ -20,6 +20,7 @@
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/swing_vocal.hpp"
+#include "render/flags/tom_confianca.hpp"
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
@@ -519,7 +520,10 @@ ResultadoDoRender Renderizador::executar() {
         // F-BAIXO-ROBUSTO (tarefa 36.11): o baixo e o 808 com as notas corrigidas são uma segunda programação, que segue o caminho do grave com
         // as flags: os ganhos dos outros buses saem do baixo sem a flag, e o baixo com a flag vai à saída e ao master (2 buses vivos a mais)
         const bool baixoRobusto = opcoes_.flags.ligada(flags::F_BAIXO_ROBUSTO) && opcoes_.notasDoBaixoComFlags.has_value();
-        const bool notasComFlags = baixoRobusto;
+        // F-TOM-CONFIANCA (tarefa 36.13): a escala dos graus muda o baixo (pelo mesmo caminho da F-BAIXO-ROBUSTO), os sintes e os chops, que são
+        // programados duas vezes: sem a flag para os ganhos e a música dos ganhos, com a flag para a saída e o master
+        const bool tomConfianca = opcoes_.flags.ligada(flags::F_TOM_CONFIANCA) && opcoes_.escalaComFlags.has_value();
+        const bool notasComFlags = baixoRobusto || tomConfianca;
         if (baixoRobusto) {
             analiseDoBaixoComFlags_ = analise_;
             analiseDoBaixoComFlags_->notasBaixo = *opcoes_.notasDoBaixoComFlags;
@@ -537,6 +541,7 @@ ResultadoDoRender Renderizador::executar() {
         // F-CHOPS-LIMITE (tarefa 36.5): os chops com a transposição limitada são uma segunda programação do bus; os chops entram na música que
         // dá os ganhos do fx e da voz, então a versão sem a flag fica para esses ganhos e a com a flag vai à saída e ao master
         const bool chopsLimite = opcoes_.flags.ligada(flags::F_CHOPS_LIMITE);
+        const bool chopsComFlagsAtivos = chopsLimite || tomConfianca;  // a segunda programação dos chops, com o teto ou com a escala
         // F-ESTICAR-OPCOES (tarefa 36.3) e F-ESTICAR-CONTINUO (tarefa 36.1): uma segunda passada do esticamento (no motor R2, ou contínua por
         // região) para a voz, a bateria e a harmonia; a passada sem a flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e
         // ao master
@@ -545,9 +550,9 @@ ResultadoDoRender Renderizador::executar() {
         const bool esticarFlag = esticarOpcoes || esticarContinuo;
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
-        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsLimite || esticarFlag;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0) + (esticarFlag ? 4 : 0) +
-                               (notasComFlags ? 2 : 0));
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || tomConfianca;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsComFlagsAtivos ? 1 : 0) +
+                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (tomConfianca ? nCamadas : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -561,8 +566,11 @@ ResultadoDoRender Renderizador::executar() {
         etapa_ = "reservar os buses do render";
         Audio vocal = estereoZerado(n), bateria = estereoZerado(n), bateriaOriginal = estereoZerado(n), baixo = estereoZerado(n),
               baixo808 = estereoZerado(n), harmonia = estereoZerado(n), chops = estereoZerado(n), fx = estereoZerado(n);
-        Audio chopsComFlags;  // F-CHOPS-LIMITE (34.5): os chops com a transposição limitada, a versão que vai à saída e ao master
-        if (chopsLimite) chopsComFlags = estereoZerado(n);
+        // F-CHOPS-LIMITE (36.5) e F-TOM-CONFIANCA (36.13): os chops com a transposição limitada ou com a escala da flag, a versão que vai à saída
+        // e ao master
+        Audio chopsComFlags;
+        if (chopsComFlagsAtivos) chopsComFlags = estereoZerado(n);
+        std::vector<std::pair<Instrumento, Audio>> camadasComFlags;  // F-TOM-CONFIANCA (36.13): os sintes com a escala da flag
         Audio baixoNotasComFlags, baixo808NotasComFlags;  // F-BAIXO-ROBUSTO (36.11): o baixo e o 808 com as notas corrigidas
         if (notasComFlags) {
             baixoNotasComFlags = estereoZerado(n);
@@ -590,12 +598,19 @@ ResultadoDoRender Renderizador::executar() {
             kicks.insert(kicks.end(), kicksPorSecao.back().begin(), kicksPorSecao.back().end());
             if (secao.chops) {
                 programarChops(secao, inicio, chops);
-                if (chopsLimite) programarChops(secao, inicio, chopsComFlags, calibraveis::CHOPS_LIMITE_SEMITONS, true);
+                if (chopsComFlagsAtivos) {
+                    programarChops(secao, inicio, chopsComFlags, chopsLimite ? calibraveis::CHOPS_LIMITE_SEMITONS : 12.0, chopsLimite, tomConfianca);
+                }
             }
             for (const auto &camada : secao.sintes) {
                 auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == camada.instrumento; });
                 if (it == camadas.end()) it = camadas.emplace(camadas.end(), camada.instrumento, estereoZerado(n));
                 programarSinte(camada, secao, inicio, it->second);
+                if (tomConfianca) {
+                    auto comFlags = std::ranges::find_if(camadasComFlags, [&](const auto &par) { return par.first == camada.instrumento; });
+                    if (comFlags == camadasComFlags.end()) comFlags = camadasComFlags.emplace(camadasComFlags.end(), camada.instrumento, estereoZerado(n));
+                    programarSinte(camada, secao, inicio, comFlags->second, true);
+                }
             }
             programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk);
             if (notasComFlags) {
@@ -770,32 +785,42 @@ ResultadoDoRender Renderizador::executar() {
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do eco e do reverb, com o ganho da versão sem a flag.
         // F-CHOPS-LIMITE (tarefa 36.5): a versão com a flag sai dos chops com a transposição limitada; o ganho e a música dos ganhos vêm da
         // versão sem a flag, e o fx-sem-sub, quando junto, tira o sub da versão com a flag.
+        // F-TOM-CONFIANCA (tarefa 36.13): os chops e os sintes com a escala da flag, do mesmo jeito, com o ganho da versão sem a flag.
         Audio semSub;
         if (temSom(chops)) {
-            const bool subDoNf = fxSemSub && !chopsLimite;  // sem o chops-limite, o sub sai da própria versão sem a flag
+            const bool subDoNf = fxSemSub && !chopsComFlagsAtivos;  // sem uma segunda programação, o sub sai da própria versão sem a flag
             Audio tratados = tratarChops(chops, grade_, SR_MIX, subDoNf ? &semSub : nullptr);
             chops = Audio();
             const auto ganho = static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS));
             multiplicarPorEscalar(tratados, ganho);
             if (subDoNf) multiplicarPorEscalar(semSub, ganho);
             Audio comFlags;
-            if (chopsLimite) {
+            if (chopsComFlagsAtivos) {
                 comFlags = tratarChops(chopsComFlags, grade_, SR_MIX, fxSemSub ? &semSub : nullptr);
                 chopsComFlags = Audio();
                 multiplicarPorEscalar(comFlags, ganho);
                 if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
             }
-            Audio *reposicao = chopsLimite ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
+            Audio *reposicao = chopsComFlagsAtivos ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
             somarNasMusicas(tratados, reposicao);
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (!camadas.empty()) {
-            Audio sintes = tratarSintes(camadas, kicks, fxSemSub ? &semSub : nullptr);
+            const bool subDoNf = fxSemSub && !tomConfianca;
+            Audio sintes = tratarSintes(camadas, kicks, subDoNf ? &semSub : nullptr);
             camadas.clear();
             const auto ganho = static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS));
             multiplicarPorEscalar(sintes, ganho);
-            if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
-            somarNasMusicas(sintes, fxSemSub ? &semSub : nullptr);
+            if (subDoNf) multiplicarPorEscalar(semSub, ganho);
+            Audio comFlags;
+            if (tomConfianca) {
+                comFlags = tratarSintes(camadasComFlags, kicks, fxSemSub ? &semSub : nullptr);
+                camadasComFlags.clear();
+                multiplicarPorEscalar(comFlags, ganho);
+                if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
+            }
+            Audio *reposicao = tomConfianca ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
+            somarNasMusicas(sintes, reposicao);
             instrumentais.emplace_back("sintes", std::move(sintes));
         }
         semSub = Audio();

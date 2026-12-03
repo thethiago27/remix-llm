@@ -54,8 +54,8 @@ int cicloDaSecao(const SecaoDoPlano &secao, int compassosDaFonte) noexcept {
 }
 
 int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const SecaoDoPlano &secao, const Secao *fonte, int compasso,
-                      int transpor) {
-    const auto &escala = escalaDoModo(tom.modo);
+                      int transpor, const Escala *escalaDasFlags) {
+    const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
     const auto &graus = secao.baixo.graus;
     const int grau = graus[static_cast<std::size_t>(compasso) % graus.size()];
     int classe = tom.tonica + escala[static_cast<std::size_t>(grau - 1)];
@@ -84,8 +84,8 @@ int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const Secao
 
 std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade &tom, const Sinte &camada, const SecaoDoPlano &secao,
                                         const Secao *fonte, int compasso, int batida, int transpor,
-                                        const std::vector<double> &anterior) {
-    const auto &escala = escalaDoModo(tom.modo);
+                                        const std::vector<double> &anterior, const Escala *escalaDasFlags) {
+    const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
     const auto grauDaEscala = [&](int grau) { return escala[static_cast<std::size_t>(moduloPython(grau - 1, 7))]; };
 
     if (camada.papel == Papel::melodia) {

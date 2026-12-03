@@ -134,7 +134,7 @@ int programaDoInstrumento(std::string_view nome) {
 
 }  // namespace
 
-std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise) {
+std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise, const Escala *escalaDasFlags) {
     const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
     const double swing = plano.swing;
     const auto tickDoPasso = [&](int compasso, int passo) -> std::int64_t {
@@ -191,7 +191,9 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise)
         // Baixo
         if (!secao.baixo.padrao.empty()) {
             std::vector<int> midis;
-            for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons));
+            for (int k = 0; k < secao.compassos; ++k) {
+                midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons, escalaDasFlags));
+            }
             const auto batidas = batidasDe(secao.baixo.padrao, secao.compassos);
             for (std::size_t n = 0; n < batidas.size(); ++n) {
                 const auto [k, i, simbolo] = batidas[n];
@@ -225,7 +227,8 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise)
                 std::int64_t t1 = n + 1 < batidas.size() ? tickDoPasso(inicio + batidas[n + 1].compasso, batidas[n + 1].passo) : tFimSecao;
                 t1 = std::min(t1, limitePausa);
                 const auto dur = std::max<std::int64_t>(30, static_cast<std::int64_t>(static_cast<double>(t1 - t0) * 0.95));
-                const auto notas = resolverNotasCamada(analise, tom, camada, secao, fonte, k, static_cast<int>(n), plano.transporSemitons, acordeAnterior);
+                const auto notas = resolverNotasCamada(analise, tom, camada, secao, fonte, k, static_cast<int>(n), plano.transporSemitons, acordeAnterior,
+                                                       escalaDasFlags);
                 if (camada.papel == Papel::acordes) acordeAnterior = notas;
                 const int vel = velocidadeMidi(velocidadeDoSimbolo(simbolo) * camada.volume);
                 for (double nota : notas) lista.push_back({t0, dur, static_cast<int>(std::nearbyint(nota)), vel});
@@ -234,7 +237,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise)
 
         // Vocal chops (melodia alvo em MIDI)
         if (secao.chops && !secao.chops->padrao.empty()) {
-            const auto &escala = escalaDoModo(tom.modo);
+            const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
             int base = 60 + (tom.tonica % 12);
             if (base > 66) base -= 12;
             const auto batidas = batidasDe(secao.chops->padrao, secao.compassos);
@@ -275,8 +278,8 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise)
     return arquivo;
 }
 
-void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho) {
-    const auto bytes = montarMidi(plano, analise);
+void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho, const Escala *escala) {
+    const auto bytes = montarMidi(plano, analise, escala);
     namespace fs = std::filesystem;
     const fs::path destino(caminho);
     std::error_code ec;

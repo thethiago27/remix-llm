@@ -1,7 +1,8 @@
 // rm_exportar_midi (tarefa 15.8): grava o SMF do plano num temporário e renomeia. Desde a ABI 6 (tarefa 36.11, decisão do condutor da R13), ele
 // recebe as mesmas flags do render, pelo mesmo mecanismo (flags::resolver: flag fora do catálogo e "perfil" são RM_ERRO_ENTRADA, e a flag sem o
 // pré-requisito fica de fora), e os detalhes da análise. Sem flags, o MIDI sai igual ao de antes, byte a byte. Só as flags harmônicas mudam o
-// MIDI: a F-BAIXO-ROBUSTO troca as notas do baixo por compasso, as mesmas do render.
+// MIDI: a F-BAIXO-ROBUSTO troca as notas do baixo por compasso, e a F-TOM-CONFIANCA, a escala dos graus (36.13), as mesmas do render.
+#include <optional>
 #include <string>
 
 #include "comum/erros.hpp"
@@ -10,6 +11,7 @@
 #include "ponte/protecao.hpp"
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/tom_confianca.hpp"
 
 namespace {
 
@@ -47,6 +49,8 @@ extern "C" RMStatus rm_exportar_midi(const char *analise_json, const char *plano
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
         remix::Analise doMidi = analise;
         if (flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) doMidi.notasBaixo = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
-        remix::exportarMidi(plano, doMidi, caminho);
+        std::optional<remix::Escala> escala;
+        if (flags.ligada(remix::flags::F_TOM_CONFIANCA)) escala = remix::flags::escalaComConfianca(tom, *detalhes);
+        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr);
     });
 }
