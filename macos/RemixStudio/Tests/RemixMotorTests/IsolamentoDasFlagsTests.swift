@@ -51,4 +51,38 @@ struct IsolamentoDasFlagsTests {
             }
         }
     }
+
+    @Test("todas as flags sem alteraAnalise juntas: o render termina com todas efetivas, cada bus do render sem flags sai com o mesmo tamanho e amostras finitas, e os buses fora da união dos que elas declaram ficam iguais, bit a bit")
+    func todasJuntas() async throws {
+        let flags = try MotorNativo.catalogoDeFlags().filter { !$0.alteraAnalise }
+        let uniao = flags.reduce(into: Set<String>()) { $0.formUnion($1.busesAlterados) }
+        print("ISOLAMENTO, todas juntas: \(flags.count) flag(s); a união dos buses que declaram: \(uniao.sorted())")
+        guard !flags.isEmpty else { return }
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
+        let mudos = try musica.stemsSilenciosos()
+        let detalhes = try DetalhesDeTeste.quePedemCorrecao.detalhes(para: musica.analise)
+        func renderizar(_ plano: Plano, _ stems: StemsDoRender, flags ids: Set<FlagDoMotor.ID>) async throws -> ResultadoDoRender {
+            try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: stems,
+                                              opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: ids, detalhes: ids.isEmpty ? nil : detalhes))
+        }
+        for (rotulo, plano, semSom) in try planos(musica) {
+            let stems = semSom ? mudos : musica.stems
+            let semFlags = try await renderizar(plano, stems, flags: [])
+            let juntas = try await renderizar(plano, stems, flags: Set(flags.map(\.id)))
+            #expect(juntas.flagsEfetivas == flags.map(\.id), "\(rotulo): efetivas \(juntas.flagsEfetivas), avisos \(juntas.avisos)")
+            #expect(juntas.master.amostras == semFlags.master.amostras, "\(rotulo): o master mudou de tamanho")
+            #expect(Set(juntas.buses.keys) == Set(semFlags.buses.keys), "\(rotulo): buses \(juntas.buses.keys.sorted()) contra \(semFlags.buses.keys.sorted())")
+            for (nome, bus) in semFlags.buses {
+                guard let junto = juntas.buses[nome] else { continue }
+                #expect(junto.canais == bus.canais && junto.amostras == bus.amostras, "\(rotulo): o bus \(nome) saiu com \(junto.canais)x\(junto.amostras)")
+                var finito = true
+                for canal in 0..<junto.canais { junto.comCanal(canal) { amostras in finito = finito && amostras.allSatisfy(\.isFinite) } }
+                #expect(finito, "\(rotulo): o bus \(nome) tem amostra não finita")
+            }
+            let a = ImpressaoDoRender(semFlags), b = ImpressaoDoRender(juntas)
+            for (bus, impressao) in a.audio where !uniao.contains(bus) {
+                #expect(b.audio[bus] == impressao, "\(rotulo): mudou o bus \(bus), que nenhuma das flags declara")
+            }
+        }
+    }
 }

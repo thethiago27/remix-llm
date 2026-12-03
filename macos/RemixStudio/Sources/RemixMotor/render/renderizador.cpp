@@ -734,17 +734,23 @@ ResultadoDoRender Renderizador::executar() {
         somarBus(base, baixoMix);
         Audio musica = base;
         Audio musicaComFlags;  // com uma flag do grave, da voz ou do esticamento, a música que vai ao master
-        Audio bateriaMixComFlags;  // F-ESTICAR-OPCOES/CONTINUO: a bateria (com o original esticado com a flag) que vai à saída e ao master
-        if (graveComFlags) {
-            if (saturacao) bateriaMix = somarABateriaOriginal(std::move(bateriaComFlags), bateriaOriginal);
-            baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
-            baixo808ComFlags = Audio();
-            musicaComFlags = bateriaMix;
-            somarBus(musicaComFlags, baixoMix);
-        } else if (esticarFlag) {
-            bateriaMixComFlags = somarABateriaOriginal(std::move(bateriaParaFlags), bateriaOriginalComFlags);
+        // a bateria com as flags, que vai à saída e ao master: a programada com a saturação da F-GRAVE-SAT-MULTIBANDA (ou a de sempre) mais o
+        // original esticado com a F-ESTICAR-OPCOES/CONTINUO (ou o de sempre). Até a R13, uma flag do grave e uma do esticamento juntas deixavam
+        // esta bateria vazia, e o render lia fora dela.
+        Audio bateriaMixComFlags;
+        Audio *bateriaQueSai = &bateriaMix;
+        if (graveComFlags || esticarFlag) {
+            if (saturacao || esticarFlag) {
+                bateriaMixComFlags = somarABateriaOriginal(saturacao ? std::move(bateriaComFlags) : std::move(bateriaParaFlags),
+                                                           esticarFlag ? bateriaOriginalComFlags : bateriaOriginal);
+                bateriaQueSai = &bateriaMixComFlags;
+            }
             bateriaOriginalComFlags = Audio();
-            musicaComFlags = bateriaMixComFlags;
+            if (graveComFlags) {
+                baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
+                baixo808ComFlags = Audio();
+            }
+            musicaComFlags = *bateriaQueSai;
             somarBus(musicaComFlags, baixoMix);
         } else if (outraMusica) {
             musicaComFlags = base;
@@ -753,7 +759,7 @@ ResultadoDoRender Renderizador::executar() {
 
         std::vector<std::pair<std::string, Audio>> instrumentais;
         instrumentais.reserve(5);
-        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", esticarFlag ? std::move(bateriaMixComFlags) : std::move(bateriaMix));
+        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(*bateriaQueSai));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
         // a camada sem as flags entra na música que dá os ganhos; a que vai ao bus e ao master é a sem o sub do molhado (`semSub`, da
         // F-FX-SEM-SUB), quando há, e desmascarada (F-VOZ-POR-SECAO)
