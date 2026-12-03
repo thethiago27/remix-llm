@@ -8,6 +8,7 @@ Antes de começar:
 - **Não toque na janela de teste fora desta lista.** Não aperte "Música de teste" nem "Gerar" em outro projeto: eles podem usar o Automático, que chama o Gemini.
 - O projeto de teste é o "Projeto 1". Ele já tem a música de teste (feita no computador, sem rede) e o Planejador em Regras.
 - Os jobs desta música são curtos (poucos segundos). Olhe a tela logo depois de apertar.
+- Depois de digitar no JSON, espere um segundo antes de clicar ou apertar ⌘S: o editor lê o texto quando você para de digitar (até lá, a Grade diz "Lendo o plano…").
 - Anote o que viu em cada passo: "ok" ou o que saiu diferente. Uma foto da tela ajuda quando algo sair diferente.
 
 ## Abrir o app
@@ -57,7 +58,7 @@ cd /Users/thiagosouza/remix-llm-ui/macos/RemixStudio && TRAVA_CHAT="usuario (par
 
 ## Salvar versão
 
-20. Inspector ▸ Projeto ▸ Saída: ligue a flag **F-GRAVE-DUCK**. Com "edições não salvas" na barra, aperte **⌘S** (ou o botão "Salvar versão" da barra). Olhe: "edições não salvas" some; na aba JSON, o histórico ganhou uma versão nova, marcada como atual.
+20. Se aparecer "Há edições guardadas de antes", clique **Descartar**. Depois, na Grade, clique num passo até a barra dizer "edições não salvas". Inspector ▸ Projeto ▸ Saída: ligue a flag **F-GRAVE-DUCK**. Aperte **⌘S** (ou o botão "Salvar versão" da barra). Olhe: "edições não salvas" some; na aba JSON, o histórico ganhou uma versão nova, marcada como atual.
 21. Na aba JSON, troque o `"bpm"` por `999`. Aperte ⌘S. Olhe: aparece a mensagem de que o plano não passou na validação, e o histórico **não** ganha versão. Volte o bpm ao número de antes. Se aparecer "Há edições guardadas de antes", clique **Descartar**.
 
 ## Jobs, "Usar esta" e "Importar" com edições não salvas
