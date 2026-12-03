@@ -16,6 +16,7 @@ void registrar_fx_sem_sub(Catalogo &catalogo);       // render/flags/fx_sem_sub.
 void registrar_breque_com_cauda(Catalogo &catalogo); // render/flags/breque_com_cauda.cpp (tarefa 34.12)
 void registrar_swing_vocal(Catalogo &catalogo);      // render/flags/swing_vocal.cpp (tarefa 36.7)
 void registrar_chops_limite(Catalogo &catalogo);     // render/flags/chops_limite.cpp (tarefa 36.5)
+void registrar_esticar_opcoes(Catalogo &catalogo);   // render/flags/esticar_opcoes.cpp (tarefa 36.3)
 
 namespace {
 
@@ -41,6 +42,7 @@ const Catalogo &catalogo() {
         registrar_breque_com_cauda(registradas);
         registrar_swing_vocal(registradas);
         registrar_chops_limite(registradas);
+        registrar_esticar_opcoes(registradas);
         return registradas;
     }();
     return tabela;

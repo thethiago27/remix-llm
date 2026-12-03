@@ -32,6 +32,7 @@ private:
     void colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus);
     const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     std::vector<TrechoDeVocal> resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela);
+    // `registrarCortes_` falso na segunda passada (F-ESTICAR-OPCOES/CONTINUO): o corte não entra no resultado_, que é o da passada sem a flag.
     Audio recortar(const Audio &audio, const CorteDeVocal &corte);
     Audio picotar(const Audio &trecho, std::int64_t alvo, int divisoes) const;
 
@@ -64,6 +65,10 @@ private:
     std::vector<Audio> caixasDeRolo_;
     std::map<std::tuple<int, std::vector<double>, std::int64_t>, Audio> notasCache_;
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
+    // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada do esticamento, com o motor R2, num mapa próprio (o cache compartilhado é do R3).
+    std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticadosComFlags_;
+    bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem
+    bool registrarCortes_ = true;    // os cortes da voz só entram no resultado_ na passada sem a flag
     std::unique_ptr<CacheDeCompassos> cachePropria_;
     CacheDeCompassos *cache_ = nullptr;
     ResultadoDoRender resultado_;

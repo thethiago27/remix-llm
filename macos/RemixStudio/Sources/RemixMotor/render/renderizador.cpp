@@ -14,6 +14,7 @@
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
+#include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/swing_vocal.hpp"
@@ -252,6 +253,12 @@ const Audio &Renderizador::compassoEsticado(TipoDeStem tipo, int indice, std::in
                                                                  : entrada_.stems.harmonia;
     if (!stem.audio) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
     const ChaveDeCompasso chave{stem.id, tipo, indice, alvo, transpor};
+    // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada lê o mapa do R2, computando fresco o que faltar (sem o cache compartilhado, que é do R3)
+    if (esticarComFlags_) {
+        if (const auto it = esticadosComFlags_.find(chave); it != esticadosComFlags_.end()) return *it->second;
+        auto audio = std::make_shared<const Audio>(esticarCompasso(*stem.audio, analise_, chave, SR_MIX, true));
+        return *esticadosComFlags_.emplace(chave, std::move(audio)).first->second;
+    }
     if (const auto it = esticados_.find(chave); it != esticados_.end()) return *it->second;
     auto audio = cache_->obter(chave);
     if (!audio) audio = cache_->inserir(chave, esticarCompasso(*stem.audio, analise_, chave));
@@ -293,7 +300,7 @@ void Renderizador::colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio,
 }
 
 Audio Renderizador::recortar(const Audio &audio, const CorteDeVocal &corte) {
-    resultado_.cortes.push_back(corte);
+    if (registrarCortes_) resultado_.cortes.push_back(corte);
     Audio saida = audio;
     const std::int64_t n = saida.amostras;
     const std::int64_t cabeca = std::clamp<std::int64_t>(corte.cabeca, 0, n);
@@ -490,10 +497,13 @@ ResultadoDoRender Renderizador::executar() {
         // F-CHOPS-LIMITE (tarefa 36.5): os chops com a transposição limitada são uma segunda programação do bus; os chops entram na música que
         // dá os ganhos do fx e da voz, então a versão sem a flag fica para esses ganhos e a com a flag vai à saída e ao master
         const bool chopsLimite = opcoes_.flags.ligada(flags::F_CHOPS_LIMITE);
+        // F-ESTICAR-OPCOES (tarefa 36.3): uma segunda passada do esticamento no motor R2 para a voz, a bateria e a harmonia; a passada sem a
+        // flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e ao master
+        const bool esticarOpcoes = opcoes_.flags.ligada(flags::F_ESTICAR_OPCOES);
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
-        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsLimite;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0));
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsLimite || esticarOpcoes;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0) + (esticarOpcoes ? 4 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -546,6 +556,42 @@ ResultadoDoRender Renderizador::executar() {
 
         etapa_ = "mixar";
         const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
+
+        // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada do esticamento no motor R2, nos buses da voz, da bateria original e da harmonia. O
+        // mapa do R2 é próprio (esticadosComFlags_), os cortes da voz não entram no resultado_ (passagem com a flag), e os chops seguem no R3.
+        Audio vocalComFlags, bateriaOriginalComFlags, harmoniaComFlags;
+        if (esticarOpcoes) {
+            etapa_ = "esticar os compassos (R2)";
+            ContextoDeEsticamento ctxWf;
+            ctxWf.cancelamento = contexto_.cancelamento;
+            ctxWf.pool = contexto_.pool;
+            CacheDeCompassos cacheWf;
+            esticadosComFlags_ = prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems), analise_, entrada_.stems,
+                                                      cacheWf, ctxWf, SR_MIX, true);
+            esticarComFlags_ = true;
+            registrarCortes_ = false;
+            vocalComFlags = estereoZerado(n);
+            bateriaOriginalComFlags = estereoZerado(n);
+            harmoniaComFlags = estereoZerado(n);
+            std::vector<TrechoDeVocal> trechosComFlags;
+            int inicioWf = 0;
+            int secaoWf = 0;
+            for (const auto &secao : plano_.secoes) {
+                verificarCancelamento();
+                for (auto &t : trechosDeVocal(secao, inicioWf)) {
+                    t.secao = secaoWf;
+                    trechosComFlags.push_back(std::move(t));
+                }
+                if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicioWf, bateriaOriginalComFlags);
+                if (secao.harmoniaOriginal) colocarHarmonia(secao, inicioWf, harmoniaComFlags);
+                inicioWf += secao.compassos;
+                ++secaoWf;
+            }
+            for (const auto &t : resolverSobreposicoes(std::move(trechosComFlags), compasso)) somar(vocalComFlags, t.posicao, t.audio);
+            esticarComFlags_ = false;
+            registrarCortes_ = true;
+        }
+
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
         for (const auto &t : resultado_.sobreposicoes.back()) somar(vocal, t.posicao, t.audio);
         // F-VOZ-POR-SECAO (34.8): onde a voz seca, antes do tratamento e do reverb, está ativa, a presença das camadas novas abaixa
@@ -594,18 +640,28 @@ ResultadoDoRender Renderizador::executar() {
         }
         verificarCancelamento();
 
+        // F-ESTICAR-OPCOES (tarefa 36.3): a bateria programada (com a pegada) para montar a bateria com o original esticado no R2
+        Audio bateriaParaFlags;
+        if (esticarOpcoes) bateriaParaFlags = bateria;
+
         Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = somarO808(std::move(baixo), baixo808);
         baixo808 = Audio();
         Audio base = bateriaMix;  // a base e a música sem as flags do grave: os ganhos dos outros buses saem delas
         somarBus(base, baixoMix);
         Audio musica = base;
-        Audio musicaComFlags;  // com uma flag do grave ou da voz, a música que vai ao master
+        Audio musicaComFlags;  // com uma flag do grave, da voz ou do esticamento, a música que vai ao master
+        Audio bateriaMixComFlags;  // F-ESTICAR-OPCOES: a bateria (com o original no R2) que vai à saída e ao master
         if (graveComFlags) {
             if (saturacao) bateriaMix = somarABateriaOriginal(std::move(bateriaComFlags), bateriaOriginal);
             baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
             baixo808ComFlags = Audio();
             musicaComFlags = bateriaMix;
+            somarBus(musicaComFlags, baixoMix);
+        } else if (esticarOpcoes) {
+            bateriaMixComFlags = somarABateriaOriginal(std::move(bateriaParaFlags), bateriaOriginalComFlags);
+            bateriaOriginalComFlags = Audio();
+            musicaComFlags = bateriaMixComFlags;
             somarBus(musicaComFlags, baixoMix);
         } else if (outraMusica) {
             musicaComFlags = base;
@@ -614,7 +670,7 @@ ResultadoDoRender Renderizador::executar() {
 
         std::vector<std::pair<std::string, Audio>> instrumentais;
         instrumentais.reserve(5);
-        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(bateriaMix));
+        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", esticarOpcoes ? std::move(bateriaMixComFlags) : std::move(bateriaMix));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
         // a camada sem as flags entra na música que dá os ganhos; a que vai ao bus e ao master é a sem o sub do molhado (`semSub`, da
         // F-FX-SEM-SUB), quando há, e desmascarada (F-VOZ-POR-SECAO)
@@ -626,11 +682,21 @@ ResultadoDoRender Renderizador::executar() {
         };
         if (temSom(harmonia)) {
             // o grave fica com o baixo novo: passa-alta de 4ª ordem (o do pedalboard é de 1ª e deixa o baixo original vazar)
+            const auto envHarmonia = sidechain(kicks, n, SR_MIX, 0.6, 0.12);  // abre espaço para o kick
             Audio tratada = filtroPassaAltaDeQuartaOrdem(harmonia, 180.0, SR_MIX);
             harmonia = Audio();
-            multiplicarPorEnvelope(tratada, sidechain(kicks, n, SR_MIX, 0.6, 0.12));  // abre espaço para o kick
-            multiplicarPorEscalar(tratada, static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0)));
-            somarNasMusicas(tratada, nullptr);
+            multiplicarPorEnvelope(tratada, envHarmonia);
+            const auto ganhoHarmonia = static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0));
+            multiplicarPorEscalar(tratada, ganhoHarmonia);
+            // F-ESTICAR-OPCOES (tarefa 36.3): a harmonia esticada no R2, com a mesma cadeia e o mesmo ganho da versão sem a flag
+            Audio harmoniaWf;
+            if (esticarOpcoes) {
+                harmoniaWf = filtroPassaAltaDeQuartaOrdem(harmoniaComFlags, 180.0, SR_MIX);
+                harmoniaComFlags = Audio();
+                multiplicarPorEnvelope(harmoniaWf, envHarmonia);
+                multiplicarPorEscalar(harmoniaWf, ganhoHarmonia);
+            }
+            somarNasMusicas(tratada, esticarOpcoes ? &harmoniaWf : nullptr);
             instrumentais.emplace_back("harmonia", std::move(tratada));
         }
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do eco e do reverb, com o ganho da versão sem a flag.
@@ -693,6 +759,12 @@ ResultadoDoRender Renderizador::executar() {
         }
         // F-SWING-VOCAL (tarefa 36.7): o atraso das semicolcheias da voz vem depois do ganho, só no bus vocal (que soma no master)
         if (swingVocal) flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
+        // F-ESTICAR-OPCOES (tarefa 36.3): a voz esticada no R2 usa a mesma cadeia de tratamento e o mesmo ganho único da voz sem a flag
+        if (esticarOpcoes) {
+            Audio vozComFlags = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX);
+            multiplicarPorEscalar(vozComFlags, static_cast<float>(ganhoDaVoz));
+            vocal = std::move(vozComFlags);
+        }
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
         somarBus(mix, outraMusica ? musicaComFlags : musica);
         somarBus(mix, fx);

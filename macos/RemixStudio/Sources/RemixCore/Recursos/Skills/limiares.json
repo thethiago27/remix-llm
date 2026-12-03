@@ -211,6 +211,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-ESTICAR-OPCOES-MOTOR-R2",
+      "tipo": "motor",
+      "valor": 1.0,
+      "unidade": "1 usa o motor R2 (faster) do Rubber Band no esticamento com a flag; 0 manteria o R3 (finer)",
+      "status": "a validar",
+      "origem": "F-ESTICAR-OPCOES (tarefa 36.3): a triagem mediu que as opções por stem (transiente e detector) não mudam nada no R3 e mudam no R2; a flag passa o esticamento da voz, da bateria e da harmonia para o R2, onde as opções valem. O design não fixa o motor nem as opções, e o A/B da 36.4 escolhe (render/flags/esticar_opcoes.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

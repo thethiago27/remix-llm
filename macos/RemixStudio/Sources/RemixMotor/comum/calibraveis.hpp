@@ -52,5 +52,8 @@ inline constexpr double SWING_VOCAL_FRACAO = 1.0;
 // F-CHOPS-LIMITE (tarefa 36.5): o teto da transposição de cada chop, em semitons (o render sem a flag usa 12, o limite do pedalboard). Começa
 // em 7, para o chop afinar no máximo uma quinta e soar menos artificial; o A/B da 36.6 decide.
 inline constexpr double CHOPS_LIMITE_SEMITONS = 7.0;
+// F-ESTICAR-OPCOES (tarefa 36.3): com a flag, o esticamento da voz, da bateria e da harmonia usa o motor R2 (faster) do Rubber Band no lugar do
+// R3 (finer), onde as opções por stem (transiente e detector) mudam a saída. 1 escolhe o R2; o A/B da 36.4 escolhe o motor e as opções.
+inline constexpr double ESTICAR_OPCOES_MOTOR_R2 = 1.0;
 
 }  // namespace remix::calibraveis

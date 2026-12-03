@@ -123,11 +123,12 @@ private:
 };
 
 // Estica um único compasso (função pura): devolve exatamente k.alvo + CROSSFADE amostras por canal;
-// entrada silenciosa ou < 2.048 amostras -> silêncio.
+// entrada silenciosa ou < 2.048 amostras -> silêncio. Com `r2`, usa o motor R2 (faster) do Rubber Band no lugar do R3 (finer), onde as opções
+// por stem mudam a saída (F-ESTICAR-OPCOES, tarefa 36.3).
 Audio esticarCompasso(const Audio &stem, std::span<const double> iniciosCompasso,
-                      const ChaveDeCompasso &k, double sr = static_cast<double>(SR_RENDER));
+                      const ChaveDeCompasso &k, double sr = static_cast<double>(SR_RENDER), bool r2 = false);
 Audio esticarCompasso(const Audio &stem, const Analise &analise,
-                      const ChaveDeCompasso &k, double sr = static_cast<double>(SR_RENDER));
+                      const ChaveDeCompasso &k, double sr = static_cast<double>(SR_RENDER), bool r2 = false);
 
 // Ordenação e unicidade estável de chaves de compasso.
 std::vector<ChaveDeCompasso> normalizarChaves(std::vector<ChaveDeCompasso> chaves);
@@ -140,7 +141,8 @@ std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> prepararEsticamentos(
     const StemsParaEsticar &stems,
     CacheDeCompassos &cache,
     const ContextoDeEsticamento &ctx = {},
-    double sr = static_cast<double>(SR_RENDER));
+    double sr = static_cast<double>(SR_RENDER),
+    bool r2 = false);
 
 // Coleta todas as chaves de compasso necessárias para um plano (como no início do Algoritmo 3).
 std::vector<ChaveDeCompasso> chavesNecessarias(const Plano &plano, const Analise &analise,
