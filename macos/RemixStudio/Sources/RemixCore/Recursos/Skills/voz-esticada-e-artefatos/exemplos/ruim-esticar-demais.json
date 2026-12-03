@@ -1,0 +1,11 @@
+{
+  "tipo": "ruim",
+  "origem": "exemplo construído para esta skill, não é de um job; a original tem 100 BPM",
+  "problemas": [
+    "bpm 128 sobre uma original de 100: razão de 1,28, acima de L-ESTICAMENTO-MAX (L-ESTICAMENTO)",
+    "a voz fica exposta no drop, sem base, e esticada além da faixa"
+  ],
+  "bpm_da_original": 100,
+  "plano": {"bpm": 128, "kit": "house",
+            "secoes": [{"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "kick": "", "harmonia_original": false}]}
+}

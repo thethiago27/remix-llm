@@ -1,0 +1,12 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill a partir de \"Hot & Sexy\" de 27/11 (F102); o campo breque só vale com a flag F-BREQUE-COM-CAUDA",
+  "o_que_mudou": [
+    "o breque corta seco no último tempo (breque com cauda falsa), sem riser",
+    "o drop começa sem efeitos: o kick e o grave voltam juntos"
+  ],
+  "secoes": [
+    {"nome": "breque_2", "compassos": 4, "fx": ["sirene"], "breque": {"tempos": 1, "cauda": false}},
+    {"nome": "drop_3", "compassos": 16, "fx": []}
+  ]
+}

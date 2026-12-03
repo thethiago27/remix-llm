@@ -1,0 +1,13 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Hot & Sexy\", plano de 27/11 (F102)",
+  "o_que_mudou": [
+    "swing 0,06, abaixo de L-SWING-MAX, com a voz normal",
+    "o drop_3 usa a fonte S4 (grade travada) no lugar de S6",
+    "o kick segue na cabeça do compasso e a síncope fica no perc"
+  ],
+  "cabecalho": {"bpm": 120, "kit": "funk", "swing": 0.06, "transpor_semitons": 0},
+  "secao": {"nome": "drop_3", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "kick": "x..x..x...x..x..x..x..x.o.x..x.o", "clap": "....x.......x..o....x.......x.xx",
+            "perc": "..x.ox.x..x.oxx.o.x.ox.x.ox.xxxx"}
+}

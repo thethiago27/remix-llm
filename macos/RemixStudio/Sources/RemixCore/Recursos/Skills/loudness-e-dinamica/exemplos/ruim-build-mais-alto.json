@@ -1,0 +1,18 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Hot & Sexy\", plano de 27/11 (job e1358f4eed6c4985, F102); o build_1 e o começo do drop_1, sem mudança",
+  "problemas": [
+    "o build_1 empilha quatro efeitos e chimbal em todas as semicolcheias até o fim",
+    "na triagem, o drop ficou 1,2 a 1,4 LU abaixo do fim do build em 2 de 3 transições (V-BUILD-MAIS-ALTO)"
+  ],
+  "secoes": [
+    {"nome": "build_1", "compassos": 8, "fonte": "S1", "vocal": "stutter", "harmonia_original": true,
+     "kick": "x.....x...x.....x.....x...x..x..", "clap": "....x.......x.......x.......x..x",
+     "hat": "x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.ox", "perc": "..x..x.x..x..x.x..x..x.x.ox.oxxx",
+     "fx": ["filtro_fechando", "riser", "sirene", "pausa_antes_do_drop"]},
+    {"nome": "drop_1", "compassos": 16, "fonte": "S2", "vocal": "normal", "harmonia_original": true,
+     "kick": "x..x..x...x..x..x..x..x...x..xo.",
+     "baixo": {"padrao": "x..x..x...x..x..x..x..x...x..xo.", "timbre": "808", "seguir_original": true, "volume": 1.2},
+     "fx": ["impacto", "virada"]}
+  ]
+}

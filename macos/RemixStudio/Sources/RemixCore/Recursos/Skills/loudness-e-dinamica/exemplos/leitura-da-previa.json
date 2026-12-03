@@ -1,0 +1,17 @@
+{
+  "tipo": "leitura",
+  "comentario": "Como ler a prévia de um build seguido de drop. Os números são ilustrativos, no formato das métricas v2, e não vêm de uma música.",
+  "metricas": {
+    "secoes": [
+      {"nome": "build_1", "lufs_integrado": -8.1, "lufs_short_term": {"p50": -8.3}, "limiter_reducao_db": {"p95": 1.2}},
+      {"nome": "drop_1", "lufs_integrado": -8.4, "lufs_short_term": {"p50": -8.2}, "limiter_reducao_db": {"p95": 2.8},
+       "impacto": {"delta_momentary_lu": -0.4, "delta_grave_db": 9.0, "delta_fluxo": 0.3}}
+    ]
+  },
+  "leitura": [
+    "delta_momentary_lu negativo: o começo do drop ficou mais baixo que o fim do build; o drop não sobe",
+    "delta_grave_db alto: o grave entrou, mas o resto não acompanhou",
+    "limiter_reducao_db p95 de 2,8 no drop: o limiter está segurando o grave; subir volume só aumenta a redução",
+    "o que mudar no plano: tirar um efeito ou uma camada do build e dar o grave a um dono no drop"
+  ]
+}

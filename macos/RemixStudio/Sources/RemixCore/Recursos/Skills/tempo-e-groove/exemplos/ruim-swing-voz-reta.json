@@ -1,0 +1,12 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Hot & Sexy\", plano de 27/11 (job e1358f4eed6c4985, F102); o cabeçalho e o drop_3, sem mudança",
+  "problemas": [
+    "swing 0,12 acima de L-SWING-MAX com a voz normal em todos os drops (L-SWING-VOZ-RETA)",
+    "a fonte S6 do drop_3 fica nos compassos 80 a 97 da original, onde a grade perde a trava (L-FONTE-SEM-TRAVA)"
+  ],
+  "cabecalho": {"bpm": 120, "kit": "funk", "swing": 0.12, "transpor_semitons": 0},
+  "secao": {"nome": "drop_3", "compassos": 12, "fonte": "S6", "vocal": "normal",
+            "kick": "x..x..x...x..x..x..x..x.o.x..x.o", "clap": "....x.......x..o....x.......x.xx",
+            "perc": "..x.ox.x..x.oxx.o.x.ox.x.ox.xxxx"}
+}

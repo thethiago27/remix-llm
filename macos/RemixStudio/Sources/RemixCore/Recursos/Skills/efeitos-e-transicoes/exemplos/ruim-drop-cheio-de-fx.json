@@ -1,0 +1,12 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Hot & Sexy\", plano de 27/11 (job e1358f4eed6c4985, F102); o breque_2 e o drop_3, só os efeitos",
+  "problemas": [
+    "o drop_3 começa com impacto, sirene e virada juntos: o que deveria bater é o kick e o grave",
+    "o breque_2 já tinha riser, sirene e pausa_antes_do_drop: a sirene aparece dos dois lados da virada"
+  ],
+  "secoes": [
+    {"nome": "breque_2", "compassos": 4, "fx": ["riser", "sirene", "pausa_antes_do_drop"]},
+    {"nome": "drop_3", "compassos": 12, "fx": ["impacto", "sirene", "virada"]}
+  ]
+}
