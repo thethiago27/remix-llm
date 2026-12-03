@@ -49,5 +49,8 @@ inline constexpr double BREQUE_CAUDA_MOLHADO = 0.3;
 // F-SWING-VOCAL (tarefa 36.7): a fração do swing da grade que a voz recebe (0 a 1). Com 1, a voz ganha o mesmo atraso das semicolcheias das
 // partes novas; o design não dá número, e o A/B da 36.8 decide.
 inline constexpr double SWING_VOCAL_FRACAO = 1.0;
+// F-CHOPS-LIMITE (tarefa 36.5): o teto da transposição de cada chop, em semitons (o render sem a flag usa 12, o limite do pedalboard). Começa
+// em 7, para o chop afinar no máximo uma quinta e soar menos artificial; o A/B da 36.6 decide.
+inline constexpr double CHOPS_LIMITE_SEMITONS = 7.0;
 
 }  // namespace remix::calibraveis

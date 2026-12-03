@@ -47,8 +47,8 @@ DetalheFundamental fundamentalDetalhado(const float *trecho, std::size_t n, doub
 // Zona de tecla: escolhe a sílaba que minimiza |alvoMidi + transpor - s.midi| (empate: primeira).
 const Silaba &escolherSilabaPorZona(const std::vector<Silaba> &silabas, int alvoMidi, int transpor = 0);
 
-// Ajuste de afinação em semitons limitado a [-12, 12].
-double ajusteDeAfinacao(const Silaba &silaba, int alvoMidi, int transpor = 0);
+// Ajuste de afinação em semitons, limitado a [-limiteSemitons, limiteSemitons] (12 por padrão, o teto do pedalboard; a F-CHOPS-LIMITE usa menos).
+double ajusteDeAfinacao(const Silaba &silaba, int alvoMidi, int transpor = 0, double limiteSemitons = 12.0);
 
 // Duração máxima de um chop na grade: min(proxima - a, colcheia), igual a render._programar_chops.
 std::int64_t duracaoMaximaDoChop(const Grade &grade, int compasso, int passo, std::int64_t proxima);
@@ -73,8 +73,8 @@ public:
     int alvo(int base, int grau) const;
 
     // Recorta, aplica passa-alta de 4ª ordem, afina com Rubber Band preservando formantes e aplica envelope.
-    // Saída: estéreo (2 canais) com exatamente `max(0, duracao)` amostras, com cache.
-    Audio tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor = 0);
+    // Saída: estéreo (2 canais) com exatamente `max(0, duracao)` amostras, com cache. `limiteSemitons` limita a transposição (F-CHOPS-LIMITE).
+    Audio tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor = 0, double limiteSemitons = 12.0);
 
 private:
     struct ChaveCache {

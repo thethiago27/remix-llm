@@ -40,7 +40,9 @@ private:
     void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
     void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco);
     void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus);
-    void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
+    // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos.
+    void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons = 12.0, bool todasAsCandidatas = false);
 
     // Com `semSubNoMolhado`, também devolve nele os sintes sem o sub do eco e do reverb (F-FX-SEM-SUB, tarefa 34.10).
     Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,

@@ -202,6 +202,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-CHOPS-LIMITE-SEMITONS",
+      "tipo": "motor",
+      "valor": 7.0,
+      "unidade": "semitons (o teto da transposição de cada chop; o render sem a flag usa 12)",
+      "status": "a validar",
+      "origem": "F-CHOPS-LIMITE (tarefa 36.5): chops afinados até ±12 semitons a partir de uma nota medida com erro soam artificiais (design, sintoma 4/2); 7 é uma quinta, e com a preferência pelas sílabas mais próximas a transposição cai mais ainda. O design não dá número, e o A/B da 36.6 decide (render/flags/chops_limite.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

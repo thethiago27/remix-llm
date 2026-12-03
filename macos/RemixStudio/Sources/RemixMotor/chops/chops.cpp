@@ -130,8 +130,8 @@ const Silaba &escolherSilabaPorZona(const std::vector<Silaba> &silabas, int alvo
     return silabas[melhor];
 }
 
-double ajusteDeAfinacao(const Silaba &silaba, int alvoMidi, int transpor) {
-    return std::clamp(static_cast<double>(alvoMidi + transpor) - silaba.midi, -12.0, 12.0);
+double ajusteDeAfinacao(const Silaba &silaba, int alvoMidi, int transpor, double limiteSemitons) {
+    return std::clamp(static_cast<double>(alvoMidi + transpor) - silaba.midi, -limiteSemitons, limiteSemitons);
 }
 
 std::int64_t duracaoMaximaDoChop(const Grade &grade, int compasso, int passo, std::int64_t proxima) {
@@ -183,10 +183,10 @@ int BancoDeSilabas::alvo(int base, int grau) const {
     return base + escala[static_cast<std::size_t>(r)] + 12 * q;
 }
 
-Audio BancoDeSilabas::tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor) {
+Audio BancoDeSilabas::tocar(const Silaba &silaba, int alvoMidi, std::int64_t duracao, int transpor, double limiteSemitons) {
     if (duracao <= 0) return Audio(2, 0, sr_);
 
-    const double ajuste = ajusteDeAfinacao(silaba, alvoMidi, transpor);
+    const double ajuste = ajusteDeAfinacao(silaba, alvoMidi, transpor, limiteSemitons);
     const ChaveCache chave{
         silaba.inicio,
         silaba.fim,

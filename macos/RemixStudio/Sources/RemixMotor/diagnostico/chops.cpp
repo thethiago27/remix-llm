@@ -130,6 +130,28 @@ void registrar_chops(Registro &r) {
         c.audio_saida = std::make_unique<Audio>(std::move(out));
     };
 
+    // F-CHOPS-LIMITE (tarefa 36.5): a transposição de cada chop com a escolha por zona de tecla e o teto da flag. Para uma lista de alvos,
+    // escolhe a sílaba mais próxima (por midi) e limita o ajuste. {"silabas": [midi...], "alvos": [midi...], "transpor"?, "limite"?}
+    // -> {"escolhidas": [midi...], "ajustes": [semitons...]}
+    r["chops_limite"] = [](Contexto &c) {
+        std::vector<Silaba> silabas;
+        for (const auto &m : c.parametros.at("silabas")) {
+            Silaba s;
+            s.midi = m.get<double>();
+            silabas.push_back(s);
+        }
+        const int transpor = c.parametros.value("transpor", 0);
+        const double limite = c.parametros.value("limite", 12.0);
+        json escolhidas = json::array(), ajustes = json::array();
+        for (const auto &alvoJson : c.parametros.at("alvos")) {
+            const int alvo = alvoJson.get<int>();
+            const Silaba &s = escolherSilabaPorZona(silabas, alvo, transpor);
+            escolhidas.push_back(s.midi);
+            ajustes.push_back(ajusteDeAfinacao(s, alvo, transpor, limite));
+        }
+        c.saida = {{"escolhidas", escolhidas}, {"ajustes", ajustes}};
+    };
+
     r["chops_escolher_zona"] = [](Contexto &c) {
         std::vector<Silaba> lista;
         for (const auto &sj : c.parametros.at("silabas")) lista.push_back(silabaDeJSON(sj));

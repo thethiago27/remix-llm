@@ -13,6 +13,7 @@
 #include "metricas/v2/render.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/chops_limite.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/swing_vocal.hpp"
@@ -486,10 +487,13 @@ ResultadoDoRender Renderizador::executar() {
         const bool brequeComCauda = opcoes_.flags.ligada(flags::F_BREQUE_COM_CAUDA);
         // F-SWING-VOCAL (tarefa 36.7): a voz ganha o mesmo atraso das semicolcheias ímpares da grade; só o bus vocal muda
         const bool swingVocal = opcoes_.flags.ligada(flags::F_SWING_VOCAL);
+        // F-CHOPS-LIMITE (tarefa 36.5): os chops com a transposição limitada são uma segunda programação do bus; os chops entram na música que
+        // dá os ganhos do fx e da voz, então a versão sem a flag fica para esses ganhos e a com a flag vai à saída e ao master
+        const bool chopsLimite = opcoes_.flags.ligada(flags::F_CHOPS_LIMITE);
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
-        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0));
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsLimite;
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -503,6 +507,8 @@ ResultadoDoRender Renderizador::executar() {
         etapa_ = "reservar os buses do render";
         Audio vocal = estereoZerado(n), bateria = estereoZerado(n), bateriaOriginal = estereoZerado(n), baixo = estereoZerado(n),
               baixo808 = estereoZerado(n), harmonia = estereoZerado(n), chops = estereoZerado(n), fx = estereoZerado(n);
+        Audio chopsComFlags;  // F-CHOPS-LIMITE (34.5): os chops com a transposição limitada, a versão que vai à saída e ao master
+        if (chopsLimite) chopsComFlags = estereoZerado(n);
         std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
         std::vector<std::int64_t> kicks;
         std::vector<std::vector<std::int64_t>> kicksPorSecao;  // os mesmos kicks, por seção, para a F-GRAVE-DUCK (tarefa 34.1)
@@ -523,7 +529,10 @@ ResultadoDoRender Renderizador::executar() {
             if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
             kicksPorSecao.push_back(programarBateria(secao, inicio, bateria));
             kicks.insert(kicks.end(), kicksPorSecao.back().begin(), kicksPorSecao.back().end());
-            if (secao.chops) programarChops(secao, inicio, chops);
+            if (secao.chops) {
+                programarChops(secao, inicio, chops);
+                if (chopsLimite) programarChops(secao, inicio, chopsComFlags, calibraveis::CHOPS_LIMITE_SEMITONS, true);
+            }
             for (const auto &camada : secao.sintes) {
                 auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == camada.instrumento; });
                 if (it == camadas.end()) it = camadas.emplace(camadas.end(), camada.instrumento, estereoZerado(n));
@@ -624,15 +633,26 @@ ResultadoDoRender Renderizador::executar() {
             somarNasMusicas(tratada, nullptr);
             instrumentais.emplace_back("harmonia", std::move(tratada));
         }
-        // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do eco e do reverb, com o ganho da versão sem a flag
+        // F-FX-SEM-SUB (tarefa 34.10): os chops e os sintes sem o sub do eco e do reverb, com o ganho da versão sem a flag.
+        // F-CHOPS-LIMITE (tarefa 36.5): a versão com a flag sai dos chops com a transposição limitada; o ganho e a música dos ganhos vêm da
+        // versão sem a flag, e o fx-sem-sub, quando junto, tira o sub da versão com a flag.
         Audio semSub;
         if (temSom(chops)) {
-            Audio tratados = tratarChops(chops, grade_, SR_MIX, fxSemSub ? &semSub : nullptr);
+            const bool subDoNf = fxSemSub && !chopsLimite;  // sem o chops-limite, o sub sai da própria versão sem a flag
+            Audio tratados = tratarChops(chops, grade_, SR_MIX, subDoNf ? &semSub : nullptr);
             chops = Audio();
             const auto ganho = static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS));
             multiplicarPorEscalar(tratados, ganho);
-            if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
-            somarNasMusicas(tratados, fxSemSub ? &semSub : nullptr);
+            if (subDoNf) multiplicarPorEscalar(semSub, ganho);
+            Audio comFlags;
+            if (chopsLimite) {
+                comFlags = tratarChops(chopsComFlags, grade_, SR_MIX, fxSemSub ? &semSub : nullptr);
+                chopsComFlags = Audio();
+                multiplicarPorEscalar(comFlags, ganho);
+                if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
+            }
+            Audio *reposicao = chopsLimite ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
+            somarNasMusicas(tratados, reposicao);
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (!camadas.empty()) {
