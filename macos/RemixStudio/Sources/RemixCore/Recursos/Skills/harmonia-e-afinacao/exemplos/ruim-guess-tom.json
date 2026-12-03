@@ -1,0 +1,11 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Guess\", plano de 27/11 (job 5be1a1ff214444f2, F102); o tom e o drop_final, sem mudança",
+  "problemas": [
+    "o plano troca o tom para Dó menor, mas a análise empata Dó maior (0,607) e Dó menor (0,601): margem de 0,006 (L-TOM-SEM-MARGEM)",
+    "os chops usam o grau 7, que muda de nota entre os dois modos (Si em Dó maior, Si bemol em Dó menor): com o tom empatado, é a nota mais arriscada"
+  ],
+  "tom": {"tonica": "Dó", "modo": "menor"},
+  "secao": {"nome": "drop_final", "compassos": 12, "fonte": "S4", "vocal": "normal",
+            "chops": {"padrao": "..........x..x............x.xx..", "graus": [5, 7, 8, 7, 5], "fonte": "S4", "volume": 0.8}}
+}

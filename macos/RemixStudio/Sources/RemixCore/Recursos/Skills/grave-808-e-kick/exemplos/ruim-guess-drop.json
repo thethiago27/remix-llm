@@ -1,0 +1,11 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Guess\", plano de 27/11 (job 5be1a1ff214444f2, F102); o drop_1 sem mudança, só kick e baixo",
+  "problemas": [
+    "baixo.padrao é igual ao kick (L-KICK-808), sem grave.dono",
+    "o 808 segue o baixo original a 1,45 sobre compassos em que a nota do baixo da análise é pouco confiável (L-808-CONFIANCA)"
+  ],
+  "secao": {"nome": "drop_1", "compassos": 12, "fonte": "S4", "vocal": "normal",
+            "kick": "x..x..x...x..x..x..x..x...x.xx..",
+            "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.xx..", "timbre": "808", "seguir_original": true, "volume": 1.45}}
+}

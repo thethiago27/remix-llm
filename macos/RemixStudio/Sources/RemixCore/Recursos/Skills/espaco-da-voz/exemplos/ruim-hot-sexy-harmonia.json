@@ -1,0 +1,20 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Hot & Sexy\", plano de 27/11 (job e1358f4eed6c4985, F102); só os campos de voz e cama, sem mudança",
+  "problemas": [
+    "harmonia_original em 7 de 9 seções, inclusive build_1, break e os dois breques (L-HARMONIA-EM-TUDO)",
+    "no break, um pluck de acordes toca por cima da harmonia original e da voz"
+  ],
+  "secoes": [
+    {"nome": "intro", "compassos": 8, "fonte": "", "vocal": "nenhum", "harmonia_original": false},
+    {"nome": "build_1", "compassos": 8, "fonte": "S1", "vocal": "stutter", "harmonia_original": true},
+    {"nome": "drop_1", "compassos": 16, "fonte": "S2", "vocal": "normal", "harmonia_original": true},
+    {"nome": "break", "compassos": 8, "fonte": "S3", "vocal": "normal", "harmonia_original": true,
+     "sintes": [{"instrumento": "pluck", "papel": "acordes", "padrao": "x.....x.........", "oitava": 0, "voicing": "5", "seguir_original": true, "volume": 0.45}]},
+    {"nome": "breque_1", "compassos": 4, "fonte": "S5", "vocal": "stutter", "harmonia_original": true},
+    {"nome": "drop_2", "compassos": 16, "fonte": "S4", "vocal": "normal", "harmonia_original": true},
+    {"nome": "breque_2", "compassos": 4, "fonte": "S5", "vocal": "loop", "loop_compassos": 2, "harmonia_original": true},
+    {"nome": "drop_3", "compassos": 12, "fonte": "S6", "vocal": "normal", "harmonia_original": true},
+    {"nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum", "harmonia_original": false}
+  ]
+}

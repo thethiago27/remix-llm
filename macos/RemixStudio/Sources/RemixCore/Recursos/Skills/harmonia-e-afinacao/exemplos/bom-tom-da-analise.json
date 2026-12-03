@@ -1,0 +1,11 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Guess\", plano de 27/11 (F102)",
+  "o_que_mudou": [
+    "sem o campo tom: com a margem do tom abaixo de L-TOM-MARGEM, o plano não troca o modo",
+    "os chops ficam nos graus 1, 5 e 8, que valem nos dois modos; os acordes usam voicing 5, sem a terça"
+  ],
+  "secao": {"nome": "drop_final", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "chops": {"padrao": "..........x..x............x.xx..", "graus": [5, 1, 8, 1, 5], "fonte": "S4", "volume": 0.8},
+            "sintes": [{"instrumento": "supersaw", "papel": "acordes", "padrao": "x.....x...x.....x.....x...x..x..", "voicing": "5", "seguir_original": true, "oitava": 0, "volume": 0.55}]}
+}

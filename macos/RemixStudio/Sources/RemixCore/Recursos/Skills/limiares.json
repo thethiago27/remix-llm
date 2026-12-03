@@ -786,6 +786,24 @@
       "status": "a validar",
       "origem": "skill forma-e-fraseado (tarefa 38.4) e o lint L-FONTE-REPETIDA da Q4: em \"Guess\" de 27/11, a fonte S4 aparece em 4 seções (F102); três drops com o refrão é o teto do ponto de partida, sem fonte que dê o número",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-808-VOL",
+      "tipo": "skill",
+      "valor": 1.2,
+      "unidade": "baixo.volume do 808 sobre compassos com a confiança do baixo abaixo de L-BAIXO-CONFIANCA-MIN, no máximo",
+      "status": "a validar",
+      "origem": "skill grave-808-e-kick (tarefa 38.5) e o lint L-808-CONFIANCA da Q4: nos planos de 27/11, o 808 segue o baixo original a 1,45 e 1,5 (\"Guess\") e 1,1 a 1,3 (\"Hot & Sexy\") e a nota bate com o pYIN em 45% e 48% dos compassos dos drops (F101, F102); o teto fica abaixo dos de \"Guess\", sem fonte que dê o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-HARM-FRAC",
+      "tipo": "skill",
+      "valor": 0.5,
+      "unidade": "fração das seções com harmonia_original, no máximo, quando ela também está em build e break",
+      "status": "a validar",
+      "origem": "skill espaco-da-voz (tarefa 38.5) e o lint L-HARMONIA-EM-TUDO da Q4: nos planos de 27/11, harmonia_original aparece em 8 de 10 e 7 de 9 seções, inclusive builds e break (F101); metade é o ponto de partida, sem fonte que dê o número",
+      "data": "2026-12-03"
     }
   ]
 }

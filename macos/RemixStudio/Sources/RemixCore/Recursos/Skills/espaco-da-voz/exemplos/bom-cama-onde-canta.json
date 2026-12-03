@@ -1,0 +1,21 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Hot & Sexy\", plano de 27/11 (F102)",
+  "o_que_mudou": [
+    "a cama da harmonia original fica só nos três drops, onde a voz canta sobre a base cheia",
+    "no break, a cama é a harmonia original sem sinte por cima; nos builds e breques, nenhuma",
+    "4 das 9 seções têm harmonia_original",
+    "o drop_3 passa a 16 compassos para fechar a frase (ver forma-e-fraseado)"
+  ],
+  "secoes": [
+    {"nome": "intro", "compassos": 8, "fonte": "", "vocal": "nenhum", "harmonia_original": false},
+    {"nome": "build_1", "compassos": 8, "fonte": "S1", "vocal": "stutter", "harmonia_original": false},
+    {"nome": "drop_1", "compassos": 16, "fonte": "S2", "vocal": "normal", "harmonia_original": true},
+    {"nome": "break", "compassos": 8, "fonte": "S3", "vocal": "normal", "harmonia_original": true},
+    {"nome": "breque_1", "compassos": 4, "fonte": "S5", "vocal": "stutter", "harmonia_original": false},
+    {"nome": "drop_2", "compassos": 16, "fonte": "S4", "vocal": "normal", "harmonia_original": true},
+    {"nome": "breque_2", "compassos": 4, "fonte": "S5", "vocal": "loop", "loop_compassos": 2, "harmonia_original": false},
+    {"nome": "drop_3", "compassos": 16, "fonte": "S6", "vocal": "normal", "harmonia_original": true},
+    {"nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum", "harmonia_original": false}
+  ]
+}
