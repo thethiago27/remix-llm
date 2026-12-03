@@ -1,0 +1,187 @@
+{
+  "versao_bundle": "0.1.0",
+  "skills": [
+    {
+      "nome": "efeitos-e-transicoes",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "2fe5493db7562b97a1a5e09c8c875507d186a6cac992f28bfb9b9e31c6500321",
+        "exemplos/bom-corte-seco.json": "3d2f2a38b9f11107f74957a0e5a845fd7d7c7a16a2e60eed1ac76d7d3dd4932b",
+        "exemplos/ruim-drop-cheio-de-fx.json": "9e1813949365876799317306f13a2a951d5a8f483652cca7027e332ffbd2bb19"
+      },
+      "tokens_estimados": {
+        "corpo": 612,
+        "exemplos/bom-corte-seco.json": 126,
+        "exemplos/ruim-drop-cheio-de-fx.json": 138
+      }
+    },
+    {
+      "nome": "espaco-da-voz",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "749fe475fa32c77548c8dc1f9843df1085c20dc5f65f664a963a919b71b8b4ce",
+        "exemplos/bom-cama-onde-canta.json": "598f38d83235bafaf3ee886a6e40f59ebed2a961256eb7c5f74036226d37a2a2",
+        "exemplos/ruim-hot-sexy-harmonia.json": "b51739930c844c2c31136fdada81af4863029b45d0a55f4462844b9be61f6bd8",
+        "references/evidencias.md": "714295bc6e715e05af0cd5c5ad22d16ebefd8722dd41c61bb4c1e9096bce080f"
+      },
+      "tokens_estimados": {
+        "corpo": 632,
+        "exemplos/bom-cama-onde-canta.json": 347,
+        "exemplos/ruim-hot-sexy-harmonia.json": 365,
+        "references/evidencias.md": 293
+      }
+    },
+    {
+      "nome": "fluxo-do-produtor",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "fe737028d2ddab9ab817bf14058b2a6df765dab7bb74fe06c175705fb382d4ae",
+        "exemplos/sessao-enxuta.json": "bfe26a2d0a96d41f3436108547c7cf8e87f0a3c57c628a366301a3fcd9a470d4"
+      },
+      "tokens_estimados": {
+        "corpo": 534,
+        "exemplos/sessao-enxuta.json": 282
+      }
+    },
+    {
+      "nome": "forma-e-fraseado",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "89d3e2a04cc3e938f7bc700551be2a03b84e326ee9386f40d992b6096bf94063",
+        "exemplos/bom-frases-de-8.json": "fa9064977d106b635002370e0e7a1f3004d92e7725277b7e8af5cb0e40a1704f",
+        "exemplos/ruim-guess-frases.json": "74a6082b4a3e6f4f123ed546a0c5a5f4df06f557eacc14b24bfcb577f79144a6",
+        "references/evidencias.md": "e0c6b4873ec4643ab73da84550136612f16545ac74f88439202b24bc32115173"
+      },
+      "tokens_estimados": {
+        "corpo": 739,
+        "exemplos/bom-frases-de-8.json": 296,
+        "exemplos/ruim-guess-frases.json": 309,
+        "references/evidencias.md": 370
+      }
+    },
+    {
+      "nome": "funk-de-baile",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "48068b28cd86d3610da4f1b8564bdaec91fea5dec95bcdea526ad997fcdde6bb",
+        "exemplos/bom-funk-130.json": "502e857c95b1697dd2daa451401087a3bf2c8c75cccc6d9ea55221069a450730",
+        "exemplos/ruim-funk-120.json": "3c6644fbc8a2f2575147fd06f57a7ad7e8e2bde50c5e76c1552f5e684773b663",
+        "references/evidencias.md": "9b58f15d895cdf0a5dfc42bf3ede50bb7f4b3f6550a2ffe35b36ff0a4b244eac"
+      },
+      "tokens_estimados": {
+        "corpo": 697,
+        "exemplos/bom-funk-130.json": 215,
+        "exemplos/ruim-funk-120.json": 206,
+        "references/evidencias.md": 435
+      }
+    },
+    {
+      "nome": "grave-808-e-kick",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "a08660fcc1daaf43e77f4ef7df52b041a71641df7e782be68e934c2de6d0c75f",
+        "exemplos/bom-dono-do-grave.json": "fda8f98a8ddacdce784d0a4a91bf26292154ff490fecbb8635ecaba959c33ac3",
+        "exemplos/ruim-guess-drop.json": "86462868c4e2ac95f231731d23d72bbd82159d7280b30f99d0f53f2a35931b96"
+      },
+      "tokens_estimados": {
+        "corpo": 699,
+        "exemplos/bom-dono-do-grave.json": 166,
+        "exemplos/ruim-guess-drop.json": 153
+      }
+    },
+    {
+      "nome": "harmonia-e-afinacao",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "ceec76587360277d5acead1925649d7cabc11232dc808365151ae0dd96915c1a",
+        "exemplos/bom-tom-da-analise.json": "51cd3a94393d10c528c68fe1b7ea4a318135c4b1a6b80d5c2060ceb0bb7fc816",
+        "exemplos/ruim-guess-tom.json": "218363c33313847e5ac17701044f1f3679fda72f811b8d887718f2dce0ce3a9b"
+      },
+      "tokens_estimados": {
+        "corpo": 644,
+        "exemplos/bom-tom-da-analise.json": 179,
+        "exemplos/ruim-guess-tom.json": 173
+      }
+    },
+    {
+      "nome": "house-e-vertentes",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "8d766a13a750b0bec588def5a5457a6fe24b35cd78c65d1aea8846c292a63596",
+        "exemplos/bom-garage.json": "8d1a9647237f3ac811b1d4112afaf1c90b781d29610dc44cfeff8c3442df6bc6",
+        "exemplos/bom-piano-house.json": "1b3f99f02037d98df9366ef18019f526e0dc56f05dc15f577b35b68e924bec87",
+        "exemplos/ruim-garage-reto.json": "3e57b4d04f4743f4cb5c1dfd1f3d3d75616aa4b53233fe1375f9e2ac9b37eb9d",
+        "references/evidencias.md": "b8863a4128ff743d3050914e3f4581a43b5f3626e2f6d95a7e5da8448d543d9e"
+      },
+      "tokens_estimados": {
+        "corpo": 806,
+        "exemplos/bom-garage.json": 162,
+        "exemplos/bom-piano-house.json": 265,
+        "exemplos/ruim-garage-reto.json": 117,
+        "references/evidencias.md": 431
+      }
+    },
+    {
+      "nome": "loudness-e-dinamica",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "29af40d74a80631f6cbf1aefebc592410f569703849ed36a1306d65db9d4147c",
+        "exemplos/leitura-da-previa.json": "66b3614f24b4fece366c81b803c7427ab17efc2df43427f85bf82e415119d3cc",
+        "exemplos/ruim-build-mais-alto.json": "80fe134d8e9d47622da17ccb2ef789bb7d71afc57a8132698653cd138e18fb97",
+        "references/evidencias.md": "81a8d82eaf041af35fcf261bcb38fe21e5a89f1266a580f96715e54fbb1e87f5"
+      },
+      "tokens_estimados": {
+        "corpo": 639,
+        "exemplos/leitura-da-previa.json": 239,
+        "exemplos/ruim-build-mais-alto.json": 261,
+        "references/evidencias.md": 377
+      }
+    },
+    {
+      "nome": "tempo-e-groove",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "d96b45d896150f6cf19340273753825159d307df393c3e3d2afadea2e665113e",
+        "exemplos/bom-swing-leve.json": "f524229d9e64ce9619efc24e6b12537a1821c64a2d4d037489fe3d0f29325deb",
+        "exemplos/ruim-swing-voz-reta.json": "4178edad33a29a5065bb53efa0e181b32eea32e7e4c5b190027f333ce0e97257",
+        "references/evidencias.md": "a38bb9a9f945232e59a18e1bc1eee733e838fdc32f620b2f0df4fa023ef88de0"
+      },
+      "tokens_estimados": {
+        "corpo": 667,
+        "exemplos/bom-swing-leve.json": 157,
+        "exemplos/ruim-swing-voz-reta.json": 171,
+        "references/evidencias.md": 351
+      }
+    },
+    {
+      "nome": "tensao-e-drop",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "d9a5fca62de79e4a6b8ea14df40260e4d7d7887edb81d6f72d845c98cd727e8c",
+        "exemplos/bom-builds-alternados.json": "3af1241ea8612250d23ca6e423a7ddccf853c0226b1f4d24b6db2bd5b58dbc65",
+        "exemplos/ruim-guess-builds.json": "c51f94d665863d75caf373cbab3e697d475714b4f233bad521d8e18b39b9d1d3",
+        "references/evidencias.md": "49adf5dfc736c27a4da8481a461c058142f8b7ec412eed9f6c67bc27b81e1985"
+      },
+      "tokens_estimados": {
+        "corpo": 793,
+        "exemplos/bom-builds-alternados.json": 273,
+        "exemplos/ruim-guess-builds.json": 384,
+        "references/evidencias.md": 448
+      }
+    },
+    {
+      "nome": "voz-esticada-e-artefatos",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "ff15001ff4163de7b82507a17ebabd069a4d450c394bd11f243a18647205c517",
+        "exemplos/bom-bpm-perto-da-original.json": "30002914e2d97d684cdf8b39e29594c3dfcbfac35ea0e4d1278ff01c337d927a",
+        "exemplos/ruim-esticar-demais.json": "4775c6657117b4023c8c3e7bf485414d144bcad371db50514f76a88195e8384b"
+      },
+      "tokens_estimados": {
+        "corpo": 573,
+        "exemplos/bom-bpm-perto-da-original.json": 125,
+        "exemplos/ruim-esticar-demais.json": 127
+      }
+    }
+  ]
+}
