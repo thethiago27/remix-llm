@@ -1,0 +1,20 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Guess\", plano de 27/11 (job 5be1a1ff214444f2, F102); os três builds, sem mudança",
+  "problemas": [
+    "build_1 e build_2 têm 4 e 5 efeitos de tensão (L-EMPILHAMENTO; o limite é L-FX-POR-BUILD)",
+    "os três repetem filtro_fechando, riser, sirene e pausa_antes_do_drop (L-BUILDS-IGUAIS)",
+    "o kick do build_1 acaba em semicolcheias (xxxxxxxx) junto com pausa_antes_do_drop (L-ROLO-E-BREQUE)"
+  ],
+  "secoes": [
+    {"nome": "build_1", "compassos": 4, "fonte": "S4", "vocal": "stutter", "bateria_original": false, "harmonia_original": true,
+     "kick": "x...x...x...x...x.x.x.x.xxxxxxxx", "clap": "....x.......x.......x...x.x.xxxx", "hat": "",
+     "perc": "..x..x.x..x..xx...x..x.xx.x.xxxx", "fx": ["filtro_fechando", "riser", "sirene", "pausa_antes_do_drop"]},
+    {"nome": "build_2", "compassos": 4, "fonte": "S5", "vocal": "normal", "bateria_original": false, "harmonia_original": true,
+     "kick": "x..x..x...x..x..x.x.x.x.xxxxxxxx", "clap": "....x.......x.......x...x.x.xxxx", "hat": "",
+     "perc": "..x..x.x..x..xx...x..x.xx.x.xxxx", "fx": ["rolo_de_caixa", "filtro_fechando", "riser", "sirene", "pausa_antes_do_drop"]},
+    {"nome": "breque_final", "compassos": 4, "fonte": "S4", "vocal": "loop", "loop_compassos": 2, "bateria_original": false, "harmonia_original": true,
+     "kick": "x..x..x.........x..x..x.x.x.x.x.", "clap": "....x...............x...x.x.xxxx", "hat": "",
+     "perc": "..x..x.x..........x..x.xx.x.xxxx", "fx": ["sirene", "riser", "pausa_antes_do_drop"]}
+  ]
+}

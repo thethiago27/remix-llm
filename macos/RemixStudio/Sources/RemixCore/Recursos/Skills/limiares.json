@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "criado_em": "2026-11-30",
-  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5: até lá, o verificador só avisa com eles e nunca reprova o render (B1 da revisão do fecho da R5); os do tipo 'portao_duro' são os do verificador que reprovam sempre (tarefa 33.6).",
+  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5: até lá, o verificador só avisa com eles e nunca reprova o render (B1 da revisão do fecho da R5); os do tipo 'portao_duro' são os do verificador que reprovam sempre (tarefa 33.6). Os do tipo 'skill' são os números que as skills de produção citam (tarefas 38.4 a 38.8) e que o lint da Q4 vai usar; todos 'a validar'.",
   "limiares": [
     {
       "id": "L-VOZ-PAUSA-DB",
@@ -750,6 +750,42 @@
       "status": "definição da Q2",
       "origem": "tarefa 33.6 (portão duro da seção que pede voz e sai sem voz, Componente 12): o gate absoluto de -70 LKFS do BS.1770, o mesmo do LUFS das métricas v2; abaixo dele, a medição devolve nulo",
       "data": "2026-12-01"
+    },
+    {
+      "id": "L-FRASE-COMPASSOS",
+      "tipo": "skill",
+      "valor": 8,
+      "unidade": "compassos (as seções que não são breque ficam em múltiplos dele)",
+      "status": "a validar",
+      "origem": "skill forma-e-fraseado (tarefa 38.4) e o lint L-FRASE-8 da Q4: na música de pista, as seções e as transições se agrupam em 8, 16 e 32 compassos (F10, Figura 6; F14, Figura 10; F15, p. 2), em faixas e mixes de DJ, não em remixes; nos planos de 27/11, 5 de 10 e 3 de 9 seções ficaram fora de múltiplos de 8 (F101). O A/B decide",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-DROP-MIN",
+      "tipo": "skill",
+      "valor": 8,
+      "unidade": "compassos de drop, no mínimo (e nunca menos que o build anterior)",
+      "status": "a validar",
+      "origem": "skill forma-e-fraseado (tarefa 38.4) e o lint L-DROP-CURTO da Q4: a tensão do build ainda sobe nos primeiros 2 a 3 s do drop (F38, p. 18), mas o estudo só tinha drops de 6 s; o mínimo de uma frase de 8 compassos é inferência do material, não resultado. Nos planos de 27/11, os drops têm de 12 a 16 compassos (F102)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-FX-POR-BUILD",
+      "tipo": "skill",
+      "valor": 2,
+      "unidade": "efeitos de tensão por build ou breque (filtro_fechando, riser, sirene, rolo_de_caixa, pausa_antes_do_drop)",
+      "status": "a validar",
+      "origem": "skill tensao-e-drop (tarefa 38.4) e o lint L-EMPILHAMENTO da Q4 (Modelo 11): nos planos de 27/11, builds e breques empilham 3 a 5 efeitos de tensão (F101, F102); um recurso dominante mais o respiro é o ponto de partida, sem fonte que dê o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-FONTE-MAX",
+      "tipo": "skill",
+      "valor": 3,
+      "unidade": "seções do remix com a mesma fonte vocal, no máximo",
+      "status": "a validar",
+      "origem": "skill forma-e-fraseado (tarefa 38.4) e o lint L-FONTE-REPETIDA da Q4: em \"Guess\" de 27/11, a fonte S4 aparece em 4 seções (F102); três drops com o refrão é o teto do ponto de partida, sem fonte que dê o número",
+      "data": "2026-12-03"
     }
   ]
 }

@@ -1,0 +1,21 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Guess\", plano de 27/11 (F102); só os campos de forma",
+  "o_que_mudou": [
+    "builds de 8 e drops de 16: toda seção que não é breque fecha frase de 8",
+    "o breque_final segue com 4 compassos, e o drop_final começa na cabeça da frase",
+    "S4 (o refrão) fica nos dois drops principais; o build_1 usa o verso S3 e o drop_2 usa S7"
+  ],
+  "secoes": [
+    {"nome": "intro", "compassos": 8, "fonte": "", "vocal": "nenhum"},
+    {"nome": "verso", "compassos": 8, "fonte": "S3", "vocal": "normal"},
+    {"nome": "build_1", "compassos": 8, "fonte": "S3", "vocal": "stutter"},
+    {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal"},
+    {"nome": "break", "compassos": 8, "fonte": "S2", "vocal": "normal"},
+    {"nome": "build_2", "compassos": 8, "fonte": "S5", "vocal": "normal"},
+    {"nome": "drop_2", "compassos": 16, "fonte": "S7", "vocal": "normal"},
+    {"nome": "breque_final", "compassos": 4, "fonte": "S5", "vocal": "loop", "loop_compassos": 2},
+    {"nome": "drop_final", "compassos": 16, "fonte": "S4", "vocal": "normal"},
+    {"nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum"}
+  ]
+}

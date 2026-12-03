@@ -1,0 +1,21 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Guess\", plano de 27/11 (job 5be1a1ff214444f2, F102); só os campos de forma, sem mudança",
+  "problemas": [
+    "build_1, drop_1, build_2 e drop_final ficam fora de múltiplos de 8 (L-FRASE-8); breque_final é breque e pode ter 4",
+    "drop_1 e drop_final têm 12 compassos: a frase de 8 fica pela metade no fim deles",
+    "a fonte S4 aparece em build_1, drop_1, breque_final e drop_final (L-FONTE-REPETIDA)"
+  ],
+  "secoes": [
+    {"nome": "intro", "compassos": 8, "fonte": "", "vocal": "nenhum"},
+    {"nome": "verso", "compassos": 8, "fonte": "S3", "vocal": "normal"},
+    {"nome": "build_1", "compassos": 4, "fonte": "S4", "vocal": "stutter"},
+    {"nome": "drop_1", "compassos": 12, "fonte": "S4", "vocal": "normal"},
+    {"nome": "break", "compassos": 8, "fonte": "S2", "vocal": "normal"},
+    {"nome": "build_2", "compassos": 4, "fonte": "S5", "vocal": "normal"},
+    {"nome": "drop_2", "compassos": 16, "fonte": "S7", "vocal": "normal"},
+    {"nome": "breque_final", "compassos": 4, "fonte": "S4", "vocal": "loop", "loop_compassos": 2},
+    {"nome": "drop_final", "compassos": 12, "fonte": "S4", "vocal": "normal"},
+    {"nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum"}
+  ]
+}

@@ -3,7 +3,8 @@ import Foundation
 // Tarefa 30.6, D28 e Requisito 45: todo número calibrável do motor, do lint e do verificador mora em `Recursos/Skills/limiares.json`, com origem e data.
 // Os do tipo "motor" são os que o C++ usa hoje (`comum/calibraveis.hpp`); um teste liga cada um ao valor que o motor devolve em `limiares_do_motor`.
 // Os do tipo "portao_suave" saem da distribuição medida nos renders v1 da linha de base e valem como "a validar" até a escuta da 31.5; os do tipo
-// "portao_duro" são os do verificador que reprovam sempre (tarefa 33.6).
+// "portao_duro" são os do verificador que reprovam sempre (tarefa 33.6). Os do tipo "skill" são os números que as skills de produção citam
+// (tarefas 38.4 a 38.8) e que o lint da Q4 vai usar; nenhum código os lê ainda, e todos estão "a validar".
 
 public enum ErroDosLimiares: Error, Equatable, Sendable, LocalizedError {
     case ausente
@@ -18,7 +19,7 @@ public enum ErroDosLimiares: Error, Equatable, Sendable, LocalizedError {
 }
 
 public struct Limiares: Sendable, Equatable {
-    public enum Tipo: String, Sendable, Equatable { case motor, portaoSuave = "portao_suave", portaoDuro = "portao_duro" }
+    public enum Tipo: String, Sendable, Equatable { case motor, portaoSuave = "portao_suave", portaoDuro = "portao_duro", skill }
 
     public struct Entrada: Sendable, Equatable {
         public let id: String

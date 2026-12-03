@@ -33,6 +33,20 @@ struct LimiaresTests {
         #expect(throws: ErroDosLimiares.self) { try abrir(#"{"limiares":[]}"#) }
     }
 
+    @Test("o leitor aceita o tipo skill (tarefa 38.4), e os limiares de skill do bundle estão 'a validar', com a origem citando a skill que os usa")
+    func limiaresDeSkill() throws {
+        let um = try Limiares(json: LeitorJSON.ler(#"{"versao":1,"limiares":[{"id":"L-A","tipo":"skill","valor":8,"unidade":"compassos","status":"a validar","origem":"skill x","data":"2026-12-03"}]}"#))
+        #expect(um.entradas.map(\.tipo.rawValue) == ["skill"])
+        let limiares = try Limiares.doBundle()
+        let deSkill = limiares.entradas.filter { $0.tipo.rawValue == "skill" }
+        #expect(!deSkill.isEmpty)
+        for e in deSkill {
+            #expect(e.status == "a validar", "\(e.id): \(e.status)")
+            #expect(e.origem.contains("skill "), "\(e.id): a origem não diz a skill")
+        }
+        #expect(try limiares.valor("L-FRASE-COMPASSOS") == 8)
+    }
+
     @Test("os números calibráveis que o motor usa são os do limiares.json: o rm_diagnostico devolve cada valor e os ids batem nos dois sentidos")
     func motorUsaOsValoresDoJSON() async throws {
         let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)

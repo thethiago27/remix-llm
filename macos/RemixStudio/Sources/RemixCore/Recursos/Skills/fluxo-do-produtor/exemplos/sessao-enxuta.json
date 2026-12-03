@@ -1,0 +1,13 @@
+{
+  "tipo": "bom",
+  "comentario": "Sessão que lê a análise, passa o lint antes da prévia, pede uma prévia só do trecho que decide e para quando o plano registrado passa no verificador.",
+  "chamadas": [
+    {"ferramenta": "inspecionar_analise", "argumento": {"aspecto": "secoes"}, "por_que": "achar as fontes com voz alta e mais energia"},
+    {"ferramenta": "inspecionar_analise", "argumento": {"aspecto": "confianca"}, "por_que": "ver onde o baixo e a grade não são confiáveis"},
+    {"ferramenta": "carregar_skill", "argumento": {"nome": "tensao-e-drop"}, "por_que": "o pedido fala em drop forte"},
+    {"ferramenta": "lint_musical", "argumento": {"plano": "<esboço>"}, "por_que": "achar empilhamento e frases fora de 8 antes de gastar prévia"},
+    {"ferramenta": "previa_secoes", "argumento": {"secoes": ["build_1", "drop_1"]}, "por_que": "o trecho que decide se o drop bate"},
+    {"ferramenta": "registrar_plano", "argumento": {"plano": "<plano corrigido>"}, "por_que": "só ele muda o plano"},
+    {"ferramenta": "verificar_plano", "argumento": {}, "por_que": "conferir o render inteiro; aprovado, a sessão para"}
+  ]
+}

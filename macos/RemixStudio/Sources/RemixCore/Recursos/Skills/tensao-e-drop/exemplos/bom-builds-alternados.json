@@ -1,0 +1,20 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Guess\", plano de 27/11 (F102)",
+  "o_que_mudou": [
+    "build_1: só filtro_fechando e o respiro; o kick sai e a caixa marca os tempos",
+    "build_2: o rolo_de_caixa domina, sem pausa_antes_do_drop junto do rolo de kick",
+    "breque_final: sirene e o respiro, sem riser; cada build tem um recurso dominante diferente"
+  ],
+  "secoes": [
+    {"nome": "build_1", "compassos": 8, "fonte": "S3", "vocal": "stutter", "harmonia_original": false,
+     "kick": "", "clap": "....x.......x.......x.......x...", "hat": "..x...x...x...x.",
+     "fx": ["filtro_fechando", "pausa_antes_do_drop"]},
+    {"nome": "build_2", "compassos": 8, "fonte": "S5", "vocal": "normal", "harmonia_original": false,
+     "kick": "", "clap": "....x.......x...", "hat": "..x...x...x...x.",
+     "fx": ["rolo_de_caixa", "riser"]},
+    {"nome": "breque_final", "compassos": 4, "fonte": "S5", "vocal": "loop", "loop_compassos": 2, "harmonia_original": false,
+     "kick": "x...............", "clap": "", "hat": "",
+     "fx": ["sirene", "pausa_antes_do_drop"]}
+  ]
+}
