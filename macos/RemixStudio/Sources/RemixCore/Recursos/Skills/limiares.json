@@ -220,6 +220,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-BAIXO-CONFIANCA-MIN",
+      "tipo": "motor",
+      "valor": 0.5,
+      "unidade": "fração dos quadros do compasso em que o pYIN do stem de baixo soa na classe da nota da análise (baixo[].confianca dos detalhes)",
+      "status": "a validar",
+      "origem": "F-BAIXO-ROBUSTO (tarefa 36.11): abaixo dela, a nota do baixo do compasso passa pelo segundo estimador (a fundamental, quando a nota da análise é um harmônico dela) ou recua para a tônica ou a quinta. O design não dá número; a metade dos quadros é o ponto de partida. Nos detalhes da linha de base (.stems/referencias/qualidade/linha-de-base-v1-2026-11-30/), a confiança mediana é 0,24 em Guess (os compassos de S7 ficam em 0, a análise diz Sol onde o pYIN diz Dó), 0,49 em Hot & Sexy, 0,37 em Danceteria e 0,89 em I'm your girl right. O A/B da 36.12 decide (render/flags/baixo_robusto.cpp)",
+      "data": "2026-12-03"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

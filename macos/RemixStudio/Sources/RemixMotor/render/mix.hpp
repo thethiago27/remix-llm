@@ -54,6 +54,8 @@ Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr); 
 // eco e do reverb (F-FX-SEM-SUB, tarefa 34.10); a saída de sempre não muda.
 Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado = nullptr);
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr);
+// Só a parte do 808 da pegada do funk, a mesma de pegadaDeFunk: para o 808 com as notas das flags harmônicas (tarefa 36.11).
+Audio pegadaDo808DeFunk(const Audio &baixo808, int sr);
 Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr);
 
 // `_aplicar_efeitos`: varreduras de filtro, impacto, sirene, riser e a pausa antes do drop. `busesPausa` são os buses de instrumentos

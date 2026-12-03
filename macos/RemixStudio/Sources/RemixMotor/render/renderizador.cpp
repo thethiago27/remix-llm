@@ -11,6 +11,7 @@
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
 #include "metricas/v2/render.hpp"
+#include "render/flags/baixo_robusto.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
@@ -515,7 +516,15 @@ ResultadoDoRender Renderizador::executar() {
         // as flags. Fora do funk, a pegada não satura, e a F-GRAVE-SAT-MULTIBANDA não muda nada.
         const bool duck = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
         const bool saturacao = plano_.kit == Kit::funk && opcoes_.flags.ligada(flags::F_GRAVE_SAT_MULTIBANDA);
-        const bool graveComFlags = duck || saturacao;
+        // F-BAIXO-ROBUSTO (tarefa 36.11): o baixo e o 808 com as notas corrigidas são uma segunda programação, que segue o caminho do grave com
+        // as flags: os ganhos dos outros buses saem do baixo sem a flag, e o baixo com a flag vai à saída e ao master (2 buses vivos a mais)
+        const bool baixoRobusto = opcoes_.flags.ligada(flags::F_BAIXO_ROBUSTO) && opcoes_.notasDoBaixoComFlags.has_value();
+        const bool notasComFlags = baixoRobusto;
+        if (baixoRobusto) {
+            analiseDoBaixoComFlags_ = analise_;
+            analiseDoBaixoComFlags_->notasBaixo = *opcoes_.notasDoBaixoComFlags;
+        }
+        const bool graveComFlags = duck || saturacao || notasComFlags;
         // F-VOZ-POR-SECAO (tarefa 34.8): a voz e as camadas novas mudam, e os ganhos delas e dos efeitos saem da música sem a flag; a música que
         // vai ao master é outra, e o envelope da presença e o filtro dela são 2 buses a mais
         const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
@@ -537,7 +546,8 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
         const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsLimite || esticarFlag;
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0) + (esticarFlag ? 4 : 0));
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsLimite ? 1 : 0) + (esticarFlag ? 4 : 0) +
+                               (notasComFlags ? 2 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -553,6 +563,11 @@ ResultadoDoRender Renderizador::executar() {
               baixo808 = estereoZerado(n), harmonia = estereoZerado(n), chops = estereoZerado(n), fx = estereoZerado(n);
         Audio chopsComFlags;  // F-CHOPS-LIMITE (34.5): os chops com a transposição limitada, a versão que vai à saída e ao master
         if (chopsLimite) chopsComFlags = estereoZerado(n);
+        Audio baixoNotasComFlags, baixo808NotasComFlags;  // F-BAIXO-ROBUSTO (36.11): o baixo e o 808 com as notas corrigidas
+        if (notasComFlags) {
+            baixoNotasComFlags = estereoZerado(n);
+            baixo808NotasComFlags = estereoZerado(n);
+        }
         std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
         std::vector<std::int64_t> kicks;
         std::vector<std::vector<std::int64_t>> kicksPorSecao;  // os mesmos kicks, por seção, para a F-GRAVE-DUCK (tarefa 34.1)
@@ -583,6 +598,10 @@ ResultadoDoRender Renderizador::executar() {
                 programarSinte(camada, secao, inicio, it->second);
             }
             programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk);
+            if (notasComFlags) {
+                programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808NotasComFlags : baixoNotasComFlags,
+                               plano_.kit == Kit::funk, true);
+            }
             inicio += secao.compassos;
             ++indiceDaSecao;
             informar(0.4 + 0.3 * inicio / plano_.totalCompassos(), "Renderizando " + secao.nome);
@@ -640,10 +659,15 @@ ResultadoDoRender Renderizador::executar() {
         // F-GRAVE-DUCK (34.1) muda o baixo, e F-GRAVE-SAT-MULTIBANDA (34.4) muda a bateria e o baixo. O grave sem as flags sai como sempre e dá
         // os ganhos dos outros buses, para cada flag só mudar o que declara (Propriedade 28); o grave com as flags sai de cópias da bateria, do
         // baixo e do 808 feitas antes do bombeado e da pegada.
+        // F-BAIXO-ROBUSTO (36.11): aqui o baixo e o 808 com as flags são os da segunda programação, com as notas corrigidas, e não cópias.
         Audio bateriaComFlags, baixoComFlags, baixo808ComFlags;
         if (graveComFlags) {
-            baixoComFlags = baixo;
-            if (!funk || saturacao) baixo808ComFlags = baixo808;
+            baixoComFlags = notasComFlags ? std::move(baixoNotasComFlags) : baixo;
+            if (notasComFlags) {
+                baixo808ComFlags = std::move(baixo808NotasComFlags);
+            } else if (!funk || saturacao) {
+                baixo808ComFlags = baixo808;
+            }
             if (saturacao) bateriaComFlags = bateria;
         }
         multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
@@ -669,12 +693,17 @@ ResultadoDoRender Renderizador::executar() {
                     auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX);
                     bateriaComFlags = std::move(par.first);
                     baixo808ComFlags = std::move(par.second);
+                } else if (notasComFlags) {
+                    baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
                 } else {
                     baixo808ComFlags = baixo808;  // sem a saturação da flag, a pegada do funk é a de sempre: o 808 abaixa depois dela
                 }
                 if (envelopes) multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
             } else if (envelopes && temSom(baixo808ComFlags) && !kicks.empty()) {
                 multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
+            } else if (!envelopes && notasComFlags && temSom(baixo808ComFlags) && !kicks.empty()) {
+                // o bombeado de sempre do 808 fora do funk, no 808 com as notas corrigidas
+                multiplicarPorEnvelope(baixo808ComFlags, sidechain(kicks, n, SR_MIX, SIDECHAIN_808_PROFUNDIDADE, SIDECHAIN_808_RECUPERACAO_S));
             }
         }
         verificarCancelamento();

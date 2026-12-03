@@ -131,8 +131,8 @@ struct FlagsDoMotorTests {
         #expect(consumir(erro) == "rm_catalogo_de_flags: argumento ausente.")
     }
 
-    @Test("a ABI está na versão 5: o catálogo de flags, e o render.json com as flags efetivas e os avisos, sem \"perfil\"")
+    @Test("a ABI está na versão 6: o catálogo de flags, o render.json com as flags efetivas e os avisos, sem \"perfil\", e o rm_exportar_midi com as flags e os detalhes")
     func versaoDaABI() {
-        #expect(rm_versao_abi() == 5)
+        #expect(rm_versao_abi() == 6)
     }
 }

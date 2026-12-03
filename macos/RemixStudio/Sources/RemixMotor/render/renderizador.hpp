@@ -80,6 +80,8 @@ struct OpcoesDoRender {
     flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
     std::vector<std::optional<flags::GraveDaSecao>> grave;  // `secoes[].grave`, lido só com a F-GRAVE-DUCK (tarefa 34.1)
     std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
+    // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
+    std::optional<std::vector<int>> notasDoBaixoComFlags;
 };
 
 struct ContextoDoRender {

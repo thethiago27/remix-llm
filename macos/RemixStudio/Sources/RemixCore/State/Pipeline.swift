@@ -335,7 +335,10 @@ public struct Pipeline: Sendable {
         var arquivos = ["remix.wav"]
         try await motor.gravarWAV(render.master, em: pasta.appendingPathComponent("remix.wav"), bits: 24)
         if opcoes.exportarMIDI {
-            try await motor.exportarMIDI(analise: analise, plano: plano, destino: pasta.appendingPathComponent("arranjo.mid"))
+            // as mesmas flags do render (ABI 6, tarefa 36.11): o MIDI toca as notas dele. Os detalhes da análise ainda não entram no pipeline,
+            // então as flags que os leem ficam de fora nos dois, com o aviso do render
+            try await motor.exportarMIDI(analise: analise, plano: plano, destino: pasta.appendingPathComponent("arranjo.mid"),
+                                         flags: opcoesDeRender.flags, detalhes: opcoesDeRender.detalhes)
             arquivos.append("arranjo.mid")
         }
         if opcoes.exportarStems, !render.buses.isEmpty {

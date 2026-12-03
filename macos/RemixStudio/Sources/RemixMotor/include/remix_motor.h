@@ -103,7 +103,12 @@ void rm_render_destruir(RMRender *render) RM_NOEXCEPT;
 // "campos": ["grave"]}]}, na ordem de registro; "estado" é "experimental", "aprovada" ou "padrao_do_v2", e "campos" são os campos de seção
 // do formato 2 que só a flag honra (tarefa 34.1: uma chave a mais, sem mudar a ABI).
 RMStatus rm_catalogo_de_flags(RMTexto **catalogo_json, RMTexto **erro) RM_NOEXCEPT;
-RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, const char *caminho,
+// Detalhes da análise nas opções (ABI 6, tarefas 36.9, 36.11 e 36.13): o opcoes_json do rm_renderizar e o do rm_exportar_midi aceitam
+// "detalhes", o objeto do detalhes.json (rm_detalhar_analise) da mesma análise. Só as flags que os leem usam, e sem eles cada uma fica de fora
+// com o aviso "Flag <id> ignorada: a análise não tem os detalhes.". "detalhes" que não é objeto (nem null) é RM_ERRO_ENTRADA.
+// rm_exportar_midi (ABI 6): opcoes_json (NULL ou "" = {}) aceita as mesmas "flags" do render, resolvidas do mesmo jeito (flag desconhecida e
+// "perfil" são RM_ERRO_ENTRADA), e "detalhes". Sem flags, o MIDI sai igual ao de antes, byte a byte; só as flags harmônicas o mudam.
+RMStatus rm_exportar_midi(const char *analise_json, const char *plano_json, const char *opcoes_json, const char *caminho,
                           RMTexto **erro) RM_NOEXCEPT;
 
 // Separação e música de teste. Ordem dos stems: drums, bass, other, vocals.

@@ -10,6 +10,18 @@ namespace remix::flags {
 
 bool FlagsDoRender::ligada(std::string_view id) const { return std::find(efetivas.begin(), efetivas.end(), id) != efetivas.end(); }
 
+std::string semOsDetalhes(const ContextoDasFlags &contexto) { return contexto.detalhes ? std::string() : std::string("a análise não tem os detalhes"); }
+
+const nlohmann::json *detalhesDasOpcoes(const nlohmann::json &opcoes, std::string_view arquivo) {
+    const auto detalhes = opcoes.find("detalhes");
+    if (detalhes == opcoes.end() || detalhes->is_null()) return nullptr;
+    if (!detalhes->is_object()) {
+        throw ErroDeEntrada(std::string(arquivo) + ": 'detalhes' precisa ser o objeto do detalhes.json da análise (Modelo 8), não " +
+                            detalhes->dump() + ".");
+    }
+    return &*detalhes;
+}
+
 FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, const ContextoDasFlags &contexto) {
     FlagsDoRender resolvidas;
     if (opcoes.contains("perfil")) {

@@ -92,11 +92,12 @@ void Renderizador::roloDeCaixa(int compasso, int total, int inicio, Audio &bus) 
     }
 }
 
-void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco) {
+void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags) {
     if (secao.baixo.padrao.empty()) return;
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
+    const Analise &notas = comFlags && analiseDoBaixoComFlags_ ? *analiseDoBaixoComFlags_ : analise_;
     std::vector<int> midis;
-    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(analise_, tom_, secao, fonte, k, plano_.transporSemitons));
+    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons));
     const auto batidas = batidasDoPadrao(secao.baixo.padrao, secao.compassos);
     for (std::size_t n = 0; n < batidas.size(); ++n) {
         const auto [k, i, simbolo] = batidas[n];

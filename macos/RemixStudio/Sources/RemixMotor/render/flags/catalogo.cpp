@@ -18,6 +18,7 @@ void registrar_swing_vocal(Catalogo &catalogo);      // render/flags/swing_vocal
 void registrar_chops_limite(Catalogo &catalogo);     // render/flags/chops_limite.cpp (tarefa 36.5)
 void registrar_esticar_opcoes(Catalogo &catalogo);   // render/flags/esticar_opcoes.cpp (tarefa 36.3)
 void registrar_esticar_continuo(Catalogo &catalogo); // render/flags/esticar_continuo.cpp (tarefa 36.1)
+void registrar_baixo_robusto(Catalogo &catalogo);    // render/flags/baixo_robusto.cpp (tarefa 36.11)
 
 namespace {
 
@@ -45,6 +46,7 @@ const Catalogo &catalogo() {
         registrar_chops_limite(registradas);
         registrar_esticar_opcoes(registradas);
         registrar_esticar_continuo(registradas);
+        registrar_baixo_robusto(registradas);
         return registradas;
     }();
     return tabela;

@@ -37,13 +37,18 @@ public struct OpcoesDeRender: Sendable {
     public var limiteDeMemoriaMB: Int?
     /// `"flags"` (tarefa 33.2): as correções pedidas ao motor, que tem um perfil só desde a R9. Vazio não manda o campo: o render sem flags.
     public var flags: Set<FlagDoMotor.ID>
+    /// `"detalhes"` (ABI 6, tarefas 36.9, 36.11 e 36.13): os detalhes da mesma análise, que só as flags que os leem usam; sem eles, essas
+    /// flags ficam de fora com o aviso. `nil` não manda o campo.
+    public var detalhes: DetalhesDaAnalise?
 
-    public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil, flags: Set<FlagDoMotor.ID> = []) {
+    public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil, flags: Set<FlagDoMotor.ID> = [],
+                detalhes: DetalhesDaAnalise? = nil) {
         self.buses = buses
         self.metricas = metricas
         self.metricasV2 = metricasV2
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
         self.flags = flags
+        self.detalhes = detalhes
     }
 
     /// O valor de `"metricas"`: `true`, `false` ou `"v2"`, os únicos que o motor aceita.
@@ -79,6 +84,7 @@ extension MotorNativo {
                                        ("metricas", opcoes.valorDasMetricas)])
         if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
         if !opcoes.flags.isEmpty { opcoesObjeto["flags"] = .lista(opcoes.flags.sorted().map { .texto($0) }) }
+        if let detalhes = opcoes.detalhes { opcoesObjeto["detalhes"] = .objeto(detalhes.objeto) }
         let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
 
         return try await noMotor(progresso: progresso) { job in
@@ -97,13 +103,19 @@ extension MotorNativo {
         }
     }
 
-    /// Exporta o plano como arquivo MIDI (SMF formato 1). O motor grava num temporário e renomeia.
-    public func exportarMIDI(analise: Analise, plano: Plano, destino: URL) async throws {
+    /// Exporta o plano como arquivo MIDI (SMF formato 1). O motor grava num temporário e renomeia. Desde a ABI 6 (tarefa 36.11), com as
+    /// mesmas `flags` e os mesmos `detalhes` do render, para o MIDI tocar as notas dele; sem flags, o MIDI de sempre.
+    public func exportarMIDI(analise: Analise, plano: Plano, destino: URL, flags: Set<FlagDoMotor.ID> = [],
+                             detalhes: DetalhesDaAnalise? = nil) async throws {
         let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
         let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
+        var opcoes = ObjetoJSON()
+        if !flags.isEmpty { opcoes["flags"] = .lista(flags.sorted().map { .texto($0) }) }
+        if let detalhes { opcoes["detalhes"] = .objeto(detalhes.objeto) }
+        let opcoesJSON = EscritorJSON.escrever(.objeto(opcoes), indentacao: nil)
         try await noMotor(progresso: { _ in }) { _ in
             var erro: OpaquePointer?
-            let status = rm_exportar_midi(analiseJSON, planoJSON, destino.path, &erro)
+            let status = rm_exportar_midi(analiseJSON, planoJSON, opcoesJSON, destino.path, &erro)
             try verificar(status, erro: erro)
         }
     }

@@ -188,16 +188,20 @@ Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubN
 }
 
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr) {
-    (void)sr;
     CadeiaOffline b;
     b.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
     b.adicionar(std::make_unique<efeitos::Distorcao>(9.0f));
     b.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
+    return {processarCadeia(b, bateria), pegadaDo808DeFunk(baixo808, sr)};
+}
+
+Audio pegadaDo808DeFunk(const Audio &baixo808, int sr) {
+    (void)sr;
     CadeiaOffline s;
     s.adicionar(std::make_unique<efeitos::Distorcao>(6.0f));
     s.adicionar(std::make_unique<efeitos::FiltroPassaBaixa>(2500.0f));
     s.adicionar(std::make_unique<efeitos::Ganho>(-4.0f));
-    return {processarCadeia(b, bateria), processarCadeia(s, baixo808)};
+    return processarCadeia(s, baixo808);
 }
 
 Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr) {

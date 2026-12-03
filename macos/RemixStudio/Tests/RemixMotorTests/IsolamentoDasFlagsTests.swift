@@ -27,11 +27,14 @@ struct IsolamentoDasFlagsTests {
         guard !flags.isEmpty else { return }  // catálogo vazio até a 34.1: não há render com flag para comparar
         let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
         let mudos = try musica.stemsSilenciosos()
+        // as flags que leem os detalhes da análise (36.11 e 36.13) recebem detalhes que pedem correção em todo compasso, para mudarem o que
+        // declaram; o render sem flags é o de sempre, sem detalhes
+        let detalhes = try DetalhesDeTeste.quePedemCorrecao.detalhes(para: musica.analise)
         for (rotulo, plano, semSom) in try planos(musica) {
             let stems = semSom ? mudos : musica.stems
             let semFlags = try await musica.impressao(plano, stems: stems)
             for flag in flags {
-                let r = try await musica.impressao(plano, stems: stems, flags: [flag.id])
+                let r = try await musica.impressao(plano, stems: stems, flags: [flag.id], detalhes: detalhes)
                 let onde = "\(flag.id), \(rotulo)"
                 if r.flagsEfetivas.isEmpty {
                     #expect(r.avisos.contains { $0.hasPrefix("Flag \(flag.id) ignorada: ") }, "\(onde): desligada sem aviso")

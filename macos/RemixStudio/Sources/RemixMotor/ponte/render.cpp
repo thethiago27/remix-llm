@@ -8,6 +8,7 @@
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/baixo_robusto.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/renderizador.hpp"
@@ -137,13 +138,20 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (stems->bateria) entrada.stems.bateria = {stems->bateria->id, &stems->bateria->audio};
         if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
         for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
-        opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada});
+        // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
+        const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");
+        opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada, detalhes, &analise});
         for (auto &aviso : remix::flags::avisosDosCamposDoFormato2(planoJSON, remix::flags::catalogo(), opcoes.render.flags)) {
             opcoes.render.flags.avisos.push_back(std::move(aviso));
         }
         // cada flag lê do JSON os campos do formato 2 dela, só quando está ligada (tarefa 34.1): sem a flag, o campo fica ignorado, com o aviso
         if (opcoes.render.flags.ligada(remix::flags::F_GRAVE_DUCK)) opcoes.render.grave = remix::flags::lerGrave(planoJSON);
         if (opcoes.render.flags.ligada(remix::flags::F_BREQUE_COM_CAUDA)) opcoes.render.breque = remix::flags::lerBreque(planoJSON);
+        // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
+        const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
+        if (opcoes.render.flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) {
+            opcoes.render.notasDoBaixoComFlags = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
+        }
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;

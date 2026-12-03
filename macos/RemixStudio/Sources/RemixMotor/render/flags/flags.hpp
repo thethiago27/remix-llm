@@ -14,17 +14,28 @@
 namespace remix {
 
 struct Plano;
+struct Analise;
 struct EntradaDoRender;
 
 namespace flags {
 
 enum class EstadoDaFlag { experimental, aprovada, padraoDoV2 };
 
-// O que uma flag pode consultar para saber se vale neste render (Error Scenario 21).
+// O que uma flag pode consultar para saber se vale neste render (Error Scenario 21). `entrada` é nula na exportação MIDI, e `detalhes` é o
+// detalhes.json (Modelo 8) que as opções trouxeram, nulo sem ele (tarefas 36.9, 36.11 e 36.13).
 struct ContextoDasFlags {
     const Plano *plano = nullptr;
     const EntradaDoRender *entrada = nullptr;
+    const nlohmann::json *detalhes = nullptr;
+    const Analise *analise = nullptr;
 };
+
+// O motivo das flags que leem os detalhes da análise, quando as opções não os trazem: "a análise não tem os detalhes"; vazio com eles.
+std::string semOsDetalhes(const ContextoDasFlags &contexto);
+
+// "detalhes" das opções do render e do MIDI (ABI 6): o objeto do detalhes.json da mesma análise, ou nulo sem ele. Outro tipo é ErroDeEntrada,
+// com `arquivo` ("opcoes_render.json" ou "opcoes_midi.json") na mensagem. Só as flags que os leem conferem os campos, e só ligadas.
+const nlohmann::json *detalhesDasOpcoes(const nlohmann::json &opcoes, std::string_view arquivo);
 
 struct DefinicaoDeFlag {
     std::string id;                  // "F-GRAVE-DUCK"

@@ -1,0 +1,102 @@
+import Foundation
+@testable import RemixCore
+
+// Detalhes da análise (Modelo 8) montados para uma análise, nos testes das flags que os leem (tarefas 36.9, 36.11 e 36.13) e nas
+// Propriedades 27 e 28. Cada campo começa no caso em que a flag não tem o que corrigir: o tom com margem larga, a grade travada em todo bloco e
+// o baixo do segundo estimador igual à análise, com confiança total.
+struct DetalhesDeTeste {
+    var margem = 0.5
+    var candidatos: [(tonica: Int, modo: String, r: Double)] = [(0, "maior", 0.7), (9, "menor", 0.2), (7, "maior", 0.1)]
+    var fortesDaHarmonia = [0, 4, 7]
+    var fortesDaVoz: [Int]? = [0, 4, 7]
+    /// O contraste e o atraso de cada bloco de 8 compassos da grade.
+    var bloco: (_ primeiro: Int) -> (contraste: Double, atrasoMs: Double) = { _ in (8.0, 0.0) }
+    /// O segundo estimador do baixo em cada compasso, a partir do compasso e da nota da análise (-1 sem nota).
+    var baixo: (_ compasso: Int, _ daAnalise: Int) -> (alternativo: Int, confianca: Double?) = { _, a in (a, a < 0 ? nil : 1.0) }
+
+    /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
+    /// de Dó maior vira Si bemol), a grade sem trava e o baixo com confiança zero, ora com um segundo estimador de que a nota da análise é a
+    /// quinta (o baixo toca a fundamental), ora sem relação (o baixo recua para a tônica ou a quinta).
+    static var quePedemCorrecao: DetalhesDeTeste {
+        var d = DetalhesDeTeste()
+        d.margem = 0.0
+        d.candidatos = [(0, "maior", 0.6), (0, "menor", 0.6), (5, "maior", 0.3)]
+        d.fortesDaHarmonia = [0, 10, 3]
+        d.fortesDaVoz = [7, 8, 5]
+        d.bloco = { _ in (1.2, 0.0) }
+        d.baixo = { k, a in a < 0 ? (-1, nil) : (k % 2 == 0 ? ((a + 5) % 12, 0.0) : ((a + 1) % 12, 0.0)) }
+        return d
+    }
+
+    func detalhes(para analise: Analise) throws -> DetalhesDaAnalise {
+        let compassos = analise.iniciosCompasso.count - 1
+        var blocos: [JSONValor] = []
+        for primeiro in stride(from: 0, to: compassos, by: 8) {
+            let (contraste, atraso) = bloco(primeiro)
+            blocos.append(.objeto(ObjetoJSON([("compassos", .lista([.inteiro(Int64(primeiro)), .inteiro(Int64(min(primeiro + 7, compassos - 1)))])),
+                                              ("atraso_ms", .real(atraso)), ("contraste", .real(contraste)),
+                                              ("grave", .objeto(ObjetoJSON([("atraso_ms", .real(atraso)), ("contraste", .real(contraste))]))),
+                                              ("voz", .nulo)])))
+        }
+        var listaDoBaixo: [JSONValor] = []
+        for k in 0..<compassos {
+            let daAnalise = k < analise.notasBaixo.count ? analise.notasBaixo[k] : -1
+            let (alternativo, confianca) = baixo(k, daAnalise)
+            listaDoBaixo.append(.objeto(ObjetoJSON([("compasso", .inteiro(Int64(k))), ("analise", .inteiro(Int64(daAnalise))),
+                                                    ("alternativo", .inteiro(Int64(alternativo))), ("confianca", confianca.map { .real($0) } ?? .nulo)])))
+        }
+        let tom = ObjetoJSON([
+            ("candidatos", .lista(candidatos.map { .objeto(ObjetoJSON([("tonica", .inteiro(Int64($0.tonica))), ("modo", .texto($0.modo)), ("r", .real($0.r))])) })),
+            ("margem", .real(margem)), ("classes_fortes_harmonia", .lista(fortesDaHarmonia.map { .inteiro(Int64($0)) })),
+            ("classes_fortes_voz", fortesDaVoz.map { .lista($0.map { .inteiro(Int64($0)) }) } ?? .nulo),
+        ])
+        let raiz = ObjetoJSON([
+            ("versao", .inteiro(1)), ("tom", .objeto(tom)), ("afinacao_cents", .real(0)),
+            ("grade", .objeto(ObjetoJSON([("blocos", .lista(blocos)), ("forca_grave_por_tempo", .lista([.real(1), .real(0.8), .real(0.9), .real(0.8)])),
+                                          ("fonte", .texto("bateria"))]))),
+            ("frases_vocais", .lista([])), ("baixo", .lista(listaDoBaixo)),
+        ])
+        return try DetalhesDaAnalise(texto: EscritorJSON.escrever(.objeto(raiz), indentacao: nil))
+    }
+}
+
+/// As notas (Note On com velocidade) de uma faixa do SMF, pelo nome dela, na ordem do arquivo: o tick e a nota MIDI.
+func notasDaFaixa(_ dados: Data, _ nome: String) -> [(tick: Int, nota: Int)] {
+    let b = [UInt8](dados)
+    func u32(_ i: Int) -> Int { (Int(b[i]) << 24) | (Int(b[i + 1]) << 16) | (Int(b[i + 2]) << 8) | Int(b[i + 3]) }
+    func vlq(_ i: inout Int) -> Int {
+        var valor = 0
+        while i < b.count {
+            let byte = b[i]
+            i += 1
+            valor = (valor << 7) | Int(byte & 0x7F)
+            if byte & 0x80 == 0 { break }
+        }
+        return valor
+    }
+    var posicao = 14
+    while posicao + 8 <= b.count {
+        let fim = posicao + 8 + u32(posicao + 4)
+        var i = posicao + 8, tick = 0, nomeDaFaixa = ""
+        var notas: [(tick: Int, nota: Int)] = []
+        while i < fim {
+            tick += vlq(&i)
+            let status = b[i]
+            i += 1
+            if status == 0xFF {
+                let tipo = b[i]
+                i += 1
+                let tamanho = vlq(&i)
+                if tipo == 0x03 && nomeDaFaixa.isEmpty { nomeDaFaixa = String(decoding: b[i..<(i + tamanho)], as: UTF8.self) }
+                i += tamanho
+            } else {
+                let n = (status & 0xF0) == 0xC0 ? 1 : 2
+                if status & 0xF0 == 0x90 && b[i + 1] > 0 { notas.append((tick, Int(b[i]))) }
+                i += n
+            }
+        }
+        if nomeDaFaixa == nome { return notas }
+        posicao = fim
+    }
+    return []
+}

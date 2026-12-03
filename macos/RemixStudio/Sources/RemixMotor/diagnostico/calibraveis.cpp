@@ -30,7 +30,8 @@ void registrar_calibraveis(Registro &r) {
                    {"L-BREQUE-CAUDA-MOLHADO", k::BREQUE_CAUDA_MOLHADO},
                    {"L-SWING-VOCAL-FRACAO", k::SWING_VOCAL_FRACAO},
                    {"L-CHOPS-LIMITE-SEMITONS", k::CHOPS_LIMITE_SEMITONS},
-                   {"L-ESTICAR-OPCOES-MOTOR-R2", k::ESTICAR_OPCOES_MOTOR_R2}};
+                   {"L-ESTICAR-OPCOES-MOTOR-R2", k::ESTICAR_OPCOES_MOTOR_R2},
+                   {"L-BAIXO-CONFIANCA-MIN", k::BAIXO_CONFIANCA_MIN}};
     };
 }
 

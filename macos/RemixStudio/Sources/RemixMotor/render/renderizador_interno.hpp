@@ -42,7 +42,8 @@ private:
     // partes programadas (programacao.cpp)
     std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
-    void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco);
+    // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`).
+    void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false);
     void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus);
     // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
     // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos.
@@ -73,6 +74,8 @@ private:
     bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem (F-ESTICAR-OPCOES)
     bool esticarContinuo_ = false;   // `compassosPorOrigem` estica a região contínua numa passada só (F-ESTICAR-CONTINUO)
     bool registrarCortes_ = true;    // os cortes da voz só entram no resultado_ na passada sem a flag
+    // F-BAIXO-ROBUSTO (tarefa 36.11): a análise com as notas do baixo corrigidas, que a segunda programação do baixo lê
+    std::optional<Analise> analiseDoBaixoComFlags_;
     std::unique_ptr<CacheDeCompassos> cachePropria_;
     CacheDeCompassos *cache_ = nullptr;
     ResultadoDoRender resultado_;
