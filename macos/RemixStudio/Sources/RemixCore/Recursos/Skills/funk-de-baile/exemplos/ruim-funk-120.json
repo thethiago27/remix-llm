@@ -1,0 +1,14 @@
+{
+  "tipo": "ruim",
+  "origem": "\"Guess\", plano de 27/11 (job 5be1a1ff214444f2, F102); o cabeçalho e o drop_1, sem mudança",
+  "problemas": [
+    "bpm 120 sobre uma original de 130: abaixo do funk clássico (L-FUNK-BPM) e esticando a voz sem precisar",
+    "o 808 copia o kick a 1,45 seguindo o baixo original (L-KICK-808, L-808-CONFIANCA)"
+  ],
+  "bpm_da_original": 130,
+  "cabecalho": {"bpm": 120.0, "kit": "funk", "swing": 0.06, "transpor_semitons": 0},
+  "secao": {"nome": "drop_1", "compassos": 12, "fonte": "S4", "vocal": "normal",
+            "kick": "x..x..x...x..x..x..x..x...x.xx..", "clap": "....x.......x.......x.......x..x",
+            "perc": "..x..x.x..x..xx...x..x.x..x.xxx.",
+            "baixo": {"padrao": "x..x..x...x..x..x..x..x...x.xx..", "timbre": "808", "seguir_original": true, "volume": 1.45}}
+}

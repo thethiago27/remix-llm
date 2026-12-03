@@ -831,6 +831,24 @@
       "status": "a validar",
       "origem": "skill voz-esticada-e-artefatos (tarefa 38.6) e o lint L-ESTICAMENTO da Q4: a faixa estrita de Ishizaki et al. (F86, p. 137), 0,90 < f < 1,10; o PROMPT_SISTEMA diz até 1,12 (F103)",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-FUNK-BPM",
+      "tipo": "skill",
+      "valor": 130,
+      "unidade": "BPM do funk carioca clássico",
+      "status": "a validar",
+      "origem": "skill funk-de-baile (tarefa 38.7): as músicas de funk eram produzidas perto de 130 BPM (F106, §5); os planos de 27/11 usam 120 (F102)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-FUNK-150-BPM",
+      "tipo": "skill",
+      "valor": 150,
+      "unidade": "BPM do funk 150",
+      "status": "a validar",
+      "origem": "skill funk-de-baile (tarefa 38.7): o DJ Polyvox fez em 2016 a primeira base em 150 BPM, que se firmou como limite (F106, §6)",
+      "data": "2026-12-03"
     }
   ]
 }

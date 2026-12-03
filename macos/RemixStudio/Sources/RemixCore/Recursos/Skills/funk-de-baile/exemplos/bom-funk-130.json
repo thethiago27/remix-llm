@@ -1,0 +1,16 @@
+{
+  "tipo": "bom",
+  "origem": "corrigido a partir de \"Guess\", plano de 27/11 (F102)",
+  "o_que_mudou": [
+    "bpm 130, o do funk clássico e o da original: a voz não estica",
+    "o kick é o dono do grave (grave.dono, honrado com a flag F-GRAVE-DUCK); o 808 toca nos espaços a 1,0",
+    "o drop passa a 16 compassos (ver forma-e-fraseado)"
+  ],
+  "bpm_da_original": 130,
+  "cabecalho": {"bpm": 130, "kit": "funk", "swing": 0.06, "transpor_semitons": 0},
+  "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "kick": "x..x..x...x..x..x..x..x...x.xx..", "clap": "....x.......x.......x.......x..x",
+            "perc": "..x..x.x..x..xx...x..x.x..x.xxx.",
+            "baixo": {"padrao": "..x.....x.....x...x.....x.....x.", "timbre": "808", "graus": [1, 1, 5, 5], "volume": 1.0},
+            "grave": {"dono": "kick"}}
+}
