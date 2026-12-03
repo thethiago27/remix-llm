@@ -47,7 +47,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. impressa 2 (p. 3 do PDF): a análise de frases divide a faixa em frases de abertura, build-up, breakdown, "uplifting", interlúdio, outras e final; p. impressa 3 (p. 4 do PDF): "[Fill in]" é a variação no fim da frase, detectada no fim de Intro, Up e Chorus, com até 4 batidas.
 - Data: 2026-12-03
-- Usada em: forma-e-fraseado, efeitos-e-transicoes
+- Usada em: efeitos-e-transicoes, forma-e-fraseado
 
 **F4.** Ableton (2024). Ableton Live 12 Reference Manual (HTML). https://www.ableton.com/en/live-manual/12/
 - Situação: a conferir
@@ -59,7 +59,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: a conferir
 - O que conferir: diagrama de blocos, EQ contra Isolator e FX Frequency. O material diz que o download direto deu HTTP 403 e 404; não tentei de novo.
 - Data: 2026-12-03
-- Usada em: nenhuma skill
+- Usada em: efeitos-e-transicoes
 
 **F6.** Serato. Serato DJ Pro User Manual. https://support.serato.com/hc/en-us/sections/360000195535-Serato-DJ-Pro-User-Manual
 - Situação: a conferir
@@ -116,7 +116,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: texto HTML do periódico. Tabela de números: 4.902 mixes, 56.873 faixas únicas, 53.780 transições e 1.423 faixas anotadas por três especialistas; §5.1 e Figura 10: o comprimento de segmento mais comum é 16 compassos (30 s a 128 BPM); §5.2 e Figura 12: o drop tem a maior energia por banda, o breakdown tem pouca, e a energia sobe da intro ao build e ao drop; §6: a comparação de rastreadores de batida e downbeat inclui o Madmom, treinado em 10 conjuntos de dados sem EDM.
 - Data: 2026-12-03
-- Usada em: forma-e-fraseado, grave-808-e-kick, tempo-e-groove
+- Usada em: forma-e-fraseado, grave-808-e-kick, loudness-e-dinamica
 - Observações: o "−9 dB na banda Low no breakdown" do material é leitura da Figura 12, não está no texto; nenhuma regra usa esse número.
 
 **F15.** Argüello, G.; Lanzendörfer, L. A.; Wattenhofer, R. (2024). Cue Point Estimation Using Object Detection. Proc. ISMIR 2024. https://arxiv.org/abs/2407.06823
@@ -248,27 +248,27 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. 61 (resumo): a análise descritiva de duas faixas aponta que o uso extenso de uplifters, o efeito de rolo de bateria, grandes mudanças de frequência, a retirada e a volta do baixo e do bumbo e um breakdown contrastante causam tensão e expectativa; p. 66: a faixa típica tem dois pares de build e drop, e o segundo é mais intenso.
 - Data: 2026-12-03
-- Usada em: tensao-e-drop
+- Usada em: forma-e-fraseado, tensao-e-drop
 - Observações: é análise de duas faixas, sem teste estatístico; as regras que a citam são `heurística`.
 
 **F36.** Solberg, R. T.; Dibben, N. (2019). Peak Experiences with Electronic Dance Music: Subjective Experiences, Physiological Responses, and Musical Characteristics of the Break Routine. Music Perception 36(4), 371–389. https://eprints.whiterose.ac.uk/id/eprint/145911/
 - Situação: conferida
 - Conferido: PDF do repositório White Rose, com a paginação do periódico. p. 371: 24 participantes ouvindo rotinas de breakdown, build-up e drop; p. 381: ANOVA de medidas repetidas (faixa × seção) sobre o ISCR, sem interação, com efeito simples da seção, impresso "F(1.55, 1.47) = 5.65, p < .01", ηp² = .197; o ISCR do drop foi maior que o do breakdown (p < .05) e o do build-up (p < .01), e breakdown e build-up não diferiram; p. 384, Tabela 5: correlação de Spearman do SCR com o fluxo espectral .832 (p < .01), a amplitude .607 e o "spectrum" .615 (p < .05); a energia global (RMS) .536 e a clareza do pulso .134 não foram significativas.
 - Data: 2026-12-03
-- Usada em: tensao-e-drop, loudness-e-dinamica
+- Usada em: loudness-e-dinamica, tensao-e-drop
 - Observações: o "F(1,55, 1,47)" está assim no artigo; o material copiou certo. O erro é do artigo: com N = 24 e três seções, os graus de liberdade são (2, 46) sem correção, ou perto de (1,55, 35,7) com Greenhouse-Geisser (1,55 × 23). O ηp² publicado confirma isso: ηp² = F·gl1 / (F·gl1 + gl2) dá 0,197 com (2, 46) ou (1,55, 35,65), e daria 0,856 com (1,55, 1,47). Pela distribuição F (conta da R14, integração numérica em python3), o p é ≈ 0,006 com (2, 46) e ≈ 0,012 com (1,55, 35,65); com 1,47 seria ≈ 0,20. Então o "1,47" é erro de impressão, e o "p < .01" corresponde aos graus sem correção. As skills usam só o resultado qualitativo (o drop deu mais resposta de condutância da pele que as outras seções) e nenhum número da ANOVA. As correlações por faixa da Tabela 5 (1,000 e 0,5) saem de poucos pontos e não servem.
 
 **F37.** Turrell, A.; Halpern, A. R.; Javadi, A.-H. (2021). Wait for it… The Drop in Electronic Dance Music. Music Perception 38(4), 345–359. https://kar.kent.ac.uk/94878/
 - Situação: conferida
 - Conferido: versão aceita (AAM) do repositório da Universidade de Kent. p. 2 (resumo): 36 participantes no EEG; p. 27, Tabela 1: excitação e força do drop correlacionam r(88) = .828 (p < .001) no piloto; p. 29, Tabela 3: a excitação correlaciona com o fluxo espectral rs(88) = .512 no piloto e .348 no estudo principal, o brilho .563 e .288 e a rugosidade .413 e .351, todas significativas, e não com a clareza do pulso (−.136 e −.150).
 - Data: 2026-12-03
-- Usada em: tensao-e-drop, loudness-e-dinamica
+- Usada em: loudness-e-dinamica, tensao-e-drop
 
 **F38.** Turrell, A.; Halpern, A. R.; Bannister, S.; Chai-Wi-Ting, M.; Javadi, A.-H. (2025). Continuous Tension and Contrastive Valence in Electronic Dance Music Drops. Music Perception 42(3), 256–268. https://kar.kent.ac.uk/106400/
 - Situação: conferida
 - Conferido: AAM do repositório de Kent (páginas do PDF). p. 7: 34 participantes; 60 rotinas de 18 a 22 s, com o drop entre 12 e 16 s e duração de 6 s; p. 13: a tensão contínua sobe no build, rs(838) = 0,998, e cai dentro do drop, rs(358) = −0,853; p. 16, Tabela 2: a tensão média correlaciona com a valência rs(58) = −0,69 e com a excitação rs(58) = 0,92, e não com as medidas acústicas médias; p. 18: a tensão continua subindo nos primeiros segundos do drop, com atraso de cerca de 2 a 3 s.
 - Data: 2026-12-03
-- Usada em: tensao-e-drop, forma-e-fraseado
+- Usada em: forma-e-fraseado, tensao-e-drop
 - Observações: todos os drops do estudo tinham 6 s; o estudo não compara drops curtos e longos. A "condição de contorno" do material (drop sustentado por 8 a 16 compassos) é inferência, e a regra que a usa é `heurística` com limiar calibrável.
 
 **F39.** Yadati, K.; Larson, M.; Liem, C. C. S.; Hanjalic, A. (2014). Detecting Drops in Electronic Dance Music: Content based approaches to a socially significant music event. Proc. ISMIR 2014, 143–148. https://archives.ismir.net/ismir2014/paper/000297.pdf
@@ -282,7 +282,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: HTML do periódico. [1.4]: foco em trance, big room, progressive house e electro house dos anos 2010; [3.7]: no drop, o kick (e às vezes o baixo e o grave em geral) volta depois de uma ausência longa; [3.9]: o build marca os tempos com caixa, chimbal ou palmas, sem o kick firme, guardado para o drop; [3.10]–[3.11]: o aumento de energia dura cerca de sete compassos e é seguido de uma queda súbita ("break"), muitas vezes com um "cue" curto de uma, duas ou quatro batidas (raramente três), e então o drop instantâneo, com bateria e baixo de volta; [3.12]: uplifters e downlifters marcam os downbeats hipermétricos; [3.15]: no build, o kick sai.
 - Data: 2026-12-03
-- Usada em: tensao-e-drop, forma-e-fraseado, house-e-vertentes
+- Usada em: grave-808-e-kick, house-e-vertentes, tempo-e-groove, tensao-e-drop
 - Observações: é análise teórica de repertório, sem estatística; as regras que a citam são `heurística`.
 
 **F41.** Stroud, C. (2022). Codetta and Anthem Postchoruses in Top-40 Pop (2010–2015). Music Theory Online 28(2). https://mtosmt.org/issues/mto.22.28.2/mto.22.28.2.stroud.html
@@ -356,7 +356,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. 1 (resumo): 248 padrões de bateria de 8 compassos, 665 participantes e 8.329 avaliações; a síncope (R² = 0,010) e a densidade de eventos (R² = 0,011) se associam pouco ao groove, e o gosto pelo estilo com a familiaridade (R² = 0,152) pesa mais; a saliência do pulso não teve efeito; p. 22: os modelos quadráticos não se ajustam melhor que os lineares; a categoria D2B1P4 (bumbo nos quatro tempos, backbeat e semicolcheias), comum no disco e na música eletrônica de pista, teve groove alto sem ser considerada ritmicamente interessante (Figura 6).
 - Data: 2026-12-03
-- Usada em: tempo-e-groove
+- Usada em: house-e-vertentes, tempo-e-groove
 
 **F53.** Senn, O.; Rose, D.; Bechtold, T.; et al. (2019). Preliminaries to a Psychological Model of Musical Groove. Frontiers in Psychology 10:1228. https://doi.org/10.3389/fpsyg.2019.01228
 - Situação: a conferir
@@ -569,7 +569,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. 136: o experimento de desconforto tem 96 sujeitos; p. 137: os fatores de ajuste de tempo nos picos do desconforto são 1,10 (acelerar) e 0,90 (desacelerar), daí a faixa estrita 0,90 < f < 1,10 e a média 0,852 < f < 1,227 (Tabela 1); §5.3.2 (p. 139): o desconforto também aparece quando o tempo forte de uma música cai sobre o fraco da outra.
 - Data: 2026-12-03
-- Usada em: voz-esticada-e-artefatos, tempo-e-groove
+- Usada em: funk-de-baile, tempo-e-groove, voz-esticada-e-artefatos
 - Observações: o estudo mede o desconforto de músicas inteiras aceleradas ou desaceleradas, não de voz separada e esticada; a transferência para o remix é `a validar`.
 
 **F87.** Gebhardt, R.; Davies, M. E. P.; Seeber, B. U. (2015). Harmonic Mixing Based on Roughness and Pitch Commonality. Proc. DAFx-15, Trondheim. https://www.dafx.de/paper-archive/2015/DAFx-15_submission_36.pdf
@@ -665,20 +665,20 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: os números medidos nos dois jobs de funk a 120 BPM: drop 1,0 a 1,4 LU mais baixo que o fim do build em 2 de 3 transições; kick e 808 ativos juntos em 24% das janelas de 10 ms; o grave dá 0,35 e 0,67 do pico de entrada do limiter; a nota do 808 bate com o pYIN do stem de baixo em 45% e 48% dos compassos dos drops; a voz fica de +2,8 e +4,3 dB acima do resto em 1,6–4 kHz (medianas); "Guess" empata Dó maior 0,607 e Dó menor 0,601; a grade de "Hot & Sexy" perde a trava nos compassos 80–97; os builds empilham filtro_fechando, riser, sirene e pausa_antes_do_drop; `harmonia_original` aparece em 8 de 10 e 7 de 9 seções; seções fora de múltiplos de 8 (5 e 3).
 - Data: 2026-12-03
-- Usada em: todas as skills menos fluxo-do-produtor
+- Usada em: todas as skills menos house-e-vertentes
 - Observações: medidas de duas músicas, num gênero; servem para achar o problema, não para provar a correção. As regras que a citam são `heurística`.
 
 **F102.** Os planos de 27/11: `.stems/referencias/qualidade/jobs/5be1a1ff214444f2/plano.json` ("Guess") e `.stems/referencias/qualidade/jobs/e1358f4eed6c4985/plano.json` ("Hot & Sexy"), só leitura.
 - Situação: conferida
 - Conferido: lidos em 03/12/2026; os trechos em `exemplos/` das skills foram copiados deles sem mudança, salvo onde o arquivo diz "corrigido".
 - Data: 2026-12-03
-- Usada em: forma-e-fraseado, tensao-e-drop, grave-808-e-kick, espaco-da-voz, harmonia-e-afinacao, tempo-e-groove, funk-de-baile
+- Usada em: efeitos-e-transicoes, espaco-da-voz, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, tempo-e-groove, tensao-e-drop
 
 **F103.** O `PROMPT_SISTEMA` do planejador clássico: `Sources/RemixCore/Recursos/Prompts/sistema.txt` (cópia do Python, ver `ORIGEM.md`).
 - Situação: conferida
 - Conferido: lido em 03/12/2026: as receitas de estilo (brazilian bass e slap house, piano e disco house, big room e future rave, funk brasileiro), as faixas de BPM das receitas, a faixa de BPM do remix (0,8 a 1,25 do original, melhor entre 0,9 e 1,12) e a lista de efeitos.
 - Data: 2026-12-03
-- Usada em: house-e-vertentes, funk-de-baile, efeitos-e-transicoes
+- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, tempo-e-groove, voz-esticada-e-artefatos
 - Observações: as receitas não citam fonte; servem de ponto de partida, sempre como `heurística`.
 
 **F104.** Agent Skills: Specification. https://agentskills.io/specification
@@ -694,7 +694,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: PDF da revista (p. impressa = p. do PDF + 156). p. 157 (resumo): três bases marcam três décadas do funk carioca, o Volt Mix (anos 1990), o Tamborzão (anos 2000) e o Beatbox (anos 2010), e a base desocupa o agudo e depois o grave para se concentrar no médio; pp. 183–186: o Volt Mix sai da faixa "808 Beatapella Mix" (DJ Battery Brain) e da bateria eletrônica TR-808, com chimbal fechado, bumbo, caixa e a "voltagem"; p. 195, Figura 5: o "Tamborzão puro" da Roland R-8 junta bumbo, tom-tons e congas; pp. 195–196, Figuras 6 e 7: a "Ursatz" rítmica do DJ Luciano, "tum pa-pá pum pá": o "tum" (bumbo e tom-tom) na cabeça do primeiro tempo, as duas batidas "pa-pá" da conga aguda no quarto e no sétimo oitavo do primeiro tempo (a segunda com o bumbo), o "pum" do tom-tom na cabeça do segundo tempo e o "pá" da conga grave com o surdo na metade do segundo tempo; a força do tamborzão vem do enlace dos três ritmos e do peso do conjunto, "do extremo grave ao médio agudo"; p. 202: o Beatbox abandona o grave e se retrai no médio.
 - Data: 2026-12-03
-- Usada em: funk-de-baile
+- Usada em: funk-de-baile, tempo-e-groove
 - Observações: a passagem da célula de dois tempos para os 16 passos do plano é leitura minha: com um tempo da célula valendo meio compasso de 4/4 (oito semicolcheias), o bumbo cai nos passos 1 e 7 (e no 11 na variante do DJ Sany Pitbull, Figura 7) e os tambores nos passos 1, 4, 7, 9 e 13. As regras que dependem dessa leitura são `heurística`.
 
 **F106.** Novaes, D. (2022). O movimento 150 BPM: técnica, território e a aceleração do andamento no funk carioca. Ponto Urbe 30(1), 1–15. https://doi.org/10.4000/pontourbe.11837

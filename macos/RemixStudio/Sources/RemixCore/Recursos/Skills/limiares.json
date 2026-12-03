@@ -849,6 +849,69 @@
       "status": "a validar",
       "origem": "skill funk-de-baile (tarefa 38.7): o DJ Polyvox fez em 2016 a primeira base em 150 BPM, que se firmou como limite (F106, §6)",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-HOUSE-BPM-MIN",
+      "tipo": "skill",
+      "valor": 120,
+      "unidade": "BPM do house (brazilian bass, slap house, piano house), no mínimo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): a receita do PROMPT_SISTEMA dá 120 a 126 BPM (F103), sem fonte; o guia de piano house aberto usa cerca de 124 (F109)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-HOUSE-BPM-MAX",
+      "tipo": "skill",
+      "valor": 126,
+      "unidade": "BPM do house (brazilian bass, slap house, piano house), no máximo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): a receita do PROMPT_SISTEMA dá 120 a 126 BPM (F103), sem fonte; o guia de piano house aberto usa cerca de 124 (F109)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-BIG-ROOM-BPM-MIN",
+      "tipo": "skill",
+      "valor": 126,
+      "unidade": "BPM do big room e do future rave, no mínimo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): a receita do PROMPT_SISTEMA dá 126 a 130 BPM (F103), sem fonte aberta para o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-BIG-ROOM-BPM-MAX",
+      "tipo": "skill",
+      "valor": 130,
+      "unidade": "BPM do big room e do future rave, no máximo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): a receita do PROMPT_SISTEMA dá 126 a 130 BPM (F103), sem fonte aberta para o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-GARAGE-SWING-MIN",
+      "tipo": "skill",
+      "valor": 0.15,
+      "unidade": "swing do plano no garage, no mínimo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): o PROMPT_SISTEMA dá 0,15 a 0,25 para o balanço do UK garage (F103); o guia aberto usa swing de 50% a 60% do Logic, que é outra escala (F108)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-GARAGE-SWING-MAX",
+      "tipo": "skill",
+      "valor": 0.25,
+      "unidade": "swing do plano no garage, no máximo",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): o PROMPT_SISTEMA dá 0,15 a 0,25 para o balanço do UK garage (F103); o guia aberto usa swing de 50% a 60% do Logic, que é outra escala (F108)",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-GARAGE-BPM",
+      "tipo": "skill",
+      "valor": 127,
+      "unidade": "BPM do garage, ponto de partida",
+      "status": "a validar",
+      "origem": "skill house-e-vertentes (tarefa 38.8): o guia de UK garage aberto monta o beat a 127 BPM (F108); outros guias citam faixas mais altas, não conferidas",
+      "data": "2026-12-03"
     }
   ]
 }

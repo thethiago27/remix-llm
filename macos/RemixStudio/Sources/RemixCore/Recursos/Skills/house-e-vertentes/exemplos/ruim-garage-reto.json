@@ -1,0 +1,10 @@
+{
+  "tipo": "ruim",
+  "origem": "exemplo construído para esta skill a partir do guia de UK garage (F108); não é de um job",
+  "problemas": [
+    "o kick nos quatro tempos e o swing zero: a seção soa como house, não como garage"
+  ],
+  "cabecalho": {"bpm": 127, "kit": "house", "swing": 0},
+  "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x."}
+}

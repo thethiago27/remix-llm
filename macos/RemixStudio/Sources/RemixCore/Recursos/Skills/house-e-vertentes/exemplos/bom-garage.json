@@ -1,0 +1,13 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill a partir do guia de UK garage (F108); não é de um job",
+  "por_que": [
+    "o kick de dois passos: no tempo um e uma colcheia depois do três",
+    "palmas no dois e no quatro; chimbal e perc no contratempo, com swing",
+    "chops de voz como gancho"
+  ],
+  "cabecalho": {"bpm": 127, "kit": "house", "swing": 0.2},
+  "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "kick": "x.........x.....", "clap": "....x.......x...", "hat": "..x.x.x...x.x.x.",
+            "chops": {"padrao": "....x.....x..x..", "graus": [5, 8, 7], "fonte": "S4"}}
+}

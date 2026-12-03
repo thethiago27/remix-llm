@@ -1,0 +1,15 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill (receita do PROMPT_SISTEMA, F103, e o guia de piano house, F109); não é de um job",
+  "por_que": [
+    "kick nos quatro tempos, palmas no dois e no quatro e chimbal no contratempo",
+    "piano em stabs sincopados (3+3+2) seguindo os acordes da fonte, com voicing 7, e órgão no contratempo",
+    "swing leve, abaixo do limite de swing com voz normal"
+  ],
+  "cabecalho": {"bpm": 124, "kit": "house", "swing": 0.06},
+  "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
+            "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.",
+            "baixo": {"padrao": "..x...x...x...x.", "timbre": "sintetizado", "seguir_original": true},
+            "sintes": [{"instrumento": "piano", "papel": "acordes", "padrao": "x..x..x...x.x...", "voicing": "7", "seguir_original": true},
+                       {"instrumento": "orgao", "papel": "acordes", "padrao": "..x...x...x...x.", "voicing": "7", "seguir_original": true, "volume": 0.5}]}
+}
