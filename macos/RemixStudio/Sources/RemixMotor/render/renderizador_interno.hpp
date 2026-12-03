@@ -28,6 +28,9 @@ private:
     // vocal, bateria original e harmonia: compassos da original esticados para a grade nova
     std::vector<TrechoDeVocal> trechosDeVocal(const SecaoDoPlano &secao, int inicio);
     Audio compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem);
+    // F-ESTICAR-CONTINUO (tarefa 36.1): quando os compassos de origem são consecutivos, estica a região inteira numa passada só e a soma no
+    // buffer, sem as emendas do compasso a compasso. Devolve falso (e não toca o buffer) quando a região não é contínua.
+    bool regiaoContinua(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem, std::int64_t a0, Audio &buffer);
     void colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus);
     const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
@@ -67,7 +70,8 @@ private:
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
     // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada do esticamento, com o motor R2, num mapa próprio (o cache compartilhado é do R3).
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticadosComFlags_;
-    bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem
+    bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem (F-ESTICAR-OPCOES)
+    bool esticarContinuo_ = false;   // `compassosPorOrigem` estica a região contínua numa passada só (F-ESTICAR-CONTINUO)
     bool registrarCortes_ = true;    // os cortes da voz só entram no resultado_ na passada sem a flag
     std::unique_ptr<CacheDeCompassos> cachePropria_;
     CacheDeCompassos *cache_ = nullptr;
