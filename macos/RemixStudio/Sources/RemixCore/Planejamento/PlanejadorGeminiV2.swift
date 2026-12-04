@@ -34,6 +34,8 @@ public struct ResultadoDoPlanejamentoV2: Sendable {
     public let vereditosDeAudio: [VereditoDeAudio]
     /// O motivo de o áudio experimental ter sido desligado na sessão (Error Scenario 19), se foi.
     public let audioDesligado: String?
+    /// Todos os planos registrados na sessão, com o lint e a verificação de cada um (para o Diagnóstico e os testes).
+    public let registros: [EstadoDaSessaoV2.Registro]
 }
 
 public struct PlanejadorGeminiV2: Sendable {
@@ -178,7 +180,7 @@ public struct PlanejadorGeminiV2: Sendable {
             plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: estado.skillsUsadas, consumo: consumo,
             motivoDaParada: motivo, jsonl: SanitizadorDeChave.sanitizar(estado.jsonl, chave: chave), idsDasInteracoes: historico.idsDasInteracoes,
             vereditosDeAudio: estado.vereditosDeAudio.map { VereditoDeAudio(idDaChamada: $0.idDaChamada, texto: SanitizadorDeChave.sanitizar($0.texto, chave: chave)) },
-            audioDesligado: estado.motivoDoAudioDesligado)
+            audioDesligado: estado.motivoDoAudioDesligado, registros: estado.registros)
     }
 
     /// O 400 fala do bloco de áudio (Error Scenario 19).
