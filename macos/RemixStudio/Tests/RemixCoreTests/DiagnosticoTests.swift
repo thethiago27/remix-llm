@@ -112,10 +112,4 @@ struct DiagnosticoTests {
             #expect(iguais(daSecao.map(\.choque), s.choquePorCompasso.isEmpty ? Array(repeating: nil, count: s.compassos) : s.choquePorCompasso), "\(s.nome)")
         }
     }
-
-    @Test("as áreas de lint, skills e orçamento ficam vazias até a Q4; o verificador saiu das pendentes na 33.7")
-    func areasPendentes() {
-        #expect(DiagnosticoDoRender.areasPendentes.map(\.titulo) == ["Lint musical", "Skills", "Orçamento"])
-        #expect(DiagnosticoDoRender.areasPendentes.map(\.fase) == ["Q4", "Q4", "Q4"])
-    }
 }

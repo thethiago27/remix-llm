@@ -1,7 +1,7 @@
 import Foundation
 
 // Tarefa 31.1: o que o painel Diagnóstico mostra de um render: as métricas v2 por seção e por compasso (Modelo 8), prontas para a tela desenhar sobre a forma
-// de onda. A conta fica aqui, no RemixCore, para ter teste; a tela só desenha. As áreas de lint, verificador, skills e orçamento nascem vazias (Q2 e Q4).
+// de onda. A conta fica aqui, no RemixCore, para ter teste; a tela só desenha. O lint, as skills e o orçamento do v2 vêm do `ResumoDaSessaoV2` (40.6).
 
 public struct DiagnosticoDoRender: Sendable, Equatable {
     /// Uma seção do render, com os números que a tela mostra (`nil` onde o Modelo 8 traz `null`).
@@ -34,11 +34,6 @@ public struct DiagnosticoDoRender: Sendable, Equatable {
         public let smrDb: Double?
         public let choque: Double?
     }
-
-    /// As áreas que só ganham conteúdo nas fases Q2 e Q4.
-    public static let areasPendentes: [(titulo: String, fase: String)] = [
-        ("Lint musical", "Q4"), ("Skills", "Q4"), ("Orçamento", "Q4"),
-    ]
 
     public let lufsIntegrado: Double?
     public let truePeakDBTP: Double?

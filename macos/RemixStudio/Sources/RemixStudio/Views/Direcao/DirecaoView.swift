@@ -34,7 +34,8 @@ private struct FlowDeChips: View {
     }
 }
 
-/// Planejador: Automático, Gemini ou Regras; estilo e BPM alvo nas regras; modelo e só os níveis aceitos no Gemini.
+/// Planejador: Automático, Gemini, Gemini v2 (skills e ferramentas, tarefa 40.6) ou Regras; estilo e BPM alvo nas regras; modelo e só os níveis
+/// aceitos no Gemini.
 struct PlanejadorView: View {
     @Environment(EstudioStore.self) private var estudio
     @State private var temChave = true
@@ -46,18 +47,25 @@ struct PlanejadorView: View {
             Picker("Planejador", selection: $estudio.opcoes.planejador) {
                 Text("Automático").tag(TipoDePlanejador.automatico)
                 Text("Gemini").tag(TipoDePlanejador.gemini)
+                Text("Gemini v2").tag(TipoDePlanejador.geminiV2).help("Gemini v2 (skills e ferramentas)")
                 Text("Regras").tag(TipoDePlanejador.regras)
             }
             .pickerStyle(.segmented).labelsHidden()
             switch estudio.opcoes.planejador {
             case .automatico:
-                Text("Usa o Gemini quando há chave em Ajustes ▸ Gemini, senão as regras.").font(Tema.legenda).foregroundStyle(.secondary)
+                Text("Usa o Gemini clássico quando há chave em Ajustes ▸ Gemini, senão as regras. O v2 só roda quando escolhido.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
             case .regras:
                 Picker("Estilo", selection: $estudio.opcoes.estilo) {
                     ForEach(PlanejadorPorRegras.estilos, id: \.self) { Text($0).tag($0) }
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
             case .gemini, .geminiV2:
+                if estudio.opcoes.planejador == .geminiV2 {
+                    Text("Gemini v2 (skills e ferramentas): o modelo carrega skills de produção, roda o lint, prévias e o verificador dentro do "
+                         + "orçamento de Ajustes ▸ Qualidade.")
+                        .font(Tema.legenda).foregroundStyle(.secondary)
+                }
                 if !temChave {
                     Label(ErroGemini.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange)
                 }
@@ -66,8 +74,8 @@ struct PlanejadorView: View {
             }
         }
         .task(id: estudio.opcoes.planejador) {
-            // o Keychain só é lido quando o usuário escolhe o Gemini
-            if estudio.opcoes.planejador == .gemini { temChave = estudio.temChaveGemini() }
+            // o Keychain só é lido quando o usuário escolhe um dos Gemini
+            if estudio.opcoes.planejador == .gemini || estudio.opcoes.planejador == .geminiV2 { temChave = estudio.temChaveGemini() }
         }
     }
 
@@ -114,6 +122,10 @@ struct SaidaView: View {
             Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
             Toggle("Verificar o render (portões e até 2 reparos)", isOn: $estudio.opcoes.verificar)
                 .help("Confere o render inteiro nos portões do verificador; um portão duro reprovado vira erro, e os suaves com limiar a validar só avisam.")
+            if estudio.opcoes.planejador == .geminiV2 {
+                Text("Com o Gemini v2, o verificador sempre confere o render inteiro (o preview parcial fica de fora) e a revisão é do v2; o loop de crítica não roda.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
+            }
             FlagsDoMotorView(flags: $estudio.opcoes.flags)
         }
     }

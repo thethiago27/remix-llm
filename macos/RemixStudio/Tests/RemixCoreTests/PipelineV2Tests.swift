@@ -144,9 +144,11 @@ struct PipelineV2Tests {
         #expect(Set(["verificador.json", "sessao-llm.jsonl", "lint.json", "arranjo.mid"]).isSubset(of: Set(render.arquivos)))
         let pasta = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta, isDirectory: true)
         let jsonl = try String(contentsOf: pasta.appendingPathComponent("sessao-llm.jsonl"), encoding: .utf8)
-        #expect(jsonl == sessao.jsonl && !jsonl.contains(BancadaV2.chave))
+        #expect(jsonl == ResumoDaSessaoV2.jsonl(sessao: sessao, revisao: nil) && jsonl.hasPrefix(sessao.jsonl) && !jsonl.contains(BancadaV2.chave))
         let linhas = jsonl.split(separator: "\n").compactMap { try? LeitorJSON.ler(String($0)) }
         #expect(linhas.filter { $0["tipo"] == "modelo" }.count == 3 && linhas.filter { $0["tipo"] == "ferramenta" }.count == 5)
+        // tarefa 40.6: o resumo da sessão no fim, que o Diagnóstico lê ao reabrir o render
+        #expect(linhas.last?["tipo"] == "resumo" && ResumoDaSessaoV2.ler(jsonl: jsonl) == [ResumoDaSessaoV2(sessao, papel: .planejamento)])
         let lint = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("lint.json"), encoding: .utf8))
         #expect(lint == lintComoJSON(r.lint))
         // a instrução de sistema do v2 e o pedido com o resumo da análise
@@ -201,7 +203,9 @@ struct PipelineV2Tests {
         let render = try #require(r.render)
         let jsonl = try String(contentsOf: bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(render.pasta).appendingPathComponent("sessao-llm.jsonl"),
                                encoding: .utf8)
-        #expect(jsonl == (try #require(r.sessaoV2)).jsonl + revisao.jsonl)
+        let sessao = try #require(r.sessaoV2)
+        #expect(jsonl == ResumoDaSessaoV2.jsonl(sessao: sessao, revisao: revisao))
+        #expect(ResumoDaSessaoV2.ler(jsonl: jsonl) == [ResumoDaSessaoV2(sessao, papel: .planejamento), ResumoDaSessaoV2(revisao, papel: .revisao)])
     }
 
     @Test("o modo Automático continua no clássico com a chave: o v2 só roda quando escolhido")

@@ -93,6 +93,8 @@ public struct CatalogoDeSkills: Sendable {
     public let skills: [Skill]
     /// As inválidas e as do manifesto sem diretório, em ordem de nome.
     public let foraDoCatalogo: [SkillForaDoCatalogo]
+    /// As entradas de FONTES.md, por identificador, para o visualizador de skills (tarefa 40.6).
+    public let fontes: [String: FonteDoBundle]
 
     /// A pasta `Skills` do bundle (a do `limiares.json`).
     public static var urlDoBundle: URL? { Limiares.urlDoBundle?.deletingLastPathComponent() }
@@ -105,7 +107,8 @@ public struct CatalogoDeSkills: Sendable {
 
     /// O catálogo de uma pasta com o layout de `Recursos/Skills` (o bundle ou as skills de teste).
     public static func carregar(de pasta: URL, limiares: Limiares, orcamento: OrcamentoDeSkills = .padrao) throws -> CatalogoDeSkills {
-        let fontes = try LeitorDeFontes.ler(texto(pasta.appending(path: "FONTES.md"), "FONTES.md"))
+        let entradas = try LeitorDeFontes.lerEntradas(texto(pasta.appending(path: "FONTES.md"), "FONTES.md"))
+        let fontes = entradas.mapValues(\.situacao)
         let manifesto = try Manifesto(json: texto(pasta.appending(path: "manifesto.json"), "manifesto.json"))
         let nomes = try FileManager.default.contentsOfDirectory(atPath: pasta.path).filter { nome in
             var diretorio: ObjCBool = false
@@ -123,7 +126,8 @@ public struct CatalogoDeSkills: Sendable {
         for nome in manifesto.skills.keys.sorted() where !nomes.contains(nome) {
             fora.append(SkillForaDoCatalogo(nome: nome, motivos: ["está no manifesto, mas não no bundle"]))
         }
-        return CatalogoDeSkills(versaoDoBundle: manifesto.versaoDoBundle, skills: skills, foraDoCatalogo: fora.sorted { $0.nome < $1.nome })
+        return CatalogoDeSkills(versaoDoBundle: manifesto.versaoDoBundle, skills: skills, foraDoCatalogo: fora.sorted { $0.nome < $1.nome },
+                                fontes: entradas)
     }
 
     /// O nome e a descrição de cada skill, em ordem de nome: os mesmos bytes para o mesmo bundle (Requisito 38.5).
@@ -154,23 +158,26 @@ public struct CatalogoDeSkills: Sendable {
 
 /// As fontes do `FONTES.md`: o identificador de cada entrada (`**F12.** …`) e a primeira linha "- Situação: …" dela.
 enum LeitorDeFontes {
-    static func ler(_ texto: String) throws -> [String: SituacaoDaFonte] {
-        var fontes: [String: SituacaoDaFonte] = [:]
-        var atual: String?
+    static func ler(_ texto: String) throws -> [String: SituacaoDaFonte] { try lerEntradas(texto).mapValues(\.situacao) }
+
+    /// As entradas com a referência de cada uma (o resto da linha `**F12.** …`), para o visualizador de skills (tarefa 40.6).
+    static func lerEntradas(_ texto: String) throws -> [String: FonteDoBundle] {
+        var fontes: [String: FonteDoBundle] = [:]
+        var atual: (id: String, referencia: String)?
         func fechar() throws {
-            if let atual, fontes[atual] == nil { throw ErroDoCatalogo.invalido("FONTES.md: \(atual) sem 'Situação'") }
+            if let atual, fontes[atual.id] == nil { throw ErroDoCatalogo.invalido("FONTES.md: \(atual.id) sem 'Situação'") }
         }
         for linha in texto.split(separator: "\n", omittingEmptySubsequences: false) {
-            if let m = linha.wholeMatch(of: /\*\*(F[0-9]+)\.\*\* .+/) {
+            if let m = linha.wholeMatch(of: /\*\*(F[0-9]+)\.\*\* (.+)/) {
                 try fechar()
                 let id = String(m.1)
-                guard !fontes.keys.contains(id), id != atual else { throw ErroDoCatalogo.invalido("FONTES.md: \(id) aparece duas vezes") }
-                atual = id
-            } else if let atual, fontes[atual] == nil, let m = linha.wholeMatch(of: /- Situação: (.+)/) {
+                guard !fontes.keys.contains(id), id != atual?.id else { throw ErroDoCatalogo.invalido("FONTES.md: \(id) aparece duas vezes") }
+                atual = (id, String(m.2))
+            } else if let atual, fontes[atual.id] == nil, let m = linha.wholeMatch(of: /- Situação: (.+)/) {
                 guard let situacao = SituacaoDaFonte(rawValue: String(m.1)) else {
-                    throw ErroDoCatalogo.invalido("FONTES.md: \(atual) com situação desconhecida '\(m.1)'")
+                    throw ErroDoCatalogo.invalido("FONTES.md: \(atual.id) com situação desconhecida '\(m.1)'")
                 }
-                fontes[atual] = situacao
+                fontes[atual.id] = FonteDoBundle(id: atual.id, referencia: atual.referencia, situacao: situacao)
             }
         }
         try fechar()

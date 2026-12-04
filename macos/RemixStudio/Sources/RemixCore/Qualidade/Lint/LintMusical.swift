@@ -50,6 +50,25 @@ public struct AchadoDoLint: Sendable, Equatable {
     /// O nome da skill, sem a âncora.
     public var nomeDaSkill: String { String(skill.split(separator: "#", maxSplits: 1).first ?? "") }
 
+    /// A âncora do título, sem o nome da skill: o link do Diagnóstico abre o visualizador nela (tarefa 40.6).
+    public var ancoraDaSkill: String? {
+        let partes = skill.split(separator: "#", maxSplits: 1)
+        return partes.count == 2 ? String(partes[1]) : nil
+    }
+
+    /// Um achado do `lint.json` gravado pelo pipeline (o `paraDict()`); nil se faltar campo ou a severidade for desconhecida.
+    public init?(json: JSONValor) {
+        guard case .objeto(let o) = json, case .texto(let regra)? = o["regra"], case .texto(let nome)? = o["severidade"],
+              let severidade = SeveridadeDoLint(rawValue: nome), case .lista(let lista)? = o["secoes"], case .texto(let explicacao)? = o["explicacao"],
+              case .texto(let skill)? = o["skill"], case .texto(let evidencia)? = o["evidencia"], case .texto(let limiar)? = o["limiar"] else { return nil }
+        var secoes: [Int] = []
+        for item in lista {
+            guard case .inteiro(let n) = item else { return nil }
+            secoes.append(Int(n))
+        }
+        self.init(regra: regra, severidade: severidade, secoes: secoes, explicacao: explicacao, skill: skill, evidencia: evidencia, limiar: limiar)
+    }
+
     public func paraDict() -> JSONValor {
         .objeto(ObjetoJSON([
             ("regra", .texto(regra)), ("severidade", .texto(severidade.rawValue)), ("secoes", .lista(secoes.map { .inteiro(Int64($0)) })),
@@ -71,6 +90,12 @@ public struct AchadoDoLint: Sendable, Equatable {
 public func lintComoJSON(_ achados: [AchadoDoLint]) -> JSONValor {
     let resumo = SeveridadeDoLint.allCases.map { s in (s.rawValue, JSONValor.inteiro(Int64(achados.filter { $0.severidade == s }.count))) }
     return .objeto(ObjetoJSON([("achados", .lista(achados.map { $0.paraDict() })), ("resumo", .objeto(ObjetoJSON(resumo)))]))
+}
+
+/// Os achados de um `lint.json` (o `lintComoJSON`), na ordem gravada; um arquivo de outro formato dá lista vazia (tarefa 40.6).
+public func lerLint(_ json: JSONValor) -> [AchadoDoLint] {
+    guard case .objeto(let o) = json, case .lista(let itens)? = o["achados"] else { return [] }
+    return itens.compactMap { AchadoDoLint(json: $0) }
 }
 
 /// O papel de uma seção do remix, lido do nome dela, porque o plano não tem um campo de tipo. A ordem das conferências importa: "breque" antes

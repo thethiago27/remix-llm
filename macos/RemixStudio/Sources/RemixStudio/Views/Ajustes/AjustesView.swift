@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads), Armazenamento
-/// (pastas, caches e importação do Python) e Qualidade (o motor de perfil único e as flags).
+/// (pastas, caches e importação do Python) e Qualidade (o motor de perfil único, o store, o orçamento do v2 e o áudio experimental).
 struct AjustesView: View {
     var body: some View {
         TabView {
@@ -17,17 +17,111 @@ struct AjustesView: View {
     }
 }
 
-/// Ajustes ▸ Qualidade (tarefa 33.2). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), então não há perfil padrão a
-/// escolher: as flags ficam na Saída de cada projeto. O transporte, o `store`, o áudio experimental e o orçamento do v2 entram na Q4.
+/// Ajustes ▸ Qualidade (tarefas 33.2 e 40.6). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026): as flags ficam na Saída de
+/// cada projeto. Aqui ficam o transporte e o `store` do Gemini (o prazo de retenção explicado antes de ligar), as interações guardadas para
+/// apagar, o orçamento do v2 e o áudio experimental, desligado por padrão e ligado só depois do aviso de privacidade. As regras estão em
+/// `AjustesDaQualidade` (com teste); a tela não foi conferida por clique.
 struct AjustesQualidadeView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @State private var confirmandoStore = false
+    @State private var confirmandoAudio = false
+    @State private var paraApagar: [String] = []
+    @State private var outroId = ""
+    @State private var apagando = false
+    @State private var aviso: String?
+
     var body: some View {
+        @Bindable var estudio = estudio
+        let orcamento = estudio.ajustesDaQualidade.orcamentoV2
         Form {
             Section("Motor") {
                 Text("O motor tem um perfil só. As correções são as flags, ligadas na Saída de cada projeto; sem flags, o render é a linha de base do A/B.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
+            Section("Gemini") {
+                LabeledContent("Transporte", value: transporte)
+                Toggle("Guardar as interações no servidor (store)", isOn: Binding(
+                    get: { estudio.ajustesDaQualidade.guardarNoServidor },
+                    set: { ligar in
+                        if ligar { confirmandoStore = true } else { estudio.ajustesDaQualidade.guardarNoServidor = false }
+                    }))
+                Text(AjustesDaQualidade.retencao).font(Tema.legenda).foregroundStyle(.secondary)
+            }
+            Section("Interações guardadas no servidor") {
+                if estudio.ajustesDaQualidade.interacoesGuardadas.isEmpty {
+                    Text("Nenhuma anotada. Os jobs do v2 com o store ligado anotam aqui os ids das interações.").font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                ForEach(estudio.ajustesDaQualidade.interacoesGuardadas, id: \.self) { id in
+                    HStack {
+                        Text(id).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Spacer()
+                        Button("Apagar…") { paraApagar = [id] }.disabled(apagando)
+                    }
+                }
+                HStack {
+                    TextField("Outro id (do log de um job)", text: $outroId)
+                    Button("Apagar…") { paraApagar = [outroId.trimmingCharacters(in: .whitespacesAndNewlines)] }
+                        .disabled(outroId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || apagando)
+                }
+                if estudio.ajustesDaQualidade.interacoesGuardadas.count > 1 {
+                    Button("Apagar todas…", role: .destructive) { paraApagar = estudio.ajustesDaQualidade.interacoesGuardadas }.disabled(apagando)
+                }
+                if apagando { ProgressView().controlSize(.small) }
+                if let aviso { Text(aviso).font(Tema.legenda).foregroundStyle(.secondary) }
+            }
+            Section("Orçamento do planejador v2, por sessão") {
+                Stepper("Chamadas do modelo: \(orcamento.chamadasDeModelo)", value: $estudio.ajustesDaQualidade.orcamentoV2.chamadasDeModelo, in: 1...64)
+                Stepper("Execuções de ferramenta: \(orcamento.execucoesDeFerramenta)", value: $estudio.ajustesDaQualidade.orcamentoV2.execucoesDeFerramenta,
+                        in: 0...160)
+                Stepper("Skills carregadas: \(orcamento.skills)", value: $estudio.ajustesDaQualidade.orcamentoV2.skills, in: 0...32)
+                Stepper("Prévias: \(orcamento.previas)", value: $estudio.ajustesDaQualidade.orcamentoV2.previas, in: 0...16)
+                Stepper("Compassos por prévia: \(orcamento.compassosPorPrevia)", value: $estudio.ajustesDaQualidade.orcamentoV2.compassosPorPrevia,
+                        in: 1...OrcamentoV2.compassosPorPreviaMaximo)
+                Stepper("Verificações: \(orcamento.verificacoes)", value: $estudio.ajustesDaQualidade.orcamentoV2.verificacoes, in: 0...8)
+                Stepper("Trechos de áudio: \(orcamento.trechosDeAudio)", value: $estudio.ajustesDaQualidade.orcamentoV2.trechosDeAudio, in: 0...8)
+                Stepper("Segundos por trecho: \(Int(orcamento.segundosPorTrecho))", value: $estudio.ajustesDaQualidade.orcamentoV2.segundosPorTrecho,
+                        in: 1...OrcamentoV2.segundosPorTrechoMaximo, step: 1)
+                Button("Restaurar o padrão") { estudio.ajustesDaQualidade.orcamentoV2 = .padrao }.disabled(orcamento == .padrao)
+            }
+            Section("Áudio experimental para o LLM") {
+                Toggle("Mandar trechos das prévias ao Gemini (ouvir_previa)", isOn: Binding(
+                    get: { estudio.ajustesDaQualidade.audioLigado },
+                    set: { ligar in if estudio.ajustesDaQualidade.pedirAudio(ligar) { confirmandoAudio = true } }))
+                Text(AjustesDaQualidade.avisoDoAudio).font(Tema.legenda).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog("Ligar o store do Gemini?", isPresented: $confirmandoStore) {
+            Button("Ligar o store") { estudio.ajustesDaQualidade.guardarNoServidor = true }
+        } message: {
+            Text(AjustesDaQualidade.retencao)
+        }
+        .confirmationDialog("Mandar trechos da música ao Google?", isPresented: $confirmandoAudio) {
+            Button("Ligar o áudio experimental") { estudio.ajustesDaQualidade.confirmarAudio() }
+        } message: {
+            Text(AjustesDaQualidade.avisoDoAudio)
+        }
+        .confirmationDialog(paraApagar.count == 1 ? "Apagar a interação \(paraApagar[0]) no servidor?" : "Apagar \(paraApagar.count) interações no servidor?",
+                            isPresented: Binding(get: { !paraApagar.isEmpty }, set: { if !$0 { paraApagar = [] } })) {
+            Button("Apagar", role: .destructive) { apagar(paraApagar) }
+        } message: {
+            Text("A exclusão no servidor não volta. Os planos e os renders do projeto não mudam.")
+        }
+    }
+
+    private var transporte: String {
+        CatalogoGemini.modelos.allSatisfy { $0.transporte == .interactions }
+            ? "Interactions API (v1beta/interactions), em todos os modelos do catálogo"
+            : "Interactions API; GenerateContent só nos modelos que não respondem por ela"
+    }
+
+    private func apagar(_ ids: [String]) {
+        apagando = true
+        Task {
+            aviso = await estudio.apagarInteracoes(ids)
+            apagando = false
+            if ids.contains(outroId.trimmingCharacters(in: .whitespacesAndNewlines)) { outroId = "" }
+        }
     }
 }
 

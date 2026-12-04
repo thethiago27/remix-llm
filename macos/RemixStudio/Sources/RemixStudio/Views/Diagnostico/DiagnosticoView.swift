@@ -1,48 +1,133 @@
 import RemixCore
 import SwiftUI
 
-/// Diagnóstico (tarefa 31.1): as métricas v2 do render por seção e por compasso, sobre a forma de onda, e o relatório do verificador (33.7). Lint, skills e orçamento ficam
-/// vazios até a Q4. A conta fica no `DiagnosticoDoRender` e no `Verificador` (com teste); aqui só se desenha.
+/// Diagnóstico (tarefa 31.1): as métricas v2 do render por seção e por compasso, sobre a forma de onda, e o relatório do verificador (33.7); com o
+/// planejador v2 (40.6), os achados do lint com o link para a skill, as skills carregadas, o consumo do orçamento e os vereditos de áudio. A conta
+/// fica no `DiagnosticoDoRender`, no `Verificador` e no `ResumoDaSessaoV2` (com teste); aqui só se desenha.
 struct DiagnosticoView: View {
     @Environment(EstudioStore.self) private var estudio
 
     var body: some View {
-        if let d = estudio.diagnostico {
+        if estudio.diagnostico != nil || !estudio.sessoesV2.isEmpty {
             Cartao(titulo: "Diagnóstico") {
-                Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
-                    .font(Tema.numero)
-                PorCompassoView(diagnostico: d, picos: estudio.formaDeOnda, duracao: estudio.duracaoDoRemix)
-                    .frame(height: 150)
-                legenda
-                Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 2) {
-                    GridRow {
-                        ForEach(["Seção", "LUFS", "ST p50", "Limiter p95", "Grave/pico", "Emendas", "Ataques p90", "Impacto (LU · grave · fluxo)"], id: \.self) {
-                            Text($0).font(Tema.legenda).foregroundStyle(.secondary)
+                if let d = estudio.diagnostico {
+                    Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
+                        .font(Tema.numero)
+                    PorCompassoView(diagnostico: d, picos: estudio.formaDeOnda, duracao: estudio.duracaoDoRemix)
+                        .frame(height: 150)
+                    legenda
+                    Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 2) {
+                        GridRow {
+                            ForEach(["Seção", "LUFS", "ST p50", "Limiter p95", "Grave/pico", "Emendas", "Ataques p90", "Impacto (LU · grave · fluxo)"], id: \.self) {
+                                Text($0).font(Tema.legenda).foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach(d.secoes) { s in
+                            GridRow {
+                                Text(s.nome)
+                                Text(numero(s.lufsIntegrado, 1))
+                                Text(numero(s.shortTermP50, 1))
+                                Text(s.limiterReducaoP95Db.map { String(format: "%.1f dB", $0) } ?? "-")
+                                Text(s.graveParcelaDoPico.map { String(format: "%.0f%%", $0 * 100) } ?? "-")
+                                Text(s.emendasQuedaDb.map { String(format: "%.1f dB", $0) } ?? "-")
+                                Text(s.ataquesAtrasoP90Ms.map { String(format: "%.0f ms", $0) } ?? "-")
+                                Text(impacto(s))
+                            }
+                            .font(Tema.numero)
                         }
                     }
-                    ForEach(d.secoes) { s in
-                        GridRow {
-                            Text(s.nome)
-                            Text(numero(s.lufsIntegrado, 1))
-                            Text(numero(s.shortTermP50, 1))
-                            Text(s.limiterReducaoP95Db.map { String(format: "%.1f dB", $0) } ?? "-")
-                            Text(s.graveParcelaDoPico.map { String(format: "%.0f%%", $0 * 100) } ?? "-")
-                            Text(s.emendasQuedaDb.map { String(format: "%.1f dB", $0) } ?? "-")
-                            Text(s.ataquesAtrasoP90Ms.map { String(format: "%.0f ms", $0) } ?? "-")
-                            Text(impacto(s))
+                    Divider()
+                    VerificadorView(relatorio: estudio.relatorioDoVerificador)
+                }
+                PlanejadorV2View()
+            }
+        }
+    }
+
+    /// O planejador v2: os achados do lint, cada sessão (a parada, as skills, o consumo e os vereditos de áudio) e as skills fora do catálogo.
+    private struct PlanejadorV2View: View {
+        @Environment(EstudioStore.self) private var estudio
+        @Environment(\.openWindow) private var abrirJanela
+
+        var body: some View {
+            Divider()
+            if estudio.sessoesV2.isEmpty {
+                Text("Lint, skills e orçamento do LLM: só com o planejador Gemini v2.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Text("Lint musical")
+                    Spacer()
+                    Text(resumoDoLint).foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                ForEach(Array(estudio.lint.enumerated()), id: \.offset) { _, achado in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(achado.severidade == .sugestao ? "sugestão" : achado.severidade.rawValue)
+                                .foregroundStyle(achado.severidade == .forte ? Color.orange : .secondary)
+                            Text(achado.regra).monospaced()
+                            Text(achado.secoes.isEmpty ? "plano inteiro" : "seções \(achado.secoes.map(String.init).joined(separator: ", "))")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button(achado.skill) {
+                                estudio.skillEmFoco = FocoDaSkill(nome: achado.nomeDaSkill, ancora: achado.ancoraDaSkill)
+                                abrirJanela(id: JanelaSkills.id)
+                            }
+                            .buttonStyle(.link)
+                            .help("Abrir a skill neste título (Ajuda ▸ Skills)")
                         }
-                        .font(Tema.numero)
+                        Text(achado.explicacao)
+                    }
+                    .font(Tema.legenda)
+                }
+                ForEach(Array(estudio.sessoesV2.enumerated()), id: \.offset) { _, sessao in
+                    SessaoV2View(sessao: sessao)
+                }
+            }
+            ForEach(estudio.skillsForaDoCatalogo, id: \.nome) { fora in
+                Label(fora.mensagem, systemImage: "exclamationmark.triangle").font(Tema.legenda).foregroundStyle(.orange)
+            }
+        }
+
+        private var resumoDoLint: String {
+            guard !estudio.lint.isEmpty else { return "nenhum achado" }
+            return SeveridadeDoLint.allCases.map { s in
+                "\(estudio.lint.filter { $0.severidade == s }.count) \(s == .sugestao ? "sugestão" : s.rawValue)"
+            }.joined(separator: " · ")
+        }
+    }
+
+    private struct SessaoV2View: View {
+        let sessao: ResumoDaSessaoV2
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(sessao.papel == .planejamento ? "Sessão do Gemini v2" : "Revisão do Gemini v2")
+                    Spacer()
+                    Text("\(sessao.motivoDaParada.descricao) · plano do registro \(sessao.registro) de \(sessao.registros)").foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                Text("Skills: " + sessao.skills.map { "\($0.nome) \($0.versao)" }.joined(separator: ", ")).font(Tema.legenda)
+                Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 1) {
+                    ForEach(Array(sessao.consumo.enumerated()), id: \.offset) { _, item in
+                        GridRow {
+                            Text(item.rotulo)
+                            Text("\(item.usadas) de \(item.limite)").font(Tema.numero)
+                            ProgressView(value: Double(item.usadas), total: Double(max(1, item.limite))).frame(width: 90)
+                        }
                     }
                 }
-                Divider()
-                VerificadorView(relatorio: estudio.relatorioDoVerificador)
-                ForEach(DiagnosticoDoRender.areasPendentes, id: \.titulo) { area in
-                    HStack {
-                        Text(area.titulo)
-                        Spacer()
-                        Text("vazio até a \(area.fase)").foregroundStyle(.secondary)
-                    }
-                    .font(.callout)
+                .font(Tema.legenda)
+                if let motivo = sessao.audioDesligado {
+                    Text("Áudio desligado nesta sessão: \(motivo)").font(Tema.legenda).foregroundStyle(.orange)
+                }
+                ForEach(Array(sessao.vereditosDeAudio.enumerated()), id: \.offset) { _, veredito in
+                    Text("Veredito do áudio (\(veredito.idDaChamada)): \(veredito.texto)").font(Tema.legenda)
+                }
+                if !sessao.vereditosDeAudio.isEmpty {
+                    Text("Os vereditos de áudio ficam só aqui: nenhum portão, reparo ou aprovação depende deles.")
+                        .font(Tema.legenda).foregroundStyle(.secondary)
                 }
             }
         }

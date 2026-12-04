@@ -38,6 +38,12 @@ struct RemixStudioApp: App {
                 .frame(minWidth: 760, minHeight: 600)
         }
         .defaultSize(width: 880, height: 700)
+        Window("Skills", id: JanelaSkills.id) {
+            SkillsView()
+                .environment(estudio)
+                .frame(minWidth: 760, minHeight: 520)
+        }
+        .defaultSize(width: 980, height: 700)
         Settings {
             AjustesView()
                 .environment(store)
@@ -56,6 +62,10 @@ struct ComandosDeQualidade: Commands {
         CommandMenu("Qualidade") {
             Button("Teste A/B…") { abrirJanela(id: JanelaAB.id) }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
+        }
+        // Ajuda ▸ Skills (tarefa 40.6): o visualizador só de leitura das skills de produção
+        CommandGroup(after: .help) {
+            Button("Skills…") { abrirJanela(id: JanelaSkills.id) }
         }
     }
 }

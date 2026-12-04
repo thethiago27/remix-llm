@@ -29,6 +29,17 @@ final class EstudioStore {
     private(set) var diagnostico: DiagnosticoDoRender?
     /// O relatório do verificador do render aberto (`verificador.json`, tarefa 33.7); `nil` quando o job não pediu a verificação.
     private(set) var relatorioDoVerificador: RelatorioDoVerificador?
+    /// O planejador v2 do render aberto (`lint.json` e os resumos de `sessao-llm.jsonl`) ou do último "Só planejar" com ele (tarefa 40.6).
+    private(set) var lint: [AchadoDoLint] = []
+    private(set) var sessoesV2: [ResumoDaSessaoV2] = []
+    /// As skills que ficaram fora do catálogo no último job do v2.
+    private(set) var skillsForaDoCatalogo: [SkillForaDoCatalogo] = []
+    /// A skill e o título que o visualizador abre (o link de um achado do lint no Diagnóstico).
+    var skillEmFoco: FocoDaSkill?
+    /// Ajustes ▸ Qualidade, gravado no UserDefaults a cada mudança e copiado nas opções de cada job.
+    var ajustesDaQualidade = AjustesDaQualidade.ler() {
+        didSet { ajustesDaQualidade.gravar() }
+    }
     private(set) var marcos: [MarcoDoRemix] = []
     private(set) var formaDeOnda: [Float] = []
     private(set) var duracaoDoRemix = 0.0
@@ -98,6 +109,9 @@ final class EstudioStore {
         relatorio = nil
         diagnostico = nil
         relatorioDoVerificador = nil
+        lint = []
+        sessoesV2 = []
+        skillsForaDoCatalogo = []
         marcos = []
         formaDeOnda = []
         duracaoDoRemix = 0
@@ -271,6 +285,7 @@ final class EstudioStore {
         opcoesDoJob.separarDeNovo = pedido.separarDeNovo
         opcoesDoJob.permitirDownloadDosPesos = permitirDownload
         opcoesDoJob.separacao = PadroesDaSeparacao.opcoes()
+        ajustesDaQualidade.aplicar(em: &opcoesDoJob)
         let acao = pedido.acao
         mensagem = nil
         Task {
@@ -293,6 +308,8 @@ final class EstudioStore {
     }
 
     private func concluir(_ job: Job) async {
+        // os ids das interações guardadas com o store ficam para apagar, mesmo que o usuário tenha trocado de projeto
+        if let r = job.resultado { ajustesDaQualidade.guardarInteracoes(de: r) }
         await recarregar()
         guard job.projeto == projeto?.id else { return }
         switch job.estado {
@@ -306,6 +323,12 @@ final class EstudioStore {
             if let relatorio = r.relatorio { self.relatorio = relatorio }
             if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas) }
             if r.render != nil { relatorioDoVerificador = r.relatorioDoVerificador }
+            if r.sessaoV2 != nil || r.render != nil {
+                // num render, carregarRender lê o mesmo de lint.json e de sessao-llm.jsonl; um render sem o v2 limpa a área
+                lint = r.lint
+                sessoesV2 = ResumoDaSessaoV2.de(r)
+                skillsForaDoCatalogo = r.skillsForaDoCatalogo
+            }
             if !r.marcos.isEmpty { marcos = r.marcos }
             if let render = r.render { await carregarRender(render) }
             if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
@@ -352,6 +375,8 @@ final class EstudioStore {
             .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0) }
         relatorioDoVerificador = (try? String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8))
             .flatMap { try? LeitorJSON.ler($0) }.flatMap { try? RelatorioDoVerificador(json: $0) }
+        lint = (try? String(contentsOf: pasta.appendingPathComponent("lint.json"), encoding: .utf8)).flatMap { try? LeitorJSON.ler($0) }.map(lerLint) ?? []
+        sessoesV2 = (try? String(contentsOf: pasta.appendingPathComponent("sessao-llm.jsonl"), encoding: .utf8)).map { ResumoDaSessaoV2.ler(jsonl: $0) } ?? []
         do {
             try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
             let audio = try await motor.decodificar(remix)
@@ -514,6 +539,24 @@ final class EstudioStore {
         } catch { return Pipeline.descrever(error) }
     }
 
+    // MARK: Ajustes ▸ Qualidade
+
+    /// Apaga no servidor as interações guardadas com o store (`DELETE /v1beta/interactions/{id}`), depois da confirmação na view. O id sai
+    /// da lista quando a interação foi apagada ou o servidor já não a tem. Devolve as mensagens para a tela.
+    func apagarInteracoes(_ ids: [String]) async -> String {
+        let chave: String
+        do { chave = try cofre.chaveGemini() } catch { return Pipeline.descrever(error) }
+        var mensagens: [String] = []
+        for id in ids {
+            var erro: (any Error)?
+            do { try await TransporteInteractions().apagarInteracao(id: id, chave: chave) } catch { erro = error }
+            let resultado = AjustesDaQualidade.resultadoDaExclusao(id, erro: erro)
+            if resultado.sai { ajustesDaQualidade.esquecer(interacao: id) }
+            mensagens.append(resultado.mensagem)
+        }
+        return mensagens.joined(separator: "\n")
+    }
+
     // MARK: Ajustes ▸ Armazenamento
 
     func tamanhosDosCaches() -> [(CategoriaDeCache, UInt64)] {
@@ -540,6 +583,12 @@ final class EstudioStore {
     func mostrar(_ erro: any Error) {
         mensagem = (erro as? LocalizedError)?.errorDescription ?? String(describing: erro)
     }
+}
+
+/// A skill e o título que o visualizador de skills abre.
+struct FocoDaSkill: Equatable {
+    let nome: String
+    let ancora: String?
 }
 
 /// Ajustes ▸ Separação, guardado no `UserDefaults`.

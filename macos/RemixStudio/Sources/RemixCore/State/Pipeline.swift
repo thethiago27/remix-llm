@@ -434,10 +434,11 @@ public struct Pipeline: Sendable {
             try gravarTexto(EscritorJSON.escrever(relatorioDoVerificador.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("verificador.json"))
             arquivos.append("verificador.json")
         }
-        // o registro da sessão do v2 (e o da revisão) e o lint do plano entregue, que os reparos e a revisão podem ter mudado
+        // o registro da sessão do v2 (e o da revisão), cada uma com o resumo que o Diagnóstico lê, e o lint do plano entregue, que os reparos
+        // e a revisão podem ter mudado
         if let v2, let sessao = resultado.sessaoV2 {
             resultado.lint = lintMusical(dados, analise: analise, detalhes: v2.detalhes, stems: disponiveis, flags: opcoes.flags, limiares: v2.limiares)
-            try gravarTexto(sessao.jsonl + (resultado.revisaoV2?.jsonl ?? ""), em: pasta.appendingPathComponent("sessao-llm.jsonl"))
+            try gravarTexto(ResumoDaSessaoV2.jsonl(sessao: sessao, revisao: resultado.revisaoV2), em: pasta.appendingPathComponent("sessao-llm.jsonl"))
             try gravarTexto(EscritorJSON.escrever(lintComoJSON(resultado.lint), indentacao: 2), em: pasta.appendingPathComponent("lint.json"))
             arquivos += ["sessao-llm.jsonl", "lint.json"]
         }
