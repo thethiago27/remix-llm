@@ -7,8 +7,14 @@ final class MotorSimulado: MotorDasFerramentasV2, @unchecked Sendable {
     private let trava = NSLock()
     private var feitos: [(tipo: String, secoes: [String])] = []
     private let reprovar: @Sendable (Plano) -> Bool
+    /// O tamanho fixo do trecho de áudio; nil dá o tamanho do pedido (16 kHz). As propriedades usam um trecho curto: o WAV e o base64 de 15 s,
+    /// em centenas de sessões no build de depuração, levavam minutos.
+    private let amostrasDoTrecho: Int?
 
-    init(reprovar: @escaping @Sendable (Plano) -> Bool = { _ in false }) { self.reprovar = reprovar }
+    init(reprovar: @escaping @Sendable (Plano) -> Bool = { _ in false }, amostrasDoTrecho: Int? = nil) {
+        self.reprovar = reprovar
+        self.amostrasDoTrecho = amostrasDoTrecho
+    }
 
     var renders: [(tipo: String, secoes: [String])] { trava.lock(); defer { trava.unlock() }; return feitos }
 
@@ -27,7 +33,7 @@ final class MotorSimulado: MotorDasFerramentasV2, @unchecked Sendable {
     }
 
     func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM {
-        TrechoParaLLM.wav(Array(repeating: 0, count: Int(((fimS - inicioS) * 16000).rounded())), taxa: 16000)
+        TrechoParaLLM.wav(Array(repeating: 0, count: amostrasDoTrecho ?? Int(((fimS - inicioS) * 16000).rounded())), taxa: 16000)
     }
 
     /// Métricas que não reprovam nenhum portão duro: pico e true peak abaixo do teto e a voz medida onde o plano pede voz.

@@ -31,9 +31,9 @@ public struct TrechoParaLLM: Sendable, Equatable {
         self.canais = canais
     }
 
-    /// O WAV PCM de 16 bits de amostras em [-1, 1] (as de fora são limitadas).
+    /// O WAV PCM de 16 bits de amostras em [-1, 1] (as de fora são limitadas). As amostras vão num bloco só, em little-endian.
     public static func wav(_ amostras: [Float], taxa: Int, canais: Int = 1) -> TrechoParaLLM {
-        var dados = Data()
+        var dados = Data(capacity: 44 + amostras.count * 2)
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { dados.append(contentsOf: $0) } }
         func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { dados.append(contentsOf: $0) } }
         let bytes = UInt32(amostras.count * 2)
@@ -41,10 +41,8 @@ public struct TrechoParaLLM: Sendable, Equatable {
         dados.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(UInt16(canais)); u32(UInt32(taxa)); u32(UInt32(taxa * canais * 2))
         u16(UInt16(canais * 2)); u16(16)
         dados.append(contentsOf: Array("data".utf8)); u32(bytes)
-        for x in amostras {
-            let limitado = max(-1, min(1, x.isFinite ? x : 0))
-            u16(UInt16(bitPattern: Int16((limitado * 32767).rounded())))
-        }
+        let pcm = amostras.map { x -> Int16 in Int16((max(-1, min(1, x.isFinite ? x : 0)) * 32767).rounded()).littleEndian }
+        pcm.withUnsafeBytes { dados.append(contentsOf: $0) }
         return TrechoParaLLM(dados: dados, duracaoS: Double(amostras.count / max(canais, 1)) / Double(taxa), taxa: taxa, canais: canais)
     }
 }
