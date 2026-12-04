@@ -23,14 +23,16 @@ public struct ContextoDaSessaoV2: Sendable {
     }
 }
 
-/// O que uma ferramenta devolve ao LLM: sempre um texto (JSON ou mensagem); `aceita` é falso numa recusa.
+/// O que uma ferramenta devolve ao LLM: sempre um texto (JSON ou mensagem); `aceita` é falso numa recusa; `audio` só em `ouvir_previa`.
 public struct ResultadoDeFerramenta: Sendable, Equatable {
     public let texto: String
     public let aceita: Bool
+    public let audio: TrechoParaLLM?
 
-    public init(texto: String, aceita: Bool) {
+    public init(texto: String, aceita: Bool, audio: TrechoParaLLM? = nil) {
         self.texto = texto
         self.aceita = aceita
+        self.audio = audio
     }
 
     static func recusa(_ texto: String) -> ResultadoDeFerramenta { ResultadoDeFerramenta(texto: texto, aceita: false) }
@@ -67,6 +69,13 @@ public struct EstadoDaSessaoV2: Sendable {
     var itensCarregados: Set<String> = []
     /// As linhas de `sessao-llm.jsonl`, na ordem.
     public internal(set) var linhas: [JSONValor] = []
+    /// As prévias da sessão, por id (`P1`, `P2`...).
+    public internal(set) var previas: [String: PreviaDaSessao] = [:]
+    /// O áudio experimental foi desligado nesta sessão (Error Scenario 19), e o motivo.
+    public internal(set) var audioDesligado = false
+    public internal(set) var motivoDoAudioDesligado: String?
+    /// O que o modelo disse depois de cada `ouvir_previa`: vai para o registro e o Diagnóstico, e nenhuma decisão o lê (Propriedade 36).
+    public internal(set) var vereditosDeAudio: [VereditoDeAudio] = []
 
     public init() {}
 
@@ -111,22 +120,51 @@ public struct EstadoDaSessaoV2: Sendable {
 
     mutating func anotar(_ linha: JSONValor) { linhas.append(linha) }
 
+    mutating func desligarAudio(motivo: String) {
+        audioDesligado = true
+        motivoDoAudioDesligado = motivo
+    }
+
+    mutating func anotarVeredito(_ veredito: VereditoDeAudio) { vereditosDeAudio.append(veredito) }
+
+    mutating func anotarSkillDaInstrucao(_ skill: Skill) {
+        if !skillsUsadas.contains(where: { $0.nome == skill.id }) { skillsUsadas.insert(SkillRegistrada(nome: skill.id, versao: skill.versao, hash: skill.sha256), at: 0) }
+    }
+
     /// O `sessao-llm.jsonl`: uma linha JSON por turno do modelo e por ferramenta.
     public var jsonl: String { linhas.map { EscritorJSON.escrever($0, indentacao: nil) }.joined(separator: "\n") + (linhas.isEmpty ? "" : "\n") }
+}
+
+/// Um veredito do modelo sobre um trecho de áudio: o texto do turno seguinte a um `ouvir_previa`.
+public struct VereditoDeAudio: Sendable, Equatable {
+    public let idDaChamada: String
+    public let texto: String
+
+    public init(idDaChamada: String, texto: String) {
+        self.idDaChamada = idDaChamada
+        self.texto = texto
+    }
 }
 
 public struct FerramentasV2: Sendable {
     public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
 
     public let skills: CatalogoDeSkills
+    /// O motor das prévias e da verificação; sem ele, só as ferramentas locais.
+    public let motor: (any MotorDasFerramentasV2)?
+    /// Ajustes ▸ Qualidade: o áudio experimental (desligado por padrão, D26). Ligado, `ouvir_previa` entra nas declarações.
+    public let audioExperimental: Bool
 
-    public init(skills: CatalogoDeSkills) {
+    public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false) {
+        self.motor = motor
         self.skills = skills
+        self.audioExperimental = audioExperimental
     }
 
-    /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2.
-    public func declaracoes(flags: Set<FlagDoMotor.ID>, analise: Analise) -> [DeclaracaoDeFerramenta] {
-        declaracoesLocais(flags: flags, analise: analise)
+    /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
+    /// o áudio experimental ligado e não desligado na sessão.
+    public func declaracoes(flags: Set<FlagDoMotor.ID>, analise: Analise, estado: EstadoDaSessaoV2 = EstadoDaSessaoV2()) -> [DeclaracaoDeFerramenta] {
+        declaracoesLocais(flags: flags, analise: analise) + declaracoesDoMotor(audio: audioLigado(estado))
     }
 
     /// Executa uma chamada: confere o orçamento de execuções (a recusa conta como execução), o nome, os argumentos e o orçamento próprio da
@@ -154,7 +192,10 @@ public struct FerramentasV2: Sendable {
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
-        default: .recusa("ERRO: ferramenta desconhecida '\(chamada.nome)'. Ferramentas: \(Self.nomesLocais.joined(separator: ", ")).")
+        case "previa_secoes": try await previaSecoes(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)
+        case "verificar_plano": try await verificarPlano(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)
+        case Self.ouvirPrevia: try await ouvirPrevia(chamada.argumentos, estado: &estado, orcamento: &orcamento)
+        default: .recusa(Self.mensagemDeFerramentaDesconhecida(chamada.nome, disponiveis: nomesDisponiveis(estado)))
         }
     }
 
@@ -190,7 +231,9 @@ public struct FerramentasV2: Sendable {
         .objeto(ObjetoJSON([
             ("tipo", "ferramenta"), ("numero", .inteiro(Int64(orcamento.execucoesDeFerramenta))), ("nome", .texto(chamada.nome)),
             ("call_id", .texto(chamada.id)), ("argumento", resumoDoArgumento(chamada.argumentos)), ("aceita", .booleano(resultado.aceita)),
-            ("resultado", .texto(cortar(resultado.texto))), ("plano_registrado", estado.impressaoDoPlanoRegistrado.map(JSONValor.texto) ?? .nulo),
+            ("resultado", .texto(cortar(resultado.texto))),
+            ("audio", resultado.audio.map { .texto("\($0.mime), \($0.taxa) Hz, \($0.canais) canal, \(TextoDoLint.numero($0.duracaoS)) s, \($0.dados.count) bytes") } ?? .nulo),
+            ("plano_registrado", estado.impressaoDoPlanoRegistrado.map(JSONValor.texto) ?? .nulo),
             ("consumo", orcamento.paraDict()), ("tempo_ms", .inteiro(Int64(duracao.components.seconds * 1000 + duracao.components.attoseconds / 1_000_000_000_000_000))),
         ]))
     }
