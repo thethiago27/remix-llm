@@ -974,45 +974,55 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Feito em 2026-12-03 (R14, `760e763`): fontes novas F108 (guia de UK garage da MusicRadar), F109 (guia de piano house da MusicRadar) e F110 (reportagem de 2017 sobre o brazilian bass), todas guias editoriais [C] conferidas, mais Smith 2021 para o big room e Senn et al. 2018 para o kick nos quatro tempos. A revisão: o garage tira o kick dos quatro tempos e pede swing; o piano house fica perto de 124 BPM; a reportagem não confirma o BPM nem o baixo slap do brazilian bass, que seguem como heurística do `PROMPT_SISTEMA`. `L-HOUSE-BPM-MIN/MAX` (120 e 126), `L-BIG-ROOM-BPM-MIN/MAX` (126 e 130), `L-GARAGE-SWING-MIN/MAX` (0,15 e 0,25) e `L-GARAGE-BPM` (127) em `limiares.json`
     - _Requirements: 45.2, 45.3, 45.4_
 
-- [ ] 39. Q4 · Lint e ferramentas do v2
-  - [~] 39.1 Lint musical (`Sources/RemixCore/Qualidade/Lint/`)
+- [x] 39. Q4 · Lint e ferramentas do v2
+  - [x] 39.1 Lint musical (`Sources/RemixCore/Qualidade/Lint/`)
     - Algoritmo 9 com as 13 regras iniciais, achados do Modelo 11 ordenados por severidade, primeira seção e regra, cada um com skill, título e limiar existentes; plano inválido devolve lista vazia; sem detalhes, `L-808-CONFIANCA`, `L-TOM-SEM-MARGEM` e `L-FONTE-SEM-TRAVA` não disparam
+    - Feito em 2026-12-03 (R15, `8fdda3e`): `Qualidade/Lint/LintMusical.swift` com as 13 regras (`RegrasDoLint.todas`), os achados do Modelo 11 e `lintComoJSON`. O papel da seção sai do nome, porque o plano não tem campo de tipo: "breque" antes de "break", e "build", "subida" e "pre_drop" antes de "drop". `L-TOM-SEM-MARGEM` é achado do plano inteiro (`secoes` vazio). Três limiares novos do tipo `skill`, "a validar": `L-BUILDS-IGUAIS-MIN` (2), `L-ROLO-SEMICOLCHEIAS` (4) e `L-KICK-808-COINCIDENCIA` (1); `L-808-CONFIANCA` e `L-FONTE-SEM-TRAVA` citam `L-BAIXO-CONFIANCA-MIN` e `L-GRADE-LOCAL-CONTRASTE-MIN`, como a R14 deixou no Componente 10; `L-ESTICAMENTO` usa `L-ESTICAMENTO-MIN` e `-MAX` (0,9 e 1,1) e o BPM da seção de origem, medido pelos inícios de compasso. Teste: `LintRegrasTests` (15), um caso que dispara e um que não por regra: vermelho num stub vazio (14 de 15 falham), depois verde
     - _Requirements: 41.1, 41.2, 41.3, 41.4_
-  - [~] 39.2 Teste de propriedade do lint (`Tests/RemixCoreTests/LintTests.swift`)
+  - [x] 39.2 Teste de propriedade do lint (`Tests/RemixCoreTests/LintTests.swift`)
     - **Property 30: Lint determinístico e referenciado**
     - Os planos de 27/11 são casos dourados
+    - Feito em 2026-12-03 (R15, `1ee861e`): 400 entradas (JSON qualquer, o plano base mutado e planos musicais gerados, com e sem detalhes e flags); as âncoras e os níveis de evidência são conferidos lendo o corpo das skills, sem o código do lint. Nos planos de 27/11 de "Guess" e "Hot & Sexy" aparecem `L-EMPILHAMENTO`, `L-KICK-808` e `L-FRASE-8`, e o `L-KICK-808` some com a `F-GRAVE-DUCK`. A primeira rodada reprovou porque o gerador nunca fazia o `L-BUILDS-IGUAIS` disparar; o gerador foi corrigido. Quatro mutantes temporários (sem a validação, título errado, sem ordenar e limiar com erro de digitação) foram pegos
     - **Validates: Requirements 41.1, 41.2, 41.5**
-  - [~] 39.3 Ferramentas locais (`Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`)
+  - [x] 39.3 Ferramentas locais (`Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`)
     - `obter_schema_plano` (o schema do plano formato 2), `carregar_skill` (orçamento de skills e aviso de skill já carregada), `inspecionar_analise` com os 5 aspectos, `lint_musical` e `registrar_plano` (validação e resumo do lint)
     - Argumentos validados contra enum ou formato fechado; recusa com o formato esperado, sem lançar erro; saídas em JSON pt-BR com unidades no nome do campo e identificadores no lugar de caminhos
+    - Feito em 2026-12-03 (R15, `0ac2d2d`): `FerramentasV2` (`Ferramentas/FerramentasV2.swift` e `Locais.swift`) com as cinco ferramentas locais, e `OrcamentoV2` e `ConsumoDoOrcamento` em `Orcamento.swift` (a recusa conta como execução e nenhum contador passa do limite). `carregar_skill` recusa o `fluxo-do-produtor`, que já vai inteiro na instrução de sistema. Teste: `FerramentasLocaisTests` (7): vermelho em stubs, depois verde
     - _Requirements: 39.1, 39.2, 39.4, 53.4, 53.5_
-  - [~] 39.4 Ferramentas do motor, orçamento e registro (`Sources/RemixCore/Qualidade/Ferramentas/`)
+  - [x] 39.4 Ferramentas do motor, orçamento e registro (`Sources/RemixCore/Qualidade/Ferramentas/`)
     - `previa_secoes` (até 32 compassos, métricas v2 e `id_previa`, com o cache de compassos compartilhado), `verificar_plano` (render inteiro e verificador) e `ouvir_previa` (só com o áudio experimental ligado: trecho mono de até 15 s com o contexto)
     - `OrcamentoV2.padrao` e `ConsumoDoOrcamento`, recusa sem orçamento contada como execução e `sessao-llm.jsonl` com chamada, argumento e resultado resumidos, consumo e tempo, sem a chave
+    - Feito em 2026-12-03 (R15, `f4cb94d`): `MotorDasFerramentasV2`, com o `MotorDasFerramentasNativo` (o MotorNativo do job e o cache de compassos dele) e, nos testes, um motor simulado. `verificar_plano` renderiza o plano inteiro dentro da sessão. `ouvir_previa` manda um WAV PCM16 mono de 16 kHz como bloco `{"type": "audio", "data", "mime_type": "audio/wav"}` dentro de `function_result.result` (Interactions API); a linha do `sessao-llm.jsonl` diz o tamanho do áudio, nunca os bytes. Teste: `FerramentasDoMotorTests` (6), com o motor nativo na música de teste (7,6 s): vermelho num stub das três ferramentas, depois verde
     - _Requirements: 39.1, 39.3, 39.5, 43.2_
 
-- [ ] 40. Q4 · Planejador v2 e integração
-  - [~] 40.1 Instrução de sistema do v2 (`Sources/RemixCore/Recursos/Prompts/PROMPT_SISTEMA_V2.txt`)
+- [x] 40. Q4 · Planejador v2 e integração
+  - [x] 40.1 Instrução de sistema do v2 (`Sources/RemixCore/Recursos/Prompts/PROMPT_SISTEMA_V2.txt`)
     - Descrição do formato do plano do `PROMPT_SISTEMA` sem as receitas de estilo, regras de uso das ferramentas e do orçamento; o corpo de `fluxo-do-produtor` e o resumo do catálogo entram em tempo de execução, em bytes estáveis
+    - Feito em 2026-12-03 (R15, `398630c`): `PROMPT_SISTEMA_V2.txt`, `planejar_v2.txt` e `revisar_v2.txt`. `Prompts.sistemaV2` troca os números do `OrcamentoV2`, põe a linha de `ouvir_previa` só com o áudio experimental e junta o corpo do `fluxo-do-produtor` e o resumo do catálogo, com os mesmos bytes para o mesmo bundle e orçamento (cerca de 3.154 tokens estimados). Além das receitas de estilo, três linhas que falavam de gênero foram reescritas (o 808 que "costuma seguir o kick", o swing por gênero e o voicing 7 por gênero); `ORIGEM.md` registra a mudança. Teste: `PromptSistemaV2Tests` (4): vermelho num stub vazio, depois verde
     - _Requirements: 38.2, 40.6_
-  - [~] 40.2 `PlanejadorGeminiV2` (`Sources/RemixCore/Planejamento/PlanejadorGeminiV2.swift`)
+  - [x] 40.2 `PlanejadorGeminiV2` (`Sources/RemixCore/Planejamento/PlanejadorGeminiV2.swift`)
     - Algoritmo 8 com o critério de parada na ordem do Componente 11, o melhor plano da sessão, `revisar` com o relatório do verificador e registro das skills usadas (nome, versão e hash)
     - `ouvir_previa` fora das declarações com o áudio experimental desligado; áudio em `function_result` só no modo experimental; um 400 que cita o bloco de áudio desliga `ouvir_previa` na sessão e devolve o resultado só em texto
+    - Feito em 2026-12-03 (R15, `05a1025`): o Algoritmo 8 com o transporte e o `HistoricoDaSessao` do clássico, a parada na ordem do Componente 11, o melhor plano e `revisarV2` com o relatório do verificador e o orçamento que sobrou. O veredito de áudio é o texto do turno do modelo seguinte a um `ouvir_previa` e só vai ao registro. O 400 que cita o áudio tira os blocos de áudio do histórico (`HistoricoDaSessao.removerAudio`) e reenvia; a nova tentativa conta como chamada de modelo. Teste: `PlanejadorGeminiV2Tests` (9) com roteiros e motor simulado: vermelho num stub (9 de 9 falham), depois verde
     - _Requirements: 40.1, 40.2, 40.3, 40.4, 40.5, 40.6, 43.4_
-  - [~] 40.3 Teste de propriedade do loop v2 (`Tests/RemixCoreTests/LoopV2Tests.swift`)
+  - [x] 40.3 Teste de propriedade do loop v2 (`Tests/RemixCoreTests/LoopV2Tests.swift`)
     - **Property 32: O loop v2 respeita orçamento e parada**
     - Transporte e motor simulados com `GeradoresDeSessaoV2`
+    - Feito em 2026-12-03 (R15, `3e0766b`): 250 sessões sorteadas (chamadas válidas e inválidas às 8 ferramentas, turnos malformados e só de texto, a chave no meio, orçamentos pequenos, o áudio ligado ou não e um 400 no áudio); as cinco paradas acontecem. Quatro mutantes temporários (executar sem orçamento de execuções, sem o critério 3, o melhor plano sempre o último e o registro sem tirar a chave) foram pegos
     - **Validates: Requirements 40.1, 40.2, 40.4**
-  - [~] 40.4 Teste de propriedade do áudio que não decide (`Tests/RemixCoreTests/AudioNaoDecideTests.swift`)
+  - [x] 40.4 Teste de propriedade do áudio que não decide (`Tests/RemixCoreTests/AudioNaoDecideTests.swift`)
     - **Property 36: O áudio do LLM nunca decide**
+    - Feito em 2026-12-04 (R15, `16fb5ca`): 120 roteiros com o áudio experimental ligado só no teste (transporte e motor simulados, nada vai à rede). Trocar os vereditos por outros textos (inclusive ordens e JSON) ou tirá-los não muda plano, registros, verificações, reparos sugeridos, consumo nem as chamadas às ferramentas, e a resposta do A/B não tem campo para veredito. O mutante "o veredito reprova a última verificação" sobreviveu à primeira versão do teste; com um plano registrado antes do primeiro áudio e 70% de vereditos fixos, foi pego, como o "o veredito encerra a sessão". As primeiras rodadas caíram com o Mac dormindo e com a conexão caindo (código 143); o WAV do trecho passou a gravar as amostras num bloco só, e o teste ficou rápido
     - **Validates: Requirements 43.3**
-  - [~] 40.5 Pipeline com o planejador v2 (`Sources/RemixCore/State/Pipeline.swift`, `Tests/RemixCoreTests/GeminiV2RealTests.swift`)
+  - [x] 40.5 Pipeline com o planejador v2 (`Sources/RemixCore/State/Pipeline.swift`, `Tests/RemixCoreTests/GeminiV2RealTests.swift`)
     - `.geminiV2` calcula os detalhes da análise em cache antes de planejar, roda o verificador com reparo e, com orçamento, a revisão pelo v2; o resultado do job traz lint, relatório do verificador e registro da sessão; o modo Automático continua no clássico até a Q5
     - Teste de integração atrás de `REMIX_TESTE_GEMINI=1`: plano final válido, orçamento respeitado, registro completo e contagem de tokens do catálogo pela API
+    - Feito em 2026-12-04 (R15, `3ba299a`): `TipoDePlanejador.geminiV2`; os detalhes em `CacheDeDetalhes`, as ferramentas com o motor, os stems e as flags do job, a versão do plano com origem `geminiV2`, transporte, modelo e skills, e o render com `lint.json` e `sessao-llm.jsonl`; `TransporteInteractions.contarTokens`. Com o v2, o verificador roda em todo render inteiro, e não só com `verificar`, porque a revisão do v2 parte do relatório dele (Error Scenario 17); a revisão só fica se a dívida cai sem portão duro reprovado, e o loop de crítica clássico não roda. Teste: `PipelineV2Tests` (3) com transporte e motor simulados: vermelho num stub (2 de 3 falham), depois verde. `GeminiV2RealTests` está escrito e não foi rodado: é a parada 41.1
     - _Requirements: 39.5, 40.2, 42.3, 42.5_
-  - [~] 40.6 Interface do v2 e Ajustes ▸ Qualidade (`Sources/RemixStudio/Views/`)
+  - [x] 40.6 Interface do v2 e Ajustes ▸ Qualidade (`Sources/RemixStudio/Views/`)
     - Planejador ▸ "Gemini v2 (skills e ferramentas)"; Diagnóstico com lint, verificador, skills carregadas e consumo do orçamento; visualizador de skills só de leitura em Ajuda ▸ Skills, com marcas de evidência e situação das fontes
     - Ajustes ▸ Qualidade: transporte e `store` com o prazo de retenção explicado, apagar as interações guardadas pelo `id`, orçamento do v2 e áudio experimental desligado por padrão, com o aviso de privacidade e confirmação antes do primeiro envio
+    - Feito em 2026-12-04 (R15, `bf95b8b`): Planejador ▸ "Gemini v2", com a legenda "Gemini v2 (skills e ferramentas)". O Diagnóstico mostra os achados do lint com o link para a skill e o título, cada sessão do v2 (parada, skills, consumo e vereditos de áudio) e as skills fora do catálogo, lidos de volta do render (`lint.json` e uma linha `"tipo": "resumo"` no fim de cada sessão em `sessao-llm.jsonl`). Ajuda ▸ Skills abre o visualizador. Ajustes ▸ Qualidade traz o transporte, o `store` (vale para o v2; o prazo de retenção aparece antes de ligar), as interações guardadas para apagar, inclusive um id copiado do log, o orçamento do v2 e o áudio experimental, desligado e ligado só depois do aviso confirmado. As regras estão no RemixCore (`AjustesDaQualidade`, `ResumoDaSessaoV2`, `lerLint` e `FichaDaSkill`). Teste: `InterfaceV2Tests` (7): vermelho em stubs (7 de 7, e 2 de 3 do `PipelineV2Tests`), depois verde. O app compila (`swift build`); a tela não foi conferida por clique
     - _Requirements: 24.2, 31.4, 35.6, 43.1, 50.5, 53.3_
 
 - [ ] 41. Q4 · Sessões reais e A/B do planejador

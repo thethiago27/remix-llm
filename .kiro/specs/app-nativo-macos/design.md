@@ -1643,6 +1643,14 @@ public struct ResultadoDeFerramenta: Sendable {
 - Registrar cada chamada, argumento resumido, resultado resumido, consumo do orçamento e tempo em `sessao-llm.jsonl` no render.
 - Recusar argumentos inválidos com uma mensagem que diga o formato esperado, sem lançar erro para o loop.
 
+**Feito na R15 (tarefas 39 e 40, 03 e 04/12/2026).** Detalhes em `.kiro/reports/q4-r15-relatorio.md`:
+- Lint: o papel da seção sai do nome, porque o plano não tem campo de tipo ("breque" antes de "break"; "build", "subida" e "pre_drop" antes de "drop"). `L-TOM-SEM-MARGEM` é achado do plano inteiro, com `secoes` vazio. Três limiares novos do tipo `skill`, "a validar": `L-BUILDS-IGUAIS-MIN` (2), `L-ROLO-SEMICOLCHEIAS` (4) e `L-KICK-808-COINCIDENCIA` (1). `L-KICK-808` dispara quando toda nota do 808 cai sob um kick, com os dois padrões em 32 passos, e não roda com `F-GRAVE-DUCK` nem com `grave.dono` igual a kick, 808 ou baixo.
+- `carregar_skill` recusa o `fluxo-do-produtor`, que já vai inteiro na instrução de sistema. `verificar_plano` renderiza o plano inteiro dentro da sessão, no MotorNativo do job.
+- `ouvir_previa` manda um WAV PCM16 mono de 16 kHz como bloco `{"type": "audio", "data", "mime_type": "audio/wav"}` dentro de `function_result.result`. O veredito é o texto do turno do modelo seguinte e só vai ao registro e ao Diagnóstico. O 400 que cita o áudio (Error Scenario 19) tira os blocos de áudio do histórico e reenvia; a nova tentativa conta como chamada de modelo.
+- Pipeline com `.geminiV2` (desvio do Componente 6, que pede o verificador só com `verificar`): o verificador roda em todo render inteiro, porque a revisão do v2 parte do relatório dele; a revisão só roda com o relatório reprovado e orçamento de modelo sobrando, e só fica se a dívida cai sem portão duro reprovado; o loop de crítica clássico não roda.
+- `sessao-llm.jsonl` termina cada sessão (a do planejamento e a da revisão) com uma linha `"tipo": "resumo"`: papel, motivo da parada, registro, consumo, skills e vereditos de áudio. O Diagnóstico a lê ao reabrir o render.
+- O `store` de Ajustes ▸ Qualidade vale para o v2. O clássico segue com `store=false`: é a linha de base do A/B, e o resultado dele não devolve os ids das interações para apagar.
+
 ### Componente 12: motor v2, verificador e reparo (`RemixMotor/render`, `RemixCore/Qualidade/Verificador`)
 
 **Purpose**: aplicar as correções de qualidade como flags independentes e conferir cada render antes de entregá-lo (D22, D25).
