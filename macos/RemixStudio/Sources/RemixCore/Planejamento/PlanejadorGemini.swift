@@ -59,6 +59,12 @@ public struct HistoricoDaSessao: Sendable, Equatable {
         guardarNoServidor ? entradasPendentes : todasAsEntradas
     }
 
+    /// Tira os blocos de áudio dos resultados de função guardados (Error Scenario 19, só no planejador v2): o resultado volta só em texto.
+    public mutating func removerAudio() {
+        todasAsEntradas = todasAsEntradas.map { $0.semAudio() }
+        entradasPendentes = entradasPendentes.map { $0.semAudio() }
+    }
+
     /// `previous_interaction_id` para a próxima requisição (apenas com `store=true`).
     public var interacaoAnteriorParaEnviar: String? {
         guardarNoServidor ? ultimaInteracao : nil

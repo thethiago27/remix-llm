@@ -76,6 +76,11 @@ public struct EstadoDaSessaoV2: Sendable {
     public internal(set) var motivoDoAudioDesligado: String?
     /// O que o modelo disse depois de cada `ouvir_previa`: vai para o registro e o Diagnóstico, e nenhuma decisão o lê (Propriedade 36).
     public internal(set) var vereditosDeAudio: [VereditoDeAudio] = []
+    /// Tira a chave de um texto antes de ele ir ao registro (o planejador põe; sem ele, o texto vai como está). Roda antes de cortar o texto,
+    /// para um pedaço da chave nunca sobrar no fim de um corte.
+    var sanitizador: (@Sendable (String) -> String)?
+
+    func limpar(_ texto: String) -> String { sanitizador.map { $0(texto) } ?? texto }
 
     public init() {}
 
@@ -206,17 +211,17 @@ public struct FerramentasV2: Sendable {
         SHA256.hash(data: Data(EscritorJSON.escrever(plano, indentacao: nil).utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// O argumento resumido: `plano_json` vira o tamanho e o SHA-256 do plano; o resto vai como veio, cortado.
-    static func resumoDoArgumento(_ argumentos: JSONValor) -> JSONValor {
-        guard case .objeto(let o) = argumentos else { return .texto(Self.cortar(EscritorJSON.escrever(argumentos, indentacao: nil))) }
+    /// O argumento resumido: `plano_json` vira o tamanho e o SHA-256 do plano; o resto vai como veio, sem a chave e cortado.
+    static func resumoDoArgumento(_ argumentos: JSONValor, limpar: (String) -> String) -> JSONValor {
+        guard case .objeto(let o) = argumentos else { return .texto(Self.cortar(limpar(EscritorJSON.escrever(argumentos, indentacao: nil)))) }
         var saida = ObjetoJSON()
         for (chave, valor) in o.pares {
             if chave == "plano_json" || chave == "plano" {
                 let texto: String = if case .texto(let t) = valor { t } else { EscritorJSON.escrever(valor, indentacao: nil) }
                 let plano = try? LeitorJSON.ler(texto)
-                saida[chave] = .texto("plano de \(texto.count) caracteres, sha256 \(plano.map(Self.resumoDoPlano) ?? "-")")
+                saida[limpar(chave)] = .texto("plano de \(texto.count) caracteres, sha256 \(plano.map(Self.resumoDoPlano) ?? "-")")
             } else {
-                saida[chave] = .texto(Self.cortar(EscritorJSON.escrever(valor, indentacao: nil)))
+                saida[limpar(chave)] = .texto(Self.cortar(limpar(EscritorJSON.escrever(valor, indentacao: nil))))
             }
         }
         return .objeto(saida)
@@ -229,9 +234,9 @@ public struct FerramentasV2: Sendable {
     static func linhaDaFerramenta(_ chamada: ChamadaDeFuncao, _ resultado: ResultadoDeFerramenta, orcamento: ConsumoDoOrcamento,
                                   estado: EstadoDaSessaoV2, duracao: Duration) -> JSONValor {
         .objeto(ObjetoJSON([
-            ("tipo", "ferramenta"), ("numero", .inteiro(Int64(orcamento.execucoesDeFerramenta))), ("nome", .texto(chamada.nome)),
-            ("call_id", .texto(chamada.id)), ("argumento", resumoDoArgumento(chamada.argumentos)), ("aceita", .booleano(resultado.aceita)),
-            ("resultado", .texto(cortar(resultado.texto))),
+            ("tipo", "ferramenta"), ("numero", .inteiro(Int64(orcamento.execucoesDeFerramenta))), ("nome", .texto(estado.limpar(chamada.nome))),
+            ("call_id", .texto(estado.limpar(chamada.id))), ("argumento", resumoDoArgumento(chamada.argumentos, limpar: estado.limpar)),
+            ("aceita", .booleano(resultado.aceita)), ("resultado", .texto(cortar(estado.limpar(resultado.texto)))),
             ("audio", resultado.audio.map { .texto("\($0.mime), \($0.taxa) Hz, \($0.canais) canal, \(TextoDoLint.numero($0.duracaoS)) s, \($0.dados.count) bytes") } ?? .nulo),
             ("plano_registrado", estado.impressaoDoPlanoRegistrado.map(JSONValor.texto) ?? .nulo),
             ("consumo", orcamento.paraDict()), ("tempo_ms", .inteiro(Int64(duracao.components.seconds * 1000 + duracao.components.attoseconds / 1_000_000_000_000_000))),
