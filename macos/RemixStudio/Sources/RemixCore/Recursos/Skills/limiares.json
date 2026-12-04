@@ -912,6 +912,33 @@
       "status": "a validar",
       "origem": "skill house-e-vertentes (tarefa 38.8): o guia de UK garage aberto monta o beat a 127 BPM (F108); outros guias citam faixas mais altas, não conferidas",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-BUILDS-IGUAIS-MIN",
+      "tipo": "skill",
+      "valor": 2,
+      "unidade": "builds no plano, no mínimo, para o lint conferir se todos usam o mesmo conjunto de efeitos de tensão",
+      "status": "a validar",
+      "origem": "lint L-BUILDS-IGUAIS da Q4 (tarefa 39.1), que aplica a skill tensao-e-drop (variedade entre builds): com um build só não há o que variar; sem fonte que dê o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-ROLO-SEMICOLCHEIAS",
+      "tipo": "skill",
+      "valor": 4,
+      "unidade": "semicolcheias seguidas de kick no último compasso que contam como rolo",
+      "status": "a validar",
+      "origem": "lint L-ROLO-E-BREQUE da Q4 (tarefa 39.1), que aplica a skill tensao-e-drop (o que não combinar): o build_1 de \"Guess\" de 27/11 termina com 8 kicks seguidos antes da pausa (F102); um tempo inteiro de semicolcheias é o ponto de partida, sem fonte que dê o número",
+      "data": "2026-12-03"
+    },
+    {
+      "id": "L-KICK-808-COINCIDENCIA",
+      "tipo": "skill",
+      "valor": 1,
+      "unidade": "fração das notas do 808 que caem num kick, a partir da qual kick e 808 têm o mesmo padrão",
+      "status": "a validar",
+      "origem": "lint L-KICK-808 da Q4 (tarefa 39.1), que aplica a skill grave-808-e-kick (padrões do kick e do 808): em \"Guess\" de 27/11, o 808 copia o kick em 5 seções (F101, F102); 1 é o 'mesmo padrão' do Algoritmo 9 (toda nota do 808 sob um kick), sem fonte que dê um número menor",
+      "data": "2026-12-03"
     }
   ]
 }
