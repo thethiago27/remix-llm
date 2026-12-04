@@ -45,6 +45,9 @@ public struct PlanejadorLLM: Sendable {
 
 public struct Pipeline: Sendable {
     public typealias FabricaDoGemini = @Sendable (OpcoesDoJob, _ log: @escaping @Sendable (String) -> Void) throws -> PlanejadorLLM
+    /// O planejador v2 de um job (tarefa 40.5), com as ferramentas que o pipeline monta para ele (motor, stems, flags e detalhes do job).
+    public typealias FabricaDoGeminiV2 = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
+                                                     _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorGeminiV2
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -64,10 +67,12 @@ public struct Pipeline: Sendable {
     /// Os limiares do verificador; `nil` lê o limiares.json do bundle a cada job (os testes passam outros).
     public let limiares: Limiares?
     let fabricaDoGemini: FabricaDoGemini
+    let fabricaDoGeminiV2: FabricaDoGeminiV2
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
-                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil) {
+                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
+                fabricaDoGeminiV2: FabricaDoGeminiV2? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -81,6 +86,17 @@ public struct Pipeline: Sendable {
             let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
             return PlanejadorLLM(planejador: gemini, rotulo: gemini.rotuloDoModelo, modelo: gemini.modelo.id)
         }
+        self.fabricaDoGeminiV2 = fabricaDoGeminiV2 ?? { opcoes, ferramentas, log, progresso in
+            try PlanejadorGeminiV2(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, guardarNoServidor: opcoes.guardarNoServidor,
+                                   orcamento: opcoes.orcamentoV2, ferramentas: ferramentas, aoRegistrarLog: log, aoProgredir: progresso)
+        }
+    }
+
+    /// O que o planejador v2 deixa para o resto do job: o planejador (para a revisão), os detalhes da análise e os limiares.
+    struct JobDoV2 {
+        let planejador: PlanejadorGeminiV2
+        let detalhes: DetalhesDaAnalise?
+        let limiares: Limiares
     }
 
     // MARK: Escolhas de stems (Requisito 27.5 e 27.6)
@@ -170,6 +186,7 @@ public struct Pipeline: Sendable {
         var dados: JSONValor
         var origem: OrigemDoPlano?
         var llm: PlanejadorLLM?
+        var v2: JobDoV2?
         var numeroDaVersao: Int?
         if acao == .renderizar, let manual = opcoes.planoManual {
             eventos.yield(.etapa("Validando plano editado...", faixa: .planejamento))
@@ -188,6 +205,20 @@ public struct Pipeline: Sendable {
                                      faixa: .planejamento))
                 dados = regras.planejar(analise, stems: disponiveis)
                 origem = .regras
+            } else if tipo == .geminiV2 {
+                // tarefa 40.5: os detalhes da análise (em cache), as ferramentas com o motor e os stems do job, e a sessão do v2
+                let preparado = try await prepararV2(analise: analise, musica: musica, stems: stems, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes,
+                                                     eventos)
+                resultado.skillsForaDoCatalogo = preparado.foraDoCatalogo
+                eventos.yield(.etapa("Pedindo arranjo ao Gemini v2 (\(preparado.job.planejador.rotuloDoModelo))...", faixa: .planejamento))
+                let sessao = try await preparado.job.planejador.planejarV2(analise, detalhes: preparado.job.detalhes, pedido: pedidoFinal, stems: disponiveis,
+                                                                           flags: opcoes.flags, limiares: preparado.job.limiares)
+                eventos.yield(.log("Gemini v2: sessão encerrada (\(sessao.motivoDaParada.rawValue)); \(sessao.consumo.chamadasDeModelo) chamadas do modelo e "
+                                   + "\(sessao.consumo.execucoesDeFerramenta) de ferramenta; plano do registro \(sessao.registro)."))
+                dados = sessao.plano
+                origem = .geminiV2
+                v2 = preparado.job
+                resultado.sessaoV2 = sessao
             } else {
                 let escolhido = try fabricaDoGemini(opcoes) { eventos.yield(.log($0)) }
                 eventos.yield(.etapa("Pedindo arranjo ao Gemini (\(escolhido.rotulo))...", faixa: .planejamento))
@@ -206,10 +237,13 @@ public struct Pipeline: Sendable {
         resultado.avisos = validacao.avisos
         if let origem {
             let versao = try await repositorio.salvarVersaoDoPlano(dados, origem: origem, planejador: llm == nil ? origem.rawValue : "gemini",
-                                                                   transporte: llm == nil ? nil : TipoDeTransporte.interactions.rawValue,
-                                                                   modelo: llm?.modelo, skills: [],
+                                                                   transporte: llm == nil && v2 == nil ? nil : TipoDeTransporte.interactions.rawValue,
+                                                                   modelo: llm?.modelo ?? v2?.planejador.modelo.id, skills: resultado.sessaoV2?.skills ?? [],
                                                                    flagsEfetivas: flagsDaVersao, em: id)
             numeroDaVersao = versao.numero
+        }
+        if let v2 {
+            resultado.lint = lintMusical(dados, analise: analise, detalhes: v2.detalhes, stems: disponiveis, flags: opcoes.flags, limiares: v2.limiares)
         }
         resultado.plano = dados
         resultado.versaoDoPlano = numeroDaVersao
@@ -238,8 +272,9 @@ public struct Pipeline: Sendable {
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
+        // com o v2, os detalhes da análise vão ao render e ao MIDI: as flags que os leem deixam de ficar de fora (Error Scenario 21)
         let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                            flags: opcoes.flags)
+                                            flags: opcoes.flags, detalhes: v2?.detalhes)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -279,16 +314,18 @@ public struct Pipeline: Sendable {
 
         // Verificador com reparo (Algoritmo 10, tarefa 33.7): só no render inteiro, porque os portões conferem o remix todo
         var relatorioDoVerificador: RelatorioDoVerificador?
-        if opcoes.verificar && !filtro.isEmpty {
+        // com o v2, o verificador roda sempre (a revisão do v2 parte do relatório dele) e lê os detalhes da análise
+        let verificarRender = opcoes.verificar || v2 != nil
+        if verificarRender && !filtro.isEmpty {
             eventos.yield(.log("Verificador desligado no preview parcial: ele confere o render inteiro."))
-        } else if opcoes.verificar {
+        } else if verificarRender {
             eventos.yield(.etapa("Conferindo o render nos portões do verificador...", faixa: .critica))
             let limiares = try self.limiares ?? Limiares.doBundle()
             let verificador = Verificador()
             func verificar(_ planoJSON: JSONValor, _ feito: (ResultadoDoRender, RelatorioCritica)) throws -> RelatorioDoVerificador {
                 guard let metricas = feito.0.metricasV2 else { throw ErroDoMotor.interno("O render não trouxe as métricas v2 para o verificador.") }
                 return try verificador.verificar(metricas, master: SinalDoMaster(feito.0.master), plano: try Plano(json: planoJSON), analise: analise,
-                                                 detalhes: nil, limiares: limiares)
+                                                 detalhes: v2?.detalhes, limiares: limiares)
             }
             do {
                 let laco = try await LacoDeVerificacao.executar(
@@ -311,6 +348,43 @@ public struct Pipeline: Sendable {
                     eventos.yield(.log("Verificador: \(portao.id) \(portao.reprova ? "reprovou" : "avisou") (seções \(portao.secoes.map(String.init).joined(separator: ", ")))."))
                 }
                 relatorioDoVerificador = laco.relatorio
+                // Error Scenario 17: com o v2 e orçamento restante, a revisão parte do relatório do verificador; ela só fica se reduz a dívida
+                // sem portão duro reprovado
+                if let job = v2, let sessao = resultado.sessaoV2, !laco.relatorio.aprovado {
+                    let restante = opcoes.orcamentoV2.limitado.restante(depois: sessao.consumo)
+                    if restante.chamadasDeModelo == 0 {
+                        eventos.yield(.log("Revisão do v2 sem orçamento de modelo; mantido o render verificado."))
+                    } else {
+                        eventos.yield(.etapa("Revisando o plano com o Gemini v2 a partir do verificador...", faixa: .revisao))
+                        do {
+                            let revisao = try await job.planejador.revisarV2(analise, detalhes: job.detalhes, pedido: pedidoFinal, planoAtual: dados,
+                                                                             relatorio: laco.relatorio, stems: disponiveis, flags: opcoes.flags,
+                                                                             limiares: job.limiares, restante: restante)
+                            resultado.revisaoV2 = revisao
+                            let validacaoDaRevisao = validarPlano(revisao.plano, analise: analise, stems: disponiveis)
+                            guard validacaoDaRevisao.ok else { throw PlanoInvalido(erros: validacaoDaRevisao.erros) }
+                            let planoRevisado = try Plano(json: revisao.plano)
+                            let feito = try await renderizar(planoRevisado, faixa: .revisao)
+                            let relatorioRevisado = try verificar(revisao.plano, feito)
+                            if !relatorioRevisado.temPortaoDuroReprovado, relatorioRevisado.divida < laco.relatorio.divida {
+                                dados = revisao.plano
+                                plano = planoRevisado
+                                (render, relatorio) = feito
+                                relatorioDoVerificador = relatorioRevisado
+                                numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisao.plano, origem: .revisao, planejador: OrigemDoPlano.geminiV2.rawValue,
+                                                                                           transporte: TipoDeTransporte.interactions.rawValue,
+                                                                                           modelo: job.planejador.modelo.id, skills: revisao.skills,
+                                                                                           flagsEfetivas: flagsDaVersao, em: id).numero
+                            } else {
+                                eventos.yield(.log("Revisão do v2 ignorada (não reduziu a dívida do verificador sem portão duro); mantido o render anterior."))
+                            }
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            eventos.yield(.log("Revisão automática ignorada (\(Self.descrever(error))); mantido render inicial."))
+                        }
+                    }
+                }
             } catch let erro as ErroDoVerificador {
                 // Error Scenarios 12 e 18: o log guarda o plano e as opções (nunca o áudio) para reproduzir o caso num teste
                 if case .portaoDuro(_, _, let planoReprovado, let relatorioReprovado) = erro {
@@ -359,6 +433,13 @@ public struct Pipeline: Sendable {
         if let relatorioDoVerificador {
             try gravarTexto(EscritorJSON.escrever(relatorioDoVerificador.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("verificador.json"))
             arquivos.append("verificador.json")
+        }
+        // o registro da sessão do v2 (e o da revisão) e o lint do plano entregue, que os reparos e a revisão podem ter mudado
+        if let v2, let sessao = resultado.sessaoV2 {
+            resultado.lint = lintMusical(dados, analise: analise, detalhes: v2.detalhes, stems: disponiveis, flags: opcoes.flags, limiares: v2.limiares)
+            try gravarTexto(sessao.jsonl + (resultado.revisaoV2?.jsonl ?? ""), em: pasta.appendingPathComponent("sessao-llm.jsonl"))
+            try gravarTexto(EscritorJSON.escrever(lintComoJSON(resultado.lint), indentacao: 2), em: pasta.appendingPathComponent("lint.json"))
+            arquivos += ["sessao-llm.jsonl", "lint.json"]
         }
 
         let registro = RenderDoProjeto(job: job, pasta: pastaRelativa, versaoDoPlano: numeroDaVersao ?? 0, secoes: filtro, arquivos: arquivos,
@@ -481,6 +562,42 @@ public struct Pipeline: Sendable {
         let separador = SeparadorNativo(motor: motor, caches: caches, pesos: pesos, opcoes: opcoes.separacao, separarDeNovo: true)
         let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
         return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCpp, disponiveis: separados.disponiveis())
+    }
+
+    /// O preparo do planejador v2 (tarefa 40.5): os detalhes da análise, uma vez por análise e em cache; os stems do render para as prévias e
+    /// a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor recusou), o v2 segue
+    /// sem eles: o lint e o verificador não rodam as regras que os leem.
+    private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
+                            _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
+        eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
+        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
+        let vocal = stems.pasta.appendingPathComponent("vocals.wav")
+        var detalhes: DetalhesDaAnalise?
+        do {
+            let (lidos, doCache) = try await CacheDeDetalhes(caches: caches).detalharComCache(
+                motor: motor, mix: musica, vocal: vocal, base: caminho(Self.baseDaAnalise(stems.disponiveis)),
+                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), bateria: stems.disponiveis.contains("drums") ? caminho("drums") : nil,
+                analise: analise)
+            detalhes = lidos
+            if doCache { eventos.yield(.log("Detalhes da análise reaproveitados do cache em disco.")) }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Detalhes da análise indisponíveis (\(Self.descrever(error))); o planejador v2 segue sem eles."))
+        }
+        let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
+        let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: try await carregarHarmonia(stems),
+                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
+        let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        for fora in catalogo.foraDoCatalogo { eventos.yield(.log(fora.mensagem)) }
+        let limiares = try self.limiares ?? Limiares.doBundle()
+        let ferramentas = FerramentasV2(
+            motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: opcoes.flags, detalhes: detalhes,
+                                             limiteDeMemoriaMB: limiteDeMemoriaMB),
+            skills: catalogo, audioExperimental: opcoes.audioExperimental)
+        let faixa = FaixaDeProgresso.planejamento
+        let planejador = try fabricaDoGeminiV2(opcoes, ferramentas, { eventos.yield(.log($0)) }, { eventos.yield(.progresso(faixa.fracaoGlobal($0))) })
+        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares), catalogo.foraDoCatalogo)
     }
 
     /// `Stems.carregar(nome, SR)`: estéreo a 44.100 Hz.

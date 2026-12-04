@@ -110,6 +110,28 @@ public struct TransporteInteractions: TransporteGemini {
         _ = try await executarComNovasTentativas(req, chave: chaveLimpa)
     }
 
+    /// Conta os tokens de um texto no modelo (`POST /v1beta/models/{modelo}:countTokens`): o teste opcional do catálogo de skills (tarefa 40.5,
+    /// atrás de `REMIX_TESTE_GEMINI=1`) mede com a API o que os testes offline estimam por caracteres.
+    public func contarTokens(_ texto: String, modelo: String, chave: String) async throws -> Int {
+        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !chaveLimpa.isEmpty else { throw ErroGemini.semChave }
+        guard !modelo.isEmpty, modelo.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || "-._".unicodeScalars.contains($0) }),
+              let url = URL(string: urlBase.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1beta/models/\(modelo):countTokens") else {
+            throw ErroGemini.http(status: 400, mensagem: "Identificador de modelo inválido.")
+        }
+        let corpo: JSONValor = ["contents": [["parts": [["text": .texto(texto)]]]]]
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(chaveLimpa, forHTTPHeaderField: "x-goog-api-key")
+        req.httpBody = Data(EscritorJSON.escrever(corpo, indentacao: nil).utf8)
+        let dados = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        guard case .objeto(let raiz)? = try? LeitorJSON.ler(String(decoding: dados, as: UTF8.self)), case .inteiro(let total)? = raiz["totalTokens"] else {
+            throw ErroGemini.rede("Resposta sem totalTokens no countTokens.")
+        }
+        return Int(total)
+    }
+
     /// Apaga uma interação armazenada no servidor (`DELETE /v1beta/interactions/{id}`).
     public func apagarInteracao(id: String, chave: String) async throws {
         let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)

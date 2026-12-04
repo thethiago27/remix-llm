@@ -57,7 +57,7 @@ struct PlanejadorView: View {
                     ForEach(PlanejadorPorRegras.estilos, id: \.self) { Text($0).tag($0) }
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
-            case .gemini:
+            case .gemini, .geminiV2:
                 if !temChave {
                     Label(ErroGemini.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange)
                 }

@@ -15,9 +15,11 @@ public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
     public var terminal: Bool { self == .concluido || self == .erro || self == .cancelado }
 }
 
-/// O planejador da GUI web: automático (Gemini se houver chave, senão regras), Gemini clássico ou regras.
+/// O planejador da GUI web: automático (Gemini clássico se houver chave, senão regras; o v2 só entra no automático na Q5), Gemini clássico,
+/// regras ou o Gemini v2 com skills e ferramentas (tarefa 40.5).
 public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
+    case geminiV2 = "gemini-v2"
 }
 
 /// De onde vêm os stems: separação nativa (com os caches antes) ou a pasta de stems prontos do projeto.
@@ -56,7 +58,13 @@ public struct OpcoesDoJob: Sendable, Equatable {
     /// Saída ▸ Flags do motor (tarefa 33.2): as correções escolhidas. O motor tem um perfil só desde a R9; sem flags, é a linha de base do A/B.
     public var flags: Set<FlagDoMotor.ID> = []
     /// Saída ▸ Verificar o render (tarefa 33.7): os portões do verificador e até 2 rodadas de reparo depois do render inteiro (Algoritmo 10).
+    /// Com o planejador v2 o verificador roda sempre: a revisão do v2 parte do relatório dele.
     public var verificar = false
+    /// Ajustes ▸ Qualidade (tarefa 40.6), lidos na hora do job: o `store` do Gemini (desligado por padrão), o orçamento do v2 e o áudio
+    /// experimental (desligado por padrão; só o usuário liga, depois do aviso).
+    public var guardarNoServidor = false
+    public var orcamentoV2 = OrcamentoV2.padrao
+    public var audioExperimental = false
 
     public init() {}
 }
@@ -121,6 +129,11 @@ public struct ResultadoDoJob: Sendable {
     public var sessaoAB: UUID?
     /// Com `verificar`: o relatório do verificador do render entregue, o mesmo do `verificador.json` (tarefa 33.7).
     public var relatorioDoVerificador: RelatorioDoVerificador?
+    /// Com o planejador v2 (tarefa 40.5): o lint do plano entregue, a sessão do v2 (e a da revisão, se houve) e as skills fora do catálogo.
+    public var lint: [AchadoDoLint] = []
+    public var sessaoV2: ResultadoDoPlanejamentoV2?
+    public var revisaoV2: ResultadoDoPlanejamentoV2?
+    public var skillsForaDoCatalogo: [SkillForaDoCatalogo] = []
 
     public init() {}
 }
