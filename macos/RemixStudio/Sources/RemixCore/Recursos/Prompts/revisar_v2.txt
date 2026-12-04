@@ -1,0 +1,20 @@
+Pedido original: {pedido}
+
+Análise da música original (resumo; o detalhe vem de inspecionar_analise):
+```json
+{resumo}
+```
+
+Flags do motor neste job: {flags}.
+
+Plano atual já renderizado:
+```json
+{plano}
+```
+
+Relatório do verificador (portões e reparos):
+```json
+{relatorio}
+```
+
+Corrija o que o verificador apontou mudando só as seções que ele cita, mantendo a identidade do arranjo, e registre o plano revisado com registrar_plano.

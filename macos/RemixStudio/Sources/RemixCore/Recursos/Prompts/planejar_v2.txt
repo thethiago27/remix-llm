@@ -1,0 +1,10 @@
+Pedido do usuário: {pedido}
+
+Análise da música original (resumo; o detalhe vem de inspecionar_analise):
+```json
+{resumo}
+```
+
+Flags do motor neste job: {flags}.
+
+Leia o que precisar com as ferramentas, passe o lint, registre o plano com registrar_plano e confira com verificar_plano.
