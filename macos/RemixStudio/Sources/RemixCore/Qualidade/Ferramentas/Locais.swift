@@ -1,0 +1,342 @@
+import Foundation
+
+// Tarefa 39.3 (Componente 11, Requisitos 39.1, 39.2, 39.4, 53.4 e 53.5): as ferramentas locais do v2. Nenhuma usa rede nem motor; nenhuma
+// executa código, comando ou caminho vindo do LLM: cada argumento passa por um enum ou um formato fechado antes de qualquer conta.
+
+extension FerramentasV2 {
+    static let aspectos = ["secoes", "frases_vocais", "harmonia", "confianca", "esticamento"]
+
+    static func parametros(_ propriedades: [(String, JSONValor)], requeridos: [String]) -> JSONValor {
+        .objeto(ObjetoJSON([("type", "object"), ("properties", .objeto(ObjetoJSON(propriedades))), ("required", .textos(requeridos))]))
+    }
+
+    static let planoJSON: JSONValor = ["type": "string", "description": "O plano completo do remix como uma string JSON."]
+
+    func declaracoesLocais(flags: Set<FlagDoMotor.ID>, analise: Analise) -> [DeclaracaoDeFerramenta] {
+        let referencias = Array(Set(skills.skills.flatMap { $0.referencias.keys })).sorted()
+        var referencia: JSONValor = ["type": "string", "description": "Opcional: um arquivo da skill, como references/evidencias.md ou exemplos/ruim.json."]
+        if !referencias.isEmpty { referencia = referencia.comChave("enum", .textos(referencias)) }
+        let campos = CampoDoFormato2.catalogo.filter { flags.contains($0.flag) }.map { "\($0.nome) (\($0.flag))" }
+        let formato2 = campos.isEmpty ? "Nenhuma flag deste job honra campos do formato 2." : "Campos do formato 2 que as flags deste job honram: \(campos.joined(separator: ", "))."
+        return [
+            DeclaracaoDeFerramenta(
+                nome: "obter_schema_plano",
+                descricao: "Devolve o JSON Schema do plano formato 2 desta música: limites de BPM, as seções da original, os stems e os campos do formato 2 ligados. \(formato2)",
+                parametros: nil),
+            DeclaracaoDeFerramenta(
+                nome: "carregar_skill",
+                descricao: "Carrega no histórico o corpo de uma skill de produção do catálogo, ou uma referência dela. Conta no orçamento de skills; uma skill já carregada não é carregada de novo.",
+                parametros: Self.parametros([
+                    ("nome", ["type": "string", "enum": .textos(skills.skills.map(\.id)), "description": "O nome da skill no catálogo."]),
+                    ("referencia", referencia),
+                ], requeridos: ["nome"])),
+            DeclaracaoDeFerramenta(
+                nome: "inspecionar_analise",
+                descricao: "Lê um aspecto da análise da original e dos detalhes dela: secoes (forma e frases de 4 compassos), frases_vocais (frases e pausas da voz), harmonia (acorde e baixo por compasso), confianca (tom, trava da grade, grave e afinação) ou esticamento (razão de BPM por seção para um bpm_alvo).",
+                parametros: Self.parametros([
+                    ("aspecto", ["type": "string", "enum": .textos(Self.aspectos)]),
+                    ("secoes", ["type": "array", "items": ["type": "string", "enum": .textos(analise.secoes.map(\.id))],
+                                "description": "Opcional: os ids das seções da original; sem ele, todas."]),
+                    ("bpm_alvo", ["type": "number", "description": "Só no aspecto esticamento: o bpm do remix."]),
+                ], requeridos: ["aspecto"])),
+            DeclaracaoDeFerramenta(
+                nome: "lint_musical",
+                descricao: "Confere o plano com as regras de produção das skills e devolve os achados (forte, aviso ou sugestão), cada um com a skill e o título que explicam a regra. Não registra nem bloqueia.",
+                parametros: Self.parametros([("plano_json", Self.planoJSON)], requeridos: ["plano_json"])),
+            DeclaracaoDeFerramenta(
+                nome: "registrar_plano",
+                descricao: "Valida e registra o plano. Só esta ferramenta muda o plano registrado; os erros de validação bloqueiam, os avisos e o resumo do lint voltam junto. \(formato2)",
+                parametros: Self.parametros([("plano_json", Self.planoJSON)], requeridos: ["plano_json"])),
+        ]
+    }
+
+    // MARK: obter_schema_plano
+
+    func obterSchemaPlano(_ argumentos: JSONValor, _ contexto: ContextoDaSessaoV2) -> ResultadoDeFerramenta {
+        if case .failure(let m) = Argumentos.ler(argumentos, ferramenta: "obter_schema_plano", chaves: [], formato: "obter_schema_plano(), sem argumentos") {
+            return .recusa(m.texto)
+        }
+        let schema = SchemaDoFormato2.para(contexto.analise, stems: contexto.stems, flags: contexto.flags)
+        return ResultadoDeFerramenta(texto: EscritorJSON.escrever(schema, indentacao: nil), aceita: true)
+    }
+
+    // MARK: carregar_skill
+
+    func carregarSkill(_ argumentos: JSONValor, estado: inout EstadoDaSessaoV2, orcamento: inout ConsumoDoOrcamento) -> ResultadoDeFerramenta {
+        let args: Argumentos
+        switch Argumentos.ler(argumentos, ferramenta: "carregar_skill", chaves: ["nome", "referencia"],
+                              formato: "carregar_skill(nome: o nome no catálogo, referencia?: um arquivo da skill)") {
+        case .failure(let m): return .recusa(m.texto)
+        case .success(let a): args = a
+        }
+        guard case .texto(let nome)? = args.objeto["nome"] else { return .recusa(args.recusa("falta 'nome', o nome da skill no catálogo.").texto) }
+        let referencia: String?
+        switch args.objeto["referencia"] {
+        case nil, .nulo?: referencia = nil
+        case .texto(let r)?: referencia = r
+        default: return .recusa(args.recusa("'referencia' é o caminho de um arquivo da skill, como texto.").texto)
+        }
+        if nome == CatalogoDeSkills.nomeDoFluxo, referencia == nil {
+            return .recusa("A skill \(nome) já está inteira na instrução de sistema; não precisa carregá-la.")
+        }
+        let item = referencia.map { "\(nome)/\($0)" } ?? nome
+        if estado.itensCarregados.contains(item) {
+            return .recusa("A skill \(item) já foi carregada nesta sessão e está no histórico; releia a resposta anterior.")
+        }
+        let conteudo: String
+        do { conteudo = try skills.corpo(nome, referencia: referencia) } catch { return .recusa(error.mensagem) }
+        guard let skill = skills.skills.first(where: { $0.id == nome }), orcamento.contar(.skill) else { return .recusa(orcamento.motivoDaRecusa(.skill)) }
+        estado.anotarSkill(skill, item: item)
+        var saida = ObjetoJSON([("nome", .texto(nome)), ("versao", .texto(skill.versao))])
+        if let referencia { saida["referencia"] = .texto(referencia) }
+        saida["conteudo"] = .texto(conteudo)
+        return ResultadoDeFerramenta(texto: EscritorJSON.escrever(.objeto(saida), indentacao: nil), aceita: true)
+    }
+
+    // MARK: inspecionar_analise
+
+    func inspecionarAnalise(_ argumentos: JSONValor, _ contexto: ContextoDaSessaoV2) -> ResultadoDeFerramenta {
+        let analise = contexto.analise
+        let args: Argumentos
+        switch Argumentos.ler(argumentos, ferramenta: "inspecionar_analise", chaves: ["aspecto", "secoes", "bpm_alvo"],
+                              formato: "inspecionar_analise(aspecto: \(Self.aspectos.joined(separator: " | ")), secoes?: [ids da original], bpm_alvo?: número, só no esticamento)") {
+        case .failure(let m): return .recusa(m.texto)
+        case .success(let a): args = a
+        }
+        guard case .texto(let aspecto)? = args.objeto["aspecto"], Self.aspectos.contains(aspecto) else {
+            return .recusa(args.recusa("'aspecto' é um de \(Self.aspectos.joined(separator: ", ")).").texto)
+        }
+        var escolhidas = analise.secoes
+        if let bruto = args.objeto["secoes"], bruto != .nulo {
+            let ids = analise.secoes.map(\.id).joined(separator: ", ")
+            guard case .lista(let itens) = bruto else { return .recusa(args.recusa("'secoes' é uma lista de ids das seções da original (\(ids)).").texto) }
+            var pedidas: [String] = []
+            for item in itens {
+                guard case .texto(let id) = item, analise.secao(id) != nil else {
+                    return .recusa(args.recusa("a seção \(item.strPython) não existe; as seções da original são \(ids).").texto)
+                }
+                pedidas.append(id)
+            }
+            escolhidas = analise.secoes.filter { pedidas.contains($0.id) }
+        }
+        let bpm: Double?
+        switch args.objeto["bpm_alvo"] {
+        case nil, .nulo?: bpm = nil
+        case .inteiro(let i)?: bpm = Double(i)
+        case .real(let x)? where x.isFinite: bpm = x
+        default: return .recusa(args.recusa("'bpm_alvo' é um número.").texto)
+        }
+        if aspecto != "esticamento", bpm != nil { return .recusa(args.recusa("'bpm_alvo' só vale com o aspecto esticamento.").texto) }
+        let saida: JSONValor
+        switch aspecto {
+        case "secoes": saida = InspecaoDaAnalise.secoes(escolhidas, analise)
+        case "frases_vocais": saida = InspecaoDaAnalise.frasesVocais(escolhidas, analise, contexto.detalhes)
+        case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes)
+        case "confianca": saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares)
+        default:
+            guard let bpm, bpm > 0 else { return .recusa(args.recusa("o aspecto esticamento pede 'bpm_alvo', o bpm do remix.").texto) }
+            saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
+        }
+        return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
+    }
+
+    // MARK: lint_musical e registrar_plano
+
+    func lintMusicalDaFerramenta(_ argumentos: JSONValor, _ contexto: ContextoDaSessaoV2) -> ResultadoDeFerramenta {
+        let plano: JSONValor
+        switch Argumentos.ler(argumentos, ferramenta: "lint_musical", chaves: ["plano_json"], formato: "lint_musical(plano_json: o plano como string JSON)")
+            .flatMap({ $0.plano() }) {
+        case .failure(let m): return .recusa(m.texto)
+        case .success(let p): plano = p
+        }
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems)
+        let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
+                                  limiares: contexto.limiares)
+        var saida = lintComoJSON(achados)
+        if !validacao.ok { saida = saida.comChave("erros_de_validacao", .textos(validacao.erros)) }
+        if !validacao.avisos.isEmpty { saida = saida.comChave("avisos_de_validacao", .textos(validacao.avisos)) }
+        return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
+    }
+
+    func registrarPlano(_ argumentos: JSONValor, _ contexto: ContextoDaSessaoV2, estado: inout EstadoDaSessaoV2) -> ResultadoDeFerramenta {
+        let plano: JSONValor
+        switch Argumentos.ler(argumentos, ferramenta: "registrar_plano", chaves: ["plano_json"], formato: "registrar_plano(plano_json: o plano como string JSON)")
+            .flatMap({ $0.plano() }) {
+        case .failure(let m):
+            estado.ultimosErros = [m.texto]
+            return .recusa(m.texto)
+        case .success(let p): plano = p
+        }
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems)
+        guard validacao.ok else {
+            estado.ultimosErros = validacao.erros
+            return .recusa("ERROS DE VALIDAÇÃO (corrija todos e chame registrar_plano novamente):\n- " + validacao.erros.joined(separator: "\n- "))
+        }
+        let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
+                                  limiares: contexto.limiares)
+        let registro = estado.registrar(plano, lint: achados)
+        let saida: JSONValor = .objeto(ObjetoJSON([
+            ("registrado", true), ("registro", .inteiro(Int64(registro.numero))), ("avisos", .textos(validacao.avisos)), ("lint", lintComoJSON(achados)),
+        ]))
+        return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
+    }
+}
+
+/// O schema do plano formato 2 (Modelo 9): o da música, mais `formato` e os campos do formato 2 das flags ligadas (D23: um campo só entra junto
+/// da flag que o usa).
+public enum SchemaDoFormato2 {
+    static let grave: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": ["dono": ["type": "string", "enum": ["kick", "808", "baixo", "compartilhado"]], "ducking": ["type": "number", "minimum": 0, "maximum": 1]],
+        "description": "Só com a flag F-GRAVE-DUCK: o dono do grave na seção; ducking (0 a 1) só com dono kick, 808 ou baixo.",
+    ]
+    static let breque: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": ["tempos": ["type": "integer", "enum": [1, 2, 4]], "cauda": ["type": "boolean"]],
+        "description": "Só com a flag F-BREQUE-COM-CAUDA: o breque antes do drop; não use junto de pausa_antes_do_drop na mesma seção.",
+    ]
+
+    public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
+        var schema = schemaParaAnalise(analise, stems: stems)
+        schema = schema.atualizando(["properties"]) {
+            $0.comChave("formato", ["type": "integer", "enum": [2], "description": "Opcional: sem ele, o plano já é do formato 2."])
+        }
+        let ligados = Set(CampoDoFormato2.catalogo.filter { flags.contains($0.flag) }.map(\.nome))
+        let secao = ["properties", "secoes", "items", "properties"]
+        if ligados.contains("grave") { schema = schema.atualizando(secao) { $0.comChave("grave", grave) } }
+        if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
+        return schema
+    }
+}
+
+/// As saídas de `inspecionar_analise` (Componente 11, Modelo 8), com os números da análise v1 e dos detalhes.
+enum InspecaoDaAnalise {
+    static let indisponiveis: JSONValor = "indisponíveis"
+
+    static func nota(_ classe: Int) -> JSONValor { (0...11).contains(classe) ? .texto(Notas.nomes[classe]) : "-" }
+
+    static func inicio(_ compasso: Int, _ analise: Analise) -> Double {
+        analise.iniciosCompasso.indices.contains(compasso) ? analise.iniciosCompasso[compasso] : 0
+    }
+
+    static func secoes(_ escolhidas: [Secao], _ analise: Analise) -> JSONValor {
+        ["secoes": .lista(escolhidas.map { s in
+            let fim = s.compassoInicio + s.compassos
+            let frases: [JSONValor] = stride(from: s.compassoInicio, to: fim, by: 4).map { [.inteiro(Int64($0)), .inteiro(Int64(min($0 + 3, fim - 1)))] }
+            return .objeto(ObjetoJSON([
+                ("id", .texto(s.id)), ("rotulo", .texto(s.rotulo)), ("compasso_inicio", .inteiro(Int64(s.compassoInicio))),
+                ("compassos", .inteiro(Int64(s.compassos))), ("inicio_s", .real(inicio(s.compassoInicio, analise))), ("energia", .real(s.energia)),
+                ("vocal_frac", .real(s.vocal)), ("frases_de_4_compassos", .lista(frases)), ("multiplo_de_8", .booleano(s.compassos % 8 == 0)),
+            ]))
+        })]
+    }
+
+    /// A posição `[compasso, tempo]` em tempos desde o compasso 0.
+    static func posicao(_ valor: JSONValor?) -> Double? {
+        guard case .lista(let par)? = valor, par.count == 2, let c = par[0].comoDoublePython, let t = par[1].comoDoublePython else { return nil }
+        return c * 4 + t
+    }
+
+    static func frasesVocais(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?) -> JSONValor {
+        var listaDosDetalhes: [JSONValor] = []
+        if case .lista(let l)? = detalhes?.objeto["frases_vocais"] { listaDosDetalhes = l }
+        let secoes: [JSONValor] = escolhidas.map { s in
+            var o = ObjetoJSON([("id", .texto(s.id)), ("vocal_frac", .real(s.vocal))])
+            guard detalhes != nil else { return .objeto(o) }
+            let daSecao = listaDosDetalhes.first { $0.campo("secao") == .texto(s.id) }
+            func lista(_ chave: String) -> [JSONValor] {
+                guard case .lista(let l)? = daSecao?.campo(chave) else { return [] }
+                return l
+            }
+            let frases = lista("frases"), pausas = lista("pausas")
+            o["frases"] = .lista(frases)
+            o["pausas"] = .lista(pausas)
+            // os cortes seguros: o começo da seção se a voz entra depois dele, senão o início da primeira pausa; e, no fim, o fim da seção se a
+            // voz acaba antes, senão o fim da última pausa
+            let comeco = Double(s.compassoInicio * 4), fim = Double((s.compassoInicio + s.compassos) * 4)
+            let inicioDaVoz = frases.compactMap { posicao($0.campo("inicio")) }.min(), fimDaVoz = frases.compactMap { posicao($0.campo("fim")) }.max()
+            if let inicioDaVoz, inicioDaVoz > comeco { o["corte_seguro_no_comeco"] = [.inteiro(Int64(s.compassoInicio)), 0] }
+            else if let primeira = pausas.first?.campo("inicio") { o["corte_seguro_no_comeco"] = primeira }
+            if let fimDaVoz, fimDaVoz < fim { o["corte_seguro_no_fim"] = [.inteiro(Int64(s.compassoInicio + s.compassos)), 0] }
+            else if let ultima = pausas.last?.campo("fim") { o["corte_seguro_no_fim"] = ultima }
+            return .objeto(o)
+        }
+        var saida = ObjetoJSON([("secoes", .lista(secoes))])
+        if detalhes == nil { saida["detalhes"] = indisponiveis }
+        return .objeto(saida)
+    }
+
+    static func classes(_ valor: JSONValor?) -> JSONValor {
+        guard case .lista(let l)? = valor else { return .nulo }
+        return .lista(l.compactMap { $0.comoDoublePython.map { nota(Int($0)) } })
+    }
+
+    static func harmonia(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?) -> JSONValor {
+        let baixo = Dictionary((detalhes?.baixo ?? []).map { ($0.compasso, $0) }, uniquingKeysWith: { a, _ in a })
+        var compassos: [JSONValor] = []
+        for s in escolhidas {
+            for k in s.compassoInicio..<(s.compassoInicio + s.compassos) {
+                var o = ObjetoJSON([("compasso", .inteiro(Int64(k))), ("secao", .texto(s.id)), ("acorde", .texto(analise.nomeDoAcorde(k))),
+                                    ("baixo_da_analise", nota(k < analise.notasBaixo.count ? analise.notasBaixo[k] : -1))])
+                if let b = baixo[k] {
+                    o["baixo_alternativo"] = nota(b.alternativo)
+                    o["confianca_do_baixo"] = b.confianca.map { .real($0) } ?? .nulo
+                }
+                compassos.append(.objeto(o))
+            }
+        }
+        var saida = ObjetoJSON([("compassos", .lista(compassos))])
+        if let detalhes, case .objeto(let tom)? = detalhes.objeto["tom"] {
+            saida["classes_fortes_voz"] = classes(tom["classes_fortes_voz"])
+            saida["classes_fortes_harmonia"] = classes(tom["classes_fortes_harmonia"])
+        } else {
+            saida["detalhes"] = indisponiveis
+        }
+        return .objeto(saida)
+    }
+
+    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares) -> JSONValor {
+        var tom = ObjetoJSON([("analise", .texto(analise.tonalidade.nome))])
+        guard let detalhes else {
+            return .objeto(ObjetoJSON([("tom", .objeto(tom)), ("detalhes", indisponiveis)]))
+        }
+        if case .objeto(let t)? = detalhes.objeto["tom"], case .lista(let candidatos)? = t["candidatos"] {
+            tom["candidatos"] = .lista(candidatos.compactMap { c in
+                guard let tonica = c.campo("tonica")?.comoDoublePython, case .texto(let m)? = c.campo("modo"), let modo = Modo(rawValue: m),
+                      (0...11).contains(Int(tonica)) else { return nil }
+                return .objeto(ObjetoJSON([("tom", .texto(Tonalidade(tonica: Int(tonica), modo: modo).nome)), ("r", c.campo("r") ?? .nulo)]))
+            })
+        }
+        tom["margem"] = .real(detalhes.margemDoTom)
+        let contrasteMinimo = limiares.entrada("L-GRADE-LOCAL-CONTRASTE-MIN")?.valor ?? Verificador.contrasteMinimoDaGrade
+        let blocos: [JSONValor] = detalhes.blocos.map { b in
+            .objeto(ObjetoJSON([("compassos", [.inteiro(Int64(b.compassos.lowerBound)), .inteiro(Int64(b.compassos.upperBound))]),
+                                ("atraso_ms", .real(b.atrasoMs)), ("contraste", .real(b.contraste)), ("trava", .booleano(b.contraste >= contrasteMinimo))]))
+        }
+        let soltos: [JSONValor] = detalhes.blocos.filter { $0.contraste < contrasteMinimo }
+            .map { [.inteiro(Int64($0.compassos.lowerBound)), .inteiro(Int64($0.compassos.upperBound))] }
+        return .objeto(ObjetoJSON([
+            ("tom", .objeto(tom)),
+            ("grade", .objeto(ObjetoJSON([("blocos", .lista(blocos)), ("blocos_sem_trava", .lista(soltos)), ("limiar_de_contraste", .real(contrasteMinimo))]))),
+            ("forca_grave_por_tempo", .lista(detalhes.forcaDoGravePorTempo.map { .real($0) })), ("afinacao_cents", .real(detalhes.afinacaoCents)),
+        ]))
+    }
+
+    static func esticamento(_ escolhidas: [Secao], _ analise: Analise, bpmAlvo: Double) -> JSONValor {
+        let faixa = LimitesDoPlano.razaoConfortavelDoBPM
+        let medidas = escolhidas.map { s -> (secao: Secao, bpm: Double, razao: Double) in
+            let bpm = TextoDoLint.bpmDaSecao(s, analise)
+            return (s, bpm, bpmAlvo / bpm)
+        }
+        let secoes: [JSONValor] = medidas.map { m in
+            .objeto(ObjetoJSON([("id", .texto(m.secao.id)), ("bpm_da_secao", .real(m.bpm)), ("razao", .real(m.razao)),
+                                ("na_faixa", .booleano(faixa.minimo <= m.razao && m.razao <= faixa.maximo)), ("vocal_frac", .real(m.secao.vocal))]))
+        }
+        // voz exposta: as seções em que a voz canta (vocal de pelo menos 0,3, o limite do aviso da validação), da maior razão para a menor
+        let expostas = medidas.filter { $0.secao.vocal >= 0.3 }.sorted { abs($0.razao - 1) > abs($1.razao - 1) }.map { JSONValor.texto($0.secao.id) }
+        return .objeto(ObjetoJSON([
+            ("bpm_alvo", .real(bpmAlvo)), ("faixa_confortavel", [.real(faixa.minimo), .real(faixa.maximo)]), ("secoes", .lista(secoes)),
+            ("voz_exposta_onde_a_razao_e_maior", .lista(expostas)),
+        ]))
+    }
+}

@@ -1,0 +1,272 @@
+import CryptoKit
+import Foundation
+
+// Tarefas 39.3 e 39.4 (Componente 11, D25, Requisitos 39.1 a 39.5, 53.4 e 53.5): as ferramentas do planejador v2. Rodam no app, sem rede (salvo o
+// render no motor), com argumentos conferidos contra um enum ou um formato fechado: um argumento fora do formato volta como mensagem com o formato
+// esperado, nunca como erro para o loop. Só `registrar_plano` muda o plano registrado. As saídas são JSON em pt-BR, com a unidade no nome do campo
+// e identificadores de seção e de prévia no lugar de caminhos de arquivo.
+
+/// O que uma sessão do v2 sabe da música e do job, e não muda durante ela.
+public struct ContextoDaSessaoV2: Sendable {
+    public let analise: Analise
+    public let detalhes: DetalhesDaAnalise?
+    public let stems: Set<String>?
+    public let flags: Set<FlagDoMotor.ID>
+    public let limiares: Limiares
+
+    public init(analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares) {
+        self.analise = analise
+        self.detalhes = detalhes
+        self.stems = stems
+        self.flags = flags
+        self.limiares = limiares
+    }
+}
+
+/// O que uma ferramenta devolve ao LLM: sempre um texto (JSON ou mensagem); `aceita` é falso numa recusa.
+public struct ResultadoDeFerramenta: Sendable, Equatable {
+    public let texto: String
+    public let aceita: Bool
+
+    public init(texto: String, aceita: Bool) {
+        self.texto = texto
+        self.aceita = aceita
+    }
+
+    static func recusa(_ texto: String) -> ResultadoDeFerramenta { ResultadoDeFerramenta(texto: texto, aceita: false) }
+}
+
+/// O estado de uma sessão do v2: os planos registrados (só os válidos), a verificação de cada um, as skills carregadas e as linhas do registro.
+public struct EstadoDaSessaoV2: Sendable {
+    /// Um `registrar_plano` aceito.
+    public struct Registro: Sendable, Equatable {
+        /// A ordem do registro na sessão, de 1.
+        public let numero: Int
+        public let plano: JSONValor
+        public let lint: [AchadoDoLint]
+        /// A última verificação deste plano (`verificar_plano`), se houve.
+        public internal(set) var verificacao: RelatorioDoVerificador?
+
+        public var fortes: Int { lint.filter { $0.severidade == .forte }.count }
+        public var verificadoEAprovado: Bool { verificacao?.aprovado == true }
+
+        /// A impressão digital dos achados: os do lint e, se houve, os portões da verificação (Componente 11, critério 3).
+        public var impressaoDigital: String {
+            let doLint = lint.map { "\($0.regra)|\($0.severidade.rawValue)|\($0.secoes.map(String.init).joined(separator: ","))" }
+            let daVerificacao = (verificacao?.portoes ?? []).map { "\($0.id)|\($0.reprova ? "reprovado" : "aviso")|\($0.secoes.map(String.init).joined(separator: ","))" }
+            return doLint.joined(separator: ";") + "||" + daVerificacao.joined(separator: ";")
+        }
+    }
+
+    public private(set) var registros: [Registro] = []
+    /// Os erros do último `registrar_plano` recusado (para o `PlanoInvalido` quando nenhum plano válido foi registrado).
+    public internal(set) var ultimosErros: [String] = []
+    /// As skills usadas na sessão (nome, versão e hash), na ordem: o `fluxo-do-produtor`, que vai na instrução de sistema, e as carregadas.
+    public internal(set) var skillsUsadas: [SkillRegistrada] = []
+    /// Os itens já carregados (`nome` ou `nome/referência`), para não carregar de novo.
+    var itensCarregados: Set<String> = []
+    /// As linhas de `sessao-llm.jsonl`, na ordem.
+    public internal(set) var linhas: [JSONValor] = []
+
+    public init() {}
+
+    mutating func registrar(_ plano: JSONValor, lint: [AchadoDoLint]) -> Registro {
+        let registro = Registro(numero: registros.count + 1, plano: plano, lint: lint, verificacao: nil)
+        registros.append(registro)
+        ultimosErros = []
+        return registro
+    }
+
+    mutating func anotarVerificacao(_ relatorio: RelatorioDoVerificador) {
+        guard !registros.isEmpty else { return }
+        registros[registros.count - 1].verificacao = relatorio
+    }
+
+    /// O critério 2: o último plano registrado é válido e a última verificação dele passou nos portões.
+    public var ultimoRegistroValidoEVerificado: Bool { registros.last?.verificadoEAprovado ?? false }
+
+    /// O critério 3: os dois últimos registros têm a mesma impressão digital.
+    public var semProgresso: Bool {
+        guard registros.count >= 2 else { return false }
+        return registros[registros.count - 1].impressaoDigital == registros[registros.count - 2].impressaoDigital
+    }
+
+    /// O melhor plano da sessão: entre os que passaram na verificação, o de menos achados fortes do lint, e no empate o mais recente; sem
+    /// verificação aprovada, o último plano válido.
+    public func melhorPlano() -> Registro? {
+        let aprovados = registros.filter(\.verificadoEAprovado)
+        if let melhor = aprovados.min(by: { ($0.fortes, -$0.numero) < ($1.fortes, -$1.numero) }) { return melhor }
+        return registros.last
+    }
+
+    /// O SHA-256 (12 dígitos) do último plano registrado, que cada linha de ferramenta guarda para mostrar quem mudou o plano.
+    public var impressaoDoPlanoRegistrado: String? { registros.last.map { FerramentasV2.resumoDoPlano($0.plano) } }
+
+    mutating func anotarSkill(_ skill: Skill, item: String) {
+        itensCarregados.insert(item)
+        if !skillsUsadas.contains(where: { $0.nome == skill.id }) {
+            skillsUsadas.append(SkillRegistrada(nome: skill.id, versao: skill.versao, hash: skill.sha256))
+        }
+    }
+
+    mutating func anotar(_ linha: JSONValor) { linhas.append(linha) }
+
+    /// O `sessao-llm.jsonl`: uma linha JSON por turno do modelo e por ferramenta.
+    public var jsonl: String { linhas.map { EscritorJSON.escrever($0, indentacao: nil) }.joined(separator: "\n") + (linhas.isEmpty ? "" : "\n") }
+}
+
+public struct FerramentasV2: Sendable {
+    public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
+
+    public let skills: CatalogoDeSkills
+
+    public init(skills: CatalogoDeSkills) {
+        self.skills = skills
+    }
+
+    /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2.
+    public func declaracoes(flags: Set<FlagDoMotor.ID>, analise: Analise) -> [DeclaracaoDeFerramenta] {
+        declaracoesLocais(flags: flags, analise: analise)
+    }
+
+    /// Executa uma chamada: confere o orçamento de execuções (a recusa conta como execução), o nome, os argumentos e o orçamento próprio da
+    /// ferramenta, e grava a linha do registro. Só lança `CancellationError`.
+    public func executar(_ chamada: ChamadaDeFuncao, contexto: ContextoDaSessaoV2, estado: inout EstadoDaSessaoV2,
+                         orcamento: inout ConsumoDoOrcamento) async throws -> ResultadoDeFerramenta {
+        try Task.checkCancellation()
+        let inicio = ContinuousClock.now
+        let resultado: ResultadoDeFerramenta
+        if !orcamento.contarExecucao() {
+            resultado = .recusa(orcamento.motivoDaRecusaDeExecucao)
+        } else {
+            resultado = try await despachar(chamada, contexto: contexto, estado: &estado, orcamento: &orcamento)
+        }
+        let duracao = inicio.duration(to: .now)
+        estado.anotar(Self.linhaDaFerramenta(chamada, resultado, orcamento: orcamento, estado: estado, duracao: duracao))
+        return resultado
+    }
+
+    func despachar(_ chamada: ChamadaDeFuncao, contexto: ContextoDaSessaoV2, estado: inout EstadoDaSessaoV2,
+                   orcamento: inout ConsumoDoOrcamento) async throws -> ResultadoDeFerramenta {
+        switch chamada.nome {
+        case "obter_schema_plano": obterSchemaPlano(chamada.argumentos, contexto)
+        case "carregar_skill": carregarSkill(chamada.argumentos, estado: &estado, orcamento: &orcamento)
+        case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
+        case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
+        case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
+        default: .recusa("ERRO: ferramenta desconhecida '\(chamada.nome)'. Ferramentas: \(Self.nomesLocais.joined(separator: ", ")).")
+        }
+    }
+
+    // MARK: Registro
+
+    /// O SHA-256 (12 dígitos) do JSON compacto do plano.
+    static func resumoDoPlano(_ plano: JSONValor) -> String {
+        SHA256.hash(data: Data(EscritorJSON.escrever(plano, indentacao: nil).utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// O argumento resumido: `plano_json` vira o tamanho e o SHA-256 do plano; o resto vai como veio, cortado.
+    static func resumoDoArgumento(_ argumentos: JSONValor) -> JSONValor {
+        guard case .objeto(let o) = argumentos else { return .texto(Self.cortar(EscritorJSON.escrever(argumentos, indentacao: nil))) }
+        var saida = ObjetoJSON()
+        for (chave, valor) in o.pares {
+            if chave == "plano_json" || chave == "plano" {
+                let texto: String = if case .texto(let t) = valor { t } else { EscritorJSON.escrever(valor, indentacao: nil) }
+                let plano = try? LeitorJSON.ler(texto)
+                saida[chave] = .texto("plano de \(texto.count) caracteres, sha256 \(plano.map(Self.resumoDoPlano) ?? "-")")
+            } else {
+                saida[chave] = .texto(Self.cortar(EscritorJSON.escrever(valor, indentacao: nil)))
+            }
+        }
+        return .objeto(saida)
+    }
+
+    static func cortar(_ texto: String, _ limite: Int = 240) -> String {
+        texto.count <= limite ? texto : String(texto.prefix(limite)) + "… (\(texto.count) caracteres)"
+    }
+
+    static func linhaDaFerramenta(_ chamada: ChamadaDeFuncao, _ resultado: ResultadoDeFerramenta, orcamento: ConsumoDoOrcamento,
+                                  estado: EstadoDaSessaoV2, duracao: Duration) -> JSONValor {
+        .objeto(ObjetoJSON([
+            ("tipo", "ferramenta"), ("numero", .inteiro(Int64(orcamento.execucoesDeFerramenta))), ("nome", .texto(chamada.nome)),
+            ("call_id", .texto(chamada.id)), ("argumento", resumoDoArgumento(chamada.argumentos)), ("aceita", .booleano(resultado.aceita)),
+            ("resultado", .texto(cortar(resultado.texto))), ("plano_registrado", estado.impressaoDoPlanoRegistrado.map(JSONValor.texto) ?? .nulo),
+            ("consumo", orcamento.paraDict()), ("tempo_ms", .inteiro(Int64(duracao.components.seconds * 1000 + duracao.components.attoseconds / 1_000_000_000_000_000))),
+        ]))
+    }
+}
+
+/// Os argumentos de uma chamada, conferidos contra um formato fechado: as chaves aceitas, os tipos e os enums. Cada conferência que falha
+/// devolve a mensagem com o formato esperado.
+struct Argumentos {
+    let ferramenta: String
+    let formato: String
+    let objeto: ObjetoJSON
+
+    /// `chaves` são as aceitas; `plano` é aceito como sinônimo de `plano_json`.
+    static func ler(_ valor: JSONValor, ferramenta: String, chaves: [String], formato: String) -> Result<Argumentos, MensagemDeRecusa> {
+        let objeto: ObjetoJSON
+        switch valor {
+        case .objeto(let o): objeto = o
+        case .nulo: objeto = ObjetoJSON()
+        default: return .failure(MensagemDeRecusa("ERRO: os argumentos de \(ferramenta) são um objeto JSON. Formato: \(formato)."))
+        }
+        var normalizado = ObjetoJSON()
+        for (chave, v) in objeto.pares {
+            let nome = chave == "plano" && chaves.contains("plano_json") ? "plano_json" : chave
+            guard chaves.contains(nome) else {
+                let aceitas = chaves.isEmpty ? "nenhum argumento" : chaves.joined(separator: ", ")
+                return .failure(MensagemDeRecusa("ERRO: \(ferramenta) não aceita '\(chave)' (aceita \(aceitas)). Formato: \(formato)."))
+            }
+            normalizado[nome] = v
+        }
+        return .success(Argumentos(ferramenta: ferramenta, formato: formato, objeto: normalizado))
+    }
+
+    func recusa(_ motivo: String) -> MensagemDeRecusa { MensagemDeRecusa("ERRO: \(motivo) Formato: \(formato).") }
+
+    /// O plano de `plano_json`: um texto com JSON, ou o objeto direto (como no clássico).
+    func plano() -> Result<JSONValor, MensagemDeRecusa> {
+        switch objeto["plano_json"] {
+        case nil, .nulo?: return .failure(recusa("falta 'plano_json'."))
+        case .texto(let t)?:
+            do { return .success(try LeitorJSON.ler(t)) } catch {
+                return .failure(MensagemDeRecusa("ERRO: JSON malformado em plano_json: \(error.motivo) (linha \(error.linha), coluna \(error.coluna))."))
+            }
+        case .objeto?: return .success(objeto["plano_json"] ?? .nulo)
+        default: return .failure(recusa("'plano_json' é um texto com o JSON do plano."))
+        }
+    }
+}
+
+struct MensagemDeRecusa: Error {
+    let texto: String
+    init(_ texto: String) { self.texto = texto }
+}
+
+extension JSONValor {
+    /// O valor de uma chave de um objeto (`nil` fora de objeto). Os testes têm um `subscript` próprio; este nome não colide com ele.
+    func campo(_ chave: String) -> JSONValor? { if case .objeto(let o) = self { o[chave] } else { nil } }
+}
+
+/// As saídas em JSON das ferramentas: números com até 2 casas (3 na margem e no r do tom, que ficam abaixo de 0,01), `null` no lugar de NaN e
+/// infinito, e o JSON compacto.
+enum SaidaDaFerramenta {
+    static let chavesComTresCasas: Set<String> = ["margem", "r"]
+
+    static func arredondar(_ valor: JSONValor, casas: Int = 2) -> JSONValor {
+        switch valor {
+        case .real(let x):
+            guard x.isFinite else { return .nulo }
+            let fator = pow(10.0, Double(casas))
+            return .real((x * fator).rounded() / fator)
+        case .lista(let itens): return .lista(itens.map { arredondar($0, casas: casas) })
+        case .objeto(let o): return .objeto(ObjetoJSON(o.pares.map { ($0.chave, arredondar($0.valor, casas: chavesComTresCasas.contains($0.chave) ? 3 : casas)) }))
+        default: return valor
+        }
+    }
+
+    static func texto(_ valor: JSONValor) -> String { EscritorJSON.escrever(arredondar(valor), indentacao: nil) }
+
+    static func numero(_ x: Double, casas: Int = 2) -> JSONValor { arredondar(.real(x), casas: casas) }
+}
