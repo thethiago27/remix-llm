@@ -92,6 +92,7 @@ Cada flag abaixo é conferido no primeiro passo do plano, com o `claude` 2.1.337
 | `-p --output-format stream-json --verbose` | Os eventos, um JSON por linha |
 | `--model <apelido>` (`opus` por padrão; `sonnet` e `fable` nos Ajustes) | O modelo; a assinatura decide quais estão disponíveis |
 | `--effort <nível>` | O `NivelDeRaciocinio` do job, quando houver |
+| `--max-turns <chamadasDeModelo>` | O teto de chamadas de modelo da sessão (o `OrcamentoV2`). Conferido no spike: com `--max-turns 2`, duas mensagens do modelo, as ferramentas da última executadas e um `result` com `error_max_turns` e código de saída 1, como o limite do Gemini v2. O supervisor continua contando um `message.id` novo como segunda proteção |
 | `--system-prompt-file <arquivo temporário>` | O `Prompts.sistemaV2` sem a linha de `ouvir_previa`, mais uma linha dizendo que as ferramentas aparecem com o prefixo `mcp__remix__` |
 | `--tools ""` | Nenhuma ferramenta embutida (Bash, Read, Edit…) |
 | `--mcp-config <arquivo>` e `--strict-mcp-config` | Só o servidor `remix`, nenhum outro MCP do usuário. O arquivo é temporário, com permissão 0600, para o token não aparecer no `ps`: `{"mcpServers": {"remix": {"type": "http", "url": "http://127.0.0.1:<porta>/mcp", "headers": {"Authorization": "Bearer <token>"}}}}` |
