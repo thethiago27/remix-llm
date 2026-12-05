@@ -1099,8 +1099,9 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Feito em 2026-12-05: tudo como o design (assinatura, só o `remix`, nenhum hook, comando, skill, memória ou `CLAUDE.md` do usuário, sessão não gravada). Acréscimos para o servidor: responder `-32601` ao `server/discover`, ecoar o `protocolVersion` (`2025-11-25`), 405 ao `GET`; uma chamada de modelo por `message.id` novo
   - [x] 45.2 Localizador e argumentos (`Sources/RemixCore/Platform/ClaudeCode.swift`, `Tests/RemixCoreTests/ArgumentosDoClaudeCodeTests.swift`)
     - `LocalizadorDoClaudeCode` (caminho, versão e `claude auth status` sem o e-mail) e o argv e o ambiente exatos da sessão (sem `ANTHROPIC_*`, com `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), o `--mcp-config` num arquivo temporário 0600; o `--max-turns` com o teto de chamadas de modelo (conferido no spike: exato, `error_max_turns` e código 1)
-  - [ ] 45.3 Servidor MCP local (`Sources/RemixCore/Qualidade/Ferramentas/ServidorMCPLocal.swift`, `Tests/RemixCoreTests/ServidorMCPLocalTests.swift`)
+  - [x] 45.3 Servidor MCP local (`Sources/RemixCore/Qualidade/Ferramentas/ServidorMCPLocal.swift`, `Tests/RemixCoreTests/ServidorMCPLocalTests.swift`)
     - HTTP só em `127.0.0.1`, token por sessão, JSON-RPC (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) repassado às `FerramentasV2`, sem `ouvir_previa`, chamadas serializadas, avisos ao supervisor
+    - Feito: o servidor é genérico (`FerramentasDoServidorMCP`) e recusa um nome fora da lista antes de chegar à ferramenta; a ponte para as `FerramentasV2` (sem `ouvir_previa`, serializada, com os avisos ao supervisor) fica na 45.5
   - [ ] 45.4 Executor e eventos (`Sources/RemixCore/Platform/ExecutorDoClaudeCode.swift`)
     - O processo real (`Process`, `SIGTERM` e `SIGKILL` em 5 s) e o simulado; o leitor do `stream-json` (init, assistant, user, result) e os erros (`ErroDoClaudeCode`)
   - [ ] 45.5 O planejador e o supervisor (`Sources/RemixCore/Planejamento/PlanejadorClaudeCode.swift`, `Tests/RemixCoreTests/LoopClaudeCodeTests.swift`)
