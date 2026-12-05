@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T12:23:00Z",
+  "title": "Design System: Remix Studio",
+  "extensions": {
+    "colorMeta": {
+      "marigold": {
+        "role": "primary",
+        "displayName": "Sound-System Marigold",
+        "canonical": "oklch(87.4% 0.171 91.4)",
+        "tonalRamp": [
+          "oklch(15% 0.032 91.4)",
+          "oklch(26% 0.062 91.4)",
+          "oklch(38% 0.095 91.4)",
+          "oklch(50% 0.125 91.4)",
+          "oklch(62% 0.148 91.4)",
+          "oklch(74% 0.165 91.4)",
+          "oklch(86% 0.171 91.4)",
+          "oklch(95% 0.052 91.4)"
+        ]
+      },
+      "coral": {
+        "role": "primary",
+        "displayName": "Signal Coral",
+        "canonical": "oklch(67% 0.219 32.3)",
+        "tonalRamp": [
+          "oklch(15% 0.048 32.3)",
+          "oklch(26% 0.098 32.3)",
+          "oklch(38% 0.154 32.3)",
+          "oklch(50% 0.198 32.3)",
+          "oklch(62% 0.219 32.3)",
+          "oklch(74% 0.168 32.3)",
+          "oklch(86% 0.094 32.3)",
+          "oklch(95% 0.032 32.3)"
+        ]
+      },
+      "cobalt": {
+        "role": "secondary",
+        "displayName": "Electric Cobalt",
+        "canonical": "oklch(48.8% 0.243 264.4)",
+        "tonalRamp": [
+          "oklch(15% 0.068 264.4)",
+          "oklch(26% 0.135 264.4)",
+          "oklch(38% 0.202 264.4)",
+          "oklch(50% 0.243 264.4)",
+          "oklch(62% 0.195 264.4)",
+          "oklch(74% 0.132 264.4)",
+          "oklch(86% 0.068 264.4)",
+          "oklch(95% 0.024 264.4)"
+        ]
+      },
+      "cobalt-tint": {
+        "role": "secondary",
+        "displayName": "Ice Cobalt Tint",
+        "canonical": "oklch(94.8% 0.024 265.6)",
+        "tonalRamp": [
+          "oklch(15% 0.007 265.6)",
+          "oklch(26% 0.015 265.6)",
+          "oklch(38% 0.024 265.6)",
+          "oklch(50% 0.031 265.6)",
+          "oklch(62% 0.034 265.6)",
+          "oklch(74% 0.029 265.6)",
+          "oklch(86% 0.026 265.6)",
+          "oklch(95% 0.024 265.6)"
+        ]
+      },
+      "lime": {
+        "role": "tertiary",
+        "displayName": "Acid Lime",
+        "canonical": "oklch(92.7% 0.231 124.4)",
+        "tonalRamp": [
+          "oklch(15% 0.036 124.4)",
+          "oklch(26% 0.074 124.4)",
+          "oklch(38% 0.112 124.4)",
+          "oklch(50% 0.148 124.4)",
+          "oklch(62% 0.182 124.4)",
+          "oklch(74% 0.208 124.4)",
+          "oklch(86% 0.226 124.4)",
+          "oklch(95% 0.088 124.4)"
+        ]
+      },
+      "error": {
+        "role": "tertiary",
+        "displayName": "Signal Error Red",
+        "canonical": "oklch(50% 0.182 29.5)",
+        "tonalRamp": [
+          "oklch(15% 0.052 29.5)",
+          "oklch(26% 0.104 29.5)",
+          "oklch(38% 0.152 29.5)",
+          "oklch(50% 0.182 29.5)",
+          "oklch(62% 0.148 29.5)",
+          "oklch(74% 0.102 29.5)",
+          "oklch(86% 0.056 29.5)",
+          "oklch(95% 0.02 29.5)"
+        ]
+      },
+      "error-bg": {
+        "role": "tertiary",
+        "displayName": "Error Wash",
+        "canonical": "oklch(96.9% 0.015 22.4)",
+        "tonalRamp": [
+          "oklch(15% 0.005 22.4)",
+          "oklch(26% 0.009 22.4)",
+          "oklch(38% 0.015 22.4)",
+          "oklch(50% 0.019 22.4)",
+          "oklch(62% 0.021 22.4)",
+          "oklch(74% 0.018 22.4)",
+          "oklch(86% 0.016 22.4)",
+          "oklch(95% 0.015 22.4)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Matte Poster Stock",
+        "canonical": "oklch(96.3% 0.009 100)",
+        "tonalRamp": [
+          "oklch(15% 0.003 100)",
+          "oklch(26% 0.006 100)",
+          "oklch(38% 0.009 100)",
+          "oklch(50% 0.012 100)",
+          "oklch(62% 0.013 100)",
+          "oklch(74% 0.011 100)",
+          "oklch(86% 0.01 100)",
+          "oklch(95% 0.009 100)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Clean Card White",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "True Ink Black",
+        "canonical": "oklch(15% 0.002 286.1)",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.1)",
+          "oklch(26% 0.002 286.1)",
+          "oklch(38% 0.002 286.1)",
+          "oklch(50% 0.003 286.1)",
+          "oklch(62% 0.003 286.1)",
+          "oklch(74% 0.002 286.1)",
+          "oklch(86% 0.002 286.1)",
+          "oklch(95% 0.002 286.1)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Graphite Muted",
+        "canonical": "oklch(39.3% 0.013 285.8)",
+        "tonalRamp": [
+          "oklch(15% 0.004 285.8)",
+          "oklch(26% 0.008 285.8)",
+          "oklch(38% 0.013 285.8)",
+          "oklch(50% 0.017 285.8)",
+          "oklch(62% 0.018 285.8)",
+          "oklch(74% 0.015 285.8)",
+          "oklch(86% 0.01 285.8)",
+          "oklch(95% 0.003 285.8)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Flagship uppercase hero headline (2.65rem mobile, 3.85rem sm, 4.35rem lg)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Major below-the-fold section titles (2.25rem mobile, 3rem sm; compact 1.5rem–1.75rem above-fold strip)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Bento modules, interactive deck style readout, catalog cell titles, accordion questions, and wordmark (1.4rem–2.25rem)."
+      },
+      "control": {
+        "displayName": "Control Display",
+        "purpose": "Mechanical CTAs, desktop navigation tabs, transport controls, and arrangement toggles (1rem–1.125rem uppercase)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Readable geometric prose, section leads, card copy, and accordion answers (0.875rem–1.125rem, 46ch–64ch measure)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase UI captions, form labels, role selector buttons, language switches, and spec keys (0.75rem minimum floor)."
+      },
+      "data": {
+        "displayName": "Data / Mono",
+        "purpose": "Strictly tabular measurements, BPM readouts, bar counts, step numbers (01–03), and audio format codes (MP3, WAV, AIFF, STEMS, MIDI)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "frame-lg",
+        "value": "8px 8px 0 #0B0B0C",
+        "purpose": "Flagship outer shells (hero poster block, interactive studio rack, full style catalog shell, closing waitlist panel)."
+      },
+      {
+        "name": "frame-md",
+        "value": "6px 6px 0 #0B0B0C",
+        "purpose": "Secondary outer structural frames (3-step strip, light/marigold bento modules, FAQ accordion shell)."
+      },
+      {
+        "name": "frame-ink",
+        "value": "6px 6px 0 #1447E6",
+        "purpose": "Electric Cobalt offset shadow under dark True Ink Black outer modules so depth remains sharp on matte paper."
+      },
+      {
+        "name": "control-rest",
+        "value": "4px 4px 0 #0B0B0C",
+        "purpose": "Resting elevation for primary mechanical buttons and the joined desktop navigation bar."
+      },
+      {
+        "name": "control-hover",
+        "value": "3px 3px 0 #0B0B0C",
+        "purpose": "Hover compression state for mechanical buttons (with translate(1px, 1px)) and resting elevation for text inputs."
+      },
+      {
+        "name": "control-pressed",
+        "value": "0 0 0 #0B0B0C",
+        "purpose": "Collapsed press and latched [data-sunk=\"true\"] state (with translate(4px, 4px) and inset 2px keyline)."
+      },
+      {
+        "name": "input-focus",
+        "value": "inset 0 0 0 3px #1447E6, 3px 3px 0 #0B0B0C",
+        "purpose": "Focused email input state pairing an internal Electric Cobalt frame with the preserved outer offset shadow."
+      },
+      {
+        "name": "input-focus-error",
+        "value": "inset 0 0 0 3px #B42318, 3px 3px 0 #0B0B0C",
+        "purpose": "Focused invalid email input state pairing an internal Signal Error Red frame with the preserved outer offset shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-curve",
+        "value": "100ms cubic-bezier(0.2, 0.9, 0.3, 1)",
+        "purpose": "Mechanical translate and offset-shadow collapse on primary buttons (.nb-btn)."
+      },
+      {
+        "name": "surface-transition",
+        "value": "120ms ease",
+        "purpose": "Background color, foreground ink, border, and inset focus shadow transitions on controls and inputs."
+      },
+      {
+        "name": "meter-response",
+        "value": "95ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Snappy height response on the 4-voice synth output meter bars."
+      },
+      {
+        "name": "schematic-bar",
+        "value": "200ms ease",
+        "purpose": "Height transition across arrangement schematic bars when switching musical styles."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transform: none; duration: 0.01ms",
+        "purpose": "Respects prefers-reduced-motion: reduce by disabling press translation and clamping all transitions while keeping color and keyline states."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "container-max",
+        "value": "1152px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary CTA Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-urgency Signal Coral waitlist action with True Ink Black typography and mechanical press-into-shadow collapse.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><span>ENTRAR NA LISTA</span><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; min-width: 178px; padding: 0 20px; border: 2.5px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-coral, #FF4D2E); color: var(--color-ink, #0B0B0C); font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 1.125rem; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; cursor: pointer; box-shadow: 4px 4px 0 var(--color-ink, #0B0B0C); transition: transform 100ms cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 100ms cubic-bezier(0.2, 0.9, 0.3, 1), background-color 120ms ease; } .ds-btn-primary:hover:not(:disabled) { transform: translate(1px, 1px); box-shadow: 3px 3px 0 var(--color-ink, #0B0B0C); } .ds-btn-primary:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--color-ink, #0B0B0C); } .ds-btn-primary:active:not(:disabled)::after { content: \"\"; position: absolute; inset: 3px; border: 2px solid currentColor; pointer-events: none; } .ds-btn-primary:focus-visible { outline: 3px solid var(--color-cobalt, #1447E6); outline-offset: 2px; } .ds-icon { flex-shrink: 0; }"
+    },
+    {
+      "name": "Transport Play / Stop Button",
+      "kind": "button",
+      "refersTo": "button-transport",
+      "description": "Deck transport switch in resting Sound-System Marigold and latched Acid Lime active-sunk state with inset double-keyline.",
+      "html": "<div class=\"ds-transport-pair\" data-surface=\"cobalt\"><button type=\"button\" class=\"ds-btn-transport\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg><span>OUVIR PRÉVIA</span></button><button type=\"button\" class=\"ds-btn-transport ds-btn-transport-sunk\" aria-pressed=\"true\" data-sunk=\"true\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/></svg><span>PARAR</span></button></div>",
+      "css": ".ds-transport-pair { display: inline-flex; flex-wrap: wrap; gap: 14px; padding: 14px; background: var(--color-cobalt, #1447E6); border: 2.5px solid var(--color-ink, #0B0B0C); } .ds-btn-transport { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2.5px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-marigold, #FFD026); color: var(--color-ink, #0B0B0C); font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 1.0625rem; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer; box-shadow: 4px 4px 0 var(--color-ink, #0B0B0C); transition: transform 100ms cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 100ms cubic-bezier(0.2, 0.9, 0.3, 1), background-color 120ms ease; } .ds-btn-transport:hover:not([data-sunk=\"true\"]) { transform: translate(1px, 1px); box-shadow: 3px 3px 0 var(--color-ink, #0B0B0C); } .ds-btn-transport:active, .ds-btn-transport-sunk { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--color-ink, #0B0B0C); } .ds-btn-transport-sunk { background: var(--color-lime, #C6FF00); } .ds-btn-transport:active::after, .ds-btn-transport-sunk::after { content: \"\"; position: absolute; inset: 3px; border: 2px solid currentColor; pointer-events: none; } .ds-btn-transport:focus-visible { outline: 3px solid var(--color-lime, #C6FF00); outline-offset: 2px; }"
+    },
+    {
+      "name": "Email Waitlist Input",
+      "kind": "input",
+      "refersTo": "input-email",
+      "description": "Sharp-cornered text field with 3px ink offset shadow and internal inset cobalt focus frame, alongside its Signal Error Red invalid state.",
+      "html": "<div class=\"ds-field-stack\"><label class=\"ds-field-label\" for=\"ds-email-ok\">SEU E-MAIL</label><input id=\"ds-email-ok\" class=\"ds-input\" type=\"email\" placeholder=\"voce@estudio.com\" /><input class=\"ds-input ds-input-invalid\" type=\"email\" value=\"dj@\" aria-invalid=\"true\" aria-label=\"Invalid email example\" /><div class=\"ds-error-banner\" role=\"alert\">Digite um e-mail válido para entrar na lista.</div></div>",
+      "css": ".ds-field-stack { display: flex; flex-direction: column; gap: 10px; max-width: 360px; } .ds-field-label { font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-ink, #0B0B0C); } .ds-input { height: 48px; width: 100%; padding: 0 14px; border: 2.5px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-card, #FFFFFF); color: var(--color-ink, #0B0B0C); caret-color: var(--color-cobalt, #1447E6); font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.9375rem; box-shadow: 3px 3px 0 var(--color-ink, #0B0B0C); transition: box-shadow 120ms ease, border-color 120ms ease, background-color 120ms ease; } .ds-input::placeholder { color: rgba(69, 69, 77, 0.85); } .ds-input:focus { outline: none; box-shadow: inset 0 0 0 3px var(--color-cobalt, #1447E6), 3px 3px 0 var(--color-ink, #0B0B0C); } .ds-input-invalid { border-color: var(--color-error, #B42318); background: var(--color-error-bg, #FFF1F0); } .ds-input-invalid:focus { outline: none; box-shadow: inset 0 0 0 3px var(--color-error, #B42318), 3px 3px 0 var(--color-ink, #0B0B0C); } .ds-error-banner { border: 2px solid var(--color-error, #B42318); background: var(--color-error-bg, #FFF1F0); color: var(--color-error, #B42318); padding: 8px 12px; font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 600; }"
+    },
+    {
+      "name": "Joined Desktop Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Four-tab shared-border header navigation strip with 4px ink shadow, Marigold hover fill, and Acid Lime active double-keyline.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Navegação principal\"><a class=\"ds-nav-link\" href=\"#como-funciona\">COMO FUNCIONA</a><a class=\"ds-nav-link ds-nav-active\" href=\"#estilos\" aria-current=\"location\">ESTILOS</a><a class=\"ds-nav-link\" href=\"#destaques\">DESTAQUES</a><a class=\"ds-nav-link\" href=\"#duvidas\">DÚVIDAS</a></nav>",
+      "css": ".ds-nav { display: inline-flex; border: 2.5px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-card, #FFFFFF); box-shadow: 4px 4px 0 var(--color-ink, #0B0B0C); } .ds-nav-link { position: relative; display: inline-flex; align-items: center; height: 40px; padding: 0 16px; background: var(--color-card, #FFFFFF); color: var(--color-ink, #0B0B0C); font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 1.0625rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; text-decoration: none; white-space: nowrap; transition: background-color 120ms ease; } .ds-nav-link + .ds-nav-link { border-left: 2.5px solid var(--color-ink, #0B0B0C); } .ds-nav-link:hover { background: var(--color-marigold, #FFD026); } .ds-nav-active { background: var(--color-lime, #C6FF00); } .ds-nav-active:hover { background: var(--color-lime, #C6FF00); } .ds-nav-active::after { content: \"\"; position: absolute; inset: 3px; border: 2px solid var(--color-ink, #0B0B0C); pointer-events: none; } .ds-nav-link:focus-visible { outline: 3px solid var(--color-cobalt, #1447E6); outline-offset: 2px; z-index: 1; }"
+    },
+    {
+      "name": "Flush Segmented Role Chips",
+      "kind": "chip",
+      "refersTo": "chip-segmented",
+      "description": "Shared-border toggle bar with zero nested offset shadows; active choice locks in Acid Lime with inset keyline.",
+      "html": "<div class=\"ds-seg-group\" role=\"group\" aria-label=\"Perfil\"><button type=\"button\" class=\"ds-seg-chip ds-seg-selected\" aria-pressed=\"true\">DJ</button><button type=\"button\" class=\"ds-seg-chip\" aria-pressed=\"false\">PRODUTOR</button><button type=\"button\" class=\"ds-seg-chip\" aria-pressed=\"false\">CRIADOR</button></div>",
+      "css": ".ds-seg-group { display: inline-flex; flex-wrap: wrap; gap: 2.5px; border: 2.5px solid var(--color-ink, #0B0B0C); background: var(--color-ink, #0B0B0C); } .ds-seg-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px; border: 0; border-radius: 0; background: var(--color-card, #FFFFFF); color: var(--color-ink, #0B0B0C); font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; cursor: pointer; transition: background-color 120ms ease; } .ds-seg-chip:hover { background: var(--color-paper, #F4F3EC); } .ds-seg-selected { background: var(--color-lime, #C6FF00); } .ds-seg-selected:hover { background: var(--color-lime, #C6FF00); } .ds-seg-selected::after { content: \"\"; position: absolute; inset: 3px; border: 2px solid var(--color-ink, #0B0B0C); pointer-events: none; } .ds-seg-chip:active { background: var(--color-marigold, #FFD026); } .ds-seg-chip:focus-visible { outline: 3px solid var(--color-cobalt, #1447E6); outline-offset: 2px; z-index: 1; }"
+    },
+    {
+      "name": "Dark Ink Frame with Cobalt Shadow",
+      "kind": "card",
+      "refersTo": "frame-ink",
+      "description": "True Ink Black feature module lifted from matte paper by a 6px Electric Cobalt offset shadow, Marigold subhead, and Acid Lime square bullets.",
+      "html": "<article class=\"ds-ink-card\" data-surface=\"ink\"><h3 class=\"ds-ink-title\">FEITO PARA MACOS</h3><p class=\"ds-ink-body\">Use todo o desempenho da máquina para resultados de tirar o fôlego.</p><div class=\"ds-ink-footer\"><p class=\"ds-ink-kicker\">PROCESSAMENTO LOCAL</p><ul class=\"ds-ink-list\"><li><span class=\"ds-ink-dot\" aria-hidden=\"true\"></span><span>Sem fila na nuvem e sem perda de qualidade</span></li><li><span class=\"ds-ink-dot\" aria-hidden=\"true\"></span><span>Exportação direta em WAV, Stems e MIDI</span></li></ul></div></article>",
+      "css": ".ds-ink-card { max-width: 360px; padding: 28px; border: 2.5px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-ink, #0B0B0C); color: var(--color-card, #FFFFFF); box-shadow: 6px 6px 0 var(--color-cobalt, #1447E6); } .ds-ink-title { margin: 0; font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 2rem; font-weight: 900; line-height: 0.98; letter-spacing: -0.015em; text-transform: uppercase; color: var(--color-card, #FFFFFF); } .ds-ink-body { margin: 12px 0 0; font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--color-card, #FFFFFF); } .ds-ink-footer { margin-top: 24px; padding-top: 18px; border-top: 2px solid rgba(255, 255, 255, 0.2); } .ds-ink-kicker { margin: 0; font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-marigold, #FFD026); } .ds-ink-list { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; line-height: 1.4; color: var(--color-paper, #F4F3EC); } .ds-ink-list li { display: flex; align-items: flex-start; gap: 10px; } .ds-ink-dot { margin-top: 6px; width: 8px; height: 8px; flex-shrink: 0; background: var(--color-lime, #C6FF00); }"
+    },
+    {
+      "name": "Shared-Border Style Catalog Grid",
+      "kind": "card",
+      "refersTo": "frame-poster",
+      "description": "Single flagship 8px-shadowed catalog shell holding flush shared-border cells (Clean Card White at rest, Acid Lime while playing) with flat in-cell triggers.",
+      "html": "<div class=\"ds-catalog-shell\"><div class=\"ds-catalog-grid\"><article class=\"ds-style-cell\"><div class=\"ds-style-head\"><h3 class=\"ds-style-name\">BRAZILIAN BASS</h3><span class=\"ds-style-bpm\">122–126 BPM</span></div><p class=\"ds-style-desc\">Sub-grave marcante com viradas enxutas e drop direto pra pista.</p><button type=\"button\" class=\"ds-cell-btn\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg><span>OUVIR RITMO</span></button></article><article class=\"ds-style-cell ds-style-playing\"><div class=\"ds-style-head\"><h3 class=\"ds-style-name\">FUNK</h3><span class=\"ds-style-bpm\">130 BPM</span></div><p class=\"ds-style-desc\">Tamborzão seco e linha de grave pulsando sob a voz preservada.</p><button type=\"button\" class=\"ds-cell-btn ds-cell-btn-active\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/></svg><span>PARAR</span></button></article></div></div>",
+      "css": ".ds-catalog-shell { max-width: 620px; border: 3px solid var(--color-ink, #0B0B0C); background: var(--color-ink, #0B0B0C); box-shadow: 8px 8px 0 var(--color-ink, #0B0B0C); } .ds-catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5px; background: var(--color-ink, #0B0B0C); } .ds-style-cell { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 18px; background: var(--color-card, #FFFFFF); color: var(--color-ink, #0B0B0C); } .ds-style-playing { background: var(--color-lime, #C6FF00); } .ds-style-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 2px solid var(--color-ink, #0B0B0C); } .ds-style-name { margin: 0; font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 1.65rem; font-weight: 900; line-height: 1; letter-spacing: -0.015em; text-transform: uppercase; } .ds-style-bpm { font-family: \"Azeret Mono\", ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-style-desc { margin: 0; font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; line-height: 1.4; } .ds-cell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; width: 100%; border: 2px solid var(--color-ink, #0B0B0C); border-radius: 0; background: var(--color-paper, #F4F3EC); color: var(--color-ink, #0B0B0C); font-family: \"Barlow Condensed\", ui-sans-serif, system-ui, sans-serif; font-size: 1rem; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer; transition: background-color 120ms ease; } .ds-cell-btn:hover { background: var(--color-marigold, #FFD026); } .ds-cell-btn-active { background: var(--color-ink, #0B0B0C); color: var(--color-lime, #C6FF00); } .ds-cell-btn-active:hover { background: var(--color-ink, #0B0B0C); } .ds-cell-btn-active::after { content: \"\"; position: absolute; inset: 3px; border: 2px solid currentColor; pointer-events: none; } .ds-cell-btn:focus-visible { outline: 3px solid var(--color-cobalt, #1447E6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sound-System Rack Stepper & Synth Meters",
+      "kind": "custom",
+      "refersTo": "frame-rack",
+      "description": "Electric Cobalt rack compartment pairing the flat ±1 BPM stepper with the True Ink Black 4-voice live synth meter housing.",
+      "html": "<section class=\"ds-rack\" data-surface=\"cobalt\"><div class=\"ds-rack-row\"><div class=\"ds-bpm-stepper\"><button type=\"button\" class=\"ds-step-btn\" aria-label=\"Diminuir BPM\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg></button><span class=\"ds-bpm-readout\">124 BPM</span><button type=\"button\" class=\"ds-step-btn\" aria-label=\"Aumentar BPM\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button></div><span class=\"ds-bars-meta\">DROP · 8 COMPASSOS</span></div><div class=\"ds-meter-box\" data-surface=\"ink\"><div class=\"ds-meter-head\"><span class=\"ds-meter-title\">SAÍDA AO VIVO · TOCANDO</span><div class=\"ds-beats\" aria-hidden=\"true\"><span class=\"ds-beat ds-beat-on\"></span><span class=\"ds-beat\"></span><span class=\"ds-beat\"></span><span class=\"ds-beat\"></span></div></div><div class=\"ds-meters\"><div class=\"ds-meter-col\"><div class=\"ds-meter-well\"><div class=\"ds-meter-fill ds-fill-peak\" style=\"height:94%\"></div></div><span class=\"ds-meter-label\">Bumbo</span></div><div class=\"ds-meter-col\"><div class=\"ds-meter-well\"><div class=\"ds-meter-fill ds-fill-live\" style=\"height:22%\"></div></div><span class=\"ds-meter-label\">Palma</span></div><div class=\"ds-meter-col\"><div class=\"ds-meter-well\"><div class=\"ds-meter-fill ds-fill-peak\" style=\"height:76%\"></div></div><span class=\"ds-meter-label\">Chimbal</span></div><div class=\"ds-meter-col\"><div class=\"ds-meter-well\"><div class=\"ds-meter-fill ds-fill-live\" style=\"height:94%\"></div></div><span class=\"ds-meter-label\">Grave</span></div></div></div></section>",
+      "css": ".ds-rack { max-width: 420px; padding: 18px; border: 3px solid var(--color-ink, #0B0B0C); background: var(--color-cobalt, #1447E6); color: var(--color-card, #FFFFFF); box-shadow: 8px 8px 0 var(--color-ink, #0B0B0C); } .ds-rack-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .ds-bpm-stepper { display: inline-flex; align-items: center; border: 2.5px solid var(--color-ink, #0B0B0C); background: var(--color-card, #FFFFFF); color: var(--color-ink, #0B0B0C); } .ds-step-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; background: var(--color-paper, #F4F3EC); color: var(--color-ink, #0B0B0C); cursor: pointer; transition: background-color 120ms ease; } .ds-step-btn:first-child { border-right: 2.5px solid var(--color-ink, #0B0B0C); } .ds-step-btn:last-child { border-left: 2.5px solid var(--color-ink, #0B0B0C); } .ds-step-btn:hover { background: var(--color-marigold, #FFD026); } .ds-step-btn:active { background: var(--color-lime, #C6FF00); } .ds-step-btn:focus-visible { outline: 3px solid var(--color-lime, #C6FF00); outline-offset: 2px; } .ds-bpm-readout { padding: 0 12px; font-family: \"Azeret Mono\", ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-bars-meta { font-family: \"Azeret Mono\", ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; text-transform: uppercase; color: var(--color-cobalt-tint, #E6EEFF); } .ds-meter-box { margin-top: 12px; padding: 10px; border: 2.5px solid var(--color-ink, #0B0B0C); background: var(--color-ink, #0B0B0C); color: var(--color-card, #FFFFFF); } .ds-meter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .ds-meter-title { font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-paper, #F4F3EC); } .ds-beats { display: flex; gap: 6px; } .ds-beat { width: 16px; height: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.1); } .ds-beat-on { border-color: var(--color-lime, #C6FF00); background: var(--color-lime, #C6FF00); } .ds-meters { margin-top: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .ds-meter-col { display: flex; flex-direction: column; align-items: center; gap: 4px; } .ds-meter-well { display: flex; align-items: flex-end; width: 100%; height: 32px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.05); } .ds-meter-fill { width: 100%; transition: height 95ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-fill-peak { background: var(--color-lime, #C6FF00); } .ds-fill-live { background: var(--color-marigold, #FFD026); } .ds-meter-label { font-family: \"Golos Text\", ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 600; color: var(--color-paper, #F4F3EC); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Sound-System Poster Press",
+    "overview": "Remix Studio's visual language merges screenprinted club-poster discipline with tactile DJ hardware clarity. Every screen sits on warm matte off-white paper stock (`#F4F3EC` overlaid with a repeating `384px × 384px` paper grain tile), carved into architectural compartments by heavyweight True Ink Black borders (`2.5px`–`3px`) and solid zero-blur offset shadows (`4px`–`8px`). High-saturation color blocking — Sound-System Marigold, Electric Cobalt, Signal Coral, and Acid Lime — performs structural work rather than ornament, separating headlines, interactive audio racks, conversion actions, and live states at a single glance.\n\nThe system deliberately rejects both dark-neon AI-music clichés (black voids, magenta gradients, glowing waveforms) and sterile gray SaaS templates (hairline `#E5E7EB` strokes, pill badges, soft diffuse elevation). Surfaces feel printed and physical: controls carry sharp `0px` corners, press mechanically into their own offset shadows on interaction, and lock active states with an inset double-keyline frame. Bilingual parity (Portuguese and English) and direct musical vocabulary require compact, resilient layouts that hold alignment across longer labels without clipping or wrapping breaks.",
+    "keyCharacteristics": [
+      "Tactile matte paper ground (`#F4F3EC` with repeating `384px` grain texture) anchored by solid `2.5px`–`3px` True Ink Black (`#0B0B0C`) architecture.",
+      "Disciplined four-accent sound-system palette: Sound-System Marigold (`#FFD026`), Electric Cobalt (`#1447E6`), Signal Coral (`#FF4D2E`), and Acid Lime (`#C6FF00`).",
+      "Strict `0px` right-angled geometry everywhere — frames, buttons, inputs, segmented bars, emblems, meters, and scrollbars.",
+      "Outer-shell hard offset shadows (`4px`–`8px`, zero blur) paired with completely flush shared-border inner grids and mechanical translate-on-press collapse.",
+      "Condensed uppercase display headlines (`Barlow Condensed`), clear geometric prose (`Golos Text`), and tabular industrial monospace (`Azeret Mono`) reserved strictly for measurements and format codes."
+    ],
+    "rules": [
+      {
+        "name": "The Ink-On-Warm Rule",
+        "body": "Sound-System Marigold (`#FFD026`), Signal Coral (`#FF4D2E`), and Acid Lime (`#C6FF00`) always take True Ink Black (`#0B0B0C`) ink — never white text and never Graphite Muted (`#45454D`). Secondary metadata on saturated fills steps down only via foreground-tinted ink (`rgba(11, 11, 12, 0.8)`).",
+        "section": "colors"
+      },
+      {
+        "name": "The Cobalt-Tint Rule",
+        "body": "Electric Cobalt (`#1447E6`) carries Clean Card White (`#FFFFFF`) for headlines and primary labels and Ice Cobalt Tint (`#E6EEFF`) for secondary prose, hints, and metadata. Never set neutral gray text on cobalt.",
+        "section": "colors"
+      },
+      {
+        "name": "The Adaptive Focus Ring Rule",
+        "body": "Focus outlines adapt to the background surface: light, marigold, coral, and lime contexts use a `3px solid #1447E6` outline (`2px` offset); dark ink and electric cobalt contexts (`[data-surface=\"ink\"]`, `[data-surface=\"cobalt\"]`) switch to a `3px solid #C6FF00` outline (`2px` offset); focused text fields suppress the outer outline and render an internal `inset 0 0 0 3px #1447E6` frame (`#B42318` when invalid).",
+        "section": "colors"
+      },
+      {
+        "name": "The Data-Only Mono Rule",
+        "body": "`Azeret Mono` with tabular numerals (`font-variant-numeric: tabular-nums`) is strictly restricted to numeric measurements, step indices, and audio format codes. Never use monospace for headlines, navigation, body prose, or marketing labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Eyebrow Hierarchy Rule",
+        "body": "Every section and feature card leads directly with its uppercase `Barlow Condensed` heading and `Golos Text` body text. Never stack decorative uppercase kickers or micro-eyebrow pills above headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Outer-Shell Shadow Rule",
+        "body": "Hard offset shadows (`4px`–`8px`) belong exclusively to outer architectural shells, primary mechanical buttons, the joined desktop navigation bar, and resting form inputs. Inner cells — style catalog entries, rack selector buttons, arrangement toggles, BPM steppers, role bars, accordion rows, and confirmation boxes — sit completely flush inside shared `2.5px` ink dividers with zero nested offset shadows.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Mechanical Collapse Rule",
+        "body": "Pressable buttons physically travel into their own offset shadow: hovering translates `1px, 1px` and trims the shadow to `3px`; pressing or latching `[data-sunk=\"true\"]` translates `4px, 4px` and collapses the shadow to `0px` over `100ms cubic-bezier(0.2, 0.9, 0.3, 1)`, revealing an inset `2px` keyline (`inset: 3px`). Under `prefers-reduced-motion: reduce`, positional transforms disable (`transform: none`) and all transition durations clamp to `0.01ms` while fill and keyline cues remain active.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use sharp `0px` corners and solid `2.5px`–`3px` True Ink Black (`#0B0B0C`) frames across every outer surface, button, input, badge, and compartment.",
+      "Do reserve hard offset shadows (`4px`–`8px`, zero blur) for outer shells, primary mechanical buttons, the desktop navigation bar, and resting inputs, while keeping inner grids and accordion rows completely flush inside shared `2.5px` ink dividers.",
+      "Do pair Sound-System Marigold (`#FFD026`), Signal Coral (`#FF4D2E`), and Acid Lime (`#C6FF00`) strictly with True Ink Black (`#0B0B0C`) text, and pair Electric Cobalt (`#1447E6`) with Clean Card White (`#FFFFFF`) and Ice Cobalt Tint (`#E6EEFF`).",
+      "Do apply the mechanical collapse press state (`translate(4px, 4px)`, `0px` shadow, inset `2px` double-keyline) on active buttons and `[data-sunk=\"true\"]` latched controls, disabling transforms cleanly under `prefers-reduced-motion: reduce`.",
+      "Do adapt `:focus-visible` outlines by surface — Electric Cobalt (`#1447E6`) on light/warm fills, Acid Lime (`#C6FF00`) on `[data-surface=\"cobalt\"]` and `[data-surface=\"ink\"]`, and an inset `3px` border inside focused inputs.",
+      "Do restrict `Azeret Mono` (with `tabular-nums`) strictly to BPM readouts, bar counts, step numbers, and audio format codes (`MP3`, `WAV`, `AIFF`, `STEMS`, `MIDI`).",
+      "Do use the Electric Cobalt offset shadow (`6px 6px 0 #1447E6`) on dark True Ink Black outer frames so elevation stays crisp against the matte paper ground."
+    ],
+    "donts": [
+      "Don't introduce rounded corners, pill badges, circular avatars, blurred drop shadows, neon glows, or gradient fills anywhere in the interface.",
+      "Don't nest offset drop shadows inside already-framed outer containers (such as giving individual style catalog cards, rack cells, role chips, or FAQ rows their own offset shadows).",
+      "Don't put white text on Signal Coral (`#FF4D2E`, `3.31:1` contrast fail) or Graphite Muted (`#45454D`) text on marigold, lime, coral, cobalt, or dark ink surfaces.",
+      "Don't stack decorative uppercase kickers or micro-eyebrow pills above `Barlow Condensed` section headings or feature card titles.",
+      "Don't set marketing headlines, navigation items, or body prose in `Azeret Mono`, and don't drop interactive or informational labels below the `0.75rem` (`12px`) floor.",
+      "Don't place a dark black offset shadow under a True Ink Black (`#0B0B0C`) frame where the shadow merges invisibly into the container border."
+    ]
+  }
+}

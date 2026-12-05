@@ -1,0 +1,4 @@
+rules:
+  - capability: shell
+    match: ["*"]
+    effect: allow
