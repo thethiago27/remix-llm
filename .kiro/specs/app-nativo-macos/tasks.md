@@ -25,7 +25,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ### Fase 1: commit inicial e referências
 
-- [ ] 1. Fase 1 · Guardar a triagem e fazer o primeiro commit
+- [x] 1. Fase 1 · Guardar a triagem e fazer o primeiro commit
   - [x] 1.1 Preservar os scripts e as saídas da triagem de 28/11 (`.stems/referencias/qualidade/triagem-2026-11-28/`)
     - Copiar de `/tmp/kiro-triagem/` os scripts e as saídas de m1 a m7 (`.py`, `.json` e `.txt`), `analise_hot.json`, `notas.md` e os WAV dos renders curtos, sem `numba-cache/`, com um `manifesto.json` de SHA-256 por arquivo
     - Se a pasta já não existir, refazer a triagem pelo método da seção "Qualidade: triagem dos remixes atuais": scripts com a `.venv` atual, só leitura sobre o repositório e `.stems/`, renders curtos de 16 e 20 compassos em `/tmp`, sem Gemini, sem separação e sem ler o `.env`
@@ -37,7 +37,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - A tag `python-referencia` fica para a tarefa 2.12, quando as referências existirem
     - _Requirements: 50.1_
 
-- [ ] 2. Fase 1 · Capturar as referências do Python (`scripts/capturar_referencias.py`)
+- [x] 2. Fase 1 · Capturar as referências do Python (`scripts/capturar_referencias.py`)
   - [x] 2.1 Esqueleto da captura e manifesto do ambiente
     - Ponto de entrada `scripts/capturar_referencias.py` que roda os grupos de `scripts/captura/`, um módulo por grupo, para que as tarefas 2.2 a 2.9 não editem o mesmo arquivo
     - Roda com a `.venv` atual, não lê o `.env`, não chama `tem_chave_gemini()` e falha se algo tentar abrir conexão de rede
@@ -687,7 +687,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ### Q1: métricas v2 e linha de base A/B
 
-- [ ] 30. Q1 · Métricas v2 e detalhes da análise
+- [x] 30. Q1 · Métricas v2 e detalhes da análise
   - [x] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
     - Momentary de 0,4 s e Short-term de 3 s, sem gate e com o filtro K da porta do pyloudnorm; true peak sobreamostrado só nas métricas v2 (o perfil v1 continua com o true peak só no limiter); LRA pela EBU Tech 3342, `null` com menos de 1 minuto; PLR
     - Feito em 2026-11-29: os métodos da triagem (`m1_remixes.py`): janelas a cada 0,1 s, true peak pelo `resample_poly(x, 4, 1)` do SciPy (FIR de 81 coeficientes, Kaiser 5), que dá o mesmo número do SciPy 1.17.1 num seno em fs/4, e o maior entre ele e o pico de amostra; PLR = true peak − integrado. Testes em `MetricasV2Tests` (Propriedade 35: estacionário, ganho, true peak, LRA, PLR, silêncio, mono e estéreo, clipping)
@@ -802,14 +802,16 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Teste com kick e 808 juntos mostrando a redução do sub somado; limiares novos em `limiares.json`
     - Feito em 2026-12-01 (R10, `05fc47a`): `render/flags/grave_duck.*` registra a flag (sintoma 3, buses `baixo` e master, campo `grave`, que o `rm_catalogo_de_flags` lista em `"campos"`) e lê `secoes[].grave` só com ela ligada; um `grave` mal formado é `RM_ERRO_ENTRADA` com o caminho, e sem a flag o campo segue ignorado, com o aviso. Sem o campo, o 808 abaixa sob cada kick em todo kit com `L-GRAVE-DUCK-PROFUNDIDADE` (0,65) e `L-GRAVE-DUCK-RECUPERACAO-S` (0,06 s), os valores do 808 no house, que a flag leva ao funk, depois da pegada; o baixo sintetizado e o slap ficam como sem a flag. `grave.dono`: `kick` (o baixo da seção abaixa sob o kick com `ducking`, ou com a profundidade de sempre dele), `808` e `baixo` (o baixo da seção fica com o sub: só abaixa o `ducking`, que sem valor é 0; os dois dizem o mesmo, porque a seção tem um timbre de baixo só) e `compartilhado` (a seção como sem a flag). `ducking` em [0, 1] só com dono kick, 808 ou baixo; uma chave fora de `dono` e `ducking` é erro. No Swift, `CampoDoFormato2.grave` valida e escreve o campo, e o reparo do grave somado, com a F-GRAVE-DUCK no job, põe `{"dono": "kick", "ducking": 1}` na seção (sem a flag, baixa o 808 como antes). Os outros buses seguem os ganhos do render sem a flag, medidos na base e na música dele (Propriedade 28). Teste: no funk, com kick e 808 no mesmo padrão, o 808 abaixo de 120 Hz cai 5,2 dB nos 50 ms depois do kick e o sub somado cai 3,2 dB; longe do kick, muda −0,03 dB; no house sem o campo e com `compartilhado` em toda seção, a flag dá o render sem flags bit a bit (`GraveDuckTests`, `GraveDoPlanoTests`, `ReparosTests`). As Propriedades 27 (com o `grave` de verdade, sem a flag) e 28 passam com a flag
     - _Requirements: 36.3, 37.3, 49.3_
-  - [~] 34.2 Teste de propriedade da compatibilidade do formato (`Tests/RemixCoreTests/FormatoDoPlanoTests.swift`)
+  - [x] 34.2 Teste de propriedade da compatibilidade do formato (`Tests/RemixCoreTests/FormatoDoPlanoTests.swift`)
     - **Property 29: Compatibilidade do formato do plano**
     - R10 (01/12/2026): não feita. O pedido da R10 a pôs junto das paradas A/B, mas ela é a Propriedade 29, um teste. Um pedaço já está provado: sem flags, o plano formato 2 com o `grave` dá o render de antes da Q2 (`SemFlagsTests.planosFormato2`)
+    - Feito em 2026-12-05 (R17, `55a33a5`): `FormatoDoPlanoTests` (5). Os 7 planos de `exemplos/` e os 2 da GUI, com `"formato": 2`, dão as validações e a forma normalizada gravadas do Python. Planos gerados (400 sementes), com e sem `"formato": 2`, validam e decodificam igual, e o JSON escrito não ganha `"formato"`. Os campos nos valores de antes (`grave` compartilhado e `breque` `{"tempos": 1, "cauda": false}` fora das seções com pausa, 300 sementes) não mudam a validação nem o resto do plano, e o escritor os grava com `"formato": 2`. `breque` com `pausa_antes_do_drop` na mesma seção dá exatamente um erro a mais (200 sementes). A segunda frase da propriedade, o render: `SemFlagsTests.planosFormato2ComBreque` (o `breque` sem flags dá o render bit a bit de antes da Q2, e o aviso lista cada `breque` ignorado), ao lado do `planosFormato2` do `grave`. Mutantes temporários pegos: o `breque` sem a regra da pausa, o leitor sem os campos do formato 2 e o escritor sempre com `"formato"`. Relatório: `.kiro/reports/r17-fechamento-relatorio.md`
     - **Validates: Requirements 37.1, 37.4**
   - [~] 34.3 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-DUCK`
     - O agente prepara a sessão de preferência (sem flags contra com a flag, 4 músicas, 3 repetições) e para; o usuário faz a sessão
     - Com o resumo, o agente propõe aprovar ou manter `experimental` ou remover, pela regra de decisão, e grava o estado no catálogo depois da confirmação do usuário
     - Para o A/B (R10): a flag só muda o render no funk ou em seções com `grave`; num plano house sem o campo, ela dá o render sem flags bit a bit, então as músicas precisam de planos funk (ou de `grave` nas seções). O `prepararAB` ainda só faz renders sem flags (R9): a candidata com flags é código a fazer. Trechos com kick e 808 juntos (drops). A medida do portão `V-GRAVE-SOMADO` (`grave_soma_menos_808_db`) tende a subir quando o 808 abaixa, então ela não serve de prova da flag
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `1D437FB9` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras funk (sem sirene)": versões novas do funk das regras e as cópias sem sirene (Guess v6, Hot & Sexy v7, Danceteria v4, "I'm your girl right" v4). Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 34.4 `F-GRAVE-SAT-MULTIBANDA` (`Sources/RemixMotor/render/flags/grave_sat.*`)
     - Saturação da bateria e do 808 só acima de um crossover calibrável, em paralelo e com o sub limpo; buses `bateria`, `baixo` e master; teste de intermodulação com sinais de teste no grave
@@ -818,6 +820,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 34.5 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-SAT-MULTIBANDA`
     - Mesmo procedimento de 34.3
     - Para o A/B (R10): como na 34.3, só os planos funk mudam, e o `prepararAB` precisa da candidata com flags. Trechos com o 808 e a bateria cheios. A energia de cada bus é a de sem a flag, então a diferença é de timbre, não de volume
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `3261736B` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras funk (sem sirene)": versões novas do funk das regras e as cópias sem sirene (Guess v6, Hot & Sexy v7, Danceteria v4, "I'm your girl right" v4). Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 34.6 `F-MASTER-DINAMICO` (`Sources/RemixMotor/render/flags/master_dinamico.*`)
     - Limita a redução de ganho do limiter, tira a segunda passada de compensação e deixa o alvo de LUFS do funk calibrável; bus master; teste com a redução de ganho medida antes e depois
@@ -826,6 +829,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 34.7 **Parada para o usuário:** A/B de aprovação do `F-MASTER-DINAMICO`
     - Mesmo procedimento de 34.3, que também decide o alvo de LUFS do funk
     - Para o A/B (R10): a flag muda o funk e o house. O A/B iguala a loudness dos trechos, então julga a dinâmica e o bombeamento. Para decidir o alvo do funk e o limite de 3 dB, é preciso renderizar com mais de um valor: os dois são constantes do motor (`comum/calibraveis.hpp`, ligadas ao `limiares.json` por teste), então cada valor pede um build. O `prepararAB` precisa da candidata com flags, como na 34.3
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `92EA9672` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário). Respondida e revelada pelo usuário em 05/12. Resumo (a regra do `Resumo.swift`): no geral, a candidata venceu 1 e perdeu 11 (p de piora 0,003; 3 de 3 para a linha de base em Guess, Hot & Sexy e "I'm your girl right"); arranjo piorou (0 contra 6, p = 0,016); nenhum dos alvos (5 arranjo, 6 voz, 3 grave) melhorou; consistência 0,75; viés de lado 0,5. Pela regra de decisão, não aprovada. Falta o usuário confirmar a proposta (manter `experimental` ou remover a flag). O alvo de LUFS do funk e o limite de 3 dB não foram decididos: pedem planos funk e um build por valor
     - _Requirements: 44.7, 49.3_
   - [x] 34.8 `F-VOZ-POR-SECAO` (`Sources/RemixMotor/render/flags/voz_por_secao.*`)
     - Ganho da voz por seção em Short-term contra a música da seção e desmascaramento dinâmico das camadas novas em 1,6–4 kHz quando a voz está ativa; buses `vocal`, `sintes`, `harmonia`, `chops`, `fx` e master; teste com o SMR por compasso
@@ -834,6 +838,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 34.9 **Parada para o usuário:** A/B de aprovação do `F-VOZ-POR-SECAO`
     - Mesmo procedimento de 34.3
     - Para o A/B (R11): a flag muda o funk e o house, em toda seção com voz. Ela muda o nível da voz em cada seção, então o A/B que iguala a loudness do trecho esconde parte do efeito: para julgar o ganho por seção, o trecho tem de passar por duas seções de densidade diferente (um build ralo e um drop cheio). A candidata com flags é código a fazer, como na 34.3. Os alvos (`L-VOZ-POR-SECAO-ALVO-FUNK-LU` 0 e `L-VOZ-POR-SECAO-ALVO-HOUSE-LU` +1), o desvio máximo (`L-VOZ-POR-SECAO-DESVIO-MAX-DB` 6 dB) e o desmascaramento (`L-VOZ-DESMASCARAR-DB` 6 dB) são constantes do motor, ligadas ao `limiares.json` por teste: cada valor pede um build
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `6A0EA8C2` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário). Respondida e revelada em 05/12. Resumo: geral 6 contra 6; voz 2 contra 0 (p = 0,25), sem outro sintoma marcado; consistência 0,25; em Guess, 3 de 3 para a candidata. Pela regra, não aprovada (o alvo não melhorou com p ≤ 0,05). Falta o usuário confirmar; a proposta é manter `experimental`
     - _Requirements: 44.7, 49.3_
   - [x] 34.10 `F-FX-SEM-SUB` (`Sources/RemixMotor/render/flags/fx_sem_sub.*`)
     - Passa-alta calibrável no riser, na sirene, nos reverbs e nos delays; buses `fx`, `sintes`, `chops` e master; teste com a energia abaixo do crossover
@@ -842,6 +847,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 34.11 **Parada para o usuário:** A/B de aprovação do `F-FX-SEM-SUB`
     - Mesmo procedimento de 34.3
     - Para o A/B (R11): a flag só tira o sub do molhado dos chops e dos sintes e da sirene e do riser. O motor já cria a sirene e o riser quase sem sub (o riser começa num passa-alta de 300 Hz), então a diferença que se ouve vem do eco e do reverb dos sintes e dos chops: o trecho precisa de sintes graves (oitava −1) ou chops com reverb, e de uma cauda audível (fim de seção, ou breque). Com o A/B que iguala a loudness, a diferença é de timbre e de limpeza do grave. O crossover (`L-FX-SEM-SUB-CROSSOVER-HZ`, 120 Hz) é uma constante do motor: cada valor pede um build
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `BAF2B318` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário). Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 34.12 `F-BREQUE-COM-CAUDA` e o campo `secoes[].breque` (`Sources/RemixMotor/render/flags/breque_com_cauda.*`)
     - No breque, mantém a cauda de eco ou reverb em médios e agudos, ou segue `breque`; buses `fx`, `vocal` e master
@@ -851,6 +857,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 34.13 **Parada para o usuário:** A/B de aprovação do `F-BREQUE-COM-CAUDA`
     - Mesmo procedimento de 34.3
     - Para o A/B (R11): a flag só muda um plano com `pausa_antes_do_drop` (que ganha a cauda de 1 tempo) ou com `secoes[].breque`; num plano sem os dois, ela dá o render sem flags, bit a bit. As 4 músicas precisam de planos com breque antes do drop; o trecho vai do build ao primeiro compasso do drop. A medida do portão `V-IMPACTO-DO-DROP` pode mudar com a cauda, então ela não prova a flag. A cauda (`L-BREQUE-CAUDA-CORTE-HZ` 250 Hz e `L-BREQUE-CAUDA-MOLHADO` 0,3) é constante do motor: cada valor pede um build. Os buses de instrumento não calam no breque do campo (só no da pausa): se o A/B aprovar o campo, eles passam a calar nele, e isso é uma mudança de render a julgar à parte
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `25B66364` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras funk (sem sirene)": versões novas do funk das regras e as cópias sem sirene (Guess v6, Hot & Sexy v7, Danceteria v4, "I'm your girl right" v4). Ainda não respondida. Correção do que o agente disse na conversa da R17: a flag também muda os planos house das regras, que têm `pausa_antes_do_drop` nos builds; o funk ficou por decisão do usuário
     - _Requirements: 44.7, 49.3_
 
 - [~] 35. Checkpoint da Q2
@@ -868,6 +875,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.2 **Parada para o usuário:** A/B de aprovação do `F-ESTICAR-CONTINUO`
     - Mesmo procedimento de 34.3
     - Para o A/B (R12): a flag só muda as seções com voz normal ou em loop (e a bateria original e a harmonia sem repetição); num plano sem esses, ela dá o render sem flags. O `prepararAB` ainda só faz renders sem flags: a candidata com flags é código a fazer (como na 34.3). O trecho precisa de uma seção de voz de vários compassos sobre uma fonte longa, onde as emendas internas aparecem; a métrica `emendas_queda_db_mediana` do verificador mostra a queda, mas não prova a flag sozinha. A diferença que se ouve é de artefato na voz esticada (sintoma 4), não de volume
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `13BDB8E7` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário). Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 36.3 `F-ESTICAR-OPCOES` (`Sources/RemixMotor/render/flags/esticar_opcoes.*`)
     - Motor R2 ou R3 e opções do Rubber Band por stem, configuráveis para o A/B escolher; mesmos buses de `F-ESTICAR-CONTINUO`; teste mostrando que as opções mudam a saída no R2
@@ -876,6 +884,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.4 **Parada para o usuário:** A/B das opções de esticamento
     - O agente prepara uma sessão por combinação candidata e para; com os resumos trazidos pelo usuário, grava as opções escolhidas e o estado da flag
     - Para o A/B (R12): a candidata com flags é código a fazer (o `prepararAB` só faz renders sem flags). A flag muda toda seção com material esticado (voz, bateria original, harmonia). As combinações a comparar são o motor (R2 contra R3) e, no R2, os modos de transiente e detector por stem; cada combinação é um valor de constante do motor (hoje só `L-ESTICAR-OPCOES-MOTOR-R2`; as opções por stem viram calibráveis quando o A/B pedir), então cada uma pede um build. A diferença é de artefato na voz esticada (sintoma 4)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `94312A7C` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário), só a combinação de hoje (as constantes do motor como estão; as outras combinações pedem um build cada). Respondida e revelada em 05/12, em cerca de 3 min para os 14 ensaios. Resumo: geral 4 contra 8 (p de piora 0,194), nenhum sintoma marcado, consistência 0,25. Pela regra, não aprovada. Falta o usuário confirmar; a proposta é manter `experimental`
     - _Requirements: 44.7, 49.3_
   - [x] 36.5 `F-CHOPS-LIMITE` (`Sources/RemixMotor/render/flags/chops_limite.*`)
     - Limite calibrável de transposição por sílaba e preferência pelas sílabas mais próximas; buses `chops` e master; teste com a transposição de cada chop
@@ -884,6 +893,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.6 **Parada para o usuário:** A/B de aprovação do `F-CHOPS-LIMITE`
     - Mesmo procedimento de 34.3
     - Para o A/B (R12): a flag só muda seções com chops; sem chops, dá o render sem flags. A candidata com flags é código a fazer. Precisa de planos com chops cujo alvo fique longe das sílabas do banco (graus altos), para o teto e a escolha da sílaba mais próxima pesarem. O teto (`L-CHOPS-LIMITE-SEMITONS`, 7) é constante do motor, então cada valor pede um build. A diferença é de afinação e artefato dos chops (sintomas 4 e 2)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `B162342E` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests.passo2` (`6c714b8`)), 4 músicas, plano "regras garage": versões novas do garage das regras (swing 0,2 e chops, sem sirene; Guess v7, Hot & Sexy v8, Danceteria v5, "I'm your girl right" v5), escolhido pelo usuário porque o trecho saía igual nas 4 músicas com o plano house. Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 36.7 `F-SWING-VOCAL` (`Sources/RemixMotor/render/flags/swing_vocal.*`)
     - Limita o swing quando a voz é reta ou aplica o mesmo atraso às semicolcheias da voz; buses `vocal` e master; teste com os ataques da voz contra a grade nova
@@ -892,6 +902,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.8 **Parada para o usuário:** A/B de aprovação do `F-SWING-VOCAL`
     - Mesmo procedimento de 34.3
     - Para o A/B (R12): a flag só muda planos com `swing` > 0 e seções com voz; com swing 0, dá o render sem flags, bit a bit. A candidata com flags é código a fazer. O trecho precisa de uma seção com swing e voz, e o A/B julga se os ataques da voz na grade nova soam melhor (sintoma 1). A fração do swing (`L-SWING-VOCAL-FRACAO`, 1) é constante do motor, então cada valor pede um build
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `930DF9BC` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests.passo2` (`6c714b8`)), 4 músicas, plano "regras garage": versões novas do garage das regras (swing 0,2 e chops, sem sirene; Guess v7, Hot & Sexy v8, Danceteria v5, "I'm your girl right" v5), escolhido pelo usuário porque o trecho saía igual nas 4 músicas com o plano house. Ainda não respondida.
     - _Requirements: 44.7, 49.3_
   - [x] 36.9 `F-GRADE-LOCAL` (`Sources/RemixMotor/render/flags/grade_local.*`)
     - Fase da grade refinada por bloco onde a trava cai, a partir dos detalhes da análise; `alteraAnalise` verdadeiro, então fica fora da Propriedade 28; sem detalhes, a flag é desligada com o aviso de 33.1; teste com os compassos 80–97 de "Hot & Sexy"
@@ -900,6 +911,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.10 **Parada para o usuário:** A/B do `F-GRADE-LOCAL` sozinha
     - Mesmo procedimento de 34.3, com a flag sozinha; ela só entra em combinações depois de aprovada assim
     - Para o A/B (R13): a flag precisa dos detalhes da análise no render; o pipeline e o `prepararAB` ainda não os calculam nem fazem a candidata com flags (código a fazer, como na 34.3). Com eles, a flag muda toda seção que corta a fonte (voz, bateria original, harmonia, chops), com deslocamentos de poucos ms (de −7 a +16 ms em "Hot & Sexy"); o trecho que mais muda vem de um bloco sem trava (S6 de "Hot & Sexy", a fonte do drop_3). O critério (`L-GRADE-LOCAL-CONTRASTE-MIN`, 2) é constante do motor: cada valor pede um build. O portão `V-ATRASO-DA-GRADE` mede na grade da análise, que a flag muda, então ele não prova a flag. A diferença que se ouve é de ataques da voz na grade (sintoma 1)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `EF6EDF0D` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests.passo2` (`6c714b8`)), plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário), só Guess, Hot & Sexy e Danceteria: em "I'm your girl right" o trecho sai igual, e o usuário escolheu seguir com as 3. Ainda não respondida.
     - _Requirements: 44.7, 49.4_
   - [x] 36.11 `F-BAIXO-ROBUSTO` (`Sources/RemixMotor/render/flags/baixo_robusto.*`)
     - Nota do baixo por compasso com o segundo estimador e a confiança dos detalhes; o 808 recua para tônica ou quinta quando a confiança é baixa; buses `baixo`, MIDI e master; teste com os compassos de S7 de "Guess"
@@ -910,6 +922,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.12 **Parada para o usuário:** A/B de aprovação do `F-BAIXO-ROBUSTO`
     - Mesmo procedimento de 34.3
     - Para o A/B (R13): a flag precisa dos detalhes da análise com o baixo (o stem de baixo separado), que o pipeline e o `prepararAB` ainda não calculam (código a fazer, com a candidata com flags). Ela só muda seções com o baixo seguindo o original (`seguir_original`) e compassos de confiança baixa; em "Guess", o drop_2 (S7) muda em 15 dos 16 compassos. Nas outras músicas, a confiança mediana é 0,49 (Hot & Sexy), 0,37 (Danceteria) e 0,89 (I'm your girl right), e os erros de meio tom de Hot & Sexy recuam para a tônica ou a quinta. O limiar (`L-BAIXO-CONFIANCA-MIN`, 0,5) é constante do motor: cada valor pede um build. O MIDI muda junto; a diferença que se ouve é o choque do 808 com a voz e a harmonia (sintoma 2)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `71D53FEC` (preferência, 3 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests` (`REMIX_AB_FLAGS=1`, `a76c7d3`)), 4 músicas, plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário), com os detalhes da análise no render. Respondida e revelada em 05/12, em cerca de 3 min. Resumo: geral 7 contra 5 (p de melhora 0,387), nenhum sintoma marcado (o alvo, 2 afinação, sem ensaios decisivos), consistência 0, viés de lado 1,0 (2 controles). Pela regra, não aprovada. Falta o usuário confirmar; a proposta é manter `experimental`
     - _Requirements: 44.7, 49.3_
   - [x] 36.13 `F-TOM-CONFIANCA` (`Sources/RemixMotor/render/flags/tom_confianca.*`)
     - Graus, chops e melodias usam as classes presentes na voz e na harmonia quando a margem do tom é baixa; buses `chops`, `sintes`, `baixo`, MIDI e master; teste com o tom empatado de "Guess"; mesmo contrato de MIDI de 36.11
@@ -918,6 +931,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.14 **Parada para o usuário:** A/B de aprovação do `F-TOM-CONFIANCA`
     - Mesmo procedimento de 34.3
     - Para o A/B (R13): a flag precisa dos detalhes da análise (código a fazer no pipeline e no `prepararAB`, com a candidata com flags) e só muda músicas com a margem do tom abaixo de 0,05: das quatro, só "Guess" (0,006); nas outras (0,097 a 0,287), ela dá o render sem flags. Em "Guess" de 27/11, muda os chops do grau 7 (Si bemol para Si); planos com graus nos sintes ou no baixo mudam mais. O limiar (`L-TOM-MARGEM`) é constante do motor: cada valor pede um build. O MIDI muda junto; a diferença que se ouve é o choque das partes novas com a voz e a harmonia (sintoma 2)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sem sessão: o trecho sai igual, amostra por amostra, nas 4 músicas, com o plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário) e com o plano "regras garage": versões novas do garage das regras (swing 0,2 e chops, sem sirene; Guess v7, Hot & Sexy v8, Danceteria v5, "I'm your girl right" v5), escolhido pelo usuário porque o trecho saía igual nas 4 músicas com o plano house. A flag só age em Guess (margem 0,006), e nos dois planos das regras o trecho cortado de Guess sai igual (não conferi qual parte do plano deixa de ser trocada). Para haver sessão, é preciso um plano de Guess com graus nos sintes, no baixo ou nos chops dentro do trecho, ou outro trecho; decisão do usuário
     - _Requirements: 44.7, 49.3_
   - [x] 36.15 `F-AFINACAO-REFERENCIA`, se alguma música precisar (`Sources/RemixMotor/render/flags/afinacao_referencia.*`)
     - Conferir nos detalhes a afinação de referência das quatro músicas; se nenhuma passar do limiar calibrável, registrar "não necessária" e não implementar
@@ -927,6 +941,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 36.16 **Parada para o usuário:** A/B do `F-AFINACAO-REFERENCIA`, se implementada
     - Mesmo procedimento de 34.3; sem implementação em 36.15, só registrar que não houve sessão
     - Para o A/B (R13): implementada na 36.15, então há sessão a fazer. A flag precisa dos detalhes da análise (código a fazer no pipeline e no `prepararAB`, com a candidata com flags) e só muda "I'm your girl right" (9,2 cents); nas outras três, ela dá o render sem flags. O trecho precisa de baixo, sintes ou chops tocando com a voz sustentada. O limiar (`L-AFINACAO-REFERENCIA-CENTS`, 5) é constante do motor: cada valor pede um build. A diferença é pequena (menos de um décimo de semitom), de afinação contra a voz (sintoma 2)
+    - R17 (05/12/2026): o `prepararAB` já faz a candidata com flags (`091f576`: a mesma versão do plano, sem flags contra com a flag; a candidata é renderizada de novo a cada preparo, com os detalhes da análise; recusa a sessão se a flag fica de fora ou se o trecho sai igual). Sessão `AF61FA09` (preferência, 6 repetições e 2 controles por música, preparada por `SessoesDasFlagsTests.passo2` (`6c714b8`)), só "I'm your girl right", plano "regras house" (Guess v3, Hot & Sexy v3, Danceteria v1, "I'm your girl right" v1, a 164 BPM, confirmado pelo usuário): nas outras três o trecho sai igual, como a 36.15 previa; 6 repetições porque, com uma música e 3, nem um resultado unânime chega a p ≤ 0,05 (escolha do usuário). Ainda não respondida.
     - _Requirements: 44.7, 49.3_
 
 - [~] 37. Checkpoint da Q3
@@ -1028,6 +1043,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - [ ] 41. Q4 · Sessões reais e A/B do planejador
   - [~] 41.1 **Parada para o usuário:** sessão real do planejador v2
     - O agente avisa que custa dinheiro e só roda o teste de 40.5 com autorização explícita; o usuário também pode rodar e trazer a saída
+    - 2026-12-05 (R17): perguntado, o usuário não autorizou agora a sessão paga; nada foi chamado. O `GeminiV2RealTests` segue escrito e não rodado
     - _Requirements: 38.3, 40.1_
   - [~] 41.2 **Parada para o usuário:** áudio experimental
     - Só o usuário decide ligar o envio de trechos ao Google, em Ajustes ▸ Qualidade, depois do aviso; o agente nunca liga a opção
@@ -1035,10 +1051,13 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - _Requirements: 43.1, 50.5_
   - [~] 41.3 Medições M4, M5 e M6 (`Tests/RemixCoreTests/MedicaoV2Tests.swift`)
     - Tempo de uma prévia de até 32 compassos e do verificador com cache quente; tokens por sessão com e sem `store` e com e sem áudio, lidos dos registros das sessões que o usuário rodou; concordância dos vereditos de áudio com o ouvinte, se houver; revisar o orçamento inicial com esses números
+    - M4 feita em 2026-12-05 (R17, `a76c7d3`): `MedicaoV2Tests` (`REMIX_MEDIR=1`), no alvo do motor e não em `RemixCoreTests`, porque as músicas reais (`MusicaReal`) só estão lá. Em "Guess" (entradas de 27/11), pelo `MotorDasFerramentasNativo` e o `Verificador`, o mesmo caminho da sessão: a prévia de `build_1`+`drop_1` (16 compassos) levou 2,34 s com o cache frio e 1,84 s com o quente; o `verificar_plano` (render inteiro de 84 compassos e o verificador, cache quente) levou 10,56 s e aprovou. Log em `.build/tmp/r17/h-m4.log`
+    - Falta: M5 (tokens por sessão) sai dos registros das sessões reais da 41.1, que o usuário não autorizou em 05/12/2026; M6 (concordância dos vereditos de áudio) só existe com o áudio experimental da 41.2, que só o usuário liga. Sem eles, o orçamento inicial do v2 não foi revisto
     - _Requirements: 52.1, 52.4_
   - [~] 41.4 **Parada para o usuário:** A/B entre o planejador clássico e o v2
     - Os planos das quatro músicas pelos dois planejadores, com o mesmo perfil de motor, exigem sessões reais com o Gemini; o agente prepara depois da autorização do usuário e para
     - O usuário faz a sessão de preferência; o agente registra o resumo trazido por ele
+    - 2026-12-05 (R17): sem autorização para as sessões pagas (a mesma resposta da 41.1), os planos do v2 não foram gerados. O `prepararAB` já aceita o par clássico contra v2 (versões de plano diferentes, flags iguais)
     - _Requirements: 44.7, 49.5_
   - [~] 41.5 Revisão das skills pelo A/B (`Sources/RemixCore/Recursos/Skills/`)
     - Regras que não ajudaram saem ou viram `heurística` com aviso; versões e `manifesto.json` atualizados
@@ -1059,6 +1078,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 43.2 **Parada para o usuário:** A/B do conjunto
     - O agente prepara duas sessões: com todas as flags aprovadas contra sem flags, e com as flags aprovadas e o planejador v2 contra sem flags com o clássico (a segunda pode reaproveitar os planos de 41.4, ou pedir novas sessões reais com autorização)
     - O usuário faz as sessões; o agente registra os resumos trazidos por ele
+    - R17 (05/12/2026): ainda sem flags aprovadas (das 4 sessões de flags respondidas, nenhuma passou pela regra; ver 34.7, 34.9, 36.4 e 36.12), então não há conjunto a comparar. O código já serve: cada lado do `PedidoDeVersoesAB` leva as próprias flags (`091f576`), então "todas as aprovadas contra sem flags" é um pedido com a mesma versão do plano nos dois lados
     - _Requirements: 44.7, 49.6_
   - [~] 43.3 Revisão dos limiares (`Sources/RemixCore/Recursos/Skills/limiares.json`)
     - Atualizar os limiares calibráveis com os resultados das sessões, com origem e data novas
