@@ -1092,6 +1092,27 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 49.6_
 
+- [ ] 45. Planejador Claude pelo Claude Code (design aprovado pelo usuário em 2026-12-05: `docs/superpowers/specs/2026-12-05-planejador-claude-code-design.md`)
+  - [x] 45.1 Spike do `claude` instalado (`docs/spikes-claude-code.md`)
+    - Com o `claude` 2.1.337 e o login da assinatura, conferir os flags da seção 5.3 do design: só o servidor `remix` (MCP por HTTP com token), nenhuma ferramenta embutida, nenhum `CLAUDE.md`, hook, plugin, comando ou MCP do usuário, sessão não gravada, cobrança na assinatura (`apiKeySource`); registrar o que divergir e trazer ao usuário só se mudar o isolamento ou a cobrança
+    - O usuário autorizou o spike em 2026-12-05 ("aprovado, pode seguir"); usa o modelo mais barato e prompts mínimos
+    - Feito em 2026-12-05: tudo como o design (assinatura, só o `remix`, nenhum hook, comando, skill, memória ou `CLAUDE.md` do usuário, sessão não gravada). Acréscimos para o servidor: responder `-32601` ao `server/discover`, ecoar o `protocolVersion` (`2025-11-25`), 405 ao `GET`; uma chamada de modelo por `message.id` novo
+  - [ ] 45.2 Localizador e argumentos (`Sources/RemixCore/Platform/ClaudeCode.swift`, `Tests/RemixCoreTests/ArgumentosDoClaudeCodeTests.swift`)
+    - `LocalizadorDoClaudeCode` (caminho, versão e `claude auth status` sem o e-mail) e o argv e o ambiente exatos da sessão (sem `ANTHROPIC_*`, com `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), o `--mcp-config` num arquivo temporário 0600
+  - [ ] 45.3 Servidor MCP local (`Sources/RemixCore/Qualidade/Ferramentas/ServidorMCPLocal.swift`, `Tests/RemixCoreTests/ServidorMCPLocalTests.swift`)
+    - HTTP só em `127.0.0.1`, token por sessão, JSON-RPC (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) repassado às `FerramentasV2`, sem `ouvir_previa`, chamadas serializadas, avisos ao supervisor
+  - [ ] 45.4 Executor e eventos (`Sources/RemixCore/Platform/ExecutorDoClaudeCode.swift`)
+    - O processo real (`Process`, `SIGTERM` e `SIGKILL` em 5 s) e o simulado; o leitor do `stream-json` (init, assistant, user, result) e os erros (`ErroDoClaudeCode`)
+  - [ ] 45.5 O planejador e o supervisor (`Sources/RemixCore/Planejamento/PlanejadorClaudeCode.swift`, `Tests/RemixCoreTests/LoopClaudeCodeTests.swift`)
+    - **Análogo da Property 32**: sessões sorteadas com o executor simulado e o servidor de verdade param na ordem do Componente 11, respeitam os orçamentos, sempre encerram o processo e apagam a pasta temporária; inatividade de 5 min; o `sessao-llm.jsonl` com `"provedor": "claude-code"`
+  - [ ] 45.6 Pipeline (`Sources/RemixCore/State/Pipeline.swift`, `Sources/RemixCore/Planejamento/Planejador.swift`)
+    - `PlanejadorAgentico`, `TipoDePlanejador.claudeCode`, `OrigemDoPlano.claudeCode`, `FabricaDoClaudeCode`; o mesmo caminho do `.geminiV2` (detalhes, verificador com reparo, revisão, versão do plano e Diagnóstico)
+  - [ ] 45.7 Interface (`Sources/RemixStudio/Views/`)
+    - Planejador ▸ "Claude (Claude Code)"; Ajustes ▸ Qualidade ▸ Claude Code (caminho, versão, login sem e-mail, modelo e esforço, aviso de cobrança por uso); aviso da primeira sessão; áudio "não se aplica ao Claude"; Diagnóstico
+  - [ ] 45.8 **Parada para o usuário:** sessão real (`Tests/RemixCoreTests/ClaudeCodeRealTests.swift`, `REMIX_TESTE_CLAUDE=1`)
+    - Gasta a cota da assinatura: só com autorização explícita; plano válido, orçamento respeitado, registro completo e o Claude Code do usuário fora da sessão
+  - [ ] 45.9 Suíte inteira pela trava e o relatório
+
 ## Notes
 
 - Paradas para o usuário: os dois commits e a tag `python-referencia` (1.2 e 2.12), a chave no Keychain (23.2), toda sessão real com o Gemini (23.3, 31.3, 41.1, 41.4 e 43.2), todas as sessões ABX e A/B (16.5, 19.11, 25.9, 31.5, as aprovações de flags da Q2 e da Q3, 41.4 e 43.2), o áudio experimental (41.2), a conferência do inventário e a cópia de segurança (27.3 e 27.4) e cada remoção da Fase 7 (28.1 a 28.4).
@@ -1219,7 +1240,14 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     { "id": 110, "tasks": ["43.1"] },
     { "id": 111, "tasks": ["43.2"] },
     { "id": 112, "tasks": ["43.3", "43.4"] },
-    { "id": 113, "tasks": ["44"] }
+    { "id": 113, "tasks": ["44"] },
+    { "id": 114, "tasks": ["45.1"] },
+    { "id": 115, "tasks": ["45.2", "45.3", "45.4"] },
+    { "id": 116, "tasks": ["45.5"] },
+    { "id": 117, "tasks": ["45.6"] },
+    { "id": 118, "tasks": ["45.7"] },
+    { "id": 119, "tasks": ["45.8"] },
+    { "id": 120, "tasks": ["45.9"] }
   ]
 }
 ```
