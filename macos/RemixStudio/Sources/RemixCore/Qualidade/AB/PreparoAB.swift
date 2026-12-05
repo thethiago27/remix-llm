@@ -54,6 +54,10 @@ public enum ErroDePreparoAB: Error, Equatable, Sendable, LocalizedError {
     case trechoForaDoArquivo(id: String, duracao: Double)
     case trechoMudo(id: String)
     case igualacaoImpossivel(id: String, residualLU: Double)
+    /// O A/B das flags: o trecho sai igual, amostra por amostra, nos dois lados destas músicas (a flag não age nele).
+    case trechosIguais(musicas: [String])
+    /// O A/B das flags: o motor deixou de fora alguma flag pedida num lado (os avisos dele dizem por quê).
+    case flagsIgnoradas(musica: String, avisos: [String])
 
     public var errorDescription: String? {
         switch self {
@@ -62,6 +66,11 @@ public enum ErroDePreparoAB: Error, Equatable, Sendable, LocalizedError {
         case .trechoForaDoArquivo(let id, let d): "O trecho \(id) passa do fim do arquivo (\(String(format: "%.1f", d)) s); escolha outro."
         case .trechoMudo(let id): "O trecho \(id) está em silêncio; escolha outro."
         case .igualacaoImpossivel(let id, let r): "Não foi possível igualar a loudness do trecho \(id) (sobrou \(String(format: "%.2f", r)) LU)."
+        case .trechosIguais(let musicas):
+            "O trecho sai igual, amostra por amostra, nos dois lados em: \(musicas.joined(separator: ", ")). As flags não agem nele; "
+                + "tire essas músicas do pedido ou use um plano em que elas ajam."
+        case .flagsIgnoradas(let musica, let avisos):
+            "O motor deixou de fora flags pedidas em \(musica): \(avisos.isEmpty ? "sem aviso" : avisos.joined(separator: " "))"
         }
     }
 }

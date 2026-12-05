@@ -1,6 +1,7 @@
 import Foundation
 
-// Tarefa 31.2: o pedido de uma sessão A/B entre versões de plano sem flags e os trechos do mesmo papel que o preparo recorta.
+// Tarefa 31.2: o pedido de uma sessão A/B entre versões de plano e os trechos do mesmo papel que o preparo recorta. Desde o A/B das flags
+// (34.3 a 36.16), cada lado pode levar flags do motor: a mesma versão do plano sem flags contra com a flag.
 
 /// Uma música do pedido: o projeto e as duas versões do plano que se comparam nela.
 public struct MusicaDeVersoesAB: Sendable, Equatable {
@@ -18,7 +19,7 @@ public struct MusicaDeVersoesAB: Sendable, Equatable {
     }
 }
 
-/// O `OpcoesDoJob.pedidoAB` do job `prepararAB`: as versões de plano de cada música, sempre sem flags (o A/B das flags é da Q2).
+/// O `OpcoesDoJob.pedidoAB` do job `prepararAB`: as versões de plano de cada música e as flags de cada lado (sem flags por padrão).
 public struct PedidoDeVersoesAB: Sendable, Equatable {
     public var tipo: TipoDeSessaoAB
     public var semente: UInt64
@@ -31,9 +32,14 @@ public struct PedidoDeVersoesAB: Sendable, Equatable {
     /// O trecho: os últimos compassos do build e os primeiros do drop (ou do break, sem drop).
     public var compassosDoBuild: Int
     public var compassosDoDrop: Int
+    /// As flags do motor de cada lado, iguais em todas as músicas. Com flags, o lado é renderizado de novo a cada preparo; sem flags, o render
+    /// completo sem flags que o projeto já tem é reaproveitado (Propriedade 27).
+    public var flagsDaLinhaDeBase: Set<FlagDoMotor.ID>
+    public var flagsDaCandidata: Set<FlagDoMotor.ID>
 
     public init(tipo: TipoDeSessaoAB, semente: UInt64, musicas: [MusicaDeVersoesAB], rotuloDaLinhaDeBase: String, rotuloDaCandidata: String,
-                repeticoes: Int = 3, controles: Int = 2, compassosDoBuild: Int = 2, compassosDoDrop: Int = 8) {
+                repeticoes: Int = 3, controles: Int = 2, compassosDoBuild: Int = 2, compassosDoDrop: Int = 8,
+                flagsDaLinhaDeBase: Set<FlagDoMotor.ID> = [], flagsDaCandidata: Set<FlagDoMotor.ID> = []) {
         self.tipo = tipo
         self.semente = semente
         self.musicas = musicas
@@ -43,6 +49,8 @@ public struct PedidoDeVersoesAB: Sendable, Equatable {
         self.controles = controles
         self.compassosDoBuild = compassosDoBuild
         self.compassosDoDrop = compassosDoDrop
+        self.flagsDaLinhaDeBase = flagsDaLinhaDeBase
+        self.flagsDaCandidata = flagsDaCandidata
     }
 }
 

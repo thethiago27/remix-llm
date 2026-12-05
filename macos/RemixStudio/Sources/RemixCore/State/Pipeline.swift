@@ -272,9 +272,16 @@ public struct Pipeline: Sendable {
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
-        // com o v2, os detalhes da análise vão ao render e ao MIDI: as flags que os leem deixam de ficar de fora (Error Scenario 21)
+        // os detalhes da análise vão ao render e ao MIDI, para as flags que os leem não ficarem de fora (Error Scenario 21): com o v2, os dele;
+        // sem o v2 e com flags, os do cache de detalhes (calculados uma vez por análise). Sem flags, o render não os recebe (Propriedade 27)
+        var detalhesDoRender = v2?.detalhes
+        if v2 == nil, !opcoes.flags.isEmpty {
+            eventos.yield(.etapa("Calculando os detalhes da análise para as flags do motor...", faixa: .render))
+            detalhesDoRender = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "as flags que os leem ficam de fora",
+                                                       eventos)
+        }
         let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                            flags: opcoes.flags, detalhes: v2?.detalhes)
+                                            flags: opcoes.flags, detalhes: detalhesDoRender)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -409,8 +416,7 @@ public struct Pipeline: Sendable {
         var arquivos = ["remix.wav"]
         try await motor.gravarWAV(render.master, em: pasta.appendingPathComponent("remix.wav"), bits: 24)
         if opcoes.exportarMIDI {
-            // as mesmas flags do render (ABI 6, tarefa 36.11): o MIDI toca as notas dele. Os detalhes da análise ainda não entram no pipeline,
-            // então as flags que os leem ficam de fora nos dois, com o aviso do render
+            // as mesmas flags e os mesmos detalhes do render (ABI 6, tarefa 36.11): o MIDI toca as notas dele
             try await motor.exportarMIDI(analise: analise, plano: plano, destino: pasta.appendingPathComponent("arranjo.mid"),
                                          flags: opcoesDeRender.flags, detalhes: opcoesDeRender.detalhes)
             arquivos.append("arranjo.mid")
@@ -461,12 +467,24 @@ public struct Pipeline: Sendable {
         return resultado
     }
 
-    // MARK: Preparo do A/B (tarefa 31.2)
+    // MARK: Preparo do A/B (tarefa 31.2; as flags de cada lado desde o A/B das flags, 34.3 a 36.16)
 
-    /// Renderiza sem flags, um por vez, as versões de plano que ainda não têm render completo, e prepara a sessão (recorte, medição, igualação e sorteio).
+    /// Renderiza, um por vez, cada lado de cada música (a versão do plano com as flags do lado) e prepara a sessão (recorte, medição, igualação
+    /// e sorteio). As flags são conferidas no catálogo do motor antes de qualquer render. Com flags diferentes nos dois lados, um trecho que sai
+    /// igual, amostra por amostra, recusa a sessão e diz em que músicas: um ensaio assim gasta a escuta à toa.
     private func prepararAB(_ pedido: PedidoDeVersoesAB?, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
         guard let pedido, !pedido.musicas.isEmpty else { throw ErroDePreparoAB.pedidoInvalido("O pedido da sessão A/B não tem nenhuma música.") }
+        let catalogo = try MotorNativo.catalogoDeFlags()
+        let flagsDaBase = try FlagDoMotor.efetivas(pedido.flagsDaLinhaDeBase, catalogo: catalogo)
+        let flagsDaCandidata = try FlagDoMotor.efetivas(pedido.flagsDaCandidata, catalogo: catalogo)
+        let origemDaBase = OrigemAB(flags: flagsDaBase, plano: pedido.rotuloDaLinhaDeBase)
+        let origemDaCandidata = OrigemAB(flags: flagsDaCandidata, plano: pedido.rotuloDaCandidata)
+        guard origemDaBase != origemDaCandidata else { throw ErroDePreparoAB.pedidoInvalido("A linha de base e a candidata não podem ter a mesma origem.") }
+        if flagsDaBase == flagsDaCandidata, let mesma = pedido.musicas.first(where: { $0.linhaDeBase == $0.candidata }) {
+            throw ErroDePreparoAB.pedidoInvalido("Em \(mesma.rotulo), os dois lados têm a mesma versão do plano e as mesmas flags.")
+        }
         var pares: [ParAB] = []
+        var iguais: [String] = []
         for (n, musica) in pedido.musicas.enumerated() {
             eventos.yield(.etapa("Preparando \(musica.rotulo) (\(n + 1) de \(pedido.musicas.count))...", fracao: 0.9 * Double(n) / Double(pedido.musicas.count)))
             let planos = try await [musica.linhaDeBase, musica.candidata].asyncMap {
@@ -474,15 +492,17 @@ public struct Pipeline: Sendable {
             }
             let trechos = try TrechosDeVersoesAB.calcular(linhaDeBase: planos[0], candidata: planos[1], compassosDoBuild: pedido.compassosDoBuild,
                                                           compassosDoDrop: pedido.compassosDoDrop)
-            let base = try await renderSemFlags(versao: musica.linhaDeBase, projeto: musica.projeto, eventos)
-            let candidata = try await renderSemFlags(versao: musica.candidata, projeto: musica.projeto, eventos)
+            let base = try await renderDaVersao(musica.linhaDeBase, flags: pedido.flagsDaLinhaDeBase, efetivas: flagsDaBase, musica: musica, eventos)
+            let candidata = try await renderDaVersao(musica.candidata, flags: pedido.flagsDaCandidata, efetivas: flagsDaCandidata, musica: musica, eventos)
+            if flagsDaBase != flagsDaCandidata, try await trechosIguais(base, trechos.linhaDeBase, candidata, trechos.candidata) {
+                iguais.append(musica.rotulo)
+            }
             pares.append(ParAB(
                 musica: musica.rotulo,
-                linhaDeBase: ComponenteAB(origem: OrigemAB(flags: [], plano: pedido.rotuloDaLinhaDeBase), versaoDoPlano: musica.linhaDeBase, arquivo: base,
-                                          trecho: trechos.linhaDeBase),
-                candidata: ComponenteAB(origem: OrigemAB(flags: [], plano: pedido.rotuloDaCandidata), versaoDoPlano: musica.candidata, arquivo: candidata,
-                                        trecho: trechos.candidata)))
+                linhaDeBase: ComponenteAB(origem: origemDaBase, versaoDoPlano: musica.linhaDeBase, arquivo: base, trecho: trechos.linhaDeBase),
+                candidata: ComponenteAB(origem: origemDaCandidata, versaoDoPlano: musica.candidata, arquivo: candidata, trecho: trechos.candidata)))
         }
+        guard iguais.isEmpty else { throw ErroDePreparoAB.trechosIguais(musicas: iguais) }
         eventos.yield(.etapa("Medindo e igualando os trechos...", fracao: 0.9))
         let id = UUID()
         let sessao = try await PreparoAB.preparar(PedidoDeSessaoAB(tipo: pedido.tipo, semente: pedido.semente, pares: pares, repeticoes: pedido.repeticoes,
@@ -495,23 +515,43 @@ public struct Pipeline: Sendable {
         return resultado
     }
 
-    /// O `remix.wav` do render completo sem flags da versão do plano: o que o projeto já tem, ou um render novo dessa versão.
-    private func renderSemFlags(versao: Int, projeto id: Projeto.ID, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
-        let projeto = try await repositorio.carregar(id)
+    /// O `remix.wav` do render completo da versão do plano com as flags do lado. Sem flags, o render sem flags que o projeto já tem (a
+    /// Propriedade 27 o prende), ou um novo. Com flags, sempre um render novo: as constantes das flags mudam de um build para outro ("cada valor
+    /// pede um build"), e um render antigo com a flag pode ser de outro valor. As flags pedidas precisam ficar efetivas; uma que o motor deixou de
+    /// fora recusa a sessão, com os avisos dele.
+    private func renderDaVersao(_ versao: Int, flags: Set<FlagDoMotor.ID>, efetivas: [FlagDoMotor.ID], musica: MusicaDeVersoesAB,
+                                _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
+        let id = musica.projeto
         func arquivo(_ render: RenderDoProjeto) throws -> URL? {
             guard render.arquivos.contains("remix.wav") else { return nil }
             let url = try repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id).appendingPathComponent("remix.wav")
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
-        for render in projeto.renders.reversed() where render.versaoDoPlano == versao && render.perfil == RenderDoProjeto.perfilNativo
-            && render.flagsEfetivas.isEmpty && render.secoes.isEmpty {
-            if let url = try arquivo(render) { return url }
+        if flags.isEmpty {
+            for render in try await repositorio.carregar(id).renders.reversed() where render.versaoDoPlano == versao
+                && render.perfil == RenderDoProjeto.perfilNativo && render.flagsEfetivas.isEmpty && render.secoes.isEmpty {
+                if let url = try arquivo(render) { return url }
+            }
         }
         var opcoes = OpcoesDoJob()
         opcoes.versaoDoPlano = versao
+        opcoes.flags = flags
         let resultado = try await executar(.renderizar, projeto: id, opcoes: opcoes, eventos: eventos)
         guard let render = resultado.render, let url = try arquivo(render) else { throw ErroDoMotor.interno("O render da versão \(versao) não deixou o remix.wav.") }
+        guard render.flagsEfetivas == efetivas else {
+            throw ErroDePreparoAB.flagsIgnoradas(musica: musica.rotulo, avisos: resultado.avisos.filter { $0.hasPrefix("Flag ") })
+        }
         return url
+    }
+
+    /// Se os dois trechos saem iguais, amostra por amostra. Um trecho que não cabe no arquivo não é igual a nada: o preparo o recusa depois,
+    /// com o erro dele.
+    private func trechosIguais(_ a: URL, _ trechoA: TrechoAB, _ b: URL, _ trechoB: TrechoAB) async throws -> Bool {
+        guard let x = try? await motor.decodificar(a).recorte(inicio: trechoA.inicioS, fim: trechoA.fimS),
+              let y = try? await motor.decodificar(b).recorte(inicio: trechoB.inicioS, fim: trechoB.fimS),
+              x.canais == y.canais, x.amostras == y.amostras else { return false }
+        for canal in 0..<x.canais where !x.comCanal(canal, { pa in y.comCanal(canal) { pb in pa.elementsEqual(pb) } }) { return false }
+        return true
     }
 
     // MARK: Etapas
@@ -571,21 +611,8 @@ public struct Pipeline: Sendable {
     private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
-        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
-        var detalhes: DetalhesDaAnalise?
-        do {
-            let (lidos, doCache) = try await CacheDeDetalhes(caches: caches).detalharComCache(
-                motor: motor, mix: musica, vocal: vocal, base: caminho(Self.baseDaAnalise(stems.disponiveis)),
-                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), bateria: stems.disponiveis.contains("drums") ? caminho("drums") : nil,
-                analise: analise)
-            detalhes = lidos
-            if doCache { eventos.yield(.log("Detalhes da análise reaproveitados do cache em disco.")) }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            eventos.yield(.log("Detalhes da análise indisponíveis (\(Self.descrever(error))); o planejador v2 segue sem eles."))
-        }
+        let detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles", eventos)
         let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: try await carregarHarmonia(stems),
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
@@ -599,6 +626,26 @@ public struct Pipeline: Sendable {
         let faixa = FaixaDeProgresso.planejamento
         let planejador = try fabricaDoGeminiV2(opcoes, ferramentas, { eventos.yield(.log($0)) }, { eventos.yield(.progresso(faixa.fracaoGlobal($0))) })
         return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares), catalogo.foraDoCatalogo)
+    }
+
+    /// Os detalhes da análise do job (tarefa 30.5), lidos do cache ou calculados e guardados, com a bateria que só eles leem. Sem eles (o motor
+    /// recusou), devolve `nil` e diz no log por quê e o que segue sem eles (`semEles`); o cancelamento passa adiante.
+    private func detalhesDoJob(analise: Analise, musica: URL, stems: StemsEncontrados, semEles: String,
+                               _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise? {
+        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
+        do {
+            let (lidos, doCache) = try await CacheDeDetalhes(caches: caches).detalharComCache(
+                motor: motor, mix: musica, vocal: stems.pasta.appendingPathComponent("vocals.wav"), base: caminho(Self.baseDaAnalise(stems.disponiveis)),
+                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), bateria: stems.disponiveis.contains("drums") ? caminho("drums") : nil,
+                analise: analise)
+            if doCache { eventos.yield(.log("Detalhes da análise reaproveitados do cache em disco.")) }
+            return lidos
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Detalhes da análise indisponíveis (\(Self.descrever(error))); \(semEles)."))
+            return nil
+        }
     }
 
     /// `Stems.carregar(nome, SR)`: estéreo a 44.100 Hz.
