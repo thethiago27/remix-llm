@@ -41,8 +41,37 @@ private func formato2(_ json: JSONValor) throws -> Plano {
     return lido
 }
 
+/// O plano formato 2 do mesmo plano com o `breque` da F-BREQUE-COM-CAUDA (tarefas 34.12 e 34.2) no equivalente da pausa, `{"tempos": 1,
+/// "cauda": false}`, em cada seção sem `pausa_antes_do_drop` (com ela, o breque é erro). Devolve o plano e as seções que o trazem.
+private func formato2ComBreque(_ json: JSONValor) throws -> (plano: Plano, secoes: [Int]) {
+    guard case .objeto(var plano) = json, case .lista(let secoes)? = plano["secoes"] else { throw ErroDeModelo("plano sem seções") }
+    var comBreque: [Int] = []
+    plano["secoes"] = .lista(secoes.enumerated().map { i, secao in
+        guard case .objeto(var objeto) = secao else { return secao }
+        if case .lista(let fx)? = objeto["fx"], fx.contains(.texto("pausa_antes_do_drop")) { return secao }
+        objeto["breque"] = .objeto(ObjetoJSON([("tempos", .inteiro(1)), ("cauda", .booleano(false))]))
+        comBreque.append(i)
+        return .objeto(objeto)
+    })
+    plano["formato"] = .inteiro(2)
+    let lido = try Plano(json: .objeto(plano))
+    #expect(lido.paraDict().objeto?["formato"] == .inteiro(2), "o escritor não marcou o formato 2")
+    return (lido, comBreque)
+}
+
 @Suite("Sem flags, o render é o de antes da Q2 (Property 27)", .serialized)
 struct SemFlagsTests {
+    @Test("Property 29 (tarefa 34.2): o plano formato 2 de cada plano de teste da paridade, com o breque no equivalente da pausa nas seções sem ela, dá sem flags o mesmo render bit a bit do commit 9c6096b, e o aviso lista cada breque ignorado")
+    func planosFormato2ComBreque() async throws {
+        let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
+        for nome in ResumoDoRenderDePython.nomes {
+            let (plano, secoes) = try formato2ComBreque(ResumoDoRenderDePython(nome).plano)
+            #expect(!secoes.isEmpty, "\(nome): nenhuma seção recebeu o breque")
+            let caminhos = secoes.map { "secoes[\($0)].breque" }.joined(separator: ", ")
+            try await conferirSemFlags(musica, plano, nome, avisos: ["Campos do formato 2 ignorados sem a flag F-BREQUE-COM-CAUDA: \(caminhos)."])
+        }
+    }
+
     @Test("o plano formato 2 de cada plano de teste da paridade, com o grave e um campo que nenhuma flag honra, dá sem flags o mesmo render bit a bit do commit 9c6096b, e o aviso lista cada grave ignorado")
     func planosFormato2() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 4)
