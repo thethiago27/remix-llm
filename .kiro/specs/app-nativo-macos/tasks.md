@@ -1102,8 +1102,9 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 45.3 Servidor MCP local (`Sources/RemixCore/Qualidade/Ferramentas/ServidorMCPLocal.swift`, `Tests/RemixCoreTests/ServidorMCPLocalTests.swift`)
     - HTTP só em `127.0.0.1`, token por sessão, JSON-RPC (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) repassado às `FerramentasV2`, sem `ouvir_previa`, chamadas serializadas, avisos ao supervisor
     - Feito: o servidor é genérico (`FerramentasDoServidorMCP`) e recusa um nome fora da lista antes de chegar à ferramenta; a ponte para as `FerramentasV2` (sem `ouvir_previa`, serializada, com os avisos ao supervisor) fica na 45.5
-  - [ ] 45.4 Executor e eventos (`Sources/RemixCore/Platform/ExecutorDoClaudeCode.swift`)
+  - [x] 45.4 Executor e eventos (`Sources/RemixCore/Platform/ExecutorDoClaudeCode.swift`)
     - O processo real (`Process`, `SIGTERM` e `SIGKILL` em 5 s) e o simulado; o leitor do `stream-json` (init, assistant, user, result) e os erros (`ErroDoClaudeCode`)
+    - Feito: `ExecutorDoClaudeCodeTests` lê a saída real do spike (`Tests/RemixCoreTests/Suporte/SaidaDoClaudeCode.swift`, só a pasta de trabalho trocada) e roda o processo real com scripts de shell; o simulado que fala com o servidor MCP fica com os testes da 45.5
   - [ ] 45.5 O planejador e o supervisor (`Sources/RemixCore/Planejamento/PlanejadorClaudeCode.swift`, `Tests/RemixCoreTests/LoopClaudeCodeTests.swift`)
     - **Análogo da Property 32**: sessões sorteadas com o executor simulado e o servidor de verdade param na ordem do Componente 11, respeitam os orçamentos, sempre encerram o processo e apagam a pasta temporária; inatividade de 5 min; o `sessao-llm.jsonl` com `"provedor": "claude-code"`
   - [ ] 45.6 Pipeline (`Sources/RemixCore/State/Pipeline.swift`, `Sources/RemixCore/Planejamento/Planejador.swift`)
