@@ -51,7 +51,7 @@ Antes, o `prepararAB` só fazia renders sem flags, e isso travava as 14 paradas 
 | `recusasAntesDoRender` | flag desconhecida e lados iguais são recusados sem render |
 | `flagsQueLeemOsDetalhes` | as 4 flags que leem os detalhes ficam efetivas, sem aviso de "ignorada", e o `arranjo.mid` sai |
 
-Primeiro vermelho em stubs (4 de 4), depois verde. Três mutantes temporários foram pegos:
+Primeiro vermelho em stubs (4 de 4), depois verde. Três mutantes temporários foram pegos. O M1 rodou sozinho. Os M2 e M3 rodaram numa rodada só, junto com os M4 a M6 da seção 3, e cada falha bate com o teste do seu mutante:
 
 | Mutante | Testes que falharam |
 |---|---|
@@ -69,7 +69,7 @@ Primeiro vermelho em stubs (4 de 4), depois verde. Três mutantes temporários f
 
 O render sem flags do plano com `breque` é bit a bit o de antes da Q2 (`SemFlagsTests.planosFormato2ComBreque`). O aviso lista cada `breque` ignorado.
 
-Três mutantes temporários foram pegos:
+Três mutantes temporários foram pegos, aplicados juntos com os M2 e M3 numa rodada só. Falharam os 5 testes do `FormatoDoPlanoTests`:
 - M4: o `breque` sem a regra da pausa.
 - M5: o leitor sem os campos do formato 2.
 - M6: o escritor sempre com `"formato"`.
