@@ -17,7 +17,7 @@ struct AjustesView: View {
     }
 }
 
-/// Ajustes ▸ Qualidade (tarefas 33.2 e 40.6). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026): as flags ficam na Saída de
+/// Ajustes ▸ Qualidade (tarefas 33.2, 40.6 e 45.7; a seção Claude Code lê o `claude` sem gastar a cota). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026): as flags ficam na Saída de
 /// cada projeto. Aqui ficam o transporte e o `store` do Gemini (o prazo de retenção explicado antes de ligar), as interações guardadas para
 /// apagar, o orçamento do v2 e o áudio experimental, desligado por padrão e ligado só depois do aviso de privacidade. As regras estão em
 /// `AjustesDaQualidade` (com teste); a tela não foi conferida por clique.
@@ -69,6 +69,30 @@ struct AjustesQualidadeView: View {
                 if apagando { ProgressView().controlSize(.small) }
                 if let aviso { Text(aviso).font(Tema.legenda).foregroundStyle(.secondary) }
             }
+            Section("Claude Code") {
+                LabeledContent("Caminho do claude", value: estudio.situacaoDoClaude?.caminho ?? "não encontrado")
+                TextField("Caminho do claude (vazio detecta)", text: $estudio.ajustesDaQualidade.caminhoDoClaude)
+                LabeledContent("Versão", value: estudio.situacaoDoClaude?.versao ?? "—")
+                Text(estudio.situacaoDoClaude?.linhaDoLogin ?? "Ainda não verificado.").font(Tema.legenda).foregroundStyle(.secondary)
+                if let aviso = estudio.situacaoDoClaude?.avisoDeCobranca {
+                    Label(aviso, systemImage: "exclamationmark.triangle").font(Tema.legenda).foregroundStyle(.orange)
+                }
+                if let procurados = estudio.situacaoDoClaude?.procurados, !procurados.isEmpty {
+                    Text("Procurado em: " + procurados.joined(separator: ", ")).font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                Picker("Modelo", selection: $estudio.ajustesDaQualidade.modeloClaude) {
+                    ForEach(ModeloDoClaudeCode.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+                }
+                Picker("Esforço", selection: $estudio.ajustesDaQualidade.esforcoClaude) {
+                    Text("Padrão do modelo").tag(EsforcoDoClaudeCode?.none)
+                    ForEach(EsforcoDoClaudeCode.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }
+                HStack {
+                    Button("Verificar") { Task { await estudio.verificarOClaude() } }.disabled(estudio.verificandoOClaude)
+                    if estudio.verificandoOClaude { ProgressView().controlSize(.small) }
+                }
+                Text(AjustesDaQualidade.avisoDoClaude).font(Tema.legenda).foregroundStyle(.secondary)
+            }
             Section("Orçamento do planejador v2, por sessão") {
                 Stepper("Chamadas do modelo: \(orcamento.chamadasDeModelo)", value: $estudio.ajustesDaQualidade.orcamentoV2.chamadasDeModelo, in: 1...64)
                 Stepper("Execuções de ferramenta: \(orcamento.execucoesDeFerramenta)", value: $estudio.ajustesDaQualidade.orcamentoV2.execucoesDeFerramenta,
@@ -88,9 +112,14 @@ struct AjustesQualidadeView: View {
                     get: { estudio.ajustesDaQualidade.audioLigado },
                     set: { ligar in if estudio.ajustesDaQualidade.pedirAudio(ligar) { confirmandoAudio = true } }))
                 Text(AjustesDaQualidade.avisoDoAudio).font(Tema.legenda).foregroundStyle(.secondary)
+                if estudio.opcoes.planejador == .claudeCode {
+                    Label(AjustesDaQualidade.audioNaoSeAplicaAoClaude, systemImage: "ear.trianglebadge.exclamationmark")
+                        .font(Tema.legenda).foregroundStyle(.orange)
+                }
             }
         }
         .formStyle(.grouped)
+        .task { if estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() } }
         .confirmationDialog("Ligar o store do Gemini?", isPresented: $confirmandoStore) {
             Button("Ligar o store") { estudio.ajustesDaQualidade.guardarNoServidor = true }
         } message: {

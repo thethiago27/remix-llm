@@ -52,6 +52,11 @@ final class EstudioStore {
     var mensagem: String?
     /// Um job que precisa da separação nativa e espera a resposta a "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?".
     var pedidoDosPesos: PedidoDeJob?
+    /// Um job com o planejador Claude espera o aviso da primeira sessão (a análise e o plano vão à Anthropic pela conta do Claude Code).
+    var pedidoDoAvisoDoClaude: PedidoDeJob?
+    /// O `claude` instalado, lido em Ajustes ▸ Qualidade ▸ Claude Code; `nil` até a primeira leitura.
+    private(set) var situacaoDoClaude: SituacaoDoClaudeCode?
+    private(set) var verificandoOClaude = false
 
     struct PedidoDeJob: Equatable {
         let acao: AcaoDoJob
@@ -256,6 +261,16 @@ final class EstudioStore {
     func executar(_ acao: AcaoDoJob, planoManual: JSONValor? = nil, separarDeNovo: Bool = false) {
         guard projeto != nil else { return }
         let pedido = PedidoDeJob(acao: acao, planoManual: planoManual, separarDeNovo: separarDeNovo)
+        var opcoesDoPedido = opcoes
+        opcoesDoPedido.planoManual = planoManual
+        if ajustesDaQualidade.precisaDoAvisoDoClaude(acao, opcoesDoPedido) {
+            pedidoDoAvisoDoClaude = pedido
+            return
+        }
+        seguir(pedido)
+    }
+
+    private func seguir(_ pedido: PedidoDeJob) {
         Task {
             if await precisaDosPesos(pedido) {
                 pedidoDosPesos = pedido
@@ -263,6 +278,23 @@ final class EstudioStore {
                 enfileirar(pedido, permitirDownload: false)
             }
         }
+    }
+
+    /// O "sim" ao aviso da primeira sessão do Claude: fica guardado e o job segue (com a pergunta dos pesos, se for o caso).
+    func confirmarAvisoDoClaude() {
+        guard let pedido = pedidoDoAvisoDoClaude else { return }
+        pedidoDoAvisoDoClaude = nil
+        ajustesDaQualidade.confirmarClaude()
+        seguir(pedido)
+    }
+
+    /// Lê o `claude` (caminho, versão e login sem o e-mail) para Ajustes ▸ Qualidade ▸ Claude Code. Não gasta a cota da assinatura.
+    func verificarOClaude() async {
+        guard !verificandoOClaude else { return }
+        verificandoOClaude = true
+        let caminho = ajustesDaQualidade.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
+        situacaoDoClaude = await SituacaoDoClaudeCode.verificar(caminho: caminho.isEmpty ? nil : caminho)
+        verificandoOClaude = false
     }
 
     /// A resposta "Baixar" à pergunta dos pesos: o job segue e o pipeline baixa antes de separar.

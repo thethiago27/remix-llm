@@ -52,7 +52,7 @@ struct DiagnosticoView: View {
         var body: some View {
             Divider()
             if estudio.sessoesV2.isEmpty {
-                Text("Lint, skills e orçamento do LLM: só com o planejador Gemini v2.").font(.callout).foregroundStyle(.secondary)
+                Text("Lint, skills e orçamento do LLM: só com o planejador Gemini v2 ou Claude.").font(.callout).foregroundStyle(.secondary)
             } else {
                 HStack {
                     Text("Lint musical")
@@ -103,7 +103,7 @@ struct DiagnosticoView: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(sessao.papel == .planejamento ? "Sessão do Gemini v2" : "Revisão do Gemini v2")
+                    Text((sessao.papel == .planejamento ? "Sessão do " : "Revisão do ") + sessao.nomeDoPlanejador)
                     Spacer()
                     Text("\(sessao.motivoDaParada.descricao) · plano do registro \(sessao.registro) de \(sessao.registros)").foregroundStyle(.secondary)
                 }

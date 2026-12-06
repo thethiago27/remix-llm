@@ -37,6 +37,9 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
     /// `gemini` ou `claude-code`; a linha do registro só tem a chave quando não é o Gemini (o formato do Gemini não muda).
     public let provedor: String
 
+    /// Quem planejou, como a tela diz.
+    public var nomeDoPlanejador: String { provedor == "claude-code" ? "Claude" : "Gemini v2" }
+
     static let rotulos = [
         "chamadas_de_modelo": "Chamadas do modelo", "execucoes_de_ferramenta": "Execuções de ferramenta", "skills": "Skills carregadas",
         "previas": "Prévias", "verificacoes": "Verificações", "trechos_de_audio": "Trechos de áudio",

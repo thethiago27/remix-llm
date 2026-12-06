@@ -62,8 +62,14 @@ struct PlanejadorView: View {
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
             case .claudeCode:
-                Text("Claude pelo seu Claude Code (assinatura): as mesmas skills e ferramentas do Gemini v2, sem áudio.")
+                Text("Claude pelo seu Claude Code (assinatura): as mesmas skills, ferramentas e orçamento do Gemini v2, sem áudio. "
+                     + "Modelo \(estudio.ajustesDaQualidade.modeloClaude.rotulo), esforço "
+                     + "\(estudio.ajustesDaQualidade.esforcoClaude?.rawValue ?? "padrão do modelo"); troque em Ajustes ▸ Qualidade ▸ Claude Code.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
+                if let situacao = estudio.situacaoDoClaude, !situacao.pronto {
+                    Label(situacao.avisoDeCobranca ?? situacao.linhaDoLogin, systemImage: "exclamationmark.triangle")
+                        .font(Tema.legenda).foregroundStyle(.orange)
+                }
             case .gemini, .geminiV2:
                 if estudio.opcoes.planejador == .geminiV2 {
                     Text("Gemini v2 (skills e ferramentas): o modelo carrega skills de produção, roda o lint, prévias e o verificador dentro do "
@@ -80,6 +86,8 @@ struct PlanejadorView: View {
         .task(id: estudio.opcoes.planejador) {
             // o Keychain só é lido quando o usuário escolhe um dos Gemini
             if estudio.opcoes.planejador == .gemini || estudio.opcoes.planejador == .geminiV2 { temChave = estudio.temChaveGemini() }
+            // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
+            if estudio.opcoes.planejador == .claudeCode, estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() }
         }
     }
 

@@ -14,6 +14,13 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var audioConfirmado = false
     /// Os ids das interações guardadas no servidor pelos jobs com o `store`, na ordem, para apagar em Ajustes ▸ Qualidade (Requisito 53.3).
     public var interacoesGuardadas: [String] = []
+    /// O planejador Claude pelo Claude Code (tarefa 45.7): o modelo, o esforço (`nil` é o padrão do modelo) e o caminho do `claude` (vazio é
+    /// detectar). Nada aqui é segredo: o login fica com o `claude`, que o app só consulta, sem o e-mail.
+    public var modeloClaude = ModeloDoClaudeCode.opus
+    public var esforcoClaude: EsforcoDoClaudeCode?
+    public var caminhoDoClaude = ""
+    /// O usuário confirmou o aviso da primeira sessão do Claude: a análise e o plano vão à Anthropic pela conta do Claude Code dele.
+    public var claudeConfirmado = false
 
     public static let chaveNosPadroes = "qualidade.ajustes"
 
@@ -21,6 +28,14 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public static let retencao = "Com o store ligado, o Google guarda cada interação no servidor por 55 dias no plano pago e 1 dia no gratuito. "
         + "O app envia só as entradas novas de cada chamada e anota os ids aqui, para você apagar. Vale para o planejador Gemini v2; "
         + "o clássico segue sem store, como linha de base do A/B."
+
+    /// O aviso da primeira sessão do Claude (design do planejador Claude Code, seção 5.7).
+    public static let avisoDoClaude = "Com o planejador Claude, o app abre o seu Claude Code (o `claude` instalado aqui) numa sessão isolada, só com as "
+        + "ferramentas do app, e manda à Anthropic, pela sua conta do claude.ai, a análise da música, o pedido e o plano. A sessão gasta a cota da sua "
+        + "assinatura. O app não guarda o seu login nem lê o seu e-mail, e o Claude Code não carrega os seus hooks, comandos, skills nem servidores MCP."
+
+    /// O que o áudio experimental diz com o Claude escolhido.
+    public static let audioNaoSeAplicaAoClaude = "Não se aplica ao Claude: o Claude não recebe áudio, só o Gemini v2 (ouvir_previa)."
 
     /// O aviso de privacidade do áudio experimental (Requisito 43.1).
     public static let avisoDoAudio = "Com o áudio ligado, o planejador Gemini v2 pode mandar ao Google trechos mono de até 15 s das prévias da música "
@@ -37,6 +52,10 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         audioExperimental = try c.decodeIfPresent(Bool.self, forKey: .audioExperimental) ?? false
         audioConfirmado = try c.decodeIfPresent(Bool.self, forKey: .audioConfirmado) ?? false
         interacoesGuardadas = try c.decodeIfPresent([String].self, forKey: .interacoesGuardadas) ?? []
+        modeloClaude = (try c.decodeIfPresent(String.self, forKey: .modeloClaude)).flatMap(ModeloDoClaudeCode.init(rawValue:)) ?? .opus
+        esforcoClaude = (try c.decodeIfPresent(String.self, forKey: .esforcoClaude)).flatMap(EsforcoDoClaudeCode.init(rawValue:))
+        caminhoDoClaude = try c.decodeIfPresent(String.self, forKey: .caminhoDoClaude) ?? ""
+        claudeConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeConfirmado) ?? false
     }
 
     /// O áudio só vai a um job depois da confirmação.
@@ -47,7 +66,19 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         opcoes.guardarNoServidor = guardarNoServidor
         opcoes.orcamentoV2 = orcamentoV2.limitado
         opcoes.audioExperimental = audioLigado
+        opcoes.modeloClaude = modeloClaude
+        opcoes.esforcoClaude = esforcoClaude
+        let caminho = caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
+        opcoes.caminhoDoClaude = caminho.isEmpty ? nil : caminho
     }
+
+    /// Um job com o Claude escolhido e sem o aviso confirmado precisa mostrá-lo antes: só o planejamento chama o Claude.
+    public func precisaDoAvisoDoClaude(_ acao: AcaoDoJob, _ opcoes: OpcoesDoJob) -> Bool {
+        opcoes.planejador == .claudeCode && !claudeConfirmado && (acao == .completo || acao == .planejar) && opcoes.planoManual == nil
+    }
+
+    /// O "sim" ao aviso da primeira sessão do Claude.
+    public mutating func confirmarClaude() { claudeConfirmado = true }
 
     /// O usuário mexeu na chave do áudio. Devolve verdadeiro quando é preciso mostrar o aviso antes (ligar sem confirmação): o áudio fica
     /// desligado até `confirmarAudio()`.
@@ -106,5 +137,9 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         case audioExperimental = "audio_experimental"
         case audioConfirmado = "audio_confirmado"
         case interacoesGuardadas = "interacoes_guardadas"
+        case modeloClaude = "modelo_claude"
+        case esforcoClaude = "esforco_claude"
+        case caminhoDoClaude = "caminho_do_claude"
+        case claudeConfirmado = "claude_confirmado"
     }
 }

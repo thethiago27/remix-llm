@@ -40,6 +40,12 @@ struct JanelaPrincipalView: View {
         } message: {
             Text("A separação nativa precisa deles uma vez. Depois tudo roda sem rede. Sem baixar, use stems prontos (Fonte ▸ Separação).")
         }
+        .confirmationDialog("Usar o seu Claude Code como planejador?",
+                            isPresented: Binding(get: { estudio.pedidoDoAvisoDoClaude != nil }, set: { if !$0 { estudio.pedidoDoAvisoDoClaude = nil } })) {
+            Button("Usar o Claude") { estudio.confirmarAvisoDoClaude() }
+        } message: {
+            Text(AjustesDaQualidade.avisoDoClaude)
+        }
         .alert("Remix Studio", isPresented: Binding(get: { estudio.mensagem != nil }, set: { if !$0 { estudio.mensagem = nil } })) {
             Button("OK") { estudio.mensagem = nil }
         } message: {
