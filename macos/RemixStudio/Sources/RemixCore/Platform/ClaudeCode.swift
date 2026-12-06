@@ -28,6 +28,10 @@ public enum ErroDoClaudeCode: Error, Sendable, Equatable, LocalizedError {
     case naoEncontrado(procurados: [String])
     /// `claude auth status` diz que não há login.
     case semLogin
+    /// O login não é o da assinatura (chave de API, outro provedor): a sessão seria cobrada por uso. `apiKeySource` ou `authMethod`.
+    case foraDaAssinatura(String)
+    /// A sessão carregou uma ferramenta ou um servidor fora do servidor do app.
+    case isolamento(String)
     /// Um comando curto (`--version`, `auth status`) falhou ou passou do tempo.
     case comando(String)
     /// O evento `result` veio com erro (limite da assinatura, modelo indisponível no plano, login expirado...).
@@ -46,6 +50,11 @@ public enum ErroDoClaudeCode: Error, Sendable, Equatable, LocalizedError {
                 + "`claude` em Ajustes ▸ Qualidade."
         case .semLogin:
             "O Claude Code não está conectado. Abra o Terminal, rode `claude` uma vez e entre com a sua conta."
+        case .foraDaAssinatura(let origem):
+            "O Claude Code está conectado por \(origem), que cobra por uso. O planejador Claude só roda com o login da assinatura do claude.ai: rode "
+                + "`claude` no Terminal, use `/login` e entre com a sua conta."
+        case .isolamento(let o):
+            "A sessão do Claude Code carregou algo fora do servidor do app (\(o)) e foi encerrada antes de planejar."
         case .comando(let mensagem):
             "O Claude Code não respondeu como esperado: \(mensagem)"
         case .sessao(let mensagem):
@@ -149,6 +158,14 @@ public struct LocalizadorDoClaudeCode: Sendable {
         let a = try await ComandoCurto.rodar(executavel, ["auth", "status"], ambiente: ambienteDaSessao)
         guard let inicio = a.saida.firstIndex(of: "{") else { throw ErroDoClaudeCode.comando("`claude auth status` não devolveu JSON.") }
         return (versao, try LoginDoClaudeCode.ler(String(a.saida[inicio...])))
+    }
+
+    /// A conferência antes de uma sessão: o `claude` responde, há login e é o da assinatura (sem cobrança por uso).
+    public func conferir(_ executavel: URL) async throws -> (versao: String, login: LoginDoClaudeCode) {
+        let r = try await inspecionar(executavel)
+        guard r.login.conectado else { throw ErroDoClaudeCode.semLogin }
+        guard r.login.naAssinatura else { throw ErroDoClaudeCode.foraDaAssinatura(r.login.metodo ?? "um método desconhecido") }
+        return r
     }
 }
 

@@ -1105,8 +1105,9 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 45.4 Executor e eventos (`Sources/RemixCore/Platform/ExecutorDoClaudeCode.swift`)
     - O processo real (`Process`, `SIGTERM` e `SIGKILL` em 5 s) e o simulado; o leitor do `stream-json` (init, assistant, user, result) e os erros (`ErroDoClaudeCode`)
     - Feito: `ExecutorDoClaudeCodeTests` lê a saída real do spike (`Tests/RemixCoreTests/Suporte/SaidaDoClaudeCode.swift`, só a pasta de trabalho trocada) e roda o processo real com scripts de shell; o simulado que fala com o servidor MCP fica com os testes da 45.5
-  - [ ] 45.5 O planejador e o supervisor (`Sources/RemixCore/Planejamento/PlanejadorClaudeCode.swift`, `Tests/RemixCoreTests/LoopClaudeCodeTests.swift`)
+  - [x] 45.5 O planejador e o supervisor (`Sources/RemixCore/Planejamento/PlanejadorClaudeCode.swift`, `Tests/RemixCoreTests/LoopClaudeCodeTests.swift`)
     - **Análogo da Property 32**: sessões sorteadas com o executor simulado e o servidor de verdade param na ordem do Componente 11, respeitam os orçamentos, sempre encerram o processo e apagam a pasta temporária; inatividade de 5 min; o `sessao-llm.jsonl` com `"provedor": "claude-code"`
+    - Feito: a propriedade (150 sessões sorteadas, as 5 paradas ocorrem) e 11 testes de caso (sessão verificada passo a passo, teto do `--max-turns`, o teto ignorado pelo `claude` e parado pelo supervisor, login fora da assinatura, isolamento, erros do `result`, inatividade, cancelamento). As paradas 2 e 3 são conferidas depois de cada ferramenta (o Gemini confere depois do lote); o `_meta` `claudecode/toolUseId` da chamada faz a linha do modelo sair antes da das ferramentas dele
   - [ ] 45.6 Pipeline (`Sources/RemixCore/State/Pipeline.swift`, `Sources/RemixCore/Planejamento/Planejador.swift`)
     - `PlanejadorAgentico`, `TipoDePlanejador.claudeCode`, `OrigemDoPlano.claudeCode`, `FabricaDoClaudeCode`; o mesmo caminho do `.geminiV2` (detalhes, verificador com reparo, revisão, versão do plano e Diagnóstico)
   - [ ] 45.7 Interface (`Sources/RemixStudio/Views/`)

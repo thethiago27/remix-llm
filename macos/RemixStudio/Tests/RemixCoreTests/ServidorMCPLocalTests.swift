@@ -10,8 +10,10 @@ import Testing
 final class FerramentasDeEco: FerramentasDoServidorMCP, @unchecked Sendable {
     private let trava = NSLock()
     private var nomes: [String] = []
+    private var ids: [String?] = []
 
     var chamadas: [String] { trava.withLock { nomes } }
+    var idsDoUso: [String?] { trava.withLock { ids } }
 
     func listar() async -> [DeclaracaoDeFerramenta] {
         [DeclaracaoDeFerramenta(nome: "eco", descricao: "Devolve o texto.",
@@ -19,10 +21,10 @@ final class FerramentasDeEco: FerramentasDoServidorMCP, @unchecked Sendable {
          DeclaracaoDeFerramenta(nome: "falha", descricao: "Sempre recusa.")]
     }
 
-    func chamar(nome: String, argumentos: JSONValor) async -> ResultadoDaChamadaMCP {
+    func chamar(nome: String, argumentos: JSONValor, idDoUso: String?) async -> ResultadoDaChamadaMCP {
         let conhecidas = await listar().map(\.nome)
         guard conhecidas.contains(nome) else { return .desconhecida }
-        trava.withLock { nomes.append(nome) }
+        trava.withLock { nomes.append(nome); ids.append(idDoUso) }
         if nome == "falha" { return .resultado(texto: "recusado", erro: true) }
         let texto: String = if case .texto(let t)? = argumentos.campo("texto") { t } else { "" }
         return .resultado(texto: "ECO:\(texto)", erro: false)
@@ -69,7 +71,8 @@ struct ServidorMCPLocalTests {
         #expect(tools[0]["inputSchema"]?["required"] == ["texto"])
         #expect(tools[1]["inputSchema"]?["type"] == "object", "sem parâmetros, o esquema vazio")
 
-        let eco = try Self.corpo(await p.processar(Self.rpc(5, "tools/call", ["name": "eco", "arguments": ["texto": "oi"]])))
+        let eco = try Self.corpo(await p.processar(Self.rpc(5, "tools/call", ["name": "eco", "arguments": ["texto": "oi"],
+                                                                              "_meta": ["claudecode/toolUseId": "toolu_01", "progressToken": 2]])))
         #expect(eco["result"]?["content"] == [["type": "text", "text": "ECO:oi"]])
         #expect(eco["result"]?["isError"] == false)
 
@@ -79,6 +82,7 @@ struct ServidorMCPLocalTests {
         let ping = try Self.corpo(await p.processar(Self.rpc(7, "ping")))
         #expect(ping["result"] == .objeto(ObjetoJSON()))
         #expect(ferramentas.chamadas == ["eco", "falha"])
+        #expect(ferramentas.idsDoUso == ["toolu_01", nil], "o id do bloco tool_use do _meta chega à ferramenta")
     }
 
     @Test("uma ferramenta fora da lista é recusada sem chegar à ferramenta; JSON inválido e tools/call sem nome também")

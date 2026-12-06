@@ -15,7 +15,8 @@ public enum ResultadoDaChamadaMCP: Sendable, Equatable {
 /// O que o servidor expõe. A lista é a fonte da verdade: um `tools/call` com nome fora dela é recusado antes de chegar à ferramenta.
 public protocol FerramentasDoServidorMCP: Sendable {
     func listar() async -> [DeclaracaoDeFerramenta]
-    func chamar(nome: String, argumentos: JSONValor) async -> ResultadoDaChamadaMCP
+    /// `idDoUso` é o id do bloco `tool_use` do modelo, que o `claude` manda em `_meta` (`claudecode/toolUseId`); `nil` se não veio.
+    func chamar(nome: String, argumentos: JSONValor, idDoUso: String?) async -> ResultadoDaChamadaMCP
 }
 
 public struct RespostaHTTPDoMCP: Sendable, Equatable {
@@ -76,7 +77,8 @@ public struct ProcessadorMCP: Sendable {
                 return Self.erro(id: id, codigo: -32602, mensagem: "tools/call sem o nome da ferramenta.")
             }
             let argumentos = parametros.campo("arguments") ?? .objeto(ObjetoJSON())
-            switch await ferramentas.chamar(nome: nome, argumentos: argumentos) {
+            let idDoUso: String? = if case .texto(let t)? = parametros.campo("_meta")?.campo("claudecode/toolUseId") { t } else { nil }
+            switch await ferramentas.chamar(nome: nome, argumentos: argumentos, idDoUso: idDoUso) {
             case .desconhecida:
                 return Self.erro(id: id, codigo: -32602, mensagem: "Ferramenta desconhecida: \(nome).")
             case .resultado(let texto, let erro):
