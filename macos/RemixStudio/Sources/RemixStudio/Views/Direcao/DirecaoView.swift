@@ -48,6 +48,7 @@ struct PlanejadorView: View {
                 Text("Automático").tag(TipoDePlanejador.automatico)
                 Text("Gemini").tag(TipoDePlanejador.gemini)
                 Text("Gemini v2").tag(TipoDePlanejador.geminiV2).help("Gemini v2 (skills e ferramentas)")
+                Text("Claude").tag(TipoDePlanejador.claudeCode).help("Claude pelo seu Claude Code (assinatura)")
                 Text("Regras").tag(TipoDePlanejador.regras)
             }
             .pickerStyle(.segmented).labelsHidden()
@@ -60,6 +61,9 @@ struct PlanejadorView: View {
                     ForEach(PlanejadorPorRegras.estilos, id: \.self) { Text($0).tag($0) }
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
+            case .claudeCode:
+                Text("Claude pelo seu Claude Code (assinatura): as mesmas skills e ferramentas do Gemini v2, sem áudio.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
             case .gemini, .geminiV2:
                 if estudio.opcoes.planejador == .geminiV2 {
                     Text("Gemini v2 (skills e ferramentas): o modelo carrega skills de produção, roda o lint, prévias e o verificador dentro do "
@@ -122,8 +126,8 @@ struct SaidaView: View {
             Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
             Toggle("Verificar o render (portões e até 2 reparos)", isOn: $estudio.opcoes.verificar)
                 .help("Confere o render inteiro nos portões do verificador; um portão duro reprovado vira erro, e os suaves com limiar a validar só avisam.")
-            if estudio.opcoes.planejador == .geminiV2 {
-                Text("Com o Gemini v2, o verificador sempre confere o render inteiro (o preview parcial fica de fora) e a revisão é do v2; o loop de crítica não roda.")
+            if estudio.opcoes.planejador == .geminiV2 || estudio.opcoes.planejador == .claudeCode {
+                Text("Com o Gemini v2 e o Claude, o verificador sempre confere o render inteiro (o preview parcial fica de fora) e a revisão é do v2; o loop de crítica não roda.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
             FlagsDoMotorView(flags: $estudio.opcoes.flags)

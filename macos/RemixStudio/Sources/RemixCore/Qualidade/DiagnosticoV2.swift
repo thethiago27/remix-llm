@@ -34,6 +34,8 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
     public let skills: [SkillRegistrada]
     public let vereditosDeAudio: [VereditoDeAudio]
     public let audioDesligado: String?
+    /// `gemini` ou `claude-code`; a linha do registro só tem a chave quando não é o Gemini (o formato do Gemini não muda).
+    public let provedor: String
 
     static let rotulos = [
         "chamadas_de_modelo": "Chamadas do modelo", "execucoes_de_ferramenta": "Execuções de ferramenta", "skills": "Skills carregadas",
@@ -49,6 +51,7 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
         skills = sessao.skills
         vereditosDeAudio = sessao.vereditosDeAudio
         audioDesligado = sessao.audioDesligado
+        provedor = sessao.provedor
     }
 
     /// Os contadores do orçamento, na ordem do registro.
@@ -76,7 +79,7 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
                 .objeto(ObjetoJSON([("id_da_chamada", .texto($0.idDaChamada)), ("texto", .texto($0.texto))]))
             })),
             ("audio_desligado", audioDesligado.map(JSONValor.texto) ?? .nulo),
-        ]))
+        ] + (provedor == "gemini" ? [] : [("provedor", JSONValor.texto(provedor))])))
     }
 
     /// O resumo de uma linha do registro; nil numa linha de outro tipo ou incompleta.
@@ -102,6 +105,7 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
         case .texto(let motivoDoAudio): audioDesligado = motivoDoAudio
         default: return nil
         }
+        if case .texto(let p)? = o["provedor"] { provedor = p } else { provedor = "gemini" }
         self.papel = papel
         motivoDaParada = motivo
         self.registro = Int(registro)

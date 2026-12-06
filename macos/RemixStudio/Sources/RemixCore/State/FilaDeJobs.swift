@@ -16,10 +16,11 @@ public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
 }
 
 /// O planejador da GUI web: automático (Gemini clássico se houver chave, senão regras; o v2 só entra no automático na Q5), Gemini clássico,
-/// regras ou o Gemini v2 com skills e ferramentas (tarefa 40.5).
+/// regras, o Gemini v2 com skills e ferramentas (tarefa 40.5) ou o Claude pelo Claude Code (tarefa 45, as mesmas skills e ferramentas do v2).
 public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
     case geminiV2 = "gemini-v2"
+    case claudeCode = "claude-code"
 }
 
 /// De onde vêm os stems: separação nativa (com os caches antes) ou a pasta de stems prontos do projeto.
@@ -65,6 +66,10 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var guardarNoServidor = false
     public var orcamentoV2 = OrcamentoV2.padrao
     public var audioExperimental = false
+    /// Ajustes ▸ Qualidade ▸ Claude Code (tarefa 45): o modelo, o esforço e o caminho do `claude` (vazio: procura no PATH e nos lugares conhecidos).
+    public var modeloClaude = ModeloDoClaudeCode.opus
+    public var esforcoClaude: EsforcoDoClaudeCode?
+    public var caminhoDoClaude: String?
 
     public init() {}
 }

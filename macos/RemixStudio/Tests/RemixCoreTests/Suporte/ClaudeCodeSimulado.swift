@@ -19,14 +19,18 @@ final class RegistroDoSimulado: @unchecked Sendable {
     private var _mensagens = 0
     private var _chamadas: [(nome: String, resposta: String)] = []
     private var _terminou = false
+    private var _sessoes = 0
+    private var _entradas: [String] = []
 
     func iniciou(_ c: ComandoDoClaudeCode, sistema: String, token: String) {
-        trava.withLock { _argv = c.argumentos; _entrada = c.entrada; _ambiente = c.ambiente; _sistema = sistema; _token = token; _pasta = c.pasta }
+        trava.withLock { _entradas.append(c.entrada); _argv = c.argumentos; _entrada = c.entrada; _ambiente = c.ambiente; _sistema = sistema; _token = token; _pasta = c.pasta }
     }
     func listou(_ nomes: [String]) { trava.withLock { _ferramentas = nomes } }
     func mensagem() { trava.withLock { _mensagens += 1 } }
     func chamou(_ nome: String, _ resposta: String) { trava.withLock { _chamadas.append((nome, resposta)) } }
     func terminou() { trava.withLock { _terminou = true } }
+    /// O número (de 0) da sessão que começa.
+    func novaSessao() -> Int { trava.withLock { defer { _sessoes += 1 }; return _sessoes } }
 
     var argv: [String] { trava.withLock { _argv } }
     var entrada: String { trava.withLock { _entrada } }
@@ -36,6 +40,9 @@ final class RegistroDoSimulado: @unchecked Sendable {
     var pasta: URL? { trava.withLock { _pasta } }
     var ferramentas: [String] { trava.withLock { _ferramentas } }
     var mensagens: Int { trava.withLock { _mensagens } }
+    /// O pedido de cada sessão, na ordem (a do plano e a da revisão).
+    var entradas: [String] { trava.withLock { _entradas } }
+    var sessoes: Int { trava.withLock { _sessoes } }
     var chamadas: [(nome: String, resposta: String)] { trava.withLock { _chamadas } }
     var terminouOProcesso: Bool { trava.withLock { _terminou } }
 }
@@ -55,6 +62,8 @@ struct ClaudeCodeSimulado: ExecutorDoClaudeCode {
     }
 
     var passos: [Passo]
+    /// Se não vazio, o roteiro de cada sessão, na ordem (a do plano, depois a da revisão); passada a última, valem os `passos`.
+    var passosPorSessao: [[Passo]] = []
     var origemDaChave = "none"
     var ferramentasExtras: [String] = []
     var servidoresExtras: [String] = []
@@ -63,7 +72,8 @@ struct ClaudeCodeSimulado: ExecutorDoClaudeCode {
     let registro = RegistroDoSimulado()
 
     func iniciar(_ comando: ComandoDoClaudeCode) throws -> any ProcessoDoClaudeCode {
-        ProcessoSimulado(comando, self)
+        let n = registro.novaSessao()
+        return ProcessoSimulado(comando, self, passos: n < passosPorSessao.count ? passosPorSessao[n] : passos)
     }
 }
 
@@ -72,12 +82,12 @@ final class ProcessoSimulado: ProcessoDoClaudeCode, @unchecked Sendable {
     private let continuacao: AsyncStream<String>.Continuation
     private let tarefa: Task<Int32, Never>
 
-    init(_ comando: ComandoDoClaudeCode, _ simulado: ClaudeCodeSimulado) {
+    init(_ comando: ComandoDoClaudeCode, _ simulado: ClaudeCodeSimulado, passos: [ClaudeCodeSimulado.Passo]) {
         let (linhas, continuacao) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .unbounded)
         self.linhas = linhas
         self.continuacao = continuacao
         self.tarefa = Task {
-            let codigo = await Self.rodar(comando, simulado, continuacao)
+            let codigo = await Self.rodar(comando, simulado, passos, continuacao)
             continuacao.finish()
             simulado.registro.terminou()
             return codigo
@@ -92,7 +102,8 @@ final class ProcessoSimulado: ProcessoDoClaudeCode, @unchecked Sendable {
         c.yield(EscritorJSON.escrever(v, indentacao: nil))
     }
 
-    static func rodar(_ comando: ComandoDoClaudeCode, _ sim: ClaudeCodeSimulado, _ saida: AsyncStream<String>.Continuation) async -> Int32 {
+    static func rodar(_ comando: ComandoDoClaudeCode, _ sim: ClaudeCodeSimulado, _ passos: [ClaudeCodeSimulado.Passo],
+                      _ saida: AsyncStream<String>.Continuation) async -> Int32 {
         let argv = comando.argumentos
         func valor(_ flag: String) -> String? { argv.firstIndex(of: flag).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil } }
         guard let caminhoDoMCP = valor("--mcp-config"), let maxTurnos = valor("--max-turns").flatMap(Int.init),
@@ -134,7 +145,7 @@ final class ProcessoSimulado: ProcessoDoClaudeCode, @unchecked Sendable {
         var idDaRequisicao = 2
         while true {
             if Task.isCancelled { return 143 }
-            let passo = indice < sim.passos.count ? sim.passos[indice] : .texto("Encerrado.")
+            let passo = indice < passos.count ? passos[indice] : .texto("Encerrado.")
             indice += 1
             switch passo {
             case .mudo:

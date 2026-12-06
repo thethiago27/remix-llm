@@ -36,6 +36,8 @@ public struct ResultadoDoPlanejamentoV2: Sendable {
     public let audioDesligado: String?
     /// Todos os planos registrados na sessão, com o lint e a verificação de cada um (para o Diagnóstico e os testes).
     public let registros: [EstadoDaSessaoV2.Registro]
+    /// Quem planejou: `gemini` ou `claude-code` (o Diagnóstico mostra o nome). O resumo da sessão só grava a chave quando não é o Gemini.
+    public var provedor = "gemini"
 }
 
 public struct PlanejadorGeminiV2: Sendable {

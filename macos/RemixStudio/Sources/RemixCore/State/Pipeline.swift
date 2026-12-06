@@ -48,6 +48,11 @@ public struct Pipeline: Sendable {
     /// O planejador v2 de um job (tarefa 40.5), com as ferramentas que o pipeline monta para ele (motor, stems, flags e detalhes do job).
     public typealias FabricaDoGeminiV2 = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
                                                      _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorGeminiV2
+    /// O planejador v2 com o Claude pelo Claude Code (tarefa 45): as mesmas ferramentas do job; nunca toca na chave do Gemini.
+    public typealias FabricaDoClaudeCode = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
+                                                       _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorClaudeCode
+    /// A conferência do Claude Code no começo do job, antes da separação: o `claude` existe e o login é o da assinatura.
+    public typealias ConferenciaDoClaudeCode = @Sendable (OpcoesDoJob) async throws -> Void
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -68,11 +73,14 @@ public struct Pipeline: Sendable {
     public let limiares: Limiares?
     let fabricaDoGemini: FabricaDoGemini
     let fabricaDoGeminiV2: FabricaDoGeminiV2
+    let fabricaDoClaudeCode: FabricaDoClaudeCode
+    let conferenciaDoClaudeCode: ConferenciaDoClaudeCode
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
                 armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
-                fabricaDoGeminiV2: FabricaDoGeminiV2? = nil) {
+                fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
+                conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -90,11 +98,21 @@ public struct Pipeline: Sendable {
             try PlanejadorGeminiV2(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, guardarNoServidor: opcoes.guardarNoServidor,
                                    orcamento: opcoes.orcamentoV2, ferramentas: ferramentas, aoRegistrarLog: log, aoProgredir: progresso)
         }
+        self.fabricaDoClaudeCode = fabricaDoClaudeCode ?? { opcoes, ferramentas, log, progresso in
+            // a conferência do login já rodou no começo do job; aqui só o caminho do `claude`
+            let executavel = try LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude).localizarOuFalhar()
+            return PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
+                                        executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
+        }
+        self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
+            let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
+            _ = try await localizador.conferir(try localizador.localizarOuFalhar())
+        }
     }
 
     /// O que o planejador v2 deixa para o resto do job: o planejador (para a revisão), os detalhes da análise e os limiares.
     struct JobDoV2 {
-        let planejador: PlanejadorGeminiV2
+        let planejador: any PlanejadorAgentico
         let detalhes: DetalhesDaAnalise?
         let limiares: Limiares
     }
@@ -141,6 +159,10 @@ public struct Pipeline: Sendable {
         // as flags conferidas antes da separação e do planejamento (33.2): uma flag fora do catálogo só falharia no render
         let usaFlags = acao == .completo || acao == .planejar || acao == .renderizar
         let flagsDaVersao = try usaFlags ? FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags()) : []
+        // o Claude Code conferido antes da separação: sem o `claude` ou sem o login da assinatura o job falha logo, e nada é renderizado
+        if opcoes.planejador == .claudeCode, acao == .completo || acao == .planejar, opcoes.planoManual == nil {
+            try await conferenciaDoClaudeCode(opcoes)
+        }
 
         let pastaDoProjeto = repositorio.pasta(de: id)
         guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
@@ -205,18 +227,21 @@ public struct Pipeline: Sendable {
                                      faixa: .planejamento))
                 dados = regras.planejar(analise, stems: disponiveis)
                 origem = .regras
-            } else if tipo == .geminiV2 {
-                // tarefa 40.5: os detalhes da análise (em cache), as ferramentas com o motor e os stems do job, e a sessão do v2
+            } else if tipo == .geminiV2 || tipo == .claudeCode {
+                // tarefa 40.5 (e 45.6): os detalhes da análise (em cache), as ferramentas com o motor e os stems do job, e a sessão do v2, do Gemini
+                // ou do Claude pelo Claude Code: o mesmo caminho daqui em diante
                 let preparado = try await prepararV2(analise: analise, musica: musica, stems: stems, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes,
-                                                     eventos)
+                                                     tipo: tipo, eventos)
                 resultado.skillsForaDoCatalogo = preparado.foraDoCatalogo
-                eventos.yield(.etapa("Pedindo arranjo ao Gemini v2 (\(preparado.job.planejador.rotuloDoModelo))...", faixa: .planejamento))
-                let sessao = try await preparado.job.planejador.planejarV2(analise, detalhes: preparado.job.detalhes, pedido: pedidoFinal, stems: disponiveis,
-                                                                           flags: opcoes.flags, limiares: preparado.job.limiares)
-                eventos.yield(.log("Gemini v2: sessão encerrada (\(sessao.motivoDaParada.rawValue)); \(sessao.consumo.chamadasDeModelo) chamadas do modelo e "
+                let planejadorV2 = preparado.job.planejador
+                eventos.yield(.etapa("Pedindo arranjo ao \(planejadorV2.nomeParaOUsuario) (\(planejadorV2.rotuloDoModelo))...", faixa: .planejamento))
+                let sessao = try await planejadorV2.planejarV2(analise, detalhes: preparado.job.detalhes, pedido: pedidoFinal, stems: disponiveis,
+                                                               flags: opcoes.flags, limiares: preparado.job.limiares)
+                eventos.yield(.log("\(planejadorV2.nomeParaOUsuario): sessão encerrada (\(sessao.motivoDaParada.rawValue)); "
+                                   + "\(sessao.consumo.chamadasDeModelo) chamadas do modelo e "
                                    + "\(sessao.consumo.execucoesDeFerramenta) de ferramenta; plano do registro \(sessao.registro)."))
                 dados = sessao.plano
-                origem = .geminiV2
+                origem = planejadorV2.origemDoPlano
                 v2 = preparado.job
                 resultado.sessaoV2 = sessao
             } else {
@@ -237,8 +262,9 @@ public struct Pipeline: Sendable {
         resultado.avisos = validacao.avisos
         if let origem {
             let versao = try await repositorio.salvarVersaoDoPlano(dados, origem: origem, planejador: llm == nil ? origem.rawValue : "gemini",
-                                                                   transporte: llm == nil && v2 == nil ? nil : TipoDeTransporte.interactions.rawValue,
-                                                                   modelo: llm?.modelo ?? v2?.planejador.modelo.id, skills: resultado.sessaoV2?.skills ?? [],
+                                                                   transporte: v2 != nil ? v2?.planejador.transporteGravado
+                                                                       : (llm == nil ? nil : TipoDeTransporte.interactions.rawValue),
+                                                                   modelo: llm?.modelo ?? v2?.planejador.idDoModelo, skills: resultado.sessaoV2?.skills ?? [],
                                                                    flagsEfetivas: flagsDaVersao, em: id)
             numeroDaVersao = versao.numero
         }
@@ -362,7 +388,7 @@ public struct Pipeline: Sendable {
                     if restante.chamadasDeModelo == 0 {
                         eventos.yield(.log("Revisão do v2 sem orçamento de modelo; mantido o render verificado."))
                     } else {
-                        eventos.yield(.etapa("Revisando o plano com o Gemini v2 a partir do verificador...", faixa: .revisao))
+                        eventos.yield(.etapa("Revisando o plano com o \(job.planejador.nomeParaOUsuario) a partir do verificador...", faixa: .revisao))
                         do {
                             let revisao = try await job.planejador.revisarV2(analise, detalhes: job.detalhes, pedido: pedidoFinal, planoAtual: dados,
                                                                              relatorio: laco.relatorio, stems: disponiveis, flags: opcoes.flags,
@@ -378,9 +404,9 @@ public struct Pipeline: Sendable {
                                 plano = planoRevisado
                                 (render, relatorio) = feito
                                 relatorioDoVerificador = relatorioRevisado
-                                numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisao.plano, origem: .revisao, planejador: OrigemDoPlano.geminiV2.rawValue,
-                                                                                           transporte: TipoDeTransporte.interactions.rawValue,
-                                                                                           modelo: job.planejador.modelo.id, skills: revisao.skills,
+                                numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisao.plano, origem: .revisao, planejador: job.planejador.origemDoPlano.rawValue,
+                                                                                           transporte: job.planejador.transporteGravado,
+                                                                                           modelo: job.planejador.idDoModelo, skills: revisao.skills,
                                                                                            flagsEfetivas: flagsDaVersao, em: id).numero
                             } else {
                                 eventos.yield(.log("Revisão do v2 ignorada (não reduziu a dívida do verificador sem portão duro); mantido o render anterior."))
@@ -608,7 +634,7 @@ public struct Pipeline: Sendable {
     /// O preparo do planejador v2 (tarefa 40.5): os detalhes da análise, uma vez por análise e em cache; os stems do render para as prévias e
     /// a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor recusou), o v2 segue
     /// sem eles: o lint e o verificador não rodam as regras que os leem.
-    private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
+    private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
@@ -624,7 +650,10 @@ public struct Pipeline: Sendable {
                                              limiteDeMemoriaMB: limiteDeMemoriaMB),
             skills: catalogo, audioExperimental: opcoes.audioExperimental)
         let faixa = FaixaDeProgresso.planejamento
-        let planejador = try fabricaDoGeminiV2(opcoes, ferramentas, { eventos.yield(.log($0)) }, { eventos.yield(.progresso(faixa.fracaoGlobal($0))) })
+        let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
+        let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }
+        let planejador: any PlanejadorAgentico = tipo == .claudeCode ? try fabricaDoClaudeCode(opcoes, ferramentas, log, progresso)
+                                                                    : try fabricaDoGeminiV2(opcoes, ferramentas, log, progresso)
         return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares), catalogo.foraDoCatalogo)
     }
 

@@ -367,7 +367,8 @@ public struct PlanejadorClaudeCode: Sendable {
         registrar("Claude Code: sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(final.registros.count).")
         return ResultadoDoPlanejamentoV2(
             plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: final.skillsUsadas, consumo: consumo,
-            motivoDaParada: motivo, jsonl: final.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: final.registros)
+            motivoDaParada: motivo, jsonl: final.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: final.registros,
+            provedor: Self.provedor)
     }
 
     /// Lê as entradas até o fim da saída do processo (ou o cancelamento). O primeiro motivo de parada e o primeiro erro ficam.
