@@ -74,8 +74,14 @@ public struct EstadoDaSessaoV2: Sendable {
     /// O áudio experimental foi desligado nesta sessão (Error Scenario 19), e o motivo.
     public internal(set) var audioDesligado = false
     public internal(set) var motivoDoAudioDesligado: String?
-    /// O que o modelo disse depois de cada `ouvir_previa`: vai para o registro e o Diagnóstico, e nenhuma decisão o lê (Propriedade 36).
+    /// Os vereditos do modelo sobre trechos de áudio: vai para o registro e o Diagnóstico, e nenhuma decisão o lê (Propriedade 36).
     public internal(set) var vereditosDeAudio: [VereditoDeAudio] = []
+    /// Cache de snapshot do último plano registrado (`SnapshotCache` / `ResourceDelta`).
+    public internal(set) var cacheDeSnapshot = CacheDeSnapshot()
+    /// Auditoria de leituras vs. mutações (`ReadBackDetector` / `CoEmitMutationGuard`).
+    public internal(set) var detectorDeLeitura = DetectorDeLeituraSemAvanco()
+    /// Registro auditável do conteúdo efetivamente carregado na sessão (`LoadedContentLog`).
+    public internal(set) var conteudoCarregado = RegistroDeConteudoCarregado()
     /// Tira a chave de um texto antes de ele ir ao registro (o planejador põe; sem ele, o texto vai como está). Roda antes de cortar o texto,
     /// para um pedaço da chave nunca sobrar no fim de um corte.
     var sanitizador: (@Sendable (String) -> String)?
@@ -159,11 +165,15 @@ public struct FerramentasV2: Sendable {
     public let motor: (any MotorDasFerramentasV2)?
     /// Ajustes ▸ Qualidade: o áudio experimental (desligado por padrão, D26). Ligado, `ouvir_previa` entra nas declarações.
     public let audioExperimental: Bool
+    /// Bloqueia chamadas de leitura repetidas com argumentos idênticos sem mutação intermediária (`ReadBackDetector`).
+    public let bloquearLeituraDuplicada: Bool
 
-    public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false) {
+    public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false,
+                bloquearLeituraDuplicada: Bool = false) {
         self.motor = motor
         self.skills = skills
         self.audioExperimental = audioExperimental
+        self.bloquearLeituraDuplicada = bloquearLeituraDuplicada
     }
 
     /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
@@ -181,8 +191,14 @@ public struct FerramentasV2: Sendable {
         let resultado: ResultadoDeFerramenta
         if !orcamento.contarExecucao() {
             resultado = .recusa(orcamento.motivoDaRecusaDeExecucao)
+        } else if bloquearLeituraDuplicada, estado.detectorDeLeitura.ehLeituraDuplicada(nome: chamada.nome, argumentos: chamada.argumentos) {
+            resultado = .recusa("Esta leitura idêntica (\(chamada.nome)) já está no histórico desde o último plano; use o resultado anterior ou avance com registrar_plano.")
         } else {
             resultado = try await despachar(chamada, contexto: contexto, estado: &estado, orcamento: &orcamento)
+            estado.detectorDeLeitura.registrar(nome: chamada.nome, argumentos: chamada.argumentos, aceita: resultado.aceita)
+            if resultado.aceita {
+                Self.anotarConteudoCarregado(chamada, estado: &estado)
+            }
         }
         let duracao = inicio.duration(to: .now)
         estado.anotar(Self.linhaDaFerramenta(chamada, resultado, orcamento: orcamento, estado: estado, duracao: duracao))
@@ -205,6 +221,29 @@ public struct FerramentasV2: Sendable {
     }
 
     // MARK: Registro
+
+    private static func anotarConteudoCarregado(_ chamada: ChamadaDeFuncao, estado: inout EstadoDaSessaoV2) {
+        switch chamada.nome {
+        case "carregar_skill":
+            if case .texto(let nome)? = chamada.argumentos.campo("nome") {
+                if case .texto(let ref)? = chamada.argumentos.campo("referencia") {
+                    estado.conteudoCarregado.anotar(.init(tipo: .referencia, nome: nome, detalhe: ref))
+                } else {
+                    estado.conteudoCarregado.anotar(.init(tipo: .skill, nome: nome))
+                }
+            }
+        case "inspecionar_analise":
+            if case .texto(let aspecto)? = chamada.argumentos.campo("aspecto") {
+                estado.conteudoCarregado.anotar(.init(tipo: .analise, nome: aspecto))
+            }
+        case "previa_secoes":
+            if case .texto(let secoes)? = chamada.argumentos.campo("secoes") {
+                estado.conteudoCarregado.anotar(.init(tipo: .previa, nome: secoes))
+            }
+        default:
+            break
+        }
+    }
 
     /// O SHA-256 (12 dígitos) do JSON compacto do plano.
     static func resumoDoPlano(_ plano: JSONValor) -> String {

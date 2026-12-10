@@ -51,13 +51,18 @@ public struct PlanejadorGeminiV2: Sendable {
     public let guardarNoServidor: Bool
     public let orcamento: OrcamentoV2
     public let ferramentas: FerramentasV2
+    public let construtorDeInstrucoes: ConstrutorDeInstrucoes
+    public let juiz: (any JuizDeResposta)?
+    public let maxRejeicoesDoJuiz: Int
     private let aoRegistrarLog: RegistradorDeLog?
     private let aoProgredir: ObservadorDeProgresso?
 
     /// Valida o modelo e o nível antes de qualquer requisição, como o clássico. `nil` usa o `gemini-4-hydrogen` e o nível padrão dele.
     public init(modelo: String? = nil, nivel: NivelDeRaciocinio? = nil, transporte: any TransporteGemini = TransporteInteractions(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), guardarNoServidor: Bool = false, orcamento: OrcamentoV2 = .padrao,
-                ferramentas: FerramentasV2, aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) throws {
+                ferramentas: FerramentasV2, construtorDeInstrucoes: ConstrutorDeInstrucoes = ConstrutorDeInstrucoes(),
+                juiz: (any JuizDeResposta)? = nil, maxRejeicoesDoJuiz: Int = 1,
+                aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) throws {
         let resolvido = try CatalogoGemini.resolver(modelo)
         self.modelo = resolvido
         self.nivel = try CatalogoGemini.nivelParaEnviar(solicitado: nivel, para: resolvido)
@@ -66,6 +71,9 @@ public struct PlanejadorGeminiV2: Sendable {
         self.guardarNoServidor = guardarNoServidor
         self.orcamento = orcamento.limitado
         self.ferramentas = ferramentas
+        self.construtorDeInstrucoes = construtorDeInstrucoes
+        self.juiz = juiz
+        self.maxRejeicoesDoJuiz = max(0, maxRejeicoesDoJuiz)
         self.aoRegistrarLog = aoRegistrarLog
         self.aoProgredir = aoProgredir
     }
@@ -106,12 +114,14 @@ public struct PlanejadorGeminiV2: Sendable {
         if let fluxo = catalogo.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
         var motivo = MotivoDaParadaV2.orcamentoDeModelo
         var esperandoVeredito: String?
+        var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
 
         laco: while consumo.podeChamarModelo {
             try Task.checkCancellation()
             let audio = ferramentas.audioLigado(estado)
+            let planoDeInstrucoes = construtorDeInstrucoes.planejar(orcamento: consumo.limites, audio: audio, catalogo: catalogo)
             let requisicao = RequisicaoAoModelo(
-                modelo: modelo.id, instrucaoDeSistema: Prompts.sistemaV2(orcamento: consumo.limites, audio: audio, catalogo: catalogo),
+                modelo: modelo.id, instrucaoDeSistema: planoDeInstrucoes.textoFinal,
                 ferramentas: ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado), nivel: nivel,
                 entradas: historico.entradasParaEnviar(), guardarNoServidor: historico.guardarNoServidor,
                 interacaoAnterior: historico.interacaoAnteriorParaEnviar)
@@ -157,6 +167,22 @@ public struct PlanejadorGeminiV2: Sendable {
                 // um turno vazio ou bloqueado sem plano registrado é o erro do clássico; com plano, a sessão para como fim sem chamada
                 if turno.texto.isEmpty, turno.passosBrutos.isEmpty || turno.motivoDeBloqueio != nil, estado.melhorPlano() == nil {
                     throw ErroGemini.semCandidato(motivo: (turno.motivoDeBloqueio ?? turno.motivoDeFim).map { SanitizadorDeChave.sanitizar($0, chave: chave) })
+                }
+                // Juiz anti-alucinação (inspirado em OnDeviceResponseJudge + BounceLedger):
+                // se o modelo encerrou sem registrar nenhum plano alegando conclusão fantasma ou recusa falsa, pede correção dentro do orçamento.
+                if let juiz, estado.registros.isEmpty, rejeicoes.podeRejeitar, consumo.podeChamarModelo, !turno.texto.isEmpty {
+                    if await juiz.alegaTrabalhoConcluido(turno.texto), rejeicoes.registrar(.conclusaoFantasma) {
+                        estado.anotar(.objeto(ObjetoJSON([("tipo", "juiz"), ("motivo", "conclusao_fantasma"), ("rejeicao", .inteiro(Int64(rejeicoes.total)))])))
+                        log("Juiz anti-alucinação: resposta alegou conclusão sem chamar registrar_plano; solicitando correção.", chave)
+                        historico.anexarEntrada(.entradaDoUsuario(texto: "Nenhum plano foi registrado ainda nesta sessão. Chame a ferramenta registrar_plano com o JSON completo do plano válido antes de encerrar."))
+                        continue laco
+                    }
+                    if await juiz.recusaComoNaoSuportado(turno.texto), rejeicoes.registrar(.recusaFalsa) {
+                        estado.anotar(.objeto(ObjetoJSON([("tipo", "juiz"), ("motivo", "recusa_falsa"), ("rejeicao", .inteiro(Int64(rejeicoes.total)))])))
+                        log("Juiz anti-alucinação: recusa falsa detectada com ferramentas disponíveis; solicitando correção.", chave)
+                        historico.anexarEntrada(.entradaDoUsuario(texto: "As ferramentas do estúdio estão disponíveis nesta sessão (obter_schema_plano, inspecionar_analise, carregar_skill e registrar_plano). Monte e registre um plano válido com registrar_plano."))
+                        continue laco
+                    }
                 }
                 motivo = .semChamada
                 break laco
