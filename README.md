@@ -1,168 +1,199 @@
-# remix-llm
+# remix-llm (RemixStudio)
 
-App nativo para macOS que faz remixes. **O LLM faz o papel de produtor**: ele lê a análise da música e escreve
-um plano de arranjo em JSON. Um motor determinístico em C++ transforma esse plano em áudio. O LLM nunca toca
-no áudio. Sem chave de API, um planejador por regras escreve o plano.
+App nativo para macOS (Apple Silicon) que cria remixes combinando **planejamento por LLM ou regras** com um **motor determinístico em C++20**. O LLM atua como produtor musical: inspeciona a análise da faixa, consulta skills técnicas, monta e revisa um plano declarativo em JSON (Formato 2) e valida prévias pelo verificador objetivo — mas nunca sintetiza nem distorce o áudio diretamente. Sem chave de API, o planejador por regras gera o plano 100% offline.
 
-```
+```text
 música (MP3, WAV, AIFF…)
-   │  separação    htdemucs no demucs.cpp → vocals / drums / bass / other (em cache)
+   │  separação       htdemucs-cpp (GGML/CPU) · SeparadorCoreML (HTDemucs 4s FP16) · stems prontos
    ▼
-   │  análise      grade de compassos, BPM, tom, seções, energia, acordes, onde tem voz (em cache)
+   │  análise         grade, BPM, tom, seções, acordes, voz + detalhes (Viterbi, Smart Tempo, Beat This! CoreML)
    ▼
-   │  plano        Gemini (com ferramentas) ou regras por estilo → plano JSON
+   │  planejamento    Gemini v2 (Interactions API) · Claude Code (MCP local) · Gemini clássico · Regras (6 estilos)
+   │                  ↳ 12 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
    ▼
-   │  validação    os erros voltam para o Gemini corrigir; os avisos só aparecem na tela
+   │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
-   │  render       voz esticada compasso a compasso, bateria, baixo e sintes programados, efeitos e master
+   │  render C++20    perfil único + 22 flags modulares (voz/master de estúdio, groove simbólico, BNNS TCN…)
    ▼
-remix.wav, stems, MIDI e o relatório da crítica
+remix.wav · stems do remix · MIDI · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
 ## Requisitos
 
-- Mac com Apple Silicon e macOS 27 ou mais novo (o `Package.swift` pede `.macOS("27.0")`).
-- Swift 6.2 ou mais novo (Xcode ou Command Line Tools). Testado com Swift 6.4.2 no macOS 27.2.
-- Rede só para três coisas: o pacote `swift-property-based` dos testes, no primeiro build; os pesos do htdemucs
-  (84 MB, uma vez, depois de perguntar); e as chamadas ao Gemini. O resto roda offline.
+- Mac com **Apple Silicon** e **macOS 27** ou superior (`Package.swift` exige `.macOS("27.0")`).
+- **Swift 6.2+** (modo Swift 6, C++20 e GNU11; testado com Xcode / Command Line Tools no macOS 27).
+- **Offline-first:** rede é necessária apenas para:
+  1. baixar `swift-property-based` no primeiro build;
+  2. baixar os pesos de separação/modelos opcionais (sempre com confirmação explícita e verificação de tamanho + SHA-256);
+  3. chamadas ao Gemini ou ao Claude Code quando um planejador por LLM estiver selecionado.
 
 ## Construir, testar e rodar
 
 ```bash
 cd macos/RemixStudio
-swift build            # o app e as bibliotecas
-swift test             # RemixMotorTests e RemixCoreTests
-swift run RemixStudio  # abre o app
+swift build            # compila RemixMotor (C++20), RemixCore e o app RemixStudio
+swift test             # executa RemixMotorTests e RemixCoreTests
+swift run RemixStudio  # abre o app nativo em SwiftUI
 ```
 
-Se o SwiftPM falhar ao ler o `Package.swift` por causa do sandbox (quando o terminal já roda dentro de outro
-sandbox), acrescente `--disable-sandbox` ao `swift build` e ao `swift test`.
+Se o SwiftPM falhar ao ler o `Package.swift` por estar rodando dentro de outro sandbox de terminal, acrescente `--disable-sandbox` ao `swift build` e ao `swift test`.
 
-Os testes comparam o motor com referências fixas:
+### Fixtures e variáveis de teste
 
-- `macos/RemixStudio/Tests/Referencias/`: as fixtures versionadas, com as tolerâncias no `manifesto.json`.
-- `.stems/referencias/`: as referências das músicas reais, fora do git. Sem essa pasta, as suítes que dependem
-  dela não rodam. `REMIX_REFERENCIAS_LOCAIS` aponta para outra pasta.
+- `macos/RemixStudio/Tests/Referencias/`: fixtures versionadas (incluindo modelos CoreML/BNNS sintéticos e tolerâncias em `manifesto.json`).
+- `.stems/referencias/`: referências de músicas reais, fora do git. Suítes que dependem dela ficam puladas se a pasta não existir (`REMIX_REFERENCIAS_LOCAIS` aponta para outro caminho).
 
-Algumas suítes só rodam quando uma variável pede:
+Algumas suítes são habilitadas explicitamente por variável de ambiente:
 
-| Variável | O que liga |
+| Variável | O que habilita |
 |---|---|
-| `REMIX_TESTES_LENTOS=1` | separação com os pesos de verdade e outros testes demorados |
-| `REMIX_MEDIR=1` | medição de tempo e memória, sem asserção |
-| `REMIX_AUDICAO=1` | preparo das sessões de audição (grava no armazém do app) |
-| `REMIX_TESTE_GEMINI=1` | chamadas reais ao Gemini (custam dinheiro) |
-| `REMIX_Q1_PARTE2=1` | passos da linha de base no armazém real do app |
+| `REMIX_TESTES_LENTOS=1` | separação real com pesos e testes longos do motor |
+| `REMIX_MEDIR=1` | medição de tempo e memória (sem asserções rígidas) |
+| `REMIX_MODELOS_REAIS=<pasta>` | `ModelosReaisTests`: valida Beat This! e HTDemucs CoreML reais contra referências |
+| `REMIX_AUDICAO=1` | preparo de sessões de audição no armazém do app |
+| `REMIX_AB_FLAGS=1` | preparo em lote de sessões A/B de aprovação das flags |
+| `REMIX_TESTE_GEMINI=1` | testes integrados reais com a API do Gemini (consome créditos) |
+| `REMIX_TESTE_CLAUDE=1` | testes integrados reais via CLI `claude` + `ServidorMCPLocal` (`REMIX_TESTE_CLAUDE_MODELO` escolhe o modelo) |
+| `REMIX_Q1_PARTE2=1` | geração dos planos/renders da linha de base Q1 no armazém real |
+
+## Pesos e modelos opcionais
+
+Todos os pesos são gerenciados por [`GerenciadorDePesos`](macos/RemixStudio/Sources/RemixCore/Audio/GerenciadorDePesos.swift) e [`ModelosOpcionais`](macos/RemixStudio/Sources/RemixCore/Audio/ModelosOpcionais.swift) — conferidos por tamanho exato e SHA-256 antes de irem para `~/Library/Application Support/RemixStudio/Modelos/`. Nenhum modelo opcional é baixado automaticamente; sem o arquivo local, o recurso correspondente degrada com aviso claro no log e no `render.json`.
+
+Os três pacotes CoreML/BNNS estão publicados na release [**`modelos-v1`**](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1) do GitHub Releases deste repositório:
+
+| Recurso | Arquivo | Tamanho | Origem | Pasta extraída | SHA-256 |
+|---|---|---:|---|---|---|
+| Separação nativa (`htdemucs-cpp`) | `ggml-model-htdemucs-4s-f16.bin` | 84 MB | Hugging Face (`Retrobear/demucs.cpp`) | arquivo único | `72b17c42…0064` |
+| Separação CoreML (`SeparadorCoreML`) | [`htdemucs-4s-fp16-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/htdemucs-4s-fp16-v1.mlmodelc.zip) | 110,3 MB | GitHub Releases `modelos-v1` | `htdemucs-4s-fp16-v1.mlmodelc` | `e3c7ec13…06a2` |
+| Grade/downbeat neural (`F-GRADE-NEURAL`) | [`beat-this-small-fp32-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/beat-this-small-fp32-v1.mlmodelc.zip) | 8,0 MB | GitHub Releases `modelos-v1` | `beat-this-small-fp32-v1.mlmodelc` | `c4617932…2cca` |
+| Saturação neural BNNS (`F-SAT-NEURAL`) | [`sat-bnns-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/sat-bnns-v1.mlmodelc.zip) | 426 KB | GitHub Releases `modelos-v1` | `sat-bnns-v1` (`calor`, `fita`, `clube`) | `c0ac3ca4…003d` |
+
+Os scripts reprodutíveis (em Python/PyTorch/`coremltools`, licença MIT, **fora do build do SwiftPM**) ficam em [`tools/conversao-coreml/`](tools/conversao-coreml/README.md) (conversão do HTDemucs FP16 e do Beat This! FP32 + gerador de fixtures sintéticas) e [`tools/treino-bnns/`](tools/treino-bnns/README.md) (treinamento das TCNs causais de 34.850 parâmetros para o `Accelerate BNNS Graph`).
+
+## Motor de áudio e flags (`RemixMotor`)
+
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v6**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
+
+### Catálogo atual (22 flags)
+
+| Grupo | Flags | O que fazem |
+|---|---|---|
+| **Grave, dinâmica e masterização** | `F-GRAVE-DUCK`, `F-GRAVE-SAT-MULTIBANDA`, `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL` | Controle de dono do grave (`grave`), saturação multibanda limpa no sub, compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak), limpeza de sub em FX, breques com cauda (`breque`) e saturação TCN causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`) |
+| **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-ESTICAR-OPCOES`, `F-ESTICAR-CONTINUO` | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, swing na voz, limites seguros de transposição em chops e esticamento contínuo/configurável no Rubber Band |
+| **Análise, tempo e harmonia** | `F-GRADE-LOCAL`, `F-SMART-TEMPO`, `F-GRADE-NEURAL`, `F-BAIXO-ROBUSTO`, `F-TOM-CONFIANCA`, `F-AFINACAO-REFERENCIA`, `F-HARMONIA-VITERBI` | Refinamento local de grade, Smart Tempo (segmentação e estabilização de andamento), grade/downbeat neural *Beat This!* (com precedência sobre `F-GRADE-LOCAL` e `F-SMART-TEMPO`), estimador robusto de baixo, confiança/desempate de tom, compensação de afinação A4 e acordes de meio-compasso por Viterbi (25 estados) |
+| **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO` | Paleta estendida de timbres/instrumentos e motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado |
+
+## Planejador agêntico (v2), MCP local, Skills e RAG on-device
+
+O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
+
+- **`automatico`**: usa Gemini quando há chave no Keychain; caso contrário, cai nas regras locais.
+- **`gemini-v2`**: produtor agêntico pela **Interactions API** do Gemini (`gemini-4-hydrogen` por padrão), com instruções modulares (`ConstrutorDeInstrucoes`), orçamento por sessão (`OrcamentoV2`), delta compacto entre versões do plano (`DeltaDoPlano`), detecção de leituras duplicadas sem avanço (`DetectorDeLeituraSemAvanco`), auditoria de conteúdo carregado (`AuditoriaDeExecucao`) e juiz local determinístico (`JuizDeResposta`).
+- **`claude-code`**: executa a CLI `claude` conectada ao **`ServidorMCPLocal`** (servidor HTTP MCP in-process do próprio app), expondo as mesmas ferramentas do produtor v2 sem enviar o áudio a terceiros.
+- **`gemini`**: planejador clássico com loop de validação/crítica.
+- **`regras`**: gerador determinístico offline para 6 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`).
+
+### Ferramentas do produtor (`FerramentasV2`)
+
+| Ferramenta | Papel |
+|---|---|
+| `obter_schema_plano` | devolve o schema JSON do Formato 2 adaptado às flags ativas |
+| `carregar_skill` | carrega uma das 12 skills musicais (ou referência específica) com rastreio por SHA-256 |
+| `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
+| `lint_musical` | aponta conflitos musicais e estruturais no plano antes do render |
+| `registrar_plano` | valida atomicamente, registra nova versão e retorna delta de lint/plano |
+| `previa_secoes` | renderiza prévias curtas no motor e devolve métricas v2 por seção |
+| `verificar_plano` | roda o `Verificador` completo (portões duros/suaves + dívida normalizada) |
+| `ouvir_previa` *(experimental, desligada por padrão)* | envia trecho curto da prévia ao Gemini; vereditos são só informativos e nunca decidem aprovação |
+
+### Skills e RAG híbrido on-device
+
+- **12 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
+- **RAG on-device** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e reindexação automática apenas quando o SHA-256 do corpus muda (~227 chunks indexados, latência típica de 1–3 ms por consulta).
+
+## Qualidade, Diagnóstico e Teste A/B
+
+- **Métricas v2** (`metricas-v2.json`): Momentary (0,4 s) e Short-term (3 s) LUFS, True Peak sobreamostrado 4×, LRA (EBU Tech 3342), PLR, redução de ganho do limiter, dono do grave (kick + 808 abaixo de 120 Hz), SMR da voz (1,6–4 kHz), queda nas emendas, ataques da voz contra a grade, choque harmônico por compasso e impacto do drop.
+- **Verificador e reparos** (`verificador.json`): portões duros (`V-NAO-FINITO`, `V-COMPRIMENTO`, `V-PICO`, `V-TRUE-PEAK`, `V-VOZ-AUSENTE`) e portões suaves calibrados em `limiares.json`, com laço opcional de até 2 rodadas de reparo determinístico (só aceita rodadas que reduzam estritamente a dívida).
+- **Teste A/B e ABX às cegas** (**Qualidade ▸ Teste A/B…**, `⇧⌘B`): renderiza e iguala loudness automaticamente, embaralha ensaios com `PCG64`, inclui controles e calcula significância binomial para validar flags, separadores e planejadores pelo ouvido.
 
 ## Como usar
 
-1. Na barra lateral, **Novo projeto** e depois arraste a música para a janela ou use **Arquivo ▸ Abrir música…** (⌘O).
-   **Música de teste** gera uma música sintética.
-2. Na Direção, escreva o pedido (ou toque num dos 6 chips de estilo) e escolha o planejador: **Automático** usa o
-   Gemini quando há chave e, sem ela, as regras (com estilo e BPM alvo). Ali também ficam o modelo, o raciocínio,
-   o **Loop de crítica (LLM)** e o **Preview parcial**, que renderiza só algumas seções (ex.: `build,drop`).
-3. **Remix ▸ Gerar remix completo** (⌘R) separa, analisa, planeja e renderiza. Também dá para ir por partes:
-   **Só analisar**, **Só planejar** e **Renderizar** (⇧⌘R). **Cancelar** é ⌘. (ponto).
-4. O plano abre num editor de JSON com validação. **Importar plano JSON…** traz um plano escrito à mão.
-5. **Exportar**: remix WAV, MIDI, plano JSON e stems do remix.
-6. **Qualidade ▸ Teste A/B…** (⇧⌘B) abre as sessões ABX e de preferência às cegas.
+1. Crie um **Novo projeto** na barra lateral e arraste uma música (ou **Arquivo ▸ Abrir música…**, `⌘O`, ou **Música de teste**).
+2. Em **Direção**, escreva o pedido (ou escolha um dos 6 chips de estilo), selecione o planejador (**Automático**, **Gemini v2**, **Claude Code**, **Gemini** ou **Regras**), escolha as **flags do motor**, se deseja **Verificar o render** e se quer **Preview parcial** de seções.
+3. **Remix ▸ Gerar remix completo** (`⌘R`) executa separação, análise, planejamento, verificação e render. Também há etapas avulsas: **Só analisar**, **Só planejar** e **Renderizar** (`⇧⌘R`). **Cancelar** é `⌘.`.
+4. Inspecione e edite o JSON validado em **Plano**, acompanhe métricas v2 / lint / verificador / registro da sessão em **Diagnóstico**, consulte as skills em **Skills** e exporte **remix WAV**, **stems**, **MIDI** e **plano JSON**.
 
-Nos Ajustes:
+### Ajustes
 
-- **Gemini**: a chave vai para o Keychain (item `RemixStudio.Gemini`); dá para importar de um arquivo `.env`.
-  O modelo padrão é o `gemini-4-hydrogen`.
-- **Separação**: situação dos pesos (baixar, verificar, apagar, apontar um arquivo local) e número de threads.
-- **Armazenamento**: as pastas, o tamanho dos caches e o botão de limpar. Ali também fica **Importar os dados do
-  remix-llm em Python…**, que traz os jobs, os stems e as análises da pasta `.stems/` da versão antiga.
+- **Gemini**: chave no Keychain (`RemixStudio.Gemini`, com importação de `.env`), modelo padrão (`gemini-4-hydrogen`) e nível de raciocínio.
+- **Separação**: gestão dos pesos do `htdemucs` (baixar, verificar, apagar, apontar arquivo local) e número de threads.
+- **Armazenamento**: caminhos, tamanho/limpeza de caches e importação de projetos/stems do antigo pipeline Python.
+- **Qualidade**: transporte e retenção (`store`) do Gemini (com exclusão de interações no servidor), detecção/configuração da CLI do **Claude Code**, orçamento por sessão do planejador v2 e controle opt-in do áudio experimental (`ouvir_previa`).
 
 ## Onde ficam os dados
 
 | O quê | Onde |
 |---|---|
-| Projetos (música, versões do plano, renders) | `~/Library/Application Support/RemixStudio/Projetos/` |
-| Sessões A/B | `~/Library/Application Support/RemixStudio/AB/` |
-| Pesos do htdemucs (`ggml-model-htdemucs-4s-f16.bin`, 84 MB, SHA-256 conferido) | `~/Library/Application Support/RemixStudio/Modelos/` |
-| Caches (stems, análises e detalhes da análise) | `~/Library/Caches/RemixStudio/` |
-| Chave do Gemini | Keychain, item `RemixStudio.Gemini` |
+| Projetos (música, versões do plano, renders, `sessao-llm.jsonl`) | `~/Library/Application Support/RemixStudio/Projetos/` |
+| Sessões A/B e ABX | `~/Library/Application Support/RemixStudio/AB/` |
+| Pesos (`htdemucs` ggml + `.mlmodelc.zip` opcionais extraídos) | `~/Library/Application Support/RemixStudio/Modelos/` |
+| Caches (stems `htdemucs-cpp` e `htdemucs-coreml`, análises, detalhes, grade neural) | `~/Library/Caches/RemixStudio/` |
+| Chave da API Gemini | Keychain do macOS (`RemixStudio.Gemini`) |
 
-`REMIX_ESTUDIO_RAIZ` aponta projetos, caches e pesos para outra pasta, e `REMIX_AB_RAIZ` faz o mesmo com as
-sessões A/B. Servem para testes à mão sem mexer nos dados de verdade.
+`REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ` redirecionam respectivamente o armazém principal e o de sessões A/B para pastas isoladas.
 
-## O plano
+## O plano (Formato 2) e estilos
 
-O Gemini recebe um resumo da análise, porque não ouve o áudio:
-
-```json
-{"bpm": 118.0, "tom": "Lá menor", "camelot": "8A", "compassos": 52,
- "secoes": [{"id": "S3", "rotulo": "C", "compasso_inicio": 24, "compassos": 8,
-             "inicio_s": 49.8, "energia": 1.0, "vocal": 1.0}, ...]}
-```
-
-E devolve um plano ([exemplo completo](exemplos/plano_gerado_pelas_regras.json)):
+O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo completo](exemplos/plano_gerado_pelas_regras.json)):
 
 ```json
-{"bpm": 124, "secoes": [
-  {"nome": "build", "compassos": 8, "fonte": "S3", "vocal": "stutter",
-   "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
-   "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]},
-  {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
-   "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.",
-   "baixo": {"padrao": "..x...x...x...x.", "graus": [1, 6, 4, 5]}}
-]}
+{
+  "formato": 2,
+  "bpm": 124,
+  "kit": "house",
+  "secoes": [
+    {
+      "nome": "build", "compassos": 8, "fonte": "S3", "vocal": "stutter",
+      "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+      "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]
+    },
+    {
+      "nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+      "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.",
+      "baixo": {"padrao": "..x...x...x...x.", "graus": [1, 6, 4, 5]},
+      "groove": {"variacao": 0.5, "fills": "frase", "humanizar": 0.35, "transicoes_baixo": true}
+    }
+  ],
+  "saturacao": {"perfil": "fita", "drive": 0.35, "buses": ["bateria", "master"]}
+}
 ```
 
-- **Padrões de 16 passos** (`x` batida, `o` batida fraca, `.` silêncio). Com 32 passos, o padrão vale para 2
-  compassos e alterna. Instrumentos: `kick`, `clap`, `hat` e `perc`.
-- **`kit`**: `house` (sons com corpo, baixo com sidechain) ou `funk` (kick curto, tapa, tambor, 808 que some
-  rápido, master a −8 LUFS, voz seca).
-- **`fonte`** aponta para uma seção da original; a voz (e, se pedido, a bateria original) sai dali.
-- **`harmonia_original`**: o instrumental da original sem percussão, dos mesmos compassos da voz, como cama.
-- **`chops`**: uma melodia nova tocada com sílabas da própria voz, afinadas no grau pedido.
-- **`swing`** (0 a 0,4): atrasa as semicolcheias pares.
-- **`sintes`**: camadas com `instrumento` (`supersaw`, `pluck`, `piano`, `orgao`), `papel` (`acordes`, `arpejo`,
-  `melodia`) e `padrao`. Seguem os acordes detectados na fonte. `"voicing": "5"` toca só tônica, quinta e oitava.
-- **`tom`**: corrige o tom da análise quando os acordes mostram outro.
-- **Baixo**: `sintetizado`, `808` ou `slap`, por **graus da escala** (o código converte para o tom). Com
-  `"seguir_original": true`, toca a nota do baixo da original, compasso a compasso.
-- O plano decide a forma. As contas de tempo ficam no motor.
+- **Base do plano**: padrões de 16 ou 32 passos (`x`, `o`, `.`) para `kick`, `clap`, `hat` e `perc`; `kit` (`house` ou `funk`); `fonte`; `harmonia_original`; `chops`; `swing` (`0` a `0.4`); `sintes` (`supersaw`, `pluck`, `piano`, `orgao`, mais timbres da `F-PALETA-2`); `baixo` (`sintetizado`, `808`, `slap`, por graus ou `seguir_original: true`); e `tom` explícito opcional.
+- **Campos opcionais do Formato 2** (validados na entrada e ativados pela flag correspondente; ignorados com aviso se a flag estiver desligada):
+  - por seção: `grave` (`F-GRAVE-DUCK`), `breque` (`F-BREQUE-COM-CAUDA`), `groove` (`F-GROOVE-SIMBOLICO`);
+  - na raiz: `saturacao` (`F-SAT-NEURAL`).
+- **Exemplos válidos em [`exemplos/`](exemplos/)**: [`plano_radio_brazilian_bass.json`](exemplos/plano_radio_brazilian_bass.json), [`plano_nse_piano_house.json`](exemplos/plano_nse_piano_house.json), [`plano_telefone_big_room.json`](exemplos/plano_telefone_big_room.json), [`plano_telefone.json`](exemplos/plano_telefone.json), [`plano_funk.json`](exemplos/plano_funk.json), [`plano_garage.json`](exemplos/plano_garage.json) e [`plano_gerado_pelas_regras.json`](exemplos/plano_gerado_pelas_regras.json).
 
-### Estilos
+## Estrutura do repositório
 
-O planejador por regras tem 6 estilos: `house`, `brazilian_bass`, `piano_house`, `big_room`, `funk` e
-`garage`. O prompt do Gemini traz três receitas, com melodias sempre originais:
-
-| Estilo | Na linha de | Ingredientes |
-|---|---|---|
-| Brazilian bass / slap house | Alok | 120–126 BPM, baixo `slap` sincopado, pluck em arpejo, pad de supersaw grave, vocal chops, `impacto` |
-| Piano / disco house | Calvin Harris | 120–126 BPM, stabs de piano em 3+3+2, órgão no contratempo, chimbal disco, swing leve |
-| Big room / future rave | David Guetta | 126–130 BPM, piano na intro, `rolo_de_caixa` no build, `impacto`, stabs e lead de supersaw |
-
-Os planos de `exemplos/` validam no schema e nos testes:
-[`plano_radio_brazilian_bass.json`](exemplos/plano_radio_brazilian_bass.json),
-[`plano_nse_piano_house.json`](exemplos/plano_nse_piano_house.json),
-[`plano_telefone_big_room.json`](exemplos/plano_telefone_big_room.json),
-[`plano_telefone.json`](exemplos/plano_telefone.json) (funk a 144 BPM levado para tech house a 130),
-[`plano_funk.json`](exemplos/plano_funk.json) (indie rock a 127 BPM levado para funk a 120, com tamborzão e 808) e
-[`plano_garage.json`](exemplos/plano_garage.json) (country a 122 BPM levado para UK garage a 130).
-
-## Estrutura
-
-| Pasta (em `macos/RemixStudio/`) | Papel |
+| Caminho | Papel |
 |---|---|
-| `Sources/RemixMotor/` | o motor em C++20: separação, análise, render, chops, síntese, efeitos, métricas e MIDI, com uma ABI em C |
-| `Sources/RemixCore/` | Swift: ponte com o motor, planejamento (regras, Gemini, validação, schema, crítica), pipeline, projetos, caches, pesos e A/B |
-| `Sources/RemixStudio/` | o app em SwiftUI |
-| `Vendor/` | Rubber Band, libsoxr e demucs.cpp (com o Eigen), com versões e patches em `Vendor/VENDOR.md` |
-| `Tests/` | os testes e as fixtures; `Tests/RASTREIO-PYTEST.md` diz qual teste Swift cobre cada pytest antigo |
-
-A especificação está em `.kiro/specs/app-nativo-macos/` e os relatórios de cada fase em `.kiro/reports/`.
+| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 22 flags, chops, síntese, efeitos (+ BNNS Graph), métricas v1/v2 e exportação MIDI, via ABI C v6 |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separador CoreML e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, planejadores (Regras, Gemini, Gemini v2, Claude Code), `ServidorMCPLocal`, `FerramentasV2`, 12 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
+| `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
+| `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests`, fixtures versionadas e [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md) |
+| `tools/conversao-coreml/` | pipeline offline (MIT, fora do SwiftPM) para converter HTDemucs FP16 e Beat This! FP32 para CoreML e gerar fixtures sintéticas |
+| `tools/treino-bnns/` | pipeline offline (MIT, fora do SwiftPM) para treinar e exportar as 3 TCNs causais (`calor`, `fita`, `clube`) para BNNS Graph |
+| `docs/superpowers/specs/` | especificações de evoluções arquiteturais (ex.: [design de 09/12/2026](docs/superpowers/specs/2026-12-09-evolucoes-arquiteturais-design.md)) |
+| `.kiro/specs/app-nativo-macos/` e `.kiro/reports/` | especificação detalhada, tarefas e relatórios técnicos por fase |
+| `PRODUCT.md`, `DESIGN.md` e `site/` | diretrizes de produto/design do app e site estático |
 
 ## O Python antigo
 
-O remix-llm começou como um pipeline em Python. Ele saiu na Fase 7, depois que cada pytest ganhou um teste Swift
-ou um motivo escrito (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`). A tag `python-referencia` guarda o Python da
-Fase 1 e as fixtures capturadas dele. Para recriar aquele ambiente
-pelo `uv.lock` da tag, numa pasta separada:
+O projeto nasceu como um pipeline em Python e foi migrado integralmente para Swift + C++20 na Fase 7 (com rastreio completo dos 67 testes pytest em [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md)). A tag `python-referencia` preserva o Python original e suas fixtures; o último commit antes da remoção é `e0c0ac7`:
 
 ```bash
 git worktree add ../remix-llm-python python-referencia
@@ -170,23 +201,16 @@ cd ../remix-llm-python
 uv sync
 ```
 
-A última versão do Python, com os scripts de captura que vieram depois da tag, está no commit `e0c0ac7`.
-
 ## Licenças e uso pessoal
 
-- O app inclui o Rubber Band (GPL-2.0-or-later) e código portado do pedalboard 0.9.26 (GPL-3.0) e do JUCE
-  `ddaa091` (AGPLv3). **O resultado é GPL** e não pode ser distribuído sob outros termos.
-- As outras bibliotecas: libsoxr (LGPL-2.1), demucs.cpp (MIT), Eigen (MPL-2.0) e nlohmann/json (MIT). Versões e
-  licenças em `macos/RemixStudio/Vendor/VENDOR.md`.
-- O app é de **uso pessoal**: não usa App Sandbox nem hardened runtime, porque lê pastas quaisquer e
-  `~/Library`. Distribuir exigiria rever a licença e o sandbox.
+- O app incorpora **Rubber Band** (GPL-2.0-or-later) e código DSP portado do **pedalboard 0.9.26** (GPL-3.0) e do **JUCE `ddaa091`** (AGPLv3). **O binário resultante é GPL** e não pode ser distribuído sob termos incompatíveis.
+- Outras dependências nativas: **libsoxr** (LGPL-2.1), **demucs.cpp** (MIT), **Eigen** (MPL-2.0), **nlohmann/json** (MIT) e **SQLite3** / frameworks do sistema macOS (`Accelerate`, `CoreML`, `SwiftUI`). Detalhes em [`macos/RemixStudio/Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md).
+- Os scripts em `tools/` e os checkpoints convertidos (**HTDemucs** da Meta e **Beat This!** da JKU) são licenciados sob **MIT**.
+- O app é voltado a **uso pessoal** (sem App Sandbox nem hardened runtime).
 
-## Limitações
+## Limitações atuais
 
-- Só 4/4, e as seções começam em frases de 4 compassos.
-- Tom relativo é ambíguo: Lá menor e Dó maior têm as mesmas notas. Na roda de Camelot, 8A e 8B combinam, então o
-  remix não sai do tom.
-- O LLM não ouve: ele combina a análise com o relatório da crítica e com `seguir_original` e
-  `harmonia_original`, que o motor resolve sozinho.
-- Em ritmos em que o "1" é ambíguo (funk, reggaeton), o compasso pode começar um ou dois tempos fora. A voz
-  continua alinhada; só a frase fica deslocada em relação à bateria nova.
+- **Compasso 4/4**: a grade e o fraseado estrutural assumem 4/4 com seções em múltiplos de 4 compassos.
+- **Flags em validação auditiva**: a maior parte das 22 flags (incluindo `F-HARMONIA-VITERBI`, `F-GRADE-NEURAL`, `F-SMART-TEMPO`, `F-GROOVE-SIMBOLICO`, `F-VOZ-ESTUDIO`, `F-MASTER-ESTUDIO` e `F-SAT-NEURAL`) está em estado `experimental` aguardando aprovação nas sessões A/B cegas.
+- **UI de modelos opcionais**: `SeparadorCoreML`, `F-GRADE-NEURAL` e `F-SAT-NEURAL` já estão integrados no núcleo, no motor e na release `modelos-v1`, mas o seletor de modelos opcionais nos Ajustes/Fonte ainda está sendo finalizado (hoje os `.mlmodelc.zip` podem ser instalados diretamente em `~/Library/Application Support/RemixStudio/Modelos/`).
+- **Audição por LLM**: o modo `ouvir_previa` é experimental e opt-in (apenas Gemini); todas as decisões de aprovação continuam baseadas em validação estática, lint e métricas objetivas v2.
