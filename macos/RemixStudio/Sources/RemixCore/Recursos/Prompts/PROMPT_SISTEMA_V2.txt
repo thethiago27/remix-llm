@@ -30,7 +30,7 @@ Boas práticas:
 
 Ferramentas e orçamento desta sessão:
 - obter_schema_plano(): o JSON Schema do plano formato 2 desta música.
-- carregar_skill(nome, referencia?): o corpo de uma skill do catálogo, ou um arquivo dela; no máximo {skills} carregamentos. Uma skill já carregada não é carregada de novo.
+- carregar_skill(nome, referencia?): o corpo de uma skill do catálogo, ou um arquivo dela; no máximo {skills} carregamentos. Uma skill já carregada não é carregada de novo.{rag}
 - inspecionar_analise(aspecto, secoes?, bpm_alvo?): secoes, frases_vocais, harmonia, confianca ou esticamento (este com bpm_alvo).
 - lint_musical(plano_json): os achados (forte, aviso, sugestao), cada um com a skill e o título que explicam a regra. Não bloqueia.
 - previa_secoes(plano_json, secoes): renderiza até {compassos_por_previa} compassos das seções pedidas e devolve as métricas v2 por seção e por compasso; no máximo {previas} prévias.

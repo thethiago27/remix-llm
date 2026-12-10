@@ -682,11 +682,22 @@ public struct Pipeline: Sendable {
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
         for fora in catalogo.foraDoCatalogo { eventos.yield(.log(fora.mensagem)) }
         let limiares = try self.limiares ?? Limiares.doBundle()
+        let rag: ServicoRAGLocal?
+        do {
+            let servico = try ServicoRAGLocal(bancoURL: caches.arquivoBancoRAG)
+            let flagsDoCatalogo = (try? MotorNativo.catalogoDeFlags()) ?? []
+            let stats = try await servico.inicializar(catalogo: catalogo, limiares: limiares, flags: flagsDoCatalogo)
+            eventos.yield(.log("RAG local pronto: \(stats.totalTrechos) trechos (\(stats.carregadoDoCache ? "cache SQLite" : "indexados agora"))."))
+            rag = servico
+        } catch {
+            eventos.yield(.log("Aviso: RAG local indisponível (\(Self.descrever(error))); seguindo sem busca local."))
+            rag = nil
+        }
         let ferramentas = FerramentasV2(
             motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: opcoes.flags, detalhes: detalhes,
                                              limiteDeMemoriaMB: limiteDeMemoriaMB,
                                              pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil)),
-            skills: catalogo, audioExperimental: opcoes.audioExperimental)
+            skills: catalogo, audioExperimental: opcoes.audioExperimental, rag: rag)
         let faixa = FaixaDeProgresso.planejamento
         let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
         let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }

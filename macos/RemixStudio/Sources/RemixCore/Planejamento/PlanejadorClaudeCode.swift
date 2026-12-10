@@ -208,6 +208,7 @@ public struct PlanejadorClaudeCode: Sendable {
     public let orcamento: OrcamentoV2
     /// As ferramentas do v2, sempre sem o áudio experimental.
     public let ferramentas: FerramentasV2
+    public let construtorDeInstrucoes: ConstrutorDeInstrucoes
     public let executavel: URL
     public let executor: any ExecutorDoClaudeCode
     let ambiente: [String: String]
@@ -219,6 +220,7 @@ public struct PlanejadorClaudeCode: Sendable {
 
     /// `conferirAntes` roda antes de cada sessão (no app, `LocalizadorDoClaudeCode.conferir`: há login e é o da assinatura).
     public init(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2,
+                construtorDeInstrucoes: ConstrutorDeInstrucoes = ConstrutorDeInstrucoes(),
                 executavel: URL, executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
                 ambiente: [String: String] = ProcessInfo.processInfo.environment, conferirAntes: Conferencia? = nil,
                 inatividade: Duration = .seconds(300), esperaPeloBloco: Duration = .seconds(10),
@@ -226,7 +228,9 @@ public struct PlanejadorClaudeCode: Sendable {
         self.modelo = modelo
         self.esforco = esforco
         self.orcamento = orcamento.limitado
-        self.ferramentas = FerramentasV2(motor: ferramentas.motor, skills: ferramentas.skills, audioExperimental: false)
+        self.ferramentas = FerramentasV2(motor: ferramentas.motor, skills: ferramentas.skills, audioExperimental: false,
+                                         bloquearLeituraDuplicada: ferramentas.bloquearLeituraDuplicada, rag: ferramentas.rag)
+        self.construtorDeInstrucoes = construtorDeInstrucoes
         self.executavel = executavel
         self.executor = executor
         self.ambiente = ambiente
@@ -246,7 +250,7 @@ public struct PlanejadorClaudeCode: Sendable {
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
         return try await executarSessao(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags),
-                                        orcamento: orcamento)
+                                        pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
     /// A revisão com o relatório do verificador, numa sessão nova com o orçamento que sobrou (`restante`).
@@ -254,7 +258,7 @@ public struct PlanejadorClaudeCode: Sendable {
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
         let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags)
-        return try await executarSessao(contexto, prompt: prompt, orcamento: restante)
+        return try await executarSessao(contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id), orcamento: restante)
     }
 
     /// O que chega ao supervisor: as linhas do processo, o aviso de parada da sessão, a inatividade e o cancelamento.
@@ -274,7 +278,7 @@ public struct PlanejadorClaudeCode: Sendable {
         var cancelado = false
     }
 
-    func executarSessao(_ contexto: ContextoDaSessaoV2, prompt: String, orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
+    func executarSessao(_ contexto: ContextoDaSessaoV2, prompt: String, pedido: String, portoes: [String], orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         try Task.checkCancellation()
         try await conferirAntes?()
         let limites = orcamento.limitado
@@ -289,13 +293,23 @@ public struct PlanejadorClaudeCode: Sendable {
         let (entradas, continuacao) = AsyncStream.makeStream(of: EntradaDoSupervisor.self, bufferingPolicy: .unbounded)
         let atividade = Protegido(ContinuousClock.now)
         let registrar: @Sendable (String) -> Void = { [aoRegistrarLog] in aoRegistrarLog?($0.replacingOccurrences(of: token, with: "[token]")) }
+        var contextoRAG: String?
+        if let rag = ferramentas.rag,
+           let recuperado = try? await rag.contextoParaSessao(pedido: pedido, analise: contexto.analise, flags: contexto.flags, portoes: portoes) {
+            contextoRAG = recuperado.texto
+            registrar("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).")
+        }
         let sessao = SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estado, limites: limites, esperaPeloBloco: esperaPeloBloco,
                                         aoParar: { continuacao.yield(.parada($0)) }, aoAtivar: { atividade.mudar { $0 = .now } },
                                         log: registrar, aoProgredir: aoProgredir)
         let servidor = ServidorMCPLocal(ferramentas: sessao, token: token)
         let porta = try await servidor.iniciar()
         defer { servidor.parar() }
-        let sistema = Prompts.sistemaV2(orcamento: limites, audio: false, catalogo: ferramentas.skills) + "\n\n" + Self.linhaDoPrefixo
+        let planoDeInstrucoes = construtorDeInstrucoes.planejar(
+            orcamento: limites, audio: false, catalogo: ferramentas.skills,
+            comBuscaRAG: ferramentas.rag != nil, contextoRAG: contextoRAG
+        )
+        let sistema = planoDeInstrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
         let pasta = try PastaDaSessaoDoClaudeCode.criar(sistema: sistema, mcp: ArgumentosDoClaudeCode.configuracaoMCP(porta: porta, token: token))
         defer { pasta.apagar() }
         let argv = ArgumentosDoClaudeCode.argv(modelo: modelo, esforco: esforco, maxTurnos: limites.chamadasDeModelo, sistema: pasta.sistema, mcp: pasta.mcp)

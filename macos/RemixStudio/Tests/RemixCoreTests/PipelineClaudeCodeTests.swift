@@ -128,6 +128,10 @@ struct PipelineClaudeCodeTests {
         #expect(simulado.registro.entrada.contains("remix house, 124 BPM, drop forte no refrão"))
         #expect(bancada.registro.vezesConferido == 1)
         #expect(bancada.registro.linhas.contains { $0.hasPrefix("Pedindo arranjo ao Claude Code (claude sonnet [effort=high])") })
+        #expect(bancada.registro.linhas.contains { $0.hasPrefix("RAG local pronto:") })
+        #expect(bancada.registro.linhas.contains { $0.hasPrefix("RAG local:") })
+        #expect(simulado.registro.ferramentas.contains("buscar_conhecimento") && simulado.registro.ferramentas.count == 8)
+        #expect(simulado.registro.sistema.contains("## Conhecimento recuperado automaticamente (RAG local)"))
         #expect(bancada.registro.linhas.contains { $0.hasPrefix("Claude Code: sessão encerrada (verificado)") })
         #expect(bancada.cofre.vezes == 0, "o planejador Claude não toca na chave do Gemini")
     }

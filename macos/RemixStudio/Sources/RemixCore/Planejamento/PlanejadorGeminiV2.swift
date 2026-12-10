@@ -89,7 +89,7 @@ public struct PlanejadorGeminiV2: Sendable {
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
         return try await executarSessaoV2(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags),
-                                          orcamento: orcamento)
+                                          pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
     /// A revisão com o relatório do verificador, numa sessão nova com o orçamento que sobrou (`restante`).
@@ -97,12 +97,12 @@ public struct PlanejadorGeminiV2: Sendable {
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
         let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags)
-        return try await executarSessaoV2(contexto, prompt: prompt, orcamento: restante)
+        return try await executarSessaoV2(contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id), orcamento: restante)
     }
 
     /// Algoritmo 8. O critério de parada, na ordem: cancelamento (sai como `CancellationError`), plano registrado e verificado, sem progresso, fim
     /// sem chamada de ferramenta e orçamento de modelo. O resultado é o melhor plano da sessão.
-    func executarSessaoV2(_ contexto: ContextoDaSessaoV2, prompt: String, orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
+    func executarSessaoV2(_ contexto: ContextoDaSessaoV2, prompt: String, pedido: String, portoes: [String], orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let chave = try cofre.chaveGemini()
         let catalogo = ferramentas.skills
         var historico = HistoricoDaSessao(guardarNoServidor: guardarNoServidor)
@@ -112,6 +112,12 @@ public struct PlanejadorGeminiV2: Sendable {
         let limpar: @Sendable (String) -> String = { SanitizadorDeChave.sanitizar($0, chave: chave) }
         estado.sanitizador = limpar
         if let fluxo = catalogo.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
+        var contextoRAG: String?
+        if let rag = ferramentas.rag,
+           let recuperado = try? await rag.contextoParaSessao(pedido: pedido, analise: contexto.analise, flags: contexto.flags, portoes: portoes) {
+            contextoRAG = recuperado.texto
+            log("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).", chave)
+        }
         var motivo = MotivoDaParadaV2.orcamentoDeModelo
         var esperandoVeredito: String?
         var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
@@ -119,7 +125,10 @@ public struct PlanejadorGeminiV2: Sendable {
         laco: while consumo.podeChamarModelo {
             try Task.checkCancellation()
             let audio = ferramentas.audioLigado(estado)
-            let planoDeInstrucoes = construtorDeInstrucoes.planejar(orcamento: consumo.limites, audio: audio, catalogo: catalogo)
+            let planoDeInstrucoes = construtorDeInstrucoes.planejar(
+                orcamento: consumo.limites, audio: audio, catalogo: catalogo,
+                comBuscaRAG: ferramentas.rag != nil, contextoRAG: contextoRAG
+            )
             let requisicao = RequisicaoAoModelo(
                 modelo: modelo.id, instrucaoDeSistema: planoDeInstrucoes.textoFinal,
                 ferramentas: ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado), nivel: nivel,

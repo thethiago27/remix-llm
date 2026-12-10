@@ -40,15 +40,18 @@ public enum Prompts {
     /// A instrução de sistema do v2 (Componente 11, Requisitos 38.2 e 40.6): a descrição do formato do plano sem as receitas de estilo, as regras
     /// das ferramentas com os números do orçamento, o corpo do `fluxo-do-produtor` e o resumo do catálogo. Os mesmos bytes para o mesmo bundle, o
     /// mesmo orçamento e o mesmo modo de áudio. Sem o `fluxo-do-produtor` no catálogo (skill inválida), a instrução segue sem ele.
-    public static func sistemaV2(orcamento: OrcamentoV2, audio: Bool, catalogo: CatalogoDeSkills) -> String {
+    public static func sistemaV2(orcamento: OrcamentoV2, audio: Bool, catalogo: CatalogoDeSkills, comBuscaRAG: Bool = false) -> String {
         let o = orcamento.limitado
         let linhaDoAudio = audio
             ? "\n- ouvir_previa(id_previa, compasso_inicial, compassos), experimental: um trecho mono de até \(TextoDoLint.numero(o.segundosPorTrecho)) s de uma "
                 + "prévia feita com com_audio: true; no máximo \(o.trechosDeAudio) trechos. O que você disser do trecho vai para o registro e não decide nada."
             : ""
+        let linhaDoRAG = comBuscaRAG
+            ? "\n- buscar_conhecimento(consulta, tipo?, limite?): busca híbrida local (vetorial + BM25, offline) nas skills, evidências, exemplos, limiares e flags do motor; devolve trechos citados sem gastar o orçamento de carregar_skill."
+            : ""
         let regras = preencher(modeloDoSistemaV2, [
             "skills": "\(o.skills)", "compassos_por_previa": "\(o.compassosPorPrevia)", "previas": "\(o.previas)", "verificacoes": "\(o.verificacoes)",
-            "chamadas_de_modelo": "\(o.chamadasDeModelo)", "execucoes_de_ferramenta": "\(o.execucoesDeFerramenta)", "audio": linhaDoAudio,
+            "chamadas_de_modelo": "\(o.chamadasDeModelo)", "execucoes_de_ferramenta": "\(o.execucoesDeFerramenta)", "audio": linhaDoAudio, "rag": linhaDoRAG,
         ])
         let fluxo = ((try? catalogo.corpo(CatalogoDeSkills.nomeDoFluxo)) ?? "").trimmingCharacters(in: .newlines)
         return [regras, fluxo, catalogo.resumoParaInstrucao()].filter { !$0.isEmpty }.joined(separator: "\n\n")

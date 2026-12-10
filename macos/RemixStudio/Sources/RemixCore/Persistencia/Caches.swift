@@ -108,6 +108,11 @@ public struct GerenciadorDeCaches: Sendable {
         raiz.appending(path: "detalhes", directoryHint: .isDirectory)
     }
 
+    /// Banco SQLite3 + FTS5 do RAG local (`~/Library/Caches/RemixStudio/rag/conhecimento.sqlite`).
+    public var arquivoBancoRAG: URL {
+        raiz.appending(path: "rag/conhecimento.sqlite", directoryHint: .notDirectory)
+    }
+
     public func pastaStemsNativos(chave: String) -> URL {
         pastaDeStems.appending(path: "htdemucs-cpp/\(chave)", directoryHint: .isDirectory)
     }

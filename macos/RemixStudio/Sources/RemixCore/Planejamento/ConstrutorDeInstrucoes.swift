@@ -106,18 +106,21 @@ public struct ConstrutorDeInstrucoes: Sendable {
         self.diretrizes = diretrizes
     }
 
-    /// Monta o plano de instruções. Com `diretrizes == .embutido`, `skillPreCarregada == nil` e `deltaDeContexto == nil`,
-    /// `textoFinal` é **byte a byte idêntico** a `Prompts.sistemaV2(orcamento:audio:catalogo:)`.
-    public func planejar(orcamento: OrcamentoV2, audio: Bool, catalogo: CatalogoDeSkills,
-                         skillPreCarregada: String? = nil, deltaDeContexto: String? = nil) -> PlanoDeInstrucoes {
+    /// Monta o plano de instruções. Com `diretrizes == .embutido`, `skillPreCarregada == nil`, `contextoRAG == nil` e `deltaDeContexto == nil`,
+    /// `textoFinal` é **byte a byte idêntico** a `Prompts.sistemaV2(orcamento:audio:catalogo:comBuscaRAG:)`.
+    public func planejar(orcamento: OrcamentoV2, audio: Bool, catalogo: CatalogoDeSkills, comBuscaRAG: Bool = false,
+                         skillPreCarregada: String? = nil, contextoRAG: String? = nil, deltaDeContexto: String? = nil) -> PlanoDeInstrucoes {
         let o = orcamento.limitado
         let linhaDoAudio = audio
             ? "\n- ouvir_previa(id_previa, compasso_inicial, compassos), experimental: um trecho mono de até \(TextoDoLint.numero(o.segundosPorTrecho)) s de uma "
                 + "prévia feita com com_audio: true; no máximo \(o.trechosDeAudio) trechos. O que você disser do trecho vai para o registro e não decide nada."
             : ""
+        let linhaDoRAG = comBuscaRAG
+            ? "\n- buscar_conhecimento(consulta, tipo?, limite?): busca híbrida local (vetorial + BM25, offline) nas skills, evidências, exemplos, limiares e flags do motor; devolve trechos citados sem gastar o orçamento de carregar_skill."
+            : ""
         let regras = Prompts.preencher(Prompts.modeloDoSistemaV2, [
             "skills": "\(o.skills)", "compassos_por_previa": "\(o.compassosPorPrevia)", "previas": "\(o.previas)", "verificacoes": "\(o.verificacoes)",
-            "chamadas_de_modelo": "\(o.chamadasDeModelo)", "execucoes_de_ferramenta": "\(o.execucoesDeFerramenta)", "audio": linhaDoAudio,
+            "chamadas_de_modelo": "\(o.chamadasDeModelo)", "execucoes_de_ferramenta": "\(o.execucoesDeFerramenta)", "audio": linhaDoAudio, "rag": linhaDoRAG,
         ])
         let fluxo = ((try? catalogo.corpo(CatalogoDeSkills.nomeDoFluxo)) ?? "").trimmingCharacters(in: .newlines)
         let resumo = catalogo.resumoParaInstrucao()
@@ -139,6 +142,9 @@ public struct ConstrutorDeInstrucoes: Sendable {
             if !limpo.isEmpty {
                 secoes.append(.init(id: "skill_pre_carregada:\(skillId)", conteudo: "## Skill pré-carregada (\(skillId))\n\n\(limpo)"))
             }
+        }
+        if let rag = contextoRAG, !rag.isEmpty {
+            secoes.append(.init(id: "contexto_rag", conteudo: rag))
         }
         if diretrizes.emitirDiretrizesDeConversa, let conv = diretrizes.conversa, !conv.isEmpty {
             secoes.append(.init(id: "diretrizes_conversa", conteudo: "## Diretrizes de resposta\n\(conv)"))

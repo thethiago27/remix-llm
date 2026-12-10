@@ -124,4 +124,88 @@ struct RAGLocalTests {
         print("RAG ON-DEVICE latência média: \(String(format: "%.2f", msPorBusca)) ms/consulta")
         #expect(msPorBusca < 100.0, "busca RAG local levou \(msPorBusca) ms (> 100 ms)")
     }
+
+    @Test("ferramenta buscar_conhecimento em FerramentasV2: declara só com RAG ativo, filtra tipo/limite, não gasta orçamento de skills e registra auditoria")
+    func ferramentaBuscarConhecimento() async throws {
+        let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        let analise = try PlanosDeLint.analise()
+        let contexto = try BancadaDeFerramentas.contexto(flags: ["F-SAT-NEURAL", "F-MASTER-ESTUDIO"])
+
+        // Sem RAG: buscar_conhecimento não aparece e chamada é recusada
+        let semRAG = FerramentasV2(skills: catalogo)
+        #expect(!semRAG.declaracoes(flags: [], analise: analise).map(\.nome).contains("buscar_conhecimento"))
+        var sessaoSem = SessaoDeFerramentas(ferramentas: semRAG, contexto: contexto)
+        let recusadaSem = try await sessaoSem.chamar("buscar_conhecimento", ["consulta": "drop"])
+        #expect(!recusadaSem.aceita)
+
+        // Com RAG: aparece nas declarações, executa busca híbrida e respeita filtros/limites
+        let rag = try ServicoRAGLocal(bancoURL: nil, codificador: CodificadorHibridoLocal(usarNaturalLanguage: false))
+        _ = try await rag.inicializarDoBundle(flags: try MotorNativo.catalogoDeFlags())
+        let comRAG = FerramentasV2(skills: catalogo, bloquearLeituraDuplicada: true, rag: rag)
+        #expect(comRAG.declaracoes(flags: [], analise: analise).map(\.nome).contains("buscar_conhecimento"))
+
+        var sessao = SessaoDeFerramentas(ferramentas: comRAG, contexto: contexto)
+        let ok = try await sessao.chamar("buscar_conhecimento", ["consulta": "F-MASTER-ESTUDIO true peak", "tipo": "flag", "limite": 2])
+        #expect(ok.aceita, "\(ok.texto)")
+        let json = try BancadaDeFerramentas.json(ok.texto)
+        let lista = try #require(json["resultados"]?.lista)
+        #expect(!lista.isEmpty && lista.count <= 2)
+        #expect(lista.allSatisfy { $0["tipo"] == "flag" })
+        #expect(lista.contains { $0["citacao"]?.texto?.contains("F-MASTER-ESTUDIO") == true })
+
+        // Não consome orçamento de skills, conta na auditoria e bloqueia leitura duplicada idêntica
+        #expect(sessao.consumo.skills == 0 && sessao.consumo.execucoesDeFerramenta == 1)
+        #expect(sessao.estado.conteudoCarregado.entradas.contains { $0.tipo == .conhecimento && $0.detalhe == "flag" })
+        let duplicada = try await sessao.chamar("buscar_conhecimento", ["consulta": "F-MASTER-ESTUDIO true peak", "tipo": "flag", "limite": 2])
+        #expect(!duplicada.aceita && duplicada.texto.contains("leitura idêntica"))
+
+        // Argumentos inválidos devolvem recusa limpa
+        let invalido1 = try await sessao.chamar("buscar_conhecimento", ["consulta": "   "])
+        let invalido2 = try await sessao.chamar("buscar_conhecimento", ["consulta": "drop", "tipo": "inexistente"])
+        let invalido3 = try await sessao.chamar("buscar_conhecimento", ["consulta": "drop", "limite": 20])
+        #expect(!invalido1.aceita && !invalido2.aceita && !invalido3.aceita)
+    }
+
+    @Test("injeção automática de contexto RAG e chamada MCP de buscar_conhecimento no PlanejadorClaudeCode e no PlanejadorGeminiV2")
+    func injecaoDeContextoNoClaudeEGemini() async throws {
+        let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        let limiares = try Limiares.doBundle()
+        let analise = try PlanosDeLint.analise()
+        let rag = try ServicoRAGLocal(bancoURL: nil, codificador: CodificadorHibridoLocal(usarNaturalLanguage: false))
+        _ = try await rag.inicializar(catalogo: catalogo, limiares: limiares, flags: try MotorNativo.catalogoDeFlags())
+
+        // 1) Claude Code simulado recebe contexto RAG injetado no sistema + 8 ferramentas MCP e chama buscar_conhecimento
+        let ferramentas = FerramentasV2(motor: MotorSimulado(), skills: catalogo, audioExperimental: false, rag: rag)
+        let sim = ClaudeCodeSimulado(passos: [
+            .chamadas([("buscar_conhecimento", ["consulta": "saturação clube BNNS", "limite": 2]), BancadaDoClaude.registrar]),
+            .chamadas([BancadaDoClaude.verificar]),
+        ])
+        let claude = PlanejadorClaudeCode(modelo: .sonnet, esforco: .high, ferramentas: ferramentas,
+                                          executavel: URL(fileURLWithPath: "/simulado/claude"), executor: sim,
+                                          ambiente: ["PATH": "/usr/bin:/bin"])
+        let rClaude = try await claude.planejarV2(analise, detalhes: nil, pedido: "rave experimental com saturação clube e chops",
+                                                  stems: BancadaDoClaude.stems, flags: ["F-SAT-NEURAL", "F-MASTER-ESTUDIO"], limiares: limiares)
+        #expect(rClaude.motivoDaParada == MotivoDaParadaV2.verificado)
+        #expect(sim.registro.ferramentas.count == 8 && sim.registro.ferramentas.contains("buscar_conhecimento"))
+        #expect(sim.registro.sistema.contains("## Conhecimento recuperado automaticamente (RAG local)"))
+        #expect(sim.registro.sistema.contains("buscar_conhecimento(consulta, tipo?, limite?)"))
+        let linhasClaude = rClaude.jsonl.split(separator: "\n").compactMap { try? LeitorJSON.ler(String($0)) }
+        let chamouRAG = linhasClaude.contains { linha in
+            linha["tipo"] == .texto("ferramenta") && linha["nome"] == .texto("buscar_conhecimento") && linha["aceita"] == .booleano(true)
+        }
+        #expect(chamouRAG)
+
+        // 2) Gemini v2 também recebe contexto RAG injetado e a ferramenta buscar_conhecimento
+        let roteiro = TransporteRoteirizado(turnos: [
+            Turnos.chamadas([("buscar_conhecimento", ["consulta": "breque com cauda", "limite": 2]), ("registrar_plano", ["plano_json": BancadaDoV2.base])], numero: 1),
+            Turnos.chamadas([("verificar_plano", [:])], numero: 2),
+        ])
+        let gemini = try PlanejadorGeminiV2(transporte: roteiro, cofre: CofreDeChavesEmMemoria(chaveInicial: "chave-teste"), ferramentas: ferramentas)
+        let rGemini = try await gemini.planejarV2(analise, detalhes: nil, pedido: "house com breque com cauda",
+                                                  stems: BancadaDoClaude.stems, flags: ["F-BREQUE-COM-CAUDA"], limiares: limiares)
+        #expect(rGemini.motivoDaParada == MotivoDaParadaV2.verificado)
+        let req1 = try #require(roteiro.requisicoes.first)
+        #expect(req1.instrucaoDeSistema.contains("## Conhecimento recuperado automaticamente (RAG local)"))
+        #expect(req1.ferramentas.map(\.nome).contains("buscar_conhecimento"))
+    }
 }

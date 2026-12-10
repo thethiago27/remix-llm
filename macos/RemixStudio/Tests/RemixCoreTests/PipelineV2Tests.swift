@@ -151,11 +151,16 @@ struct PipelineV2Tests {
         #expect(linhas.last?["tipo"] == "resumo" && ResumoDaSessaoV2.ler(jsonl: jsonl) == [ResumoDaSessaoV2(sessao, papel: .planejamento)])
         let lint = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("lint.json"), encoding: .utf8))
         #expect(lint == lintComoJSON(r.lint))
-        // a instrução de sistema do v2 e o pedido com o resumo da análise
+        // a instrução de sistema do v2 (com RAG local injetado) e a ferramenta buscar_conhecimento
         let primeira = try #require(bancada.transporte.requisicoes.first)
-        #expect(primeira.instrucaoDeSistema == Prompts.sistemaV2(orcamento: .padrao, audio: false, catalogo: try CatalogoDeSkills.carregarDoBundle()))
-        #expect(!primeira.ferramentas.map(\.nome).contains("ouvir_previa") && primeira.ferramentas.map(\.nome).contains("previa_secoes"))
+        let baseSistema = Prompts.sistemaV2(orcamento: .padrao, audio: false, catalogo: try CatalogoDeSkills.carregarDoBundle(), comBuscaRAG: true)
+        #expect(primeira.instrucaoDeSistema.hasPrefix(baseSistema))
+        #expect(primeira.instrucaoDeSistema.contains("## Conhecimento recuperado automaticamente (RAG local)"))
+        #expect(!primeira.ferramentas.map(\.nome).contains("ouvir_previa"))
+        #expect(primeira.ferramentas.map(\.nome).contains("previa_secoes") && primeira.ferramentas.map(\.nome).contains("buscar_conhecimento"))
         #expect(log.linhas.contains("Calculando os detalhes da análise para o planejador v2..."))
+        #expect(log.linhas.contains { $0.hasPrefix("RAG local pronto:") })
+        #expect(log.linhas.contains { $0.hasPrefix("RAG local:") })
         #expect(log.linhas.contains { $0.hasPrefix("Gemini v2: sessão encerrada (verificado)") })
         #expect(bancada.roteiro.criadosV2 == 1 && bancada.roteiro.chamadosClassico == 0)
         // os detalhes ficam em cache: um segundo job os reaproveita

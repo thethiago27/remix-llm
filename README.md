@@ -100,6 +100,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 |---|---|
 | `obter_schema_plano` | devolve o schema JSON do Formato 2 adaptado às flags ativas |
 | `carregar_skill` | carrega uma das 12 skills musicais (ou referência específica) com rastreio por SHA-256 |
+| `buscar_conhecimento` | busca híbrida local (vetorial `vDSP` + FTS5 BM25, offline) em skills, evidências, exemplos, limiares e flags sem gastar orçamento de `carregar_skill` |
 | `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
 | `lint_musical` | aponta conflitos musicais e estruturais no plano antes do render |
 | `registrar_plano` | valida atomicamente, registra nova versão e retorna delta de lint/plano |
@@ -110,7 +111,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 ### Skills e RAG híbrido on-device
 
 - **12 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
-- **RAG on-device** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e reindexação automática apenas quando o SHA-256 do corpus muda (~227 chunks indexados, latência típica de 1–3 ms por consulta).
+- **RAG on-device ativo no pipeline** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e banco persistente em `~/Library/Caches/RemixStudio/rag/conhecimento.sqlite` (reindexado apenas quando o SHA-256 do corpus muda). No início de cada sessão (`claude-code` e `gemini-v2`), o `Pipeline` injeta automaticamente os trechos mais relevantes para o pedido, análise, flags e portões do verificador no prompt do agente, além de expor a ferramenta `buscar_conhecimento` sob demanda (incluindo via `ServidorMCPLocal`).
 
 ## Qualidade, Diagnóstico e Teste A/B
 
@@ -139,7 +140,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 | Projetos (música, versões do plano, renders, `sessao-llm.jsonl`) | `~/Library/Application Support/RemixStudio/Projetos/` |
 | Sessões A/B e ABX | `~/Library/Application Support/RemixStudio/AB/` |
 | Pesos (`htdemucs` ggml + `.mlmodelc.zip` opcionais extraídos) | `~/Library/Application Support/RemixStudio/Modelos/` |
-| Caches (stems `htdemucs-cpp` e `htdemucs-coreml`, análises, detalhes, grade neural) | `~/Library/Caches/RemixStudio/` |
+| Caches (stems `htdemucs-cpp` e `htdemucs-coreml`, análises, detalhes, grade neural e banco RAG `rag/conhecimento.sqlite`) | `~/Library/Caches/RemixStudio/` |
 | Chave da API Gemini | Keychain do macOS (`RemixStudio.Gemini`) |
 
 `REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ` redirecionam respectivamente o armazém principal e o de sessões A/B para pastas isoladas.

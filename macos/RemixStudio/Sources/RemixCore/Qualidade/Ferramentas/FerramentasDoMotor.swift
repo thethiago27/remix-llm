@@ -302,7 +302,9 @@ extension FerramentasV2 {
     func audioLigado(_ estado: EstadoDaSessaoV2) -> Bool { audioExperimental && motor != nil && !estado.audioDesligado }
 
     func nomesDisponiveis(_ estado: EstadoDaSessaoV2) -> [String] {
-        Self.nomesLocais + (motor == nil ? [] : Self.nomesDoMotor) + (audioLigado(estado) ? [Self.ouvirPrevia] : [])
+        var locais = Self.nomesLocais
+        if rag != nil { locais.insert(Self.buscarConhecimento, at: 2) }
+        return locais + (motor == nil ? [] : Self.nomesDoMotor) + (audioLigado(estado) ? [Self.ouvirPrevia] : [])
     }
 
     static func mensagemDeFerramentaDesconhecida(_ nome: String, disponiveis: [String]) -> String {

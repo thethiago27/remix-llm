@@ -5,6 +5,7 @@ import Foundation
 
 extension FerramentasV2 {
     static let aspectos = ["secoes", "frases_vocais", "harmonia", "confianca", "esticamento"]
+    static let tiposRAG = TipoDeDocumentoRAG.allCases.map(\.rawValue)
 
     static func parametros(_ propriedades: [(String, JSONValor)], requeridos: [String]) -> JSONValor {
         .objeto(ObjetoJSON([("type", "object"), ("properties", .objeto(ObjetoJSON(propriedades))), ("required", .textos(requeridos))]))
@@ -18,7 +19,7 @@ extension FerramentasV2 {
         if !referencias.isEmpty { referencia = referencia.comChave("enum", .textos(referencias)) }
         let campos = CampoDoFormato2.catalogo.filter { flags.contains($0.flag) }.map { "\($0.nome) (\($0.flag))" }
         let formato2 = campos.isEmpty ? "Nenhuma flag deste job honra campos do formato 2." : "Campos do formato 2 que as flags deste job honram: \(campos.joined(separator: ", "))."
-        return [
+        var lista: [DeclaracaoDeFerramenta] = [
             DeclaracaoDeFerramenta(
                 nome: "obter_schema_plano",
                 descricao: "Devolve o JSON Schema do plano formato 2 desta música: limites de BPM, as seções da original, os stems e os campos do formato 2 ligados. \(formato2)",
@@ -30,6 +31,18 @@ extension FerramentasV2 {
                     ("nome", ["type": "string", "enum": .textos(skills.skills.map(\.id)), "description": "O nome da skill no catálogo."]),
                     ("referencia", referencia),
                 ], requeridos: ["nome"])),
+        ]
+        if rag != nil {
+            lista.append(DeclaracaoDeFerramenta(
+                nome: Self.buscarConhecimento,
+                descricao: "Busca híbrida local (vetorial + BM25, 100% offline) nos trechos das skills, evidências, exemplos, limiares e flags do motor. Devolve citações pontuais sem gastar o orçamento de carregar_skill.",
+                parametros: Self.parametros([
+                    ("consulta", ["type": "string", "description": "Pergunta ou termos técnicos em pt-BR (ex.: \"breque com cauda\", \"saturação clube\", \"choque harmônico\")."]),
+                    ("tipo", ["type": "string", "enum": .textos(Self.tiposRAG), "description": "Opcional: restringe a um tipo de documento do catálogo."]),
+                    ("limite", ["type": "integer", "minimum": 1, "maximum": 8, "description": "Opcional: número máximo de trechos (1 a 8; padrão 4)."]),
+                ], requeridos: ["consulta"])))
+        }
+        lista += [
             DeclaracaoDeFerramenta(
                 nome: "inspecionar_analise",
                 descricao: "Lê um aspecto da análise da original e dos detalhes dela: secoes (forma e frases de 4 compassos), frases_vocais (frases e pausas da voz), harmonia (acorde e baixo por compasso), confianca (tom, trava da grade, grave e afinação) ou esticamento (razão de BPM por seção para um bpm_alvo).",
@@ -48,6 +61,7 @@ extension FerramentasV2 {
                 descricao: "Valida e registra o plano. Só esta ferramenta muda o plano registrado; os erros de validação bloqueiam, os avisos e o resumo do lint voltam junto. \(formato2)",
                 parametros: Self.parametros([("plano_json", Self.planoJSON)], requeridos: ["plano_json"])),
         ]
+        return lista
     }
 
     // MARK: obter_schema_plano
@@ -91,6 +105,68 @@ extension FerramentasV2 {
         if let referencia { saida["referencia"] = .texto(referencia) }
         saida["conteudo"] = .texto(conteudo)
         return ResultadoDeFerramenta(texto: EscritorJSON.escrever(.objeto(saida), indentacao: nil), aceita: true)
+    }
+
+    // MARK: buscar_conhecimento (RAG local híbrido)
+
+    func buscarConhecimento(_ argumentos: JSONValor, estado: EstadoDaSessaoV2) async -> ResultadoDeFerramenta {
+        guard let rag else {
+            return .recusa(Self.mensagemDeFerramentaDesconhecida(Self.buscarConhecimento, disponiveis: nomesDisponiveis(estado)))
+        }
+        let args: Argumentos
+        let formato = "buscar_conhecimento(consulta: texto não vazio, tipo?: \(Self.tiposRAG.joined(separator: " | ")), limite?: inteiro 1..8)"
+        switch Argumentos.ler(argumentos, ferramenta: Self.buscarConhecimento, chaves: ["consulta", "tipo", "limite"], formato: formato) {
+        case .failure(let m): return .recusa(m.texto)
+        case .success(let a): args = a
+        }
+        guard case .texto(let bruta)? = args.objeto["consulta"] else {
+            return .recusa(args.recusa("falta 'consulta', um texto com a pergunta ou termos técnicos.").texto)
+        }
+        let consulta = bruta.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !consulta.isEmpty, consulta.count <= 400 else {
+            return .recusa(args.recusa("'consulta' deve ter entre 1 e 400 caracteres.").texto)
+        }
+        var filtro = FiltroRAG.nenhum
+        switch args.objeto["tipo"] {
+        case nil, .nulo?: break
+        case .texto(let t)?:
+            guard let doc = TipoDeDocumentoRAG(rawValue: t) else {
+                return .recusa(args.recusa("'tipo' é um de \(Self.tiposRAG.joined(separator: ", ")).").texto)
+            }
+            filtro = FiltroRAG(tipos: [doc])
+        default:
+            return .recusa(args.recusa("'tipo' é um de \(Self.tiposRAG.joined(separator: ", ")).").texto)
+        }
+        let limite: Int
+        switch args.objeto["limite"] {
+        case nil, .nulo?: limite = 4
+        case .inteiro(let n)? where n >= 1 && n <= 8: limite = Int(n)
+        default: return .recusa(args.recusa("'limite' é um inteiro de 1 a 8.").texto)
+        }
+        do {
+            let encontrados = try await rag.buscar(consulta, limite: limite, filtro: filtro)
+            let itens: [JSONValor] = encontrados.map { r in
+                let trecho = r.trecho
+                let corpo = trecho.conteudo.trimmingCharacters(in: .whitespacesAndNewlines)
+                let recortado = corpo.count <= 700 ? corpo : String(corpo.prefix(699)) + "…"
+                return .objeto(ObjetoJSON([
+                    ("citacao", .texto(trecho.citacao)),
+                    ("tipo", .texto(trecho.tipo.rawValue)),
+                    ("fonte", .texto(trecho.fonte)),
+                    ("titulo", .texto(trecho.titulo)),
+                    ("pontuacao", .real(r.pontuacao.pontuacaoFinal)),
+                    ("conteudo", .texto(recortado)),
+                ]))
+            }
+            let saida: JSONValor = .objeto(ObjetoJSON([
+                ("consulta", .texto(consulta)),
+                ("total", .inteiro(Int64(itens.count))),
+                ("resultados", .lista(itens)),
+            ]))
+            return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
+        } catch {
+            return .recusa("Falha na busca local de conhecimento: \(error.localizedDescription)")
+        }
     }
 
     // MARK: inspecionar_analise

@@ -166,6 +166,46 @@ public actor ServicoRAGLocal {
         return ranqueados
     }
 
+    /// Quantidade de trechos indexados atualmente em memória.
+    public func totalIndexado() -> Int {
+        banco.totalTrechos
+    }
+
+    /// Contexto enxuto recuperado automaticamente para uma sessão de planejamento ou revisão (`Claude Code` e `Gemini v2`).
+    public struct ContextoDeSessaoRAG: Sendable, Equatable {
+        public let texto: String
+        public let totalResultados: Int
+        public let citacoes: [String]
+        public let totalIndexado: Int
+    }
+
+    /// Constrói a consulta a partir do pedido, da análise, das flags ativas e (na revisão) dos portões do verificador,
+    /// devolvendo um bloco pronto para injetar na instrução de sistema do planejador.
+    public func contextoParaSessao(pedido: String, analise: Analise, flags: Set<FlagDoMotor.ID>, portoes: [String] = [],
+                                   limite: Int = 4, maxCaracteres: Int = 2200) throws -> ContextoDeSessaoRAG? {
+        guard banco.totalTrechos > 0 else { return nil }
+        var partes: [String] = []
+        let pedidoLimpo = pedido.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !pedidoLimpo.isEmpty { partes.append(pedidoLimpo) }
+        partes.append("\(analise.tonalidade.nome) \(Int(analise.bpm.rounded())) bpm")
+        if !portoes.isEmpty { partes.append(portoes.joined(separator: " ")) }
+        if !flags.isEmpty { partes.append(flags.sorted().joined(separator: " ")) }
+        let consulta = partes.joined(separator: " ")
+        let resultados = try buscar(consulta, limite: limite)
+        let formatado = Self.formatarContexto(resultados, maxCaracteres: maxCaracteres)
+        guard !formatado.isEmpty else { return nil }
+        let cabecalho = """
+        ## Conhecimento recuperado automaticamente (RAG local)
+        Trechos mais relevantes das skills, limiares e flags para este pedido (use `buscar_conhecimento` se precisar aprofundar algum tópico específico):
+        """
+        return ContextoDeSessaoRAG(
+            texto: cabecalho + "\n\n" + formatado,
+            totalResultados: resultados.count,
+            citacoes: resultados.map(\.trecho.citacao),
+            totalIndexado: banco.totalTrechos
+        )
+    }
+
     /// Formata os resultados recuperados com citações exatas (`[fonte#ancora]`) respeitando um teto de caracteres para contexto.
     public static func formatarContexto(_ resultados: [ResultadoRAG], maxCaracteres: Int = 3000) -> String {
         guard !resultados.isEmpty, maxCaracteres > 0 else { return "" }

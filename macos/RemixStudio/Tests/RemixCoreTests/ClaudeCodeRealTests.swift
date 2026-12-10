@@ -27,14 +27,17 @@ struct ClaudeCodeRealTests {
                                   bateria: try await motor.converter(separados.drums, taxa: 44100, canais: 2))
         let analise = try AnalisesDeReferencia.carregar("sintetica")
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        let limiares = try Limiares.doBundle()
+        let rag = try ServicoRAGLocal(bancoURL: nil)
+        _ = try await rag.inicializar(catalogo: catalogo, limiares: limiares, flags: try MotorNativo.catalogoDeFlags())
         let ferramentas = FerramentasV2(motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stems, flags: [], detalhes: nil,
                                                                          limiteDeMemoriaMB: nil),
-                                        skills: catalogo, audioExperimental: false)
+                                        skills: catalogo, audioExperimental: false, rag: rag)
         let planejador = PlanejadorClaudeCode(modelo: modelo, ferramentas: ferramentas, executavel: executavel,
                                               aoRegistrarLog: { print("[claude real] \($0)") })
         let stemsDisponiveis: Set<String> = ["vocals", "drums", "bass", "other"]
         let r = try await planejador.planejarV2(analise, detalhes: nil, pedido: montarPedido("remix house, 124 BPM, drop forte no refrão", extra: ""),
-                                                stems: stemsDisponiveis, flags: [], limiares: try Limiares.doBundle())
+                                                stems: stemsDisponiveis, flags: [], limiares: limiares)
 
         let valido = validarPlano(r.plano, analise: analise, stems: stemsDisponiveis)
         #expect(valido.ok, "\(valido.erros)")
@@ -49,7 +52,9 @@ struct ClaudeCodeRealTests {
         let inicio = try #require(linhas.first { $0["tipo"] == "inicio" })
         #expect(inicio["origem_da_chave"] == "none", "a sessão tem de rodar na assinatura, não numa chave")
         let nomes = try #require(inicio["ferramentas"]?.lista).compactMap(\.texto)
-        #expect(nomes.count == 7 && nomes.allSatisfy { $0.hasPrefix("mcp__remix__") } && !nomes.contains("mcp__remix__ouvir_previa"), "\(nomes)")
+        #expect(nomes.count == 8 && nomes.allSatisfy { $0.hasPrefix("mcp__remix__") }
+                && nomes.contains("mcp__remix__buscar_conhecimento")
+                && !nomes.contains("mcp__remix__ouvir_previa"), "\(nomes)")
         let fim = try #require(linhas.last { $0["tipo"] == "fim" })
 
         // nem o e-mail do login nem o token do servidor local no registro

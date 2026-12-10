@@ -159,6 +159,7 @@ public struct VereditoDeAudio: Sendable, Equatable {
 
 public struct FerramentasV2: Sendable {
     public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
+    public static let buscarConhecimento = "buscar_conhecimento"
 
     public let skills: CatalogoDeSkills
     /// O motor das prévias e da verificação; sem ele, só as ferramentas locais.
@@ -167,13 +168,16 @@ public struct FerramentasV2: Sendable {
     public let audioExperimental: Bool
     /// Bloqueia chamadas de leitura repetidas com argumentos idênticos sem mutação intermediária (`ReadBackDetector`).
     public let bloquearLeituraDuplicada: Bool
+    /// Serviço RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP); presente, expõe `buscar_conhecimento`.
+    public let rag: ServicoRAGLocal?
 
     public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false,
-                bloquearLeituraDuplicada: Bool = false) {
+                bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil) {
         self.motor = motor
         self.skills = skills
         self.audioExperimental = audioExperimental
         self.bloquearLeituraDuplicada = bloquearLeituraDuplicada
+        self.rag = rag
     }
 
     /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
@@ -210,6 +214,7 @@ public struct FerramentasV2: Sendable {
         switch chamada.nome {
         case "obter_schema_plano": obterSchemaPlano(chamada.argumentos, contexto)
         case "carregar_skill": carregarSkill(chamada.argumentos, estado: &estado, orcamento: &orcamento)
+        case Self.buscarConhecimento: await buscarConhecimento(chamada.argumentos, estado: estado)
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
@@ -231,6 +236,11 @@ public struct FerramentasV2: Sendable {
                 } else {
                     estado.conteudoCarregado.anotar(.init(tipo: .skill, nome: nome))
                 }
+            }
+        case Self.buscarConhecimento:
+            if case .texto(let consulta)? = chamada.argumentos.campo("consulta") {
+                let tipo: String? = if case .texto(let t)? = chamada.argumentos.campo("tipo") { t } else { nil }
+                estado.conteudoCarregado.anotar(.init(tipo: .conhecimento, nome: Self.cortar(consulta, 80), detalhe: tipo))
             }
         case "inspecionar_analise":
             if case .texto(let aspecto)? = chamada.argumentos.campo("aspecto") {
