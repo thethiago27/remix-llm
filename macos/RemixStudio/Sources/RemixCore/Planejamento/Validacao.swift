@@ -291,9 +291,18 @@ private struct Validador {
             guard let valor = s[campo.nome], valor != .nulo else { continue }
             for mensagem in campo.validar(valor, s, prefixo) { erro(mensagem) }
         }
+        let temBateriaPecas = (s["bateria_pecas"] ?? .nulo) != .nulo
+        if temBateriaPecas {
+            if fonte == nil {
+                erro("\(prefixo): bateria_pecas precisa de uma 'fonte' (qual seção da original usar).")
+            }
+            if usaBateriaOriginal {
+                aviso("\(prefixo): bateria_pecas prevalece sobre bateria_original quando a flag F-BATERIA-PECAS está ativa.")
+            }
+        }
 
         let algumPadrao = ["kick", "clap", "hat", "perc"].contains { s[$0]?.ehVerdadeiro ?? false }
-        let temBase = algumPadrao || usaBateriaOriginal || temChops || !sintes.isEmpty || usaHarmoniaOriginal || temBaixo
+        let temBase = algumPadrao || usaBateriaOriginal || temBateriaPecas || temChops || !sintes.isEmpty || usaHarmoniaOriginal || temBaixo
         if vocalPresente && !temBase && !fxValido.contains(.texto("reverb_no_vocal")) {
             aviso("\(prefixo): vocal separado sem nada por baixo deixa os artefatos da separação expostos.")
         }
@@ -509,5 +518,27 @@ extension CampoDoFormato2 {
             }
         }
         return erros
+    }
+
+    /// As 4 peças isoladas de bateria aceitas em `secoes[].bateria_pecas` (ordem da ABI 7).
+    public static let pecasDeBateria = ["kick", "snare", "toms", "cymbals"]
+
+    /// `secoes[].bateria_pecas` (Frente 3), que só a `F-BATERIA-PECAS` honra: lista não vazia e sem duplicatas de `kick`, `snare`, `toms` e
+    /// `cymbals`. A presença física dos sub-stems (`drums_*`) não gera erro duro na validação para preservar portabilidade do plano; o motor
+    /// desliga a flag com aviso caso o Drum Splitter não esteja instalado.
+    public static let bateriaPecas = CampoDoFormato2(nome: "bateria_pecas", flag: "F-BATERIA-PECAS") { valor, _, prefixo in
+        var vistos: [String] = []
+        var valido = false
+        if case .lista(let itens) = valor, !itens.isEmpty {
+            valido = true
+            for item in itens {
+                guard case .texto(let peca) = item, pecasDeBateria.contains(peca), !vistos.contains(peca) else {
+                    valido = false
+                    break
+                }
+                vistos.append(peca)
+            }
+        }
+        return valido ? [] : ["\(prefixo): bateria_pecas deve ser uma lista não vazia, sem repetição, de kick, snare, toms e cymbals."]
     }
 }

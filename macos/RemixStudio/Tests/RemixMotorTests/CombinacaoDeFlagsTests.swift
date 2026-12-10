@@ -73,13 +73,14 @@ private func conferir(_ conjuntos: [[FlagDoMotor]]) async throws {
         let antes = try ImpressaoAntesDaQ2.caso(rotulo)
         #expect(semFlags.flagsEfetivas.isEmpty && semFlags.avisos.isEmpty, "\(rotulo): \(semFlags.flagsEfetivas), \(semFlags.avisos)")
         #expect(semFlags.audio == antes.audio, "\(rotulo): a base sem flags não é o render de antes da Q2 (Propriedade 27)")
+        let stemsComPecas = stems.comBateriaPecas()
         var midiSemFlags: Data?
         for (indice, conjunto) in conjuntos.enumerated() {
             let ids = conjunto.map(\.id)
             let uniao = conjunto.reduce(into: Set<String>()) { $0.formUnion($1.busesAlterados) }
             let onde = "\(rotulo), \(ids)"
             if !busesDoAudio.isSubset(of: uniao) {
-                let r = try await musica.impressao(plano, stems: stems, flags: Set(ids), detalhes: detalhes,
+                let r = try await musica.impressao(plano, stems: stemsComPecas, flags: Set(ids), detalhes: detalhes,
                                                    pesosDeSaturacao: Referencias.pesosDeSaturacaoSinteticos)
                 if r.audio != semFlags.audio { exercitado[indice] = true }
                 #expect(r.flagsEfetivas == ids, "\(onde): efetivas \(r.flagsEfetivas), avisos \(r.avisos)")

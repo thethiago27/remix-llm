@@ -20,7 +20,7 @@ func renderizarCru(_ musica: MusicaSinteticaDeRender, planoJSON: String, opcoes:
     var render: OpaquePointer?, erro: OpaquePointer?
     let status = withExtendedLifetime(musica.stems) {
         var stems = RMStemsDoRender(vocal: musica.stems.vocal.handle, bateria: musica.stems.bateria?.handle, harmonia: musica.stems.harmonia?.handle,
-                                    samples: (nil, nil, nil, nil))
+                                    samples: (nil, nil, nil, nil), bateria_pecas: (nil, nil, nil, nil))
         return rm_renderizar(motorC, nil, analiseJSON, planoJSON, &stems, opcoes, &render, &erro)
     }
     defer { rm_render_destruir(render) }

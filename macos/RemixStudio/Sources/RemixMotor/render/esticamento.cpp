@@ -36,6 +36,9 @@ const Audio *StemsParaEsticar::buscar(IdDoAudio id) const noexcept {
     if (vocal.audio && vocal.id == id) return vocal.audio;
     if (bateria.audio && bateria.id == id) return bateria.audio;
     if (harmonia.audio && harmonia.id == id) return harmonia.audio;
+    for (const auto &peca : bateriaPecas) {
+        if (peca.audio && peca.id == id) return peca.audio;
+    }
     return nullptr;
 }
 
@@ -343,7 +346,8 @@ std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> prepararEsticamentos(
 }
 
 std::vector<ChaveDeCompasso> chavesNecessarias(const Plano &plano, const Analise &analise,
-                                               const Grade &grade, const StemsParaEsticar &stems) {
+                                               const Grade &grade, const StemsParaEsticar &stems,
+                                               const std::vector<std::array<bool, 4>> *bateriaPecasPorSecao) {
     std::vector<ChaveDeCompasso> chaves;
     const int nCompassos = analise.nCompassos();
     const auto adicionar = [&](const StemIdentificado &stem, TipoDeStem tipo, int origem, int posicaoGrade, int transpor) {
@@ -356,7 +360,8 @@ std::vector<ChaveDeCompasso> chavesNecessarias(const Plano &plano, const Analise
     };
 
     int inicio = 0;
-    for (const auto &secao : plano.secoes) {
+    for (std::size_t sIdx = 0; sIdx < plano.secoes.size(); ++sIdx) {
+        const auto &secao = plano.secoes[sIdx];
         const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
         if (fonte && fonte->compassos > 0) {
             if (secao.vocal == ModoVocal::stutter) {
@@ -392,6 +397,16 @@ std::vector<ChaveDeCompasso> chavesNecessarias(const Plano &plano, const Analise
                 for (int k = 0; k < secao.compassos; ++k) {
                     adicionar(stems.bateria, TipoDeStem::bateria,
                               fonte->compassoInicio + (k % fonte->compassos), inicio + k, 0);
+                }
+            }
+            if (bateriaPecasPorSecao && sIdx < bateriaPecasPorSecao->size()) {
+                const auto &pecas = (*bateriaPecasPorSecao)[sIdx];
+                for (std::size_t p = 0; p < 4; ++p) {
+                    if (!pecas[p]) continue;
+                    for (int k = 0; k < secao.compassos; ++k) {
+                        adicionar(stems.bateriaPecas[p], TipoDeStem::bateria,
+                                  fonte->compassoInicio + (k % fonte->compassos), inicio + k, 0);
+                    }
                 }
             }
 

@@ -16,7 +16,10 @@
 - pitch-sintetico: a interface do SwiftF0 convertido (`F-CHOPS-PITCH-NEURAL`): `audio` Float32 [1, 16000] e saídas `pitch_hz` e `confidence`
   [1, 62] (1 s a 16 kHz, hop 256).
 
-Uso: tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/modelos_sinteticos.py <pasta de saída> [todos|grade|saturacao|separacao|pitch]
+- roformer-fp16: a interface do Mel-Band RoFormer (`RefinadorVocalCoreML`, Frente 3A): `mix` Float32 [1, 2, 4096] e saída `vocals` Float16
+  [1, 2, 4096] (0,6 × canal L e 0,6 × canal R com pequeno contraste estéreo para testar strides e FP16).
+
+Uso: tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/modelos_sinteticos.py <pasta de saída> [todos|grade|saturacao|separacao|pitch|roformer]
 Grava <nome>.mlpackage e compila com `xcrun coremlcompiler compile` para <nome>.mlmodelc.
 """
 import os
@@ -106,6 +109,19 @@ def pitch_sintetico():
                       minimum_deployment_target=ct.target.macOS13)
 
 
+def roformer_sintetico():
+    """A interface do Mel-Band RoFormer (`RefinadorVocalCoreML`, Frente 3A): `mix` [1, 2, 4096] Float32 -> `vocals` [1, 2, 4096] Float16."""
+    import numpy as np
+
+    @mb.program(input_specs=[mb.TensorSpec(shape=(1, 2, BLOCO_DA_SEPARACAO), dtype=types.fp32)], opset_version=ct.target.macOS13)
+    def programa(mix):
+        escala = np.array([0.6, 0.4], dtype=np.float32).reshape(1, 2, 1)
+        return mb.cast(x=mb.mul(x=mix, y=escala), dtype="fp16", name="vocals")
+
+    return ct.convert(programa, convert_to="mlprogram", compute_precision=ct.precision.FLOAT32,
+                      minimum_deployment_target=ct.target.macOS13)
+
+
 def salvar(modelo, pasta, nome):
     pacote = os.path.join(pasta, nome + ".mlpackage")
     compilado = os.path.join(pasta, nome + ".mlmodelc")
@@ -134,6 +150,8 @@ def main():
         salvar(separacao_sintetica(True), pasta, "separacao-fp16")
     if alvo in ("todos", "pitch"):
         salvar(pitch_sintetico(), pasta, "pitch-sintetico")
+    if alvo in ("todos", "roformer"):
+        salvar(roformer_sintetico(), pasta, "roformer-fp16")
 
 
 if __name__ == "__main__":

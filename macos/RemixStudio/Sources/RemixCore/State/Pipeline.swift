@@ -10,6 +10,8 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
     case memoria(String)
     /// O separador em CoreML foi escolhido sem o modelo instalado (tarefa 47.8).
     case separacaoCoreMLIndisponivel
+    /// O separador CoreML Pro (HTDemucs + Mel-Band RoFormer, Frente 3A) foi escolhido sem o modelo Mel-Band RoFormer instalado.
+    case refinoVocalCoreMLIndisponivel
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +25,8 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
             "\(mensagem) Use o preview parcial (Saída ▸ Preview parcial) ou desligue “Exportar stems”."
         case .separacaoCoreMLIndisponivel:
             "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp)."
+        case .refinoVocalCoreMLIndisponivel:
+            "O Mel-Band RoFormer em CoreML não está instalado. Use o separador htdemucs-coreml ou o nativo (htdemucs-cpp)."
         }
     }
 }
@@ -65,6 +69,10 @@ public struct Pipeline: Sendable {
     public typealias FornecedorDoSeparadorCoreML = @Sendable () async throws -> URL?
     /// O modelo de pitch vocal da F-CHOPS-PITCH-NEURAL instalado, ou nulo sem ele (Frente 2).
     public typealias FornecedorDoModeloDePitchVocal = @Sendable () async throws -> (any ModeloDePitchVocal)?
+    /// O `.mlmodelc` do refinador vocal Mel-Band RoFormer em CoreML (Frente 3A), quando instalado.
+    public typealias FornecedorDoRefinadorVocalCoreML = @Sendable () async throws -> URL?
+    /// O `.mlmodelc` do Drum Splitter (DrumSep) em CoreML (Frente 3B), quando instalado.
+    public typealias FornecedorDoDivisorDeBateriaCoreML = @Sendable () async throws -> URL?
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -95,6 +103,10 @@ public struct Pipeline: Sendable {
     let separadorCoreML: FornecedorDoSeparadorCoreML
     /// O modelo de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), quando instalado; os testes passam um sintético.
     let modeloDePitchVocal: FornecedorDoModeloDePitchVocal
+    /// O modelo de refino vocal Mel-Band RoFormer em CoreML (Frente 3A), quando instalado; os testes passam um sintético.
+    let refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML
+    /// O modelo Drum Splitter (DrumSep) em CoreML (Frente 3B), quando instalado; os testes passam um sintético.
+    let divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
@@ -102,7 +114,9 @@ public struct Pipeline: Sendable {
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
                 conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
                 pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
-                modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil) {
+                modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil,
+                refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML? = nil,
+                divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -131,6 +145,8 @@ public struct Pipeline: Sendable {
         self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada() }
         self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada() }
         self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado() }
+        self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado() }
+        self.divisorDeBateriaCoreML = divisorDeBateriaCoreML ?? { try await ModelosOpcionais.drumSplitterInstalado() }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
@@ -199,7 +215,10 @@ public struct Pipeline: Sendable {
         var resultado = ResultadoDoJob()
 
         // 1. Stems e análise
-        let stems = try await obterStems(musica, chave: musicaDoProjeto.chave, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes, eventos)
+        var stems = try await obterStems(musica, chave: musicaDoProjeto.chave, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes, eventos)
+        if opcoes.flags.contains("F-BATERIA-PECAS"), stems.disponiveis.contains("drums") {
+            stems = try await comSubStemsDeBateria(stems, opcoes: opcoes, eventos)
+        }
         resultado.stems = stems.disponiveis
         if acao == .separar {
             eventos.yield(.etapa("Stems prontos: \(stems.disponiveis.sorted().joined(separator: ", ")).", fracao: 1.0))
@@ -323,8 +342,10 @@ public struct Pipeline: Sendable {
         let revisaoComLLM = opcoes.revisar && llm != nil
         let bateria = disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
         let harmonia = Self.precisaDaHarmonia(plano, revisaoComLLM: revisaoComLLM) ? try await carregarHarmonia(stems) : nil
+        let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: harmonia,
-                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
+                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)),
+                                          bateriaPecas: bateriaPecas)
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
         // os detalhes da análise vão ao render e ao MIDI, para as flags que os leem não ficarem de fora (Error Scenario 21): com o v2, os dele;
         // sem o v2 e com flags, os do cache de detalhes (calculados uma vez por análise). Sem flags, o render não os recebe (Propriedade 27)
@@ -667,6 +688,20 @@ public struct Pipeline: Sendable {
             let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
             return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCoreML, disponiveis: separados.disponiveis())
         }
+        if opcoes.separador == .demucsCoreMLPro {
+            guard let compiladoSeparador = try await separadorCoreML() else { throw ErroDoPipeline.separacaoCoreMLIndisponivel }
+            guard let compiladoRefinador = try await refinadorVocalCoreML() else { throw ErroDoPipeline.refinoVocalCoreMLIndisponivel }
+            eventos.yield(.etapa("Separando stems em 2 estágios (HTDemucs + Mel-Band RoFormer CoreML)...", faixa: .separacao))
+            let idSeparador = ModelosOpcionais.identificadorDaSeparacao
+            let idRefinador = ModelosOpcionais.identificadorDoRefinoVocal
+            let separador = SeparadorCoreMLPro(
+                motor: motor, caches: caches, separarDeNovo: true,
+                carregarSeparador: { try ModeloDeSeparacaoCoreML(compilado: compiladoSeparador, identificador: idSeparador) },
+                carregarRefinador: { try ModeloDeRefinoVocalCoreML(compilado: compiladoRefinador, identificador: idRefinador) }
+            )
+            let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
+            return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsRoformer, disponiveis: separados.disponiveis())
+        }
         if await pesos.situacao() != .verificado {
             guard opcoes.permitirDownloadDosPesos else { throw ErroDoPipeline.downloadDosPesosNaoConfirmado }
             eventos.yield(.etapa("Baixando os pesos do htdemucs (84 MB) do Hugging Face...", faixa: .separacao))
@@ -690,8 +725,10 @@ public struct Pipeline: Sendable {
             detalhes = try await comPitchVocal(lidos, vocal: vocal, eventos)
         }
         let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
+        let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: try await carregarHarmonia(stems),
-                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
+                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)),
+                                          bateriaPecas: bateriaPecas)
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
         for fora in catalogo.foraDoCatalogo { eventos.yield(.log(fora.mensagem)) }
         let limiares = try self.limiares ?? Limiares.doBundle()
@@ -810,6 +847,51 @@ public struct Pipeline: Sendable {
         } catch {
             eventos.yield(.log("Pitch vocal neural indisponível (\(Self.descrever(error))): a F-CHOPS-PITCH-NEURAL fica de fora."))
             return detalhes
+        }
+    }
+
+    /// Divide `drums.wav` em `kick`, `snare`, `toms` e `cymbals` no cache isolado `stems/drumsep/<chave_do_drums>/` quando `F-BATERIA-PECAS`
+    /// está ligada e o modelo DrumSep está instalado. Sem o modelo ou com erro recuperável, devolve os stems intactos e o motor desliga a flag
+    /// com o aviso padrão; o cancelamento passa adiante.
+    private func comSubStemsDeBateria(_ stems: StemsEncontrados, opcoes: OpcoesDoJob,
+                                      _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> StemsEncontrados {
+        do {
+            guard let compilado = try await divisorDeBateriaCoreML() else {
+                eventos.yield(.log("Modelo Drum Splitter não instalado: a F-BATERIA-PECAS fica de fora."))
+                return stems
+            }
+            let drumsURL = stems.pasta.appendingPathComponent("drums.wav")
+            guard FileManager.default.fileExists(atPath: drumsURL.path) else { return stems }
+            eventos.yield(.etapa("Dividindo bateria em peças (DrumSep CoreML)...", faixa: .separacao))
+            let id = ModelosOpcionais.identificadorDoDrumSplitter
+            let divisor = DivisorDeBateriaCoreML(motor: motor, caches: caches, separarDeNovo: opcoes.separarDeNovo) {
+                try ModeloDeSeparacaoCoreML(compilado: compilado, identificador: id)
+            }
+            let (pastaPecas, doCache) = try await divisor.dividir(drumsURL, progresso: publicador(.separacao, eventos))
+            if doCache { eventos.yield(.log("Sub-stems da bateria (DrumSep) reaproveitados do cache em disco.")) }
+            return StemsEncontrados(
+                pasta: stems.pasta,
+                origem: stems.origem,
+                disponiveis: stems.disponiveis.union(Stems.subStemsDeBateriaDisponiveis),
+                pastaSubStemsDeBateria: pastaPecas
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Drum Splitter indisponível (\(Self.descrever(error))): a F-BATERIA-PECAS fica de fora."))
+            return stems
+        }
+    }
+
+    /// Carrega os 4 sub-stems da bateria (`kick`, `snare`, `toms`, `cymbals`) apenas quando `F-BATERIA-PECAS` está nas flags e o cache está
+    /// completo, evitando uso extra de RAM quando a flag não é usada.
+    private func carregarPecasDeBateria(_ stems: StemsEncontrados, flags: Set<FlagDoMotor.ID>) async throws -> [AudioNativo?] {
+        guard flags.contains("F-BATERIA-PECAS"), let pasta = stems.pastaSubStemsDeBateria,
+              DivisorDeBateriaCoreML.temTodasAsPecas(em: pasta) else {
+            return [nil, nil, nil, nil]
+        }
+        return try await Stems.pecasDeBateria.asyncMap { nome in
+            try await carregarEstereo(pasta.appendingPathComponent("\(nome).wav"))
         }
     }
 

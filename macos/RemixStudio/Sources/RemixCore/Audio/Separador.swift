@@ -9,6 +9,10 @@ public struct Stems: Sendable, Equatable {
     public static let todos = ["vocals", "drums", "bass", "other", "instrumental", "harmonia"]
     /// Os 4 do htdemucs, na ordem do motor.
     public static let doDemucs = ["drums", "bass", "other", "vocals"]
+    /// Os 4 sub-stems da bateria do DrumSep, na ordem fixa da ABI 7.
+    public static let pecasDeBateria = ["kick", "snare", "toms", "cymbals"]
+    /// Os nomes reportados em `StemsEncontrados.disponiveis` quando o DrumSep populou o cache.
+    public static let subStemsDeBateriaDisponiveis: Set<String> = ["drums_kick", "drums_snare", "drums_toms", "drums_cymbals"]
 
     public let pasta: URL
 

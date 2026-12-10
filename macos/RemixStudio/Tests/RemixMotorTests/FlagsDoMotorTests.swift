@@ -133,6 +133,6 @@ struct FlagsDoMotorTests {
 
     @Test("a ABI está na versão 6: o catálogo de flags, o render.json com as flags efetivas e os avisos, sem \"perfil\", e o rm_exportar_midi com as flags e os detalhes")
     func versaoDaABI() {
-        #expect(rm_versao_abi() == 6)
+        #expect(rm_versao_abi() == 7)
     }
 }

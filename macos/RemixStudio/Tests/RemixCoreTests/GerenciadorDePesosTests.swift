@@ -304,6 +304,18 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(pitchVocal.sha256 == "b57b0e4f3166146417d866bd54d1acf7d80ccac67b5be978831c1b97fcf6023e")
         #expect(pitchVocal.pastaDoModelo == "swift-f0-fp32-v1.mlmodelc")
 
+        let refinoVocal = try #require(ModelosOpcionais.refinoVocal)
+        #expect(refinoVocal.url.absoluteString == baseV2 + "melband-roformer-vocals-fp16-v1.mlmodelc.zip")
+        #expect(refinoVocal.tamanho == 65_308_243)
+        #expect(refinoVocal.sha256 == "b8a67d35a512910e0c72290becc901b52f254e06b6e8ecde22b12a1321061015")
+        #expect(refinoVocal.pastaDoModelo == "melband-roformer-vocals-fp16-v1.mlmodelc")
+
+        let drumSplitter = try #require(ModelosOpcionais.drumSplitter)
+        #expect(drumSplitter.url.absoluteString == baseV2 + "drumsep-4s-fp16-v1.mlmodelc.zip")
+        #expect(drumSplitter.tamanho == 185_298_344)
+        #expect(drumSplitter.sha256 == "efc4fdeb06e629044f95c013b4cbfcfa08a3bc3f1c20ac0527d7b5878fd107a1")
+        #expect(drumSplitter.pastaDoModelo == "drumsep-4s-fp16-v1.mlmodelc")
+
         // Em pasta vazia, nenhum dos helpers de consulta dispara download
         let pastaVazia = try pastaTemporaria()
         defer { try? FileManager.default.removeItem(at: pastaVazia) }
@@ -311,6 +323,8 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(try await ModelosOpcionais.saturacaoInstalada(pasta: pastaVazia) == nil)
         #expect(try await ModelosOpcionais.separacaoInstalada(pasta: pastaVazia) == nil)
         #expect(try await ModelosOpcionais.pitchVocalInstalado(pasta: pastaVazia) == nil)
+        #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaVazia) == nil)
+        #expect(try await ModelosOpcionais.drumSplitterInstalado(pasta: pastaVazia) == nil)
         #expect(conteudo(de: pastaVazia).isEmpty)
     }
 
@@ -367,5 +381,27 @@ struct GerenciadorDeModelosCompiladosTests {
         _ = try await GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada()).garantir()
         let instalado = try #require(try await ModelosOpcionais.pitchVocalInstalado(descritor: peso, pasta: pasta))
         #expect(instalado.identificador == "swift-f0-fp32-v1-" + peso.sha256.prefix(12))
+    }
+
+    @Test("os modelos da Frente 3 (Mel-Band RoFormer e DrumSep): o zip instala o .mlmodelc, devolve a pasta verificada e sem descritor devolve nil")
+    func frente3() async throws {
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+
+        let (pesoRF, bytesRF, hostRF) = try zipDe(Referencias.versionada("roformer/roformer-fp16.mlmodelc"), nome: "roformer-teste", pastaDoModelo: "roformer-fp16.mlmodelc")
+        CentralDePesosSimulada.compartilhada.registrar(hostRF, .dados(status: 200, corpo: bytesRF))
+        #expect(try await ModelosOpcionais.refinoVocalInstalado(descritor: pesoRF, pasta: pasta) == nil)
+        #expect(try await ModelosOpcionais.refinoVocalInstalado(descritor: nil, pasta: pasta) == nil)
+        _ = try await GerenciadorDePesos(peso: pesoRF, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        let urlRF = try #require(try await ModelosOpcionais.refinoVocalInstalado(descritor: pesoRF, pasta: pasta))
+        #expect(try ModeloDeRefinoVocalCoreML(compilado: urlRF, identificador: "rf").bloco == 4096)
+
+        let (pesoDS, bytesDS, hostDS) = try zipDe(Referencias.versionada("separacao-coreml/separacao-fp16.mlmodelc"), nome: "drumsep-teste", pastaDoModelo: "separacao-fp16.mlmodelc")
+        CentralDePesosSimulada.compartilhada.registrar(hostDS, .dados(status: 200, corpo: bytesDS))
+        #expect(try await ModelosOpcionais.drumSplitterInstalado(descritor: pesoDS, pasta: pasta) == nil)
+        #expect(try await ModelosOpcionais.drumSplitterInstalado(descritor: nil, pasta: pasta) == nil)
+        _ = try await GerenciadorDePesos(peso: pesoDS, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        let urlDS = try #require(try await ModelosOpcionais.drumSplitterInstalado(descritor: pesoDS, pasta: pasta))
+        #expect(try ModeloDeSeparacaoCoreML(compilado: urlDS, identificador: "ds").bloco == 4096)
     }
 }

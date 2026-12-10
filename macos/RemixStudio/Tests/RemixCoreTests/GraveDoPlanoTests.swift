@@ -32,7 +32,7 @@ private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(Obje
 struct GraveDoPlanoTests {
     @Test("o catálogo do formato 2 tem o grave, honrado pela F-GRAVE-DUCK (e, desde a 34.12, o breque depois dele)")
     func noCatalogo() {
-        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master"])
+        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master", "bateria_pecas"])
         #expect(CampoDoFormato2.catalogo.first?.flag == "F-GRAVE-DUCK")
     }
 

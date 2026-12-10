@@ -315,6 +315,12 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-MASTER-ESTUDIO: ajusta a masterização do plano inteiro. perfil: house, rave, brazilian_bass, piano_house, funk, garage ou transparente (sem ele, segue funk se kit==funk, senão house); largura (0 a 1): abertura Mid/Side acima de 250 Hz protegida por correlação (>= 0.35) e mono < 120 Hz; cola (0 a 1): compressor multibanda + saturação analógica + release do limiter.",
     ]
 
+    static let bateriaPecas: JSONValor = [
+        "type": "array", "minItems": 1, "uniqueItems": true,
+        "items": ["type": "string", "enum": .textos(CampoDoFormato2.pecasDeBateria)],
+        "description": "Só com a flag F-BATERIA-PECAS (e Drum Splitter instalado): seleciona peças isoladas da bateria original da seção 'fonte' (kick, snare, toms, cymbals) sem trazer o resto da bateria. Funciona mesmo com bateria_original: false (ex.: [\"snare\", \"cymbals\"] sem o kick original).",
+    ]
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -327,6 +333,9 @@ public enum SchemaDoFormato2 {
         if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
         if ligados.contains("saturacao") { schema = schema.atualizando(["properties"]) { $0.comChave("saturacao", saturacao) } }
         if ligados.contains("master") { schema = schema.atualizando(["properties"]) { $0.comChave("master", master) } }
+        if ligados.contains("bateria_pecas"), let disponiveis = stems, Stems.subStemsDeBateriaDisponiveis.isSubset(of: disponiveis) {
+            schema = schema.atualizando(secao) { $0.comChave("bateria_pecas", bateriaPecas) }
+        }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema
     }

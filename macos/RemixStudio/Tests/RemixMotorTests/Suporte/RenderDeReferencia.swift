@@ -81,6 +81,14 @@ func silencioEstereo(amostras: Int) throws -> AudioNativo {
     try AudioNativo.construir(canais: 2, amostras: amostras, taxa: 44100) { _, _ in }
 }
 
+extension StemsDoRender {
+    /// Preenche `bateriaPecas` (ABI 7) com os sub-stems sintéticos da bateria para exercitar `F-BATERIA-PECAS` nas suítes de propriedades.
+    func comBateriaPecas() -> StemsDoRender {
+        let peca = bateria
+        return StemsDoRender(vocal: vocal, bateria: bateria, harmonia: harmonia, samples: samples, bateriaPecas: [peca, peca, peca, peca])
+    }
+}
+
 extension MusicaSinteticaDeRender {
     /// Os mesmos stems, mas todos em silêncio.
     func stemsSilenciosos() throws -> StemsDoRender {

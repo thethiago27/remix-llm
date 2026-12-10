@@ -19,6 +19,7 @@
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/bateria_pecas.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/groove_simbolico.hpp"
 #include "render/flags/grave_duck.hpp"
@@ -97,6 +98,8 @@ struct OpcoesDoRender {
     std::optional<std::vector<Acorde>> acordesDeMeioCompasso;
     // O contorno de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), tirado de `detalhes.f0_vocal`; sem a flag, nenhum
     std::optional<F0VocalNeural> f0VocalNeural;
+    // Peças da bateria original por seção (`secoes[].bateria_pecas`), lido só com F-BATERIA-PECAS (Frente 3)
+    std::vector<std::optional<flags::BateriaPecasDaSecao>> bateriaPecas;
 };
 
 struct ContextoDoRender {

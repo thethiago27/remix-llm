@@ -17,12 +17,17 @@ public struct StemsDoRender: Sendable {
     public var harmonia: AudioNativo?
     /// kick, clap, hat, perc (samples do usuário, já a 44.100 Hz).
     public var samples: [AudioNativo?]
+    /// kick, snare, toms, cymbals (sub-stems da bateria do DrumSep, 44.100 Hz estéreo, ABI 7).
+    public var bateriaPecas: [AudioNativo?]
 
-    public init(vocal: AudioNativo, bateria: AudioNativo? = nil, harmonia: AudioNativo? = nil, samples: [AudioNativo?] = [nil, nil, nil, nil]) {
+    public init(vocal: AudioNativo, bateria: AudioNativo? = nil, harmonia: AudioNativo? = nil,
+                samples: [AudioNativo?] = [nil, nil, nil, nil],
+                bateriaPecas: [AudioNativo?] = [nil, nil, nil, nil]) {
         self.vocal = vocal
         self.bateria = bateria
         self.harmonia = harmonia
         self.samples = samples
+        self.bateriaPecas = bateriaPecas
     }
 }
 
@@ -163,9 +168,21 @@ extension MotorNativo {
             var render: OpaquePointer?
             var erro: OpaquePointer?
             let status = withExtendedLifetime(stems) {
+                let s: (OpaquePointer?, OpaquePointer?, OpaquePointer?, OpaquePointer?) = (
+                    stems.samples.count > 0 ? stems.samples[0]?.handle : nil,
+                    stems.samples.count > 1 ? stems.samples[1]?.handle : nil,
+                    stems.samples.count > 2 ? stems.samples[2]?.handle : nil,
+                    stems.samples.count > 3 ? stems.samples[3]?.handle : nil
+                )
+                let p: (OpaquePointer?, OpaquePointer?, OpaquePointer?, OpaquePointer?) = (
+                    stems.bateriaPecas.count > 0 ? stems.bateriaPecas[0]?.handle : nil,
+                    stems.bateriaPecas.count > 1 ? stems.bateriaPecas[1]?.handle : nil,
+                    stems.bateriaPecas.count > 2 ? stems.bateriaPecas[2]?.handle : nil,
+                    stems.bateriaPecas.count > 3 ? stems.bateriaPecas[3]?.handle : nil
+                )
                 var entrada = RMStemsDoRender(
                     vocal: stems.vocal.handle, bateria: stems.bateria?.handle, harmonia: stems.harmonia?.handle,
-                    samples: (stems.samples[0]?.handle, stems.samples[1]?.handle, stems.samples[2]?.handle, stems.samples[3]?.handle))
+                    samples: s, bateria_pecas: p)
                 return rm_renderizar(motor.ponteiro, job, analiseJSON, planoJSON, &entrada, opcoesJSON, &render, &erro)
             }
             try verificar(status, erro: erro)

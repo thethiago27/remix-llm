@@ -33,9 +33,10 @@ struct IsolamentoDasFlagsTests {
         let detalhes = try DetalhesDeTeste.quePedemCorrecao.detalhes(para: musica.analise)
         for (rotulo, plano, semSom) in try planos(musica) {
             let stems = semSom ? mudos : musica.stems
+            let stemsComPecas = stems.comBateriaPecas()
             let semFlags = try await musica.impressao(plano, stems: stems)
             for flag in flags {
-                let r = try await musica.impressao(plano, stems: stems, flags: [flag.id], detalhes: detalhes,
+                let r = try await musica.impressao(plano, stems: stemsComPecas, flags: [flag.id], detalhes: detalhes,
                                                    pesosDeSaturacao: Referencias.pesosDeSaturacaoSinteticos)
                 let onde = "\(flag.id), \(rotulo)"
                 if r.flagsEfetivas.isEmpty {
@@ -71,7 +72,7 @@ struct IsolamentoDasFlagsTests {
         for (rotulo, plano, semSom) in try planos(musica) {
             let stems = semSom ? mudos : musica.stems
             let semFlags = try await renderizar(plano, stems, flags: [])
-            let juntas = try await renderizar(plano, stems, flags: Set(flags.map(\.id)))
+            let juntas = try await renderizar(plano, stems.comBateriaPecas(), flags: Set(flags.map(\.id)))
             #expect(juntas.flagsEfetivas == flags.map(\.id), "\(rotulo): efetivas \(juntas.flagsEfetivas), avisos \(juntas.avisos)")
             #expect(juntas.master.amostras == semFlags.master.amostras, "\(rotulo): o master mudou de tamanho")
             #expect(Set(juntas.buses.keys) == Set(semFlags.buses.keys), "\(rotulo): buses \(juntas.buses.keys.sorted()) contra \(semFlags.buses.keys.sorted())")

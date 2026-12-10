@@ -2,6 +2,7 @@
 // Equivale a Renderizador._compasso_esticado, _ajustar_tamanho e _aplicar_fades de remixer/render.py.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <list>
@@ -49,6 +50,7 @@ struct StemsParaEsticar {
     StemIdentificado vocal;
     StemIdentificado bateria;
     StemIdentificado harmonia;
+    std::array<StemIdentificado, 4> bateriaPecas{};  // kick, snare, toms, cymbals (F-BATERIA-PECAS, ABI 7)
 
     const Audio *buscar(IdDoAudio id) const noexcept;
     const Audio *porTipo(TipoDeStem tipo) const noexcept;
@@ -145,7 +147,9 @@ std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> prepararEsticamentos(
     bool r2 = false);
 
 // Coleta todas as chaves de compasso necessárias para um plano (como no início do Algoritmo 3).
+// Com `bateriaPecasPorSecao`, inclui também as chaves dos sub-stems de bateria pedidos em cada seção (`F-BATERIA-PECAS`).
 std::vector<ChaveDeCompasso> chavesNecessarias(const Plano &plano, const Analise &analise,
-                                               const Grade &grade, const StemsParaEsticar &stems);
+                                               const Grade &grade, const StemsParaEsticar &stems,
+                                               const std::vector<std::array<bool, 4>> *bateriaPecasPorSecao = nullptr);
 
 }  // namespace remix

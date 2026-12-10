@@ -257,19 +257,26 @@ struct SeparadorCoreMLTests {
         }
 
         #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil)
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil)
         try criarStems(caches.pastaStemsNativos(chave: chave))
         #expect(caches.buscarStems(chave: chave)?.origem == .htdemucsCpp)
         #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil, "o CoreML devolveu os stems do htdemucs-cpp")
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems do htdemucs-cpp")
         try criarStems(caches.pastaStemsImportados(chave: chave))
         #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil, "o CoreML devolveu os stems importados do Python")
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems importados do Python")
 
         try criarStems(caches.pastaStemsCoreML(chave: chave))
         let coreML = try #require(caches.buscarStems(chave: chave, separador: .demucsCoreML))
         #expect(coreML.origem == .htdemucsCoreML && coreML.pasta == caches.pastaStemsCoreML(chave: chave))
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems do CoreML 1-estágio")
         #expect(caches.buscarStems(chave: chave)?.origem == .htdemucsCpp)
+        try criarStems(caches.pastaStemsRoformer(chave: chave))
+        let pro = try #require(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro))
+        #expect(pro.origem == .htdemucsRoformer && pro.pasta == caches.pastaStemsRoformer(chave: chave))
         try FileManager.default.removeItem(at: caches.pastaStemsNativos(chave: chave))
         try FileManager.default.removeItem(at: caches.pastaStemsImportados(chave: chave))
-        #expect(caches.buscarStems(chave: chave) == nil, "o nativo devolveu os stems do CoreML")
+        #expect(caches.buscarStems(chave: chave) == nil, "o nativo devolveu os stems do CoreML/RoFormer")
 
         let projeto = raiz.appendingPathComponent("Projeto", isDirectory: true)
         try FileManager.default.createDirectory(at: projeto.appendingPathComponent("stems"), withIntermediateDirectories: true)
@@ -286,6 +293,7 @@ struct SeparadorCoreMLTests {
             #expect(OpcoesDoJob(opcoes.paraProjeto).separador == tipo)
         }
         #expect(TipoDeSeparador.demucsCoreML.salvo == "htdemucs-coreml")
+        #expect(TipoDeSeparador.demucsCoreMLPro.salvo == "htdemucs-roformer")
         #expect(TipoDeSeparador(salvo: "uvr") == .demucsNativo)
     }
 }

@@ -302,4 +302,87 @@ struct ModelosReaisTests {
             #expect(medianaReal <= 15.0, "mediana no vocal real \(medianaReal) cents > 15")
         }
     }
+
+    @Test("o DrumSep em CoreML divide drums.wav em kick, snare, toms e cymbals com SDR >= 30 dB contra o PyTorch na música inteira")
+    func drumSplitter() async throws {
+        let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoDrumSplitter + ".mlmodelc", isDirectory: true)
+        let refPasta = Referencias.locais.appendingPathComponent("guess/drumsep", isDirectory: true)
+        try #require(FileManager.default.fileExists(atPath: compilado.path))
+        try #require(FileManager.default.fileExists(atPath: refPasta.path))
+
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("drumsep-real-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
+        let caches = GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true))
+        let drumsURL = stemsDoPython.appendingPathComponent("drums.wav")
+
+        let antes = memoriaDoProcesso()
+        let comeco = ContinuousClock.now
+        let (pasta, doCache) = try await DivisorDeBateriaCoreML(motor: motor, caches: caches) {
+            try ModeloDeSeparacaoCoreML(compilado: compilado, identificador: ModelosOpcionais.identificadorDoDrumSplitter)
+        }.dividir(drumsURL)
+        let tempo = comeco.duration(to: .now)
+        let depois = memoriaDoProcesso()
+        #expect(!doCache)
+
+        var linhas: [String] = []
+        var piorSDR = Double.infinity
+        for nome in Stems.pecasDeBateria {
+            let pytorch = try await motor.decodificar(refPasta.appendingPathComponent("\(nome).wav"))
+            let coreml = try await motor.decodificar(pasta.appendingPathComponent("\(nome).wav"))
+            #expect(coreml.amostras == pytorch.amostras && coreml.canais == 2 && coreml.taxa == 44100)
+            let v = sdr(pytorch.copiarCanal(0) + pytorch.copiarCanal(1), coreml.copiarCanal(0) + coreml.copiarCanal(1))
+            linhas.append(String(format: "%@ %.1f dB", nome, v))
+            piorSDR = min(piorSDR, v)
+        }
+        print("""
+              drum splitter em \(drumsURL.lastPathComponent): \(String(format: "%.1f", segundos(tempo))) s
+                memória: \(mb(antes.atual)) antes, pico \(mb(depois.pico))
+                SDR CoreML x PyTorch: \(linhas.joined(separator: ", "))
+              """)
+        #expect(piorSDR >= limiteContraOPyTorch, "pior SDR DrumSep \(piorSDR) dB < \(limiteContraOPyTorch)")
+    }
+
+    @Test("o Mel-Band RoFormer em CoreML (SeparadorCoreMLPro) refina o vocal com SDR >= 30 dB contra o PyTorch e reconstrói other.wav limpo")
+    func refinoVocal() async throws {
+        let compHT = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaSeparacao + ".mlmodelc", isDirectory: true)
+        let compRF = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocal + ".mlmodelc", isDirectory: true)
+        let refVocalURL = Referencias.locais.appendingPathComponent("guess/roformer/vocals.wav")
+        try #require(FileManager.default.fileExists(atPath: compHT.path))
+        try #require(FileManager.default.fileExists(atPath: compRF.path))
+        try #require(FileManager.default.fileExists(atPath: refVocalURL.path))
+
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("roformer-real-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
+        let caches = GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true))
+
+        let antes = memoriaDoProcesso()
+        let comeco = ContinuousClock.now
+        let stemsPro = try await SeparadorCoreMLPro(
+            motor: motor, caches: caches,
+            carregarSeparador: { try ModeloDeSeparacaoCoreML(compilado: compHT, identificador: ModelosOpcionais.identificadorDaSeparacao) },
+            carregarRefinador: { try ModeloDeRefinoVocalCoreML(compilado: compRF, identificador: ModelosOpcionais.identificadorDoRefinoVocal) }
+        ).separar(musica)
+        let tempo = comeco.duration(to: .now)
+        let depois = memoriaDoProcesso()
+
+        let refVocal = try await motor.decodificar(refVocalURL)
+        let vocalCoreML = try await motor.decodificar(stemsPro.caminho("vocals"))
+        let otherCoreML = try await motor.decodificar(stemsPro.caminho("other"))
+        #expect(vocalCoreML.amostras == refVocal.amostras && vocalCoreML.canais == 2 && vocalCoreML.taxa == 44100)
+        #expect(otherCoreML.amostras == refVocal.amostras && otherCoreML.canais == 2 && otherCoreML.taxa == 44100)
+
+        let sdrVocal = sdr(refVocal.copiarCanal(0) + refVocal.copiarCanal(1),
+                           vocalCoreML.copiarCanal(0) + vocalCoreML.copiarCanal(1))
+        let picoOther = max(otherCoreML.copiarCanal(0).map(abs).max() ?? 0, otherCoreML.copiarCanal(1).map(abs).max() ?? 0)
+        let rmsOther = sqrt(otherCoreML.copiarCanal(0).reduce(0.0) { $0 + Double($1) * Double($1) } / Double(max(otherCoreML.amostras, 1)))
+        print("""
+              refino vocal (SeparadorCoreMLPro) em \(musica.lastPathComponent): \(String(format: "%.1f", segundos(tempo))) s
+                memória: \(mb(antes.atual)) antes, pico \(mb(depois.pico))
+                SDR vocals CoreML x PyTorch: \(String(format: "%.1f", sdrVocal)) dB | other residual: pico=\(String(format: "%.3f", picoOther)), rms=\(String(format: "%.4f", rmsOther))
+              """)
+        #expect(sdrVocal >= limiteContraOPyTorch, "SDR Mel-Band RoFormer \(sdrVocal) dB < \(limiteContraOPyTorch)")
+        #expect(picoOther <= 1.0 && picoOther > 0.05 && rmsOther > 0.005, "residual other.wav inválido")
+    }
 }

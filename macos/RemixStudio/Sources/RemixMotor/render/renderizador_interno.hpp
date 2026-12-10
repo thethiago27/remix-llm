@@ -28,12 +28,17 @@ private:
     // vocal, bateria original e harmonia: compassos da original esticados para a grade nova
     std::vector<TrechoDeVocal> trechosDeVocal(const SecaoDoPlano &secao, int inicio);
     Audio compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem);
+    Audio compassosPorOrigemStem(const StemIdentificado &stem, TipoDeStem tipo, const std::vector<int> &origens, int inicio, int transpor);
     // F-ESTICAR-CONTINUO (tarefa 36.1): quando os compassos de origem são consecutivos, estica a região inteira numa passada só e a soma no
     // buffer, sem as emendas do compasso a compasso. Devolve falso (e não toca o buffer) quando a região não é contínua.
     bool regiaoContinua(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem, std::int64_t a0, Audio &buffer);
+    bool regiaoContinuaStem(const Audio &fonte, TipoDeStem tipo, const std::vector<int> &origens, int inicio, int transpor, std::int64_t a0,
+                            Audio &buffer);
     void colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    void colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus);
     const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
+    const Audio &compassoEsticadoStem(const StemIdentificado &stem, TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     std::vector<TrechoDeVocal> resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela);
     // `registrarCortes_` falso na segunda passada (F-ESTICAR-OPCOES/CONTINUO): o corte não entra no resultado_, que é o da passada sem a flag.
     Audio recortar(const Audio &audio, const CorteDeVocal &corte);

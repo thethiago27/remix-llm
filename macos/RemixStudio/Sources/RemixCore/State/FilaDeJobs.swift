@@ -23,16 +23,17 @@ public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case claudeCode = "claude-code"
 }
 
-/// De onde vêm os stems: separação nativa (com os caches antes), a pasta de stems prontos do projeto ou a separação pelo HTDemucs em CoreML
-/// (tarefa 47.8, com o cache dela só).
+/// De onde vêm os stems: separação nativa (com os caches antes), a pasta de stems prontos do projeto, a separação pelo HTDemucs em CoreML
+/// (tarefa 47.8) ou a separação em 2 estágios HTDemucs + Mel-Band RoFormer em CoreML (Frente 3).
 public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
-    case demucsNativo, stemsProntos, demucsCoreML
+    case demucsNativo, stemsProntos, demucsCoreML, demucsCoreMLPro
 
     /// O nome gravado no `projeto.json`; um nome desconhecido volta à separação nativa.
     public init(salvo: String) {
         switch salvo {
         case "stems-prontos": self = .stemsProntos
         case "htdemucs-coreml": self = .demucsCoreML
+        case "htdemucs-roformer": self = .demucsCoreMLPro
         default: self = .demucsNativo
         }
     }
@@ -42,6 +43,7 @@ public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
         case .demucsNativo: "htdemucs-cpp"
         case .stemsProntos: "stems-prontos"
         case .demucsCoreML: "htdemucs-coreml"
+        case .demucsCoreMLPro: "htdemucs-roformer"
         }
     }
 }

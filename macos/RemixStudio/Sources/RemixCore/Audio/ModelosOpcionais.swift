@@ -95,4 +95,46 @@ public enum ModelosOpcionais {
         let modelo = try await pesos.garantir()
         return try ModeloDePitchVocalCoreML(compilado: modelo, identificador: identificadorDoPitchVocal + "-" + descritor.sha256.prefix(12))
     }
+
+    /// O Mel-Band RoFormer Vocals (MIT) convertido para CoreML (pesos Lineares FP16, STFT/cálculo FP32, Frente 3A).
+    public static let identificadorDoRefinoVocal = "melband-roformer-vocals-fp16-v1"
+    /// O Mel-Band RoFormer Vocals em CoreML (`SeparadorCoreMLPro`), publicado em `modelos-v2`.
+    public static let refinoVocal: PesoDoModelo? = PesoDoModelo(
+        arquivo: "melband-roformer-vocals-fp16-v1.mlmodelc.zip",
+        tamanho: 65_308_243,
+        sha256: "b8a67d35a512910e0c72290becc901b52f254e06b6e8ecde22b12a1321061015",
+        base: baseDoGitHubReleasesV2,
+        pastaDoModelo: "melband-roformer-vocals-fp16-v1.mlmodelc"
+    )
+
+    /// O `.mlmodelc` do Mel-Band RoFormer instalado e conferido. O `SeparadorCoreMLPro` só o abre depois de liberar o HTDemucs e conferir
+    /// a memória. Nulo sem o descritor publicado, sem o arquivo ou corrompido; nunca baixa.
+    public static func refinoVocalInstalado(descritor: PesoDoModelo? = ModelosOpcionais.refinoVocal,
+                                            pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
+        guard let descritor else { return nil }
+        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
+        guard await pesos.situacao() == .verificado else { return nil }
+        return try await pesos.garantir()
+    }
+
+    /// O DrumSep Hybrid-Demucs (`inagoy/drumsep`, MIT) de 4 peças (`kick`, `snare`, `toms`, `cymbals`) em CoreML (Frente 3B).
+    public static let identificadorDoDrumSplitter = "drumsep-4s-fp16-v1"
+    /// O DrumSep 4-peças em CoreML (`DivisorDeBateriaCoreML` / `F-BATERIA-PECAS`), publicado em `modelos-v2`.
+    public static let drumSplitter: PesoDoModelo? = PesoDoModelo(
+        arquivo: "drumsep-4s-fp16-v1.mlmodelc.zip",
+        tamanho: 185_298_344,
+        sha256: "efc4fdeb06e629044f95c013b4cbfcfa08a3bc3f1c20ac0527d7b5878fd107a1",
+        base: baseDoGitHubReleasesV2,
+        pastaDoModelo: "drumsep-4s-fp16-v1.mlmodelc"
+    )
+
+    /// O `.mlmodelc` do Drum Splitter instalado e conferido. O `DivisorDeBateriaCoreML` só o abre depois de conferir a memória. Nulo sem o
+    /// descritor publicado, sem o arquivo ou corrompido; nunca baixa.
+    public static func drumSplitterInstalado(descritor: PesoDoModelo? = ModelosOpcionais.drumSplitter,
+                                             pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
+        guard let descritor else { return nil }
+        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
+        guard await pesos.situacao() == .verificado else { return nil }
+        return try await pesos.garantir()
+    }
 }

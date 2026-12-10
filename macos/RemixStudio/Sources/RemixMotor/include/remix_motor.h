@@ -81,10 +81,11 @@ RMStatus rm_harmonia_do_instrumental(RMMotor *motor, RMJob *job, const RMAudio *
 
 // Render, métricas e MIDI
 typedef struct RMStemsDoRender {
-    const RMAudio *vocal;       // obrigatório, 44.100 Hz, estéreo
-    const RMAudio *bateria;     // opcional
-    const RMAudio *harmonia;    // opcional
-    const RMAudio *samples[4];  // kick, clap, hat, perc (opcionais, já a 44.100 Hz)
+    const RMAudio *vocal;            // obrigatório, 44.100 Hz, estéreo
+    const RMAudio *bateria;          // opcional
+    const RMAudio *harmonia;         // opcional
+    const RMAudio *samples[4];       // kick, clap, hat, perc (opcionais, já a 44.100 Hz)
+    const RMAudio *bateria_pecas[4]; // kick, snare, toms, cymbals (opcionais, 44.100 Hz estéreo, ABI 7)
 } RMStemsDoRender;
 RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, const char *plano_json,
                        const RMStemsDoRender *stems, const char *opcoes_json,

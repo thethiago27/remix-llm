@@ -256,7 +256,7 @@ struct MetricasV2Tests {
         #expect(medir(#"{"secoes": [{"nome": "a", "compassos": 1}]}"#) == (RM_ERRO_ENTRADA, "rm_medir_audio: 'secoes' precisa de 'grade'."))
         #expect(medir(#"{"grade": {"bpm": 0}}"#).0 == RM_ERRO_ENTRADA)
         #expect(medir(#"{"grade": {"bpm": 120}, "secoes": [{"nome": "a", "compassos": 0}]}"#).0 == RM_ERRO_ENTRADA)
-        #expect(VersaoDoMotor.abi == 6)  // 3 desde a 30.3 (o Modelo 8 aqui); 4 desde a 33.1 (catálogo de flags e perfil no render.json); 5 desde a R9 (o perfil saiu); 6 desde a 36.11 (o MIDI com flags e os detalhes nas opções)
+        #expect(VersaoDoMotor.abi == 7)  // 3 desde a 30.3; 4 desde a 33.1; 5 desde a R9; 6 desde a 36.11; 7 desde a Frente 3 (bateria_pecas[4])
     }
 }
 
@@ -296,7 +296,7 @@ struct MetricasV2DoRenderTests {
             var render: OpaquePointer?, erro: OpaquePointer?
             let status = withExtendedLifetime(musica.stems) {
                 var stems = RMStemsDoRender(vocal: musica.stems.vocal.handle, bateria: musica.stems.bateria?.handle, harmonia: musica.stems.harmonia?.handle,
-                                            samples: (nil, nil, nil, nil))
+                                            samples: (nil, nil, nil, nil), bateria_pecas: (nil, nil, nil, nil))
                 return rm_renderizar(motorC, nil, analiseJSON, planoJSON, &stems, #"{"taxa": 44100, "metricas": \#(valor)}"#, &render, &erro)
             }
             #expect(status == RM_ERRO_ENTRADA && render == nil, "metricas = \(valor) passou")

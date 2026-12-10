@@ -12,6 +12,7 @@
 #include "render/flags/flags.hpp"
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/baixo_robusto.hpp"
+#include "render/flags/bateria_pecas.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/grade_local.hpp"
@@ -93,6 +94,10 @@ void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, c
     conferirStem(stems.vocal, "vocal");
     if (stems.bateria) conferirStem(stems.bateria, "bateria");
     if (stems.harmonia) conferirStem(stems.harmonia, "harmonia");
+    constexpr std::array<const char *, 4> nomesPecas = {"bateria_pecas.kick", "bateria_pecas.snare", "bateria_pecas.toms", "bateria_pecas.cymbals"};
+    for (int i = 0; i < 4; ++i) {
+        if (stems.bateria_pecas[i]) conferirStem(stems.bateria_pecas[i], nomesPecas[static_cast<std::size_t>(i)]);
+    }
     for (const auto &secao : plano.secoes) {
         if (secao.compassos <= 0) throw ErroDeEntrada("render: a seção '" + secao.nome + "' precisa de compassos positivos.");
         const bool usaFonte = secao.vocal != remix::ModoVocal::nenhum || secao.bateriaOriginal || secao.harmoniaOriginal;
@@ -151,6 +156,11 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (stems->bateria) entrada.stems.bateria = {stems->bateria->id, &stems->bateria->audio};
         if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
         for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
+        for (int i = 0; i < 4; ++i) {
+            if (stems->bateria_pecas[i]) {
+                entrada.stems.bateriaPecas[static_cast<std::size_t>(i)] = {stems->bateria_pecas[i]->id, &stems->bateria_pecas[i]->audio};
+            }
+        }
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");
         opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada, detalhes, &analise});
@@ -190,6 +200,22 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         }
         if (opcoes.render.flags.ligada(remix::flags::F_CHOPS_PITCH_NEURAL)) {  // Frente 2
             opcoes.render.f0VocalNeural = remix::flags::lerF0VocalNeural(*detalhes);
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_BATERIA_PECAS)) {  // Frente 3
+            opcoes.render.bateriaPecas = remix::flags::lerBateriaPecas(planoJSON);
+            for (std::size_t i = 0; i < plano.secoes.size() && i < opcoes.render.bateriaPecas.size(); ++i) {
+                if (!opcoes.render.bateriaPecas[i]) continue;
+                const auto &secao = plano.secoes[i];
+                if (!analise.secao(secao.fonte)) {
+                    throw ErroDeEntrada("render: a fonte da seção '" + secao.nome + "' não existe na análise.");
+                }
+                for (std::size_t p = 0; p < 4; ++p) {
+                    if (opcoes.render.bateriaPecas[i]->pecas[p] && !stems->bateria_pecas[p]) {
+                        throw ErroDeEntrada("render: a seção '" + secao.nome + "' pede a peça '" +
+                                            std::string(remix::flags::NOMES_PECAS_BATERIA[p]) + "' sem o sub-stem correspondente.");
+                    }
+                }
+            }
         }
         // F-GRADE-LOCAL (tarefa 36.9) e F-SMART-TEMPO: a análise com a grade refinada entra no render no lugar da de sempre (alteraAnalise),
         // com um cache de compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade.

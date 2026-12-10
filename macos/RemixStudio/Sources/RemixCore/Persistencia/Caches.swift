@@ -57,18 +57,23 @@ public enum OrigemDeStems: String, Sendable, Equatable, Codable {
     case htdemucs
     /// A separação pelo HTDemucs em CoreML (tarefa 47.8).
     case htdemucsCoreML = "htdemucs-coreml"
+    /// A separação em 2 estágios (HTDemucs + Mel-Band RoFormer em CoreML, Frente 3).
+    case htdemucsRoformer = "htdemucs-roformer"
 }
 
 /// Resultado da busca de stems no projeto e nos caches.
 public struct StemsEncontrados: Sendable, Equatable {
     public let pasta: URL
     public let origem: OrigemDeStems
-    public let disponiveis: Set<String>
+    public var disponiveis: Set<String>
+    /// Pasta de cache com `kick.wav`, `snare.wav`, `toms.wav` e `cymbals.wav` gerados pelo DrumSep (Frente 3), quando disponível.
+    public var pastaSubStemsDeBateria: URL?
 
-    public init(pasta: URL, origem: OrigemDeStems, disponiveis: Set<String>) {
+    public init(pasta: URL, origem: OrigemDeStems, disponiveis: Set<String>, pastaSubStemsDeBateria: URL? = nil) {
         self.pasta = pasta
         self.origem = origem
         self.disponiveis = disponiveis
+        self.pastaSubStemsDeBateria = pastaSubStemsDeBateria
     }
 }
 
@@ -122,6 +127,16 @@ public struct GerenciadorDeCaches: Sendable {
         pastaDeStems.appending(path: "htdemucs-coreml/\(chave)", directoryHint: .isDirectory)
     }
 
+    /// Os stems do refino vocal em 2º estágio (HTDemucs + Mel-Band RoFormer, Frente 3), isolados do cache do HTDemucs simples.
+    public func pastaStemsRoformer(chave: String) -> URL {
+        pastaDeStems.appending(path: "htdemucs-roformer/\(chave)", directoryHint: .isDirectory)
+    }
+
+    /// Os 4 sub-stems da bateria (`kick`, `snare`, `toms`, `cymbals`) do DrumSep (Frente 3), chaveados pelo `drums.wav` de entrada.
+    public func pastaSubStemsDeBateria(chaveDoDrums: String) -> URL {
+        pastaDeStems.appending(path: "drumsep/\(chaveDoDrums)", directoryHint: .isDirectory)
+    }
+
     public func pastaStemsImportados(chave: String) -> URL {
         pastaDeStems.appending(path: "htdemucs/\(chave)", directoryHint: .isDirectory)
     }
@@ -157,6 +172,14 @@ public struct GerenciadorDeCaches: Sendable {
             let disponiveisCoreML = stemsDisponiveis(em: coreML)
             return Self.temTodosOsStemsDemucs(disponiveisCoreML)
                 ? StemsEncontrados(pasta: coreML, origem: .htdemucsCoreML, disponiveis: disponiveisCoreML) : nil
+        }
+
+        // com o CoreML Pro (HTDemucs + Mel-Band RoFormer, Frente 3), só os stems do cache dele
+        if separador == .demucsCoreMLPro {
+            let roformer = pastaStemsRoformer(chave: chave)
+            let disponiveisRoformer = stemsDisponiveis(em: roformer)
+            return Self.temTodosOsStemsDemucs(disponiveisRoformer)
+                ? StemsEncontrados(pasta: roformer, origem: .htdemucsRoformer, disponiveis: disponiveisRoformer) : nil
         }
 
         let nativo = pastaStemsNativos(chave: chave)

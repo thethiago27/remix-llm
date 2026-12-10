@@ -1,0 +1,10 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 2, 4096]> mix) {
+            tensor<fp32, [1, 2, 1]> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, [1, 2, 1]>([[[0x1.333334p-1], [0x1.99999ap-2]]])];
+            tensor<fp32, [1, 2, 4096]> mul_0 = mul(x = mix, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<string, []> vocals_dtype_0 = const()[name = tensor<string, []>("vocals_dtype_0"), val = tensor<string, []>("fp16")];
+            tensor<fp16, [1, 2, 4096]> vocals = cast(dtype = vocals_dtype_0, x = mul_0)[name = tensor<string, []>("cast_0")];
+        } -> (vocals);
+}

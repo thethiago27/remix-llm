@@ -32,6 +32,7 @@ void registrar_grade_neural(Catalogo &catalogo);         // render/flags/grade_n
 void registrar_sat_neural(Catalogo &catalogo);           // render/flags/sat_neural.cpp (tarefa 47.9)
 void registrar_voz_micro_quant(Catalogo &catalogo);      // render/flags/voz_micro_quant.cpp (Frente 2)
 void registrar_chops_pitch_neural(Catalogo &catalogo);   // render/flags/chops_pitch_neural.cpp (Frente 2)
+void registrar_bateria_pecas(Catalogo &catalogo);        // render/flags/bateria_pecas.cpp (Frente 3)
 
 namespace {
 
@@ -73,6 +74,7 @@ const Catalogo &catalogo() {
         registrar_sat_neural(registradas);
         registrar_voz_micro_quant(registradas);
         registrar_chops_pitch_neural(registradas);
+        registrar_bateria_pecas(registradas);
         return registradas;
     }();
     return tabela;

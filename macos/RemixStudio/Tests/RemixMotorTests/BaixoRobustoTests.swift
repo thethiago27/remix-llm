@@ -78,7 +78,7 @@ struct BaixoRobustoTests {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-BAIXO-ROBUSTO" }, "a flag não está no catálogo")
         #expect(doMotor == FlagDoMotor(id: "F-BAIXO-ROBUSTO", sintomas: [2], busesAlterados: ["baixo", "midi", "master"]))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
-        #expect(rm_versao_abi() == 6)
+        #expect(rm_versao_abi() == 7)
     }
 
     @Test("notas do baixo no MIDI: com confiança baixa, a quinta e a terça acima do segundo estimador viram a fundamental dele, uma nota sem relação recua para a tônica, a quinta fica, e confiança alta não muda nada")

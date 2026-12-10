@@ -257,10 +257,7 @@ void Renderizador::conferirMemoria(std::int64_t n, std::size_t camadas) const {
 
 double velocidadeDoSimbolo(char simbolo) noexcept { return simbolo == 'x' ? 1.0 : 0.45; }
 
-const Audio &Renderizador::compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor) {
-    const StemIdentificado &stem = tipo == TipoDeStem::vocal ? entrada_.stems.vocal
-                                   : tipo == TipoDeStem::bateria ? entrada_.stems.bateria
-                                                                 : entrada_.stems.harmonia;
+const Audio &Renderizador::compassoEsticadoStem(const StemIdentificado &stem, TipoDeStem tipo, int indice, std::int64_t alvo, int transpor) {
     if (!stem.audio) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
     const ChaveDeCompasso chave{stem.id, tipo, indice, alvo, transpor};
     // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada lê o mapa do R2, computando fresco o que faltar (sem o cache compartilhado, que é do R3)
@@ -275,28 +272,42 @@ const Audio &Renderizador::compassoEsticado(TipoDeStem tipo, int indice, std::in
     return *esticados_.emplace(chave, std::move(audio)).first->second;
 }
 
-Audio Renderizador::compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem) {
+const Audio &Renderizador::compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor) {
+    const StemIdentificado &stem = tipo == TipoDeStem::vocal ? entrada_.stems.vocal
+                                   : tipo == TipoDeStem::bateria ? entrada_.stems.bateria
+                                                                 : entrada_.stems.harmonia;
+    return compassoEsticadoStem(stem, tipo, indice, alvo, transpor);
+}
+
+Audio Renderizador::compassosPorOrigemStem(const StemIdentificado &stem, TipoDeStem tipo, const std::vector<int> &origens, int inicio, int transpor) {
     const std::int64_t a0 = grade_.amostra(inicio);
     Audio buffer = estereoZerado(grade_.amostra(inicio + static_cast<int>(origens.size())) - a0 + CROSSFADE);
+    if (!stem.audio) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
     // F-ESTICAR-CONTINUO (tarefa 36.1): com compassos de origem consecutivos, uma passada do Rubber Band pela região toda, sem as emendas do
     // compasso a compasso; senão (ou sem a flag), o compasso a compasso de sempre.
-    if (esticarContinuo_ && origens.size() > 1 && regiaoContinua(origens, inicio, transpor, stem, a0, buffer)) return buffer;
+    if (esticarContinuo_ && origens.size() > 1 && regiaoContinuaStem(*stem.audio, tipo, origens, inicio, transpor, a0, buffer)) return buffer;
     for (std::size_t k = 0; k < origens.size(); ++k) {
         const int origem = origens[k];
         if (!(0 <= origem && origem < analise_.nCompassos())) continue;
         const std::int64_t a = grade_.amostra(inicio + static_cast<int>(k));
         const std::int64_t alvo = grade_.amostra(inicio + static_cast<int>(k) + 1) - a;
-        somar(buffer, a - a0, compassoEsticado(stem, origem, alvo, transpor));
+        somar(buffer, a - a0, compassoEsticadoStem(stem, tipo, origem, alvo, transpor));
     }
     return buffer;
 }
 
-bool Renderizador::regiaoContinua(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem, std::int64_t a0, Audio &buffer) {
+Audio Renderizador::compassosPorOrigem(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem) {
+    const StemIdentificado &identificado = stem == TipoDeStem::vocal ? entrada_.stems.vocal
+                                           : stem == TipoDeStem::bateria ? entrada_.stems.bateria
+                                                                         : entrada_.stems.harmonia;
+    return compassosPorOrigemStem(identificado, stem, origens, inicio, transpor);
+}
+
+bool Renderizador::regiaoContinuaStem(const Audio &fonte, TipoDeStem tipo, const std::vector<int> &origens, int inicio, int transpor,
+                                      std::int64_t a0, Audio &buffer) {
     for (std::size_t k = 1; k < origens.size(); ++k) {
         if (origens[k] != origens[k - 1] + 1) return false;  // há um corte: a região não é contínua
     }
-    const Audio *fonte = entrada_.stems.porTipo(stem);
-    if (!fonte) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
     const int o0 = origens.front();
     const int m = static_cast<int>(origens.size());
     const int lo = std::max(o0, 0), hi = std::min(o0 + m, analise_.nCompassos());  // os compassos da origem que existem
@@ -309,13 +320,19 @@ bool Renderizador::regiaoContinua(const std::vector<int> &origens, int inicio, i
     if (tgtTotal <= 0 || s1 <= s0) return true;
     const double fator = static_cast<double>(s1 - s0) / static_cast<double>(tgtTotal);  // > 1 acelera
     const std::int64_t extra = static_cast<std::int64_t>(arredondar_par(static_cast<double>(CROSSFADE) * fator));
-    const Audio trecho = fatiarComoNumPy(*fonte, s0, s1 + extra);
+    const Audio trecho = fatiarComoNumPy(fonte, s0, s1 + extra);
     if (trecho.amostras < MINIMO_AMOSTRAS_STRETCH || !(fator > 0.0) || !std::isfinite(fator) || !temSom(trecho)) return true;
-    Audio esticado = timeStretch(trecho, SR_MIX, fator, static_cast<double>(transpor), opcoesTimeStretchPorStem(stem));
+    Audio esticado = timeStretch(trecho, SR_MIX, fator, static_cast<double>(transpor), opcoesTimeStretchPorStem(tipo));
     Audio ajustado = ajustarTamanho(std::move(esticado), tgtTotal + CROSSFADE);
     aplicarFades(ajustado, CROSSFADE);
     somar(buffer, tIni, ajustado);
     return true;
+}
+
+bool Renderizador::regiaoContinua(const std::vector<int> &origens, int inicio, int transpor, TipoDeStem stem, std::int64_t a0, Audio &buffer) {
+    const Audio *fonte = entrada_.stems.porTipo(stem);
+    if (!fonte) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
+    return regiaoContinuaStem(*fonte, stem, origens, inicio, transpor, a0, buffer);
 }
 
 void Renderizador::colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus) {
@@ -337,6 +354,26 @@ void Renderizador::colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio,
         trecho = filtroPassaAltaDeQuartaOrdem(trecho, 140.0, SR_MIX);  // limpa o sub-grave para evitar choque de fase com o kick novo
     }
     somar(bus, grade_.amostra(inicio), trecho);
+}
+
+void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus) {
+    const Secao *fonte = analise_.secao(secao.fonte);
+    if (!fonte || fonte->compassos <= 0) return;
+    std::vector<int> origens;
+    origens.reserve(static_cast<std::size_t>(secao.compassos));
+    for (int k = 0; k < secao.compassos; ++k) origens.push_back(fonte->compassoInicio + k % fonte->compassos);
+    const std::int64_t pos = grade_.amostra(inicio);
+    for (std::size_t p = 0; p < 4; ++p) {
+        if (!pecas.pecas[p]) continue;
+        const StemIdentificado &subStem = entrada_.stems.bateriaPecas[p];
+        if (!subStem.audio) continue;
+        Audio trecho = compassosPorOrigemStem(subStem, TipoDeStem::bateria, origens, inicio, 0);
+        // Só o sub-stem `kick` (p == 0) recebe passa-alta quando há kick novo na seção; snare/toms/cymbals preservam espectro integral
+        if (p == 0 && !secao.kick.empty() && trecho.amostras >= 16) {
+            trecho = filtroPassaAltaDeQuartaOrdem(trecho, 140.0, SR_MIX);
+        }
+        somar(bus, pos, trecho);
+    }
 }
 
 Audio Renderizador::recortar(const Audio &audio, const CorteDeVocal &corte) {
@@ -576,9 +613,20 @@ ResultadoDoRender Renderizador::executar() {
         const bool satBateria = satNeural && satNeural->plano.bateria;
         const bool satBaixo = satNeural && satNeural->plano.baixo;
         const bool satGrave = satBateria || satBaixo;
-        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags || satGrave;
+        const bool bateriaPecasAtivo = opcoes_.flags.ligada(flags::F_BATERIA_PECAS) &&
+                                       std::ranges::any_of(opcoes_.bateriaPecas, [](const auto &p) { return p.has_value(); });
+        std::vector<std::array<bool, 4>> mapaPecas;
+        if (bateriaPecasAtivo) {
+            mapaPecas.resize(plano_.secoes.size());
+            for (std::size_t i = 0; i < plano_.secoes.size() && i < opcoes_.bateriaPecas.size(); ++i) {
+                if (opcoes_.bateriaPecas[i]) mapaPecas[i] = opcoes_.bateriaPecas[i]->pecas;
+            }
+        }
+        const bool outraMusica =
+            graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags || satGrave || bateriaPecasAtivo;
         conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsComFlagsAtivos ? 1 : 0) +
-                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) + (satGrave ? 1 : 0));
+                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) + (satGrave ? 1 : 0) +
+                               (bateriaPecasAtivo && !esticarFlag ? 1 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -586,8 +634,8 @@ ResultadoDoRender Renderizador::executar() {
         ctxEsticamento.progresso = contexto_.progresso;
         ctxEsticamento.pool = contexto_.pool;
         ctxEsticamento.progressoFaixa = 0.4;
-        esticados_ = prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems), analise_, entrada_.stems,
-                                          *cache_, ctxEsticamento, SR_MIX);
+        esticados_ = prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems, bateriaPecasAtivo ? &mapaPecas : nullptr),
+                                          analise_, entrada_.stems, *cache_, ctxEsticamento, SR_MIX);
 
         etapa_ = "reservar os buses do render";
         Audio vocal = estereoZerado(n), bateria = estereoZerado(n), bateriaOriginal = estereoZerado(n), baixo = estereoZerado(n),
@@ -671,8 +719,9 @@ ResultadoDoRender Renderizador::executar() {
                 ctxWf.cancelamento = contexto_.cancelamento;
                 ctxWf.pool = contexto_.pool;
                 CacheDeCompassos cacheWf;
-                esticadosComFlags_ = prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems), analise_,
-                                                          entrada_.stems, cacheWf, ctxWf, SR_MIX, true);
+                esticadosComFlags_ =
+                    prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems, bateriaPecasAtivo ? &mapaPecas : nullptr),
+                                         analise_, entrada_.stems, cacheWf, ctxWf, SR_MIX, true);
                 esticarComFlags_ = true;
             }
             esticarContinuo_ = esticarContinuo;
@@ -689,7 +738,12 @@ ResultadoDoRender Renderizador::executar() {
                     t.secao = secaoWf;
                     trechosComFlags.push_back(std::move(t));
                 }
-                if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicioWf, bateriaOriginalComFlags);
+                if (bateriaPecasAtivo && static_cast<std::size_t>(secaoWf) < opcoes_.bateriaPecas.size() &&
+                    opcoes_.bateriaPecas[static_cast<std::size_t>(secaoWf)]) {
+                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[static_cast<std::size_t>(secaoWf)], inicioWf, bateriaOriginalComFlags);
+                } else if (secao.bateriaOriginal) {
+                    colocarBateriaOriginal(secao, inicioWf, bateriaOriginalComFlags);
+                }
                 if (secao.harmoniaOriginal) colocarHarmonia(secao, inicioWf, harmoniaComFlags);
                 if (std::ranges::find(secao.fx, Efeito::gateRitmico) != secao.fx.end()) {
                     flags::gateRitmico(harmoniaComFlags, grade_, inicioWf, secao.compassos, SR_MIX);  // paleta 2, como na primeira passada
@@ -701,6 +755,19 @@ ResultadoDoRender Renderizador::executar() {
             esticarComFlags_ = false;
             esticarContinuo_ = false;
             registrarCortes_ = true;
+        } else if (bateriaPecasAtivo) {
+            bateriaOriginalComFlags = estereoZerado(n);
+            int inicioPecas = 0;
+            for (std::size_t sIdx = 0; sIdx < plano_.secoes.size(); ++sIdx) {
+                verificarCancelamento();
+                const auto &secao = plano_.secoes[sIdx];
+                if (sIdx < opcoes_.bateriaPecas.size() && opcoes_.bateriaPecas[sIdx]) {
+                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[sIdx], inicioPecas, bateriaOriginalComFlags);
+                } else if (secao.bateriaOriginal) {
+                    colocarBateriaOriginal(secao, inicioPecas, bateriaOriginalComFlags);
+                }
+                inicioPecas += secao.compassos;
+            }
         }
 
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
@@ -762,9 +829,10 @@ ResultadoDoRender Renderizador::executar() {
         }
         verificarCancelamento();
 
-        // F-ESTICAR-OPCOES/CONTINUO: a bateria programada (com a pegada) para montar a bateria com o original esticado com a flag
+        // F-ESTICAR-OPCOES/CONTINUO e F-BATERIA-PECAS: a bateria programada (com a pegada) para montar a bateria com o original/peças com a flag
+        const bool outraBateriaOriginal = esticarFlag || bateriaPecasAtivo;
         Audio bateriaParaFlags;
-        if (esticarFlag) bateriaParaFlags = bateria;
+        if (outraBateriaOriginal) bateriaParaFlags = bateria;
 
         Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = somarO808(std::move(baixo), baixo808);
@@ -772,16 +840,13 @@ ResultadoDoRender Renderizador::executar() {
         Audio base = bateriaMix;  // a base e a música sem as flags do grave: os ganhos dos outros buses saem delas
         somarBus(base, baixoMix);
         Audio musica = base;
-        Audio musicaComFlags;  // com uma flag do grave, da voz ou do esticamento, a música que vai ao master
-        // a bateria com as flags, que vai à saída e ao master: a programada com a saturação da F-GRAVE-SAT-MULTIBANDA (ou a de sempre) mais o
-        // original esticado com a F-ESTICAR-OPCOES/CONTINUO (ou o de sempre). Até a R13, uma flag do grave e uma do esticamento juntas deixavam
-        // esta bateria vazia, e o render lia fora dela.
+        Audio musicaComFlags;  // com uma flag do grave, da voz, do esticamento ou das peças de bateria, a música que vai ao master
         Audio bateriaMixComFlags;
         Audio *bateriaQueSai = &bateriaMix;
-        if (graveComFlags || esticarFlag) {
-            if (saturacao || esticarFlag) {
+        if (graveComFlags || outraBateriaOriginal) {
+            if (saturacao || outraBateriaOriginal) {
                 bateriaMixComFlags = somarABateriaOriginal(saturacao ? std::move(bateriaComFlags) : std::move(bateriaParaFlags),
-                                                           esticarFlag ? bateriaOriginalComFlags : bateriaOriginal);
+                                                           outraBateriaOriginal ? bateriaOriginalComFlags : bateriaOriginal);
                 bateriaQueSai = &bateriaMixComFlags;
             }
             bateriaOriginalComFlags = Audio();
@@ -793,7 +858,7 @@ ResultadoDoRender Renderizador::executar() {
         // F-SAT-NEURAL (47.9): a bateria e o baixo que saem, com as outras flags, passam pelo modelo; os sem a flag já estão em `base`
         if (satBateria) flags::saturarBus(*bateriaQueSai, *satNeural);
         if (satBaixo) flags::saturarBus(baixoMix, *satNeural);
-        if (graveComFlags || esticarFlag || satGrave) {
+        if (graveComFlags || outraBateriaOriginal || satGrave) {
             musicaComFlags = *bateriaQueSai;
             somarBus(musicaComFlags, baixoMix);
         } else if (outraMusica) {
@@ -803,7 +868,7 @@ ResultadoDoRender Renderizador::executar() {
 
         std::vector<std::pair<std::string, Audio>> instrumentais;
         instrumentais.reserve(5);
-        if (temSom(bateriaMix)) instrumentais.emplace_back("bateria", std::move(*bateriaQueSai));
+        if (temSom(*bateriaQueSai)) instrumentais.emplace_back("bateria", std::move(*bateriaQueSai));
         if (temSom(baixoMix)) instrumentais.emplace_back("baixo", std::move(baixoMix));
         // a camada sem as flags entra na música que dá os ganhos; a que vai ao bus e ao master é a sem o sub do molhado (`semSub`, da
         // F-FX-SEM-SUB), quando há, e desmascarada (F-VOZ-POR-SECAO)
