@@ -56,7 +56,8 @@ let package = Package(
         .target(
             name: "RemixCore",
             dependencies: ["RemixMotor"],
-            resources: [.copy("Recursos/Prompts"), .copy("Recursos/Skills")]),
+            resources: [.copy("Recursos/Prompts"), .copy("Recursos/Skills")],
+            linkerSettings: [.linkedFramework("Accelerate"), .linkedLibrary("sqlite3")]),
         .executableTarget(
             name: "RemixStudio",
             dependencies: ["RemixCore"],
