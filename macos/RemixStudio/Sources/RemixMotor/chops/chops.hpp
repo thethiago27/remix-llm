@@ -18,6 +18,14 @@ namespace remix {
 
 inline constexpr int CHOPS_SR_ANALISE = 22050;
 
+struct F0VocalNeural {
+    std::string modelo;
+    double taxaHz = 16000.0;
+    int hopAmostras = 256;
+    std::vector<double> f0Hz;
+    std::vector<double> confianca;
+};
+
 struct Silaba {
     std::int64_t inicio = 0;  // amostras no stem do vocal
     std::int64_t fim = 0;
@@ -56,8 +64,8 @@ std::int64_t duracaoMaximaDoChop(const Grade &grade, int compasso, int passo, st
 
 class BancoDeSilabas {
 public:
-    // Mantém referência não-proprietária a `vocal` e `analise` (o chamador garante tempo de vida, como no Renderizador).
-    BancoDeSilabas(const Audio &vocal, double sr, const Analise &analise);
+    // Mantém referência não-proprietária a `vocal`, `analise` e `f0Neural` (opcional, para F-CHOPS-PITCH-NEURAL).
+    BancoDeSilabas(const Audio &vocal, double sr, const Analise &analise, const F0VocalNeural *f0Neural = nullptr);
 
     Tonalidade tonalidade;  // inicializada de analise.tonalidade; o render troca por plano.tom quando houver
 
@@ -96,6 +104,7 @@ private:
     const Audio &vocal_;
     double sr_;
     const Analise &analise_;
+    const F0VocalNeural *f0Neural_ = nullptr;
     std::map<std::string, std::vector<Silaba>> porFonte_;
     std::map<ChaveCache, Audio> cache_;
 };

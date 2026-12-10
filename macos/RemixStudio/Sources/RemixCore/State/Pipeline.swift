@@ -63,6 +63,8 @@ public struct Pipeline: Sendable {
     public typealias FornecedorDosPesosDeSaturacao = @Sendable () async throws -> URL?
     /// O `.mlmodelc` do separador em CoreML (tarefa 47.8), quando instalado.
     public typealias FornecedorDoSeparadorCoreML = @Sendable () async throws -> URL?
+    /// O modelo de pitch vocal da F-CHOPS-PITCH-NEURAL instalado, ou nulo sem ele (Frente 2).
+    public typealias FornecedorDoModeloDePitchVocal = @Sendable () async throws -> (any ModeloDePitchVocal)?
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -91,13 +93,16 @@ public struct Pipeline: Sendable {
     let pesosDeSaturacao: FornecedorDosPesosDeSaturacao
     /// O modelo do separador em CoreML (tarefa 47.8), quando instalado; os testes passam um sintético.
     let separadorCoreML: FornecedorDoSeparadorCoreML
+    /// O modelo de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), quando instalado; os testes passam um sintético.
+    let modeloDePitchVocal: FornecedorDoModeloDePitchVocal
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
                 armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
                 conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
-                pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil) {
+                pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
+                modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -125,6 +130,7 @@ public struct Pipeline: Sendable {
         self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada() }
         self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada() }
         self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada() }
+        self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado() }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
@@ -330,6 +336,9 @@ public struct Pipeline: Sendable {
         }
         if opcoes.flags.contains("F-GRADE-NEURAL"), let detalhes = detalhesDoRender {  // tarefa 47.8
             detalhesDoRender = try await comGradeNeural(detalhes, analise: analise, musica: musica, stems: stems, eventos)
+        }
+        if v2 == nil, opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let detalhes = detalhesDoRender {
+            detalhesDoRender = try await comPitchVocal(detalhes, vocal: vocal, eventos)
         }
         let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
         let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
@@ -676,7 +685,10 @@ public struct Pipeline: Sendable {
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
-        let detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles", eventos)
+        var detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles", eventos)
+        if opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let lidos = detalhes {
+            detalhes = try await comPitchVocal(lidos, vocal: vocal, eventos)
+        }
         let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
         let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: try await carregarHarmonia(stems),
                                           samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)))
@@ -770,6 +782,33 @@ public struct Pipeline: Sendable {
             throw CancellationError()
         } catch {
             eventos.yield(.log("Grade neural indisponível (\(Self.descrever(error))): a F-GRADE-NEURAL fica de fora."))
+            return detalhes
+        }
+    }
+
+    /// Os detalhes com o contorno F0 vocal neural (`f0_vocal`), lido do cache ou calculado pelo modelo instalado. Sem o modelo ou com erro
+    /// recuperável, os detalhes seguem sem ele e o motor desliga a `F-CHOPS-PITCH-NEURAL` com aviso; o cancelamento passa adiante.
+    private func comPitchVocal(_ detalhes: DetalhesDaAnalise, vocal: URL,
+                               _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
+        do {
+            guard let modelo = try await modeloDePitchVocal() else {
+                eventos.yield(.log("Modelo de pitch vocal não instalado: a F-CHOPS-PITCH-NEURAL fica de fora."))
+                return detalhes
+            }
+            eventos.yield(.etapa("Extraindo o contorno F0 vocal neural...", faixa: .render))
+            let (pitch, doCache) = try await CacheDePitchVocal(caches: caches).pitchComCache(motor: motor, vocal: vocal, modelo: modelo)
+            guard let pitch else {
+                eventos.yield(.log("O contorno F0 vocal não saiu (vocal vazio): a F-CHOPS-PITCH-NEURAL fica de fora."))
+                return detalhes
+            }
+            if doCache { eventos.yield(.log("Contorno F0 vocal reaproveitado do cache em disco.")) }
+            let comVoz = pitch.confianca.filter { $0 >= 0.65 }.count
+            eventos.yield(.log("Pitch vocal neural: \(comVoz)/\(pitch.f0Hz.count) quadros com voz."))
+            return try detalhes.comPitchVocal(pitch)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Pitch vocal neural indisponível (\(Self.descrever(error))): a F-CHOPS-PITCH-NEURAL fica de fora."))
             return detalhes
         }
     }

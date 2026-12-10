@@ -17,6 +17,7 @@
 #include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
+#include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/esticar_continuo.hpp"
 #include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
@@ -26,6 +27,7 @@
 #include "render/flags/swing_vocal.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/flags/voz_estudio.hpp"
+#include "render/flags/voz_micro_quant.hpp"
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
@@ -550,10 +552,16 @@ ResultadoDoRender Renderizador::executar() {
         const bool brequeComCauda = opcoes_.flags.ligada(flags::F_BREQUE_COM_CAUDA);
         // F-SWING-VOCAL (tarefa 36.7): a voz ganha o mesmo atraso das semicolcheias ímpares da grade; só o bus vocal muda
         const bool swingVocal = opcoes_.flags.ligada(flags::F_SWING_VOCAL);
+        const bool vozMicroQuant = opcoes_.flags.ligada(flags::F_VOZ_MICRO_QUANT);
         // F-CHOPS-LIMITE (tarefa 36.5): os chops com a transposição limitada são uma segunda programação do bus; os chops entram na música que
         // dá os ganhos do fx e da voz, então a versão sem a flag fica para esses ganhos e a com a flag vai à saída e ao master
         const bool chopsLimite = opcoes_.flags.ligada(flags::F_CHOPS_LIMITE);
-        const bool chopsComFlagsAtivos = chopsLimite || tomConfianca || afinacao;  // a segunda programação dos chops (teto, escala ou afinação)
+        const bool chopsPitchNeural = opcoes_.flags.ligada(flags::F_CHOPS_PITCH_NEURAL) && opcoes_.f0VocalNeural.has_value();
+        if (chopsPitchNeural) {
+            silabasComFlags_.emplace(*entrada_.stems.vocal.audio, SR_MIX, analise_, &*opcoes_.f0VocalNeural);
+            silabasComFlags_->tonalidade = tom_;
+        }
+        const bool chopsComFlagsAtivos = chopsLimite || tomConfianca || afinacao || chopsPitchNeural;  // a segunda programação dos chops (teto, escala, afinação ou pitch neural)
         // F-ESTICAR-OPCOES (tarefa 36.3) e F-ESTICAR-CONTINUO (tarefa 36.1): uma segunda passada do esticamento (no motor R2, ou contínua por
         // região) para a voz, a bateria e a harmonia; a passada sem a flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e
         // ao master
@@ -618,7 +626,7 @@ ResultadoDoRender Renderizador::executar() {
                 programarChops(secao, inicio, chops);
                 if (chopsComFlagsAtivos) {
                     programarChops(secao, inicio, chopsComFlags, chopsLimite ? calibraveis::CHOPS_LIMITE_SEMITONS : 12.0, chopsLimite,
-                                   tomConfianca || afinacao);
+                                   tomConfianca || afinacao || chopsPitchNeural);
                 }
             }
             for (const auto &camada : secao.sintes) {
@@ -880,6 +888,10 @@ ResultadoDoRender Renderizador::executar() {
         }
         if (vozPorSecao && temSom(fx)) flags::desmascarar(fx, ganhoDaPresenca, SR_MIX);
         ganhoDaPresenca = std::vector<float>();
+        if (vozMicroQuant) {
+            flags::microQuantizarVoz(vocal, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
+                                     calibraveis::VOZ_QUANT_FORCA);
+        }
         vocal = tratarVocal(vocal, plano_, grade_, SR_MIX);
         const double ganhoDaVoz = ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0);
         if (vozPorSecao) {
@@ -896,6 +908,10 @@ ResultadoDoRender Renderizador::executar() {
         if (swingVocal) flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
         // F-ESTICAR-OPCOES/CONTINUO: a voz esticada com a flag usa a mesma cadeia de tratamento e o mesmo ganho único da voz sem a flag
         if (esticarFlag) {
+            if (vozMicroQuant) {
+                flags::microQuantizarVoz(vocalComFlags, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
+                                         calibraveis::VOZ_QUANT_FORCA);
+            }
             Audio vozComFlags = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX);
             multiplicarPorEscalar(vozComFlags, static_cast<float>(ganhoDaVoz));
             vocal = std::move(vozComFlags);

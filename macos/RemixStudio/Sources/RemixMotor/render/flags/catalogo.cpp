@@ -30,6 +30,8 @@ void registrar_voz_estudio(Catalogo &catalogo);          // render/flags/voz_est
 void registrar_smart_tempo(Catalogo &catalogo);          // render/flags/smart_tempo.cpp
 void registrar_grade_neural(Catalogo &catalogo);         // render/flags/grade_neural.cpp (tarefa 47.8)
 void registrar_sat_neural(Catalogo &catalogo);           // render/flags/sat_neural.cpp (tarefa 47.9)
+void registrar_voz_micro_quant(Catalogo &catalogo);      // render/flags/voz_micro_quant.cpp (Frente 2)
+void registrar_chops_pitch_neural(Catalogo &catalogo);   // render/flags/chops_pitch_neural.cpp (Frente 2)
 
 namespace {
 
@@ -69,6 +71,8 @@ const Catalogo &catalogo() {
         registrar_smart_tempo(registradas);
         registrar_grade_neural(registradas);
         registrar_sat_neural(registradas);
+        registrar_voz_micro_quant(registradas);
+        registrar_chops_pitch_neural(registradas);
         return registradas;
     }();
     return tabela;

@@ -25,6 +25,7 @@
 #include "render/flags/sat_neural.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/flags/voz_estudio.hpp"
+#include "render/flags/voz_micro_quant.hpp"
 #include "render/grade.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
@@ -577,6 +578,46 @@ void registrar_render(Registro &r) {
         c.saida["reducao_media_deesser_db"] = rel.reducaoMediaDeEsserDb;
         c.saida["reducao_maxima_deesser_db"] = rel.reducaoMaximaDeEsserDb;
         c.saida["reducao_media_lama_db"] = rel.reducaoMediaLamaDb;
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-VOZ-MICRO-QUANT (Frente 2): micro-quantização de ataques vocais via WSOLA para testes unitários isolados.
+    r["voz_micro_quant"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("voz_micro_quant: áudio de entrada ausente.");
+        const auto &p = c.parametros;
+        Plano plano;
+        plano.bpm = p.at("bpm").get<double>();
+        if (p.contains("secoes")) {
+            for (const auto &item : p.at("secoes")) {
+                SecaoDoPlano s;
+                s.nome = item.value("nome", std::string("secao"));
+                s.compassos = item.at("compassos").get<int>();
+                const std::string vocal = item.value("vocal", std::string("normal"));
+                if (vocal == "normal") s.vocal = ModoVocal::normal;
+                else if (vocal == "loop") s.vocal = ModoVocal::loop;
+                else if (vocal == "stutter") s.vocal = ModoVocal::stutter;
+                else s.vocal = ModoVocal::nenhum;
+                plano.secoes.push_back(std::move(s));
+            }
+        } else {
+            SecaoDoPlano s;
+            s.nome = "unico";
+            s.compassos = p.at("compassos").get<int>();
+            s.vocal = ModoVocal::normal;
+            plano.secoes.push_back(std::move(s));
+        }
+        Grade grade{plano.bpm, static_cast<int>(c.entrada->taxa), 0.0};
+        const double maxMs = p.value("max_ms", calibraveis::VOZ_QUANT_MAX_MS);
+        const double capMs = p.value("captura_ms", calibraveis::VOZ_QUANT_CAPTURA_MS);
+        const double forca = p.value("forca", calibraveis::VOZ_QUANT_FORCA);
+        Audio saida = *c.entrada;
+        flags::RelatorioVozMicroQuant rel;
+        flags::microQuantizarVoz(saida, plano, grade, maxMs, capMs, forca, &rel);
+        c.saida = descreverAudio(saida);
+        c.saida["ataques_detectados"] = rel.ataquesDetectados;
+        c.saida["ataques_ajustados"] = rel.ataquesAjustados;
+        c.saida["deslocamento_medio_ms"] = rel.deslocamentoMedioMs;
+        c.saida["deslocamento_maximo_ms"] = rel.deslocamentoMaximoMs;
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 }

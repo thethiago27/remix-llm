@@ -238,12 +238,13 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;  // F-AFINACAO-REFERENCIA (tarefa 36.15)
     const Secao *fonte = analise_.secao(chops.fonte.empty() ? secao.fonte : chops.fonte);
     if (!fonte) throw ErroDeEntrada("render: seção-fonte dos chops inexistente.");
-    const auto silabas = silabas_.silabas(*fonte);
+    BancoDeSilabas &banco = (comFlags && silabasComFlags_) ? *silabasComFlags_ : silabas_;
+    const auto silabas = banco.silabas(*fonte);
     if (silabas.empty()) return;
-    const int base = silabas_.notaBase(silabas);  // a nota base vem sempre das 5 melhores sílabas
+    const int base = banco.notaBase(silabas);  // a nota base vem sempre das 5 melhores sílabas
     // F-CHOPS-LIMITE (tarefa 36.5): com `todasAsCandidatas`, cada chop escolhe entre todas as sílabas da seção, para pegar a mais próxima do
     // alvo e afinar o mínimo possível; sem a flag, só entre as 5 melhores, como sempre.
-    const std::vector<Silaba> &paraEscolher = todasAsCandidatas ? silabas_.candidatas(*fonte) : silabas;
+    const std::vector<Silaba> &paraEscolher = todasAsCandidatas ? banco.candidatas(*fonte) : silabas;
     const auto batidas = batidasDoPadrao(chops.padrao, secao.compassos);
     for (std::size_t n = 0; n < batidas.size(); ++n) {
         const auto [k, i, simbolo] = batidas[n];
@@ -251,11 +252,11 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
         const std::int64_t proxima = n + 1 < batidas.size() ? grade_.passo(inicio + batidas[n + 1].compasso, batidas[n + 1].passo)
                                                             : grade_.amostra(inicio + secao.compassos);
         const std::int64_t duracao = duracaoMaximaDoChop(grade_, inicio + k, i, proxima);  // no máximo uma colcheia
-        const int alvo = silabas_.alvo(base, chops.graus[n % chops.graus.size()], escala);
+        const int alvo = banco.alvo(base, chops.graus[n % chops.graus.size()], escala);
         const Silaba &silaba = escolherSilabaPorZona(paraEscolher, alvo, plano_.transporSemitons);  // zona de tecla: afina o mínimo possível
         const double velocidade = velocidadeDoSimbolo(simbolo) * chops.volume;
-        somar(bus, a, silabas_.tocar(silaba, alvo, static_cast<std::int64_t>(static_cast<double>(duracao) * 0.95), plano_.transporSemitons,
-                                     limiteSemitons, desvio),
+        somar(bus, a, banco.tocar(silaba, alvo, static_cast<std::int64_t>(static_cast<double>(duracao) * 0.95), plano_.transporSemitons,
+                                  limiteSemitons, desvio),
               velocidade);
     }
 }

@@ -95,6 +95,8 @@ struct OpcoesDoRender {
     std::optional<double> desvioDaAfinacao;
     // Os acordes de meio compasso da F-HARMONIA-VITERBI (tarefa 47.4), dois por compasso da análise, tirados dos detalhes; sem a flag, nenhum
     std::optional<std::vector<Acorde>> acordesDeMeioCompasso;
+    // O contorno de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), tirado de `detalhes.f0_vocal`; sem a flag, nenhum
+    std::optional<F0VocalNeural> f0VocalNeural;
 };
 
 struct ContextoDoRender {

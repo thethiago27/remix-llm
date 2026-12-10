@@ -13,6 +13,7 @@
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/grade_local.hpp"
 #include "render/flags/grade_neural.hpp"
 #include "render/flags/grave_duck.hpp"
@@ -186,6 +187,9 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         }
         if (opcoes.render.flags.ligada(remix::flags::F_HARMONIA_VITERBI)) {  // tarefa 47.4
             opcoes.render.acordesDeMeioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_CHOPS_PITCH_NEURAL)) {  // Frente 2
+            opcoes.render.f0VocalNeural = remix::flags::lerF0VocalNeural(*detalhes);
         }
         // F-GRADE-LOCAL (tarefa 36.9) e F-SMART-TEMPO: a análise com a grade refinada entra no render no lugar da de sempre (alteraAnalise),
         // com um cache de compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade.

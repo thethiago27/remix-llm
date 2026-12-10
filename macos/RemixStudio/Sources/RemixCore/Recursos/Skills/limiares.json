@@ -256,6 +256,33 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-VOZ-QUANT-MAX-MS",
+      "tipo": "motor",
+      "valor": 25.0,
+      "unidade": "ms (deslocamento máximo de cada ataque vocal na micro-quantização)",
+      "status": "a validar",
+      "origem": "F-VOZ-MICRO-QUANT (Frente 2, design v2): limite rígido de deslocamento WSOLA por ataque para encaixar sílabas sem deformar o fraseado vocal (render/flags/voz_micro_quant.cpp)",
+      "data": "2026-12-10"
+    },
+    {
+      "id": "L-VOZ-QUANT-CAPTURA-MS",
+      "tipo": "motor",
+      "valor": 45.0,
+      "unidade": "ms (erro máximo capturado rumo à semicolcheia; acima disto preserva síncopes)",
+      "status": "a validar",
+      "origem": "F-VOZ-MICRO-QUANT (Frente 2, design v2): janela de captura por ataque; desvios maiores que 45 ms preservam síncopes e antecipações humanas (render/flags/voz_micro_quant.cpp)",
+      "data": "2026-12-10"
+    },
+    {
+      "id": "L-VOZ-QUANT-FORCA",
+      "tipo": "motor",
+      "valor": 0.65,
+      "unidade": "fração de correção aplicada ao erro de tempo do ataque vocal (0 a 1)",
+      "status": "a validar",
+      "origem": "F-VOZ-MICRO-QUANT (Frente 2, design v2): puxa 65% do erro para manter groove orgânico antes do F-SWING-VOCAL (render/flags/voz_micro_quant.cpp)",
+      "data": "2026-12-10"
+    },
+    {
       "id": "L-DROP-IMPACTO-MIN-LU",
       "tipo": "portao_suave",
       "valor": -1.2419709781213801,

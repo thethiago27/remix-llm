@@ -13,7 +13,10 @@
   bass = -0,25 mix, other = 0,125 mix com os canais trocados e vocals = mix com o canal direito invertido. Cada stem é diferente e a troca dos
   canais pega um erro de layout ou de strides na leitura da saída.
 
-Uso: tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/modelos_sinteticos.py <pasta de saída> [todos|grade|saturacao|separacao]
+- pitch-sintetico: a interface do SwiftF0 convertido (`F-CHOPS-PITCH-NEURAL`): `audio` Float32 [1, 16000] e saídas `pitch_hz` e `confidence`
+  [1, 62] (1 s a 16 kHz, hop 256).
+
+Uso: tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/modelos_sinteticos.py <pasta de saída> [todos|grade|saturacao|separacao|pitch]
 Grava <nome>.mlpackage e compila com `xcrun coremlcompiler compile` para <nome>.mlmodelc.
 """
 import os
@@ -88,6 +91,21 @@ def separacao_sintetica(saida_fp16):
                       minimum_deployment_target=ct.target.macOS13)
 
 
+def pitch_sintetico():
+    """A interface do SwiftF0 (`F-CHOPS-PITCH-NEURAL`, Frente 2): `audio` [1, 16000] entra, `pitch_hz` [1, 62] e `confidence` [1, 62] saem."""
+    @mb.program(input_specs=[mb.TensorSpec(shape=(1, 16000), dtype=types.fp32)], opset_version=ct.target.macOS13)
+    def programa(audio):
+        cortado = mb.slice_by_index(x=audio, begin=[0, 0], end=[1, 15872])
+        hops = mb.reshape(x=cortado, shape=[1, 62, 256])
+        ativo = mb.reduce_mean(x=mb.abs(x=hops), axes=[2], keep_dims=False)
+        confianca = mb.clip(x=mb.mul(x=ativo, y=10.0), alpha=0.0, beta=1.0, name="confidence")
+        pitch = mb.add(x=mb.mul(x=ativo, y=100.0), y=220.0, name="pitch_hz")
+        return pitch, confianca
+
+    return ct.convert(programa, convert_to="mlprogram", compute_precision=ct.precision.FLOAT32,
+                      minimum_deployment_target=ct.target.macOS13)
+
+
 def salvar(modelo, pasta, nome):
     pacote = os.path.join(pasta, nome + ".mlpackage")
     compilado = os.path.join(pasta, nome + ".mlmodelc")
@@ -114,6 +132,8 @@ def main():
     if alvo in ("todos", "separacao"):
         salvar(separacao_sintetica(False), pasta, "separacao-fp32")
         salvar(separacao_sintetica(True), pasta, "separacao-fp16")
+    if alvo in ("todos", "pitch"):
+        salvar(pitch_sintetico(), pasta, "pitch-sintetico")
 
 
 if __name__ == "__main__":

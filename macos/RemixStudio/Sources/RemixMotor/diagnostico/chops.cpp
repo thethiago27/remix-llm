@@ -8,6 +8,7 @@
 #include "chops/chops.hpp"
 #include "comum/erros.hpp"
 #include "ponte/dominio.hpp"
+#include "render/flags/chops_pitch_neural.hpp"
 #include "render/grade.hpp"
 
 namespace remix::diagnostico {
@@ -83,7 +84,11 @@ void registrar_chops(Registro &r) {
         const double sr = c.parametros.value("sr", c.entrada->taxa);
         const int quantas = c.parametros.value("quantas", 5);
 
-        BancoDeSilabas banco(*c.entrada, sr, analise);
+        std::optional<F0VocalNeural> f0Neural;
+        if (c.parametros.contains("f0_vocal") && !c.parametros["f0_vocal"].is_null()) {
+            f0Neural = flags::lerF0VocalNeural(json{{"f0_vocal", c.parametros["f0_vocal"]}});
+        }
+        BancoDeSilabas banco(*c.entrada, sr, analise, f0Neural ? &*f0Neural : nullptr);
         if (c.parametros.contains("tonalidade") && !c.parametros["tonalidade"].is_null()) {
             const auto &tj = c.parametros["tonalidade"];
             banco.tonalidade.tonica = tj.at("tonica").get<int>();

@@ -34,7 +34,10 @@ void registrar_calibraveis(Registro &r) {
                    {"L-BAIXO-CONFIANCA-MIN", k::BAIXO_CONFIANCA_MIN},
                    {"L-TOM-MARGEM", k::TOM_MARGEM},
                    {"L-GRADE-LOCAL-CONTRASTE-MIN", k::GRADE_LOCAL_CONTRASTE_MIN},
-                   {"L-AFINACAO-REFERENCIA-CENTS", k::AFINACAO_REFERENCIA_CENTS}};
+                   {"L-AFINACAO-REFERENCIA-CENTS", k::AFINACAO_REFERENCIA_CENTS},
+                   {"L-VOZ-QUANT-MAX-MS", k::VOZ_QUANT_MAX_MS},
+                   {"L-VOZ-QUANT-CAPTURA-MS", k::VOZ_QUANT_CAPTURA_MS},
+                   {"L-VOZ-QUANT-FORCA", k::VOZ_QUANT_FORCA}};
     };
 }
 

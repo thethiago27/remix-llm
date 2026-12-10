@@ -140,8 +140,8 @@ std::int64_t duracaoMaximaDoChop(const Grade &grade, int compasso, int passo, st
     return std::min(proxima - a, colcheia);
 }
 
-BancoDeSilabas::BancoDeSilabas(const Audio &vocal, double sr, const Analise &analise)
-    : tonalidade(analise.tonalidade), vocal_(vocal), sr_(sr), analise_(analise) {
+BancoDeSilabas::BancoDeSilabas(const Audio &vocal, double sr, const Analise &analise, const F0VocalNeural *f0Neural)
+    : tonalidade(analise.tonalidade), vocal_(vocal), sr_(sr), analise_(analise), f0Neural_(f0Neural) {
     if (vocal_.canais <= 0) throw ErroDeEntrada("BancoDeSilabas: stem vocal sem canais.");
     if (!(sr_ > 0.0)) throw ErroDeEntrada("BancoDeSilabas: taxa de amostragem inválida.");
 }
@@ -319,11 +319,16 @@ std::vector<Silaba> BancoDeSilabas::extrair(const Secao &fonte) const {
     opPyin.sr = static_cast<double>(CHOPS_SR_ANALISE);
     opPyin.frame_length = 1024;
     opPyin.hop_length = HOP_PYIN;
-    const auto resPyin = librosa::pyin(mono, nMono, opPyin);
+    const auto resPyin = f0Neural_ ? librosa::ResultadoPyin{} : librosa::pyin(mono, nMono, opPyin);
 
-    const std::int64_t durMin = static_cast<std::int64_t>(0.08 * CHOPS_SR_ANALISE);
+    const bool usarNeural = f0Neural_ != nullptr;
+    const std::int64_t durMin = static_cast<std::int64_t>((usarNeural ? 0.065 : 0.08) * CHOPS_SR_ANALISE);
     const std::int64_t durMax = static_cast<std::int64_t>(0.3 * CHOPS_SR_ANALISE);
     const double escala = sr_ / static_cast<double>(CHOPS_SR_ANALISE);
+    const double tSecao = inicios[static_cast<std::size_t>(fonte.compassoInicio)];
+    const double fpsNeural = usarNeural ? (f0Neural_->taxaHz / static_cast<double>(f0Neural_->hopAmostras)) : 0.0;
+    const std::int64_t nQuadrosNeural =
+        usarNeural ? static_cast<std::int64_t>(std::min(f0Neural_->f0Hz.size(), f0Neural_->confianca.size())) : 0;
 
     std::vector<Silaba> candidatas;
     for (std::size_t idx = 0; idx < ataques.size(); ++idx) {
@@ -332,22 +337,45 @@ std::vector<Silaba> BancoDeSilabas::extrair(const Secao &fonte) const {
         const std::int64_t duracao = std::min(proximo - inicio, durMax);
         if (duracao < durMin) continue;
 
-        const std::int64_t fIni = librosa::samples_to_frames(inicio, HOP_PYIN);
-        const std::int64_t fFim = std::max(fIni + 1, librosa::samples_to_frames(inicio + duracao, HOP_PYIN));
-        const std::int64_t nQuadros = static_cast<std::int64_t>(resPyin.f0.size());
-        const std::int64_t qIni = std::clamp<std::int64_t>(fIni, 0, nQuadros);
-        const std::int64_t qFim = std::clamp<std::int64_t>(fFim, qIni, nQuadros);
-        if (qFim <= qIni) continue;
-
         std::vector<double> f0Validas;
-        for (std::int64_t q = qIni; q < qFim; ++q) {
-            const std::size_t uq = static_cast<std::size_t>(q);
-            if (resPyin.voiced_flag[uq] && std::isfinite(resPyin.f0[uq])) {
-                f0Validas.push_back(resPyin.f0[uq]);
+        double confMediana = 0.0;
+        if (usarNeural) {
+            const double tIni = tSecao + static_cast<double>(inicio) / static_cast<double>(CHOPS_SR_ANALISE);
+            const double tFim = tSecao + static_cast<double>(inicio + duracao) / static_cast<double>(CHOPS_SR_ANALISE);
+            const std::int64_t qIni = std::clamp<std::int64_t>(static_cast<std::int64_t>(std::floor(tIni * fpsNeural)), 0, nQuadrosNeural);
+            const std::int64_t qFim = std::clamp<std::int64_t>(
+                std::max<std::int64_t>(qIni + 1, static_cast<std::int64_t>(std::ceil(tFim * fpsNeural))), qIni, nQuadrosNeural);
+            if (qFim <= qIni) continue;
+            std::vector<double> confValidas;
+            for (std::int64_t q = qIni; q < qFim; ++q) {
+                const std::size_t uq = static_cast<std::size_t>(q);
+                const double f0 = f0Neural_->f0Hz[uq];
+                const double conf = f0Neural_->confianca[uq];
+                if (conf >= 0.65 && std::isfinite(f0) && f0 >= 65.0 && f0 <= 1200.0) {
+                    f0Validas.push_back(f0);
+                    confValidas.push_back(conf);
+                }
             }
+            const double fracaoValida = static_cast<double>(f0Validas.size()) / static_cast<double>(qFim - qIni);
+            if (fracaoValida < 0.55) continue;
+            confMediana = mediana(confValidas);
+        } else {
+            const std::int64_t fIni = librosa::samples_to_frames(inicio, HOP_PYIN);
+            const std::int64_t fFim = std::max(fIni + 1, librosa::samples_to_frames(inicio + duracao, HOP_PYIN));
+            const std::int64_t nQuadros = static_cast<std::int64_t>(resPyin.f0.size());
+            const std::int64_t qIni = std::clamp<std::int64_t>(fIni, 0, nQuadros);
+            const std::int64_t qFim = std::clamp<std::int64_t>(fFim, qIni, nQuadros);
+            if (qFim <= qIni) continue;
+
+            for (std::int64_t q = qIni; q < qFim; ++q) {
+                const std::size_t uq = static_cast<std::size_t>(q);
+                if (resPyin.voiced_flag[uq] && std::isfinite(resPyin.f0[uq])) {
+                    f0Validas.push_back(resPyin.f0[uq]);
+                }
+            }
+            const double fracaoValida = static_cast<double>(f0Validas.size()) / static_cast<double>(qFim - qIni);
+            if (fracaoValida < 0.6) continue;
         }
-        const double fracaoValida = static_cast<double>(f0Validas.size()) / static_cast<double>(qFim - qIni);
-        if (fracaoValida < 0.6) continue;
 
         std::vector<double> notas(f0Validas.size());
         for (std::size_t i = 0; i < f0Validas.size(); ++i) notas[i] = librosa::hz_to_midi(f0Validas[i]);
@@ -363,10 +391,12 @@ std::vector<Silaba> BancoDeSilabas::extrair(const Secao &fonte) const {
 
         const double medido = mediana(f0Validas);
         const float *trecho = mono + inicio;
-        const double fund = fundamental(trecho, static_cast<std::size_t>(duracao),
-                                        static_cast<double>(CHOPS_SR_ANALISE), medido);
-        const double corr = 12.0 * std::log2(fund / medido);
-        for (double &v : notas) v += corr;
+        if (!usarNeural || confMediana < 0.85) {
+            const double fund = fundamental(trecho, static_cast<std::size_t>(duracao),
+                                            static_cast<double>(CHOPS_SR_ANALISE), medido);
+            const double corr = 12.0 * std::log2(fund / medido);
+            for (double &v : notas) v += corr;
+        }
 
         std::vector<float> sq(static_cast<std::size_t>(duracao));
         for (std::int64_t i = 0; i < duracao; ++i) sq[static_cast<std::size_t>(i)] = trecho[i] * trecho[i];

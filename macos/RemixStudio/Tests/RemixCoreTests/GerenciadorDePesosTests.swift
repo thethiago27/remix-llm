@@ -297,12 +297,20 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(separacao.sha256 == "e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2")
         #expect(separacao.pastaDoModelo == "htdemucs-4s-fp16-v1.mlmodelc")
 
+        let baseV2 = "https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/"
+        let pitchVocal = try #require(ModelosOpcionais.pitchVocal)
+        #expect(pitchVocal.url.absoluteString == baseV2 + "swift-f0-fp32-v1.mlmodelc.zip")
+        #expect(pitchVocal.tamanho == 120_708)
+        #expect(pitchVocal.sha256 == "b57b0e4f3166146417d866bd54d1acf7d80ccac67b5be978831c1b97fcf6023e")
+        #expect(pitchVocal.pastaDoModelo == "swift-f0-fp32-v1.mlmodelc")
+
         // Em pasta vazia, nenhum dos helpers de consulta dispara download
         let pastaVazia = try pastaTemporaria()
         defer { try? FileManager.default.removeItem(at: pastaVazia) }
         #expect(try await ModelosOpcionais.gradeInstalada(pasta: pastaVazia) == nil)
         #expect(try await ModelosOpcionais.saturacaoInstalada(pasta: pastaVazia) == nil)
         #expect(try await ModelosOpcionais.separacaoInstalada(pasta: pastaVazia) == nil)
+        #expect(try await ModelosOpcionais.pitchVocalInstalado(pasta: pastaVazia) == nil)
         #expect(conteudo(de: pastaVazia).isEmpty)
     }
 
@@ -345,5 +353,19 @@ struct GerenciadorDeModelosCompiladosTests {
         let ruim = GerenciadorDePesos(peso: pesoRuim, pasta: pastaRuim, sessao: sessaoSimulada())
         await #expect(throws: ErroDosPesos.gravacao("ruim.mlmodelc.zip não traz a pasta grade-sintetica.mlmodelc")) { _ = try await ruim.garantir() }
         #expect(conteudo(de: pastaRuim) == ["ruim.mlmodelc.zip"], "\(conteudo(de: pastaRuim))")
+    }
+
+    @Test("o modelo de pitch vocal (Frente 2): o zip instala o .mlmodelc, abre no CoreML com identificador versionado e sem descritor devolve nil")
+    func pitchVocal() async throws {
+        let modelo = Referencias.versionada("pitch-vocal/pitch-sintetico.mlmodelc")
+        let (peso, bytes, host) = try zipDe(modelo, nome: "swift-f0-teste", pastaDoModelo: "pitch-sintetico.mlmodelc")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        #expect(try await ModelosOpcionais.pitchVocalInstalado(descritor: peso, pasta: pasta) == nil)
+        #expect(try await ModelosOpcionais.pitchVocalInstalado(descritor: nil, pasta: pasta) == nil)
+        _ = try await GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        let instalado = try #require(try await ModelosOpcionais.pitchVocalInstalado(descritor: peso, pasta: pasta))
+        #expect(instalado.identificador == "swift-f0-fp32-v1-" + peso.sha256.prefix(12))
     }
 }

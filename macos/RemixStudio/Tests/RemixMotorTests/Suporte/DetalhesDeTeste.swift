@@ -26,6 +26,8 @@ struct DetalhesDeTeste {
     var gradeNeural: ((_ iniciosDaAnalise: [Double]) -> [Double])?
     var deslocamentoNeural = 1
     var confiancaNeural = 0.9
+    /// O contorno f0_vocal da F-CHOPS-PITCH-NEURAL (Frente 2). Nulo, os detalhes saem sem o campo.
+    var f0Vocal: (f0Hz: Double, confianca: Double)? = nil
 
     /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
     /// de Dó maior vira Si bemol), a afinação de referência 20 cents acima, a grade sem trava e o baixo com confiança zero, ora com um segundo
@@ -42,6 +44,7 @@ struct DetalhesDeTeste {
         // a F-HARMONIA-VITERBI (47.4): acordes que não são os da análise, com troca no meio do compasso e metades sem harmonia
         d.meioCompasso = { w in w % 6 == 5 ? (-1, "") : ((w * 5) % 12, w % 2 == 0 ? "maior" : "menor") }
         d.incluirSmartTempo = true
+        d.f0Vocal = (220.0, 0.95)
         return d
     }
 
@@ -97,6 +100,16 @@ struct DetalhesDeTeste {
             raiz["grade_neural"] = .objeto(ObjetoJSON([
                 ("modelo", .texto("beat-this-teste")), ("inicios_compasso_s", .lista(gradeNeural(analise.iniciosCompasso).map { .real($0) })),
                 ("bpm", .real(analise.bpm)), ("deslocamento_tempos", .inteiro(Int64(deslocamentoNeural))), ("confianca_downbeat", .real(confiancaNeural)),
+            ]))
+        }
+        if let f0Vocal {
+            let quadros = max(16, Int(ceil(analise.duracao * 16000.0 / 256.0)))
+            raiz["f0_vocal"] = .objeto(ObjetoJSON([
+                ("modelo", .texto("swift-f0-teste")),
+                ("taxa_hz", .inteiro(16000)),
+                ("hop_amostras", .inteiro(256)),
+                ("f0_hz", .lista(Array(repeating: .real(f0Vocal.f0Hz), count: quadros))),
+                ("confianca", .lista(Array(repeating: .real(f0Vocal.confianca), count: quadros))),
             ]))
         }
         return try DetalhesDaAnalise(texto: EscritorJSON.escrever(.objeto(raiz), indentacao: nil))

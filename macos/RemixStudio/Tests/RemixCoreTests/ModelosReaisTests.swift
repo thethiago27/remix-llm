@@ -213,4 +213,93 @@ struct ModelosReaisTests {
         let alinhada = try #require(grade)
         #expect(abs(alinhada.bpm - analise.bpm) / analise.bpm < 0.01)
     }
+
+    @Test("o SwiftF0 em CoreML extrai o contorno F0 vocal com erro mediano <= 15 cents em sinais sintéticos e no vocal real")
+    func pitchVocal() async throws {
+        let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoPitchVocal + ".mlmodelc", isDirectory: true)
+        let modelo = try ModeloDePitchVocalCoreML(compilado: compilado, identificador: ModelosOpcionais.identificadorDoPitchVocal)
+
+        // 1. Sinais sintéticos a 16 kHz (harmônicos vocais + silêncio)
+        let sr = Double(AnalisadorDePitchVocal.taxaHz)
+        var sinalSint: [Float] = []
+        var referenciaHz: [Double?] = []
+        let blocos: [(freq: Double?, dur: Double)] = [(220.0, 0.8), (nil, 0.5), (330.0, 0.8), (440.0, 0.8)]
+        for (freq, dur) in blocos {
+            let n = Int(sr * dur)
+            for i in 0..<n {
+                if let f = freq {
+                    let t = Double(i) / sr
+                    let y = 0.4 * sin(2 * .pi * f * t) + 0.25 * sin(2 * .pi * 2 * f * t) + 0.1 * sin(2 * .pi * 3 * f * t)
+                    sinalSint.append(Float(y))
+                } else {
+                    sinalSint.append(0)
+                }
+            }
+        }
+        for (freq, dur) in blocos {
+            let quadros = Int(sr * dur) / AnalisadorDePitchVocal.hopAmostras
+            for _ in 0..<quadros { referenciaHz.append(freq) }
+        }
+        let contornoSint = try #require(try AnalisadorDePitchVocal.pitch(sinal: sinalSint, modelo: modelo))
+        var errosSint: [Double] = []
+        var confsSilencio: [Double] = []
+        for q in 2..<min(contornoSint.f0Hz.count, referenciaHz.count) - 2 {
+            // Ignora transições de ±2 quadros nas bordas dos blocos
+            guard q - 2 >= 0, referenciaHz[q] == referenciaHz[q - 2], referenciaHz[q] == referenciaHz[q + 2] else { continue }
+            if let esperado = referenciaHz[q] {
+                if contornoSint.confianca[q] >= 0.5 && contornoSint.f0Hz[q] > 0 {
+                    errosSint.append(abs(1200.0 * log2(contornoSint.f0Hz[q] / esperado)))
+                }
+            } else {
+                confsSilencio.append(contornoSint.confianca[q])
+            }
+        }
+        let ordenadosSint = errosSint.sorted()
+        let medianaSint = ordenadosSint[ordenadosSint.count / 2]
+        #expect(ordenadosSint.count > 50, "poucos quadros com voz nos sinais sintéticos")
+        #expect(medianaSint <= 15.0, "mediana sintética \(medianaSint) cents")
+        #expect(confsSilencio.allSatisfy { $0 < 0.2 }, "silêncio classificado com voz: max=\(confsSilencio.max() ?? 0)")
+
+        // 2. Stem vocal real + benchmark de ComputeUnits
+        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
+        let vocalURL = stemsDoPython.appendingPathComponent("vocals.wav")
+        let vocalMono = try await motor.converter(try await motor.decodificar(vocalURL), taxa: sr, canais: 1)
+        let amostrasVocal = vocalMono.copiarCanal(0)
+
+        let comecoPadrao = ContinuousClock.now
+        let contornoReal = try #require(try AnalisadorDePitchVocal.pitch(sinal: amostrasVocal, modelo: modelo))
+        let tempoPadrao = comecoPadrao.duration(to: .now)
+
+        var outros: [String] = []
+        for (nome, unidades) in [("cpuOnly", MLComputeUnits.cpuOnly), ("cpuAndNE", .cpuAndNeuralEngine), ("all", .all)] {
+            let m = try ModeloDePitchVocalCoreML(compilado: compilado, identificador: nome, unidades: unidades)
+            let inicio = ContinuousClock.now
+            _ = try AnalisadorDePitchVocal.pitch(sinal: amostrasVocal, modelo: m)
+            outros.append(String(format: "%@ %.3f s", nome, segundos(inicio.duration(to: .now))))
+        }
+
+        let pitchRefURL = Referencias.locais.appendingPathComponent("guess/pitch-vocal/swift-f0.json")
+        if FileManager.default.fileExists(atPath: pitchRefURL.path),
+           let obj = try JSONSerialization.jsonObject(with: Data(contentsOf: pitchRefURL)) as? [String: Any],
+           let refF0 = obj["f0_hz"] as? [Double],
+           let refConf = obj["confianca"] as? [Double] {
+            var diffs: [Double] = []
+            let total = min(contornoReal.f0Hz.count, min(refF0.count, refConf.count))
+            for q in 0..<total {
+                if refConf[q] >= 0.5 && contornoReal.confianca[q] >= 0.5 && refF0[q] > 0 && contornoReal.f0Hz[q] > 0 {
+                    diffs.append(abs(1200.0 * log2(contornoReal.f0Hz[q] / refF0[q])))
+                }
+            }
+            diffs.sort()
+            let medianaReal = diffs.isEmpty ? 999.0 : diffs[diffs.count / 2]
+            print("""
+                  pitch vocal de \(vocalURL.lastPathComponent): \(contornoReal.f0Hz.count) quadros, \
+                  \(String(format: "%.3f", segundos(tempoPadrao))) s (\(outros.joined(separator: ", ")))
+                    sintético mediana=\(String(format: "%.3f", medianaSint)) cents (\(ordenadosSint.count) quadros) | \
+                  vocal real x swift_f0 mediana=\(String(format: "%.3f", medianaReal)) cents (\(diffs.count) quadros em voz)
+                  """)
+            #expect(!diffs.isEmpty)
+            #expect(medianaReal <= 15.0, "mediana no vocal real \(medianaReal) cents > 15")
+        }
+    }
 }

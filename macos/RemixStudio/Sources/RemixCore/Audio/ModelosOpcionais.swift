@@ -8,6 +8,8 @@ import Foundation
 public enum ModelosOpcionais {
     /// Base dos `.mlmodelc.zip` publicados na release `modelos-v1` do repositório.
     public static let baseDoGitHubReleases = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/")!
+    /// Base dos `.mlmodelc.zip` publicados na release `modelos-v2` do repositório.
+    public static let baseDoGitHubReleasesV2 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/")!
 
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.
     public static let identificadorDaGrade = "beat-this-small-fp32-v1"
@@ -71,5 +73,26 @@ public enum ModelosOpcionais {
         let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
         guard await pesos.situacao() == .verificado else { return nil }
         return try await pesos.garantir()
+    }
+
+    /// O nome do SwiftF0 convertido nos detalhes (`f0_vocal.modelo`) e na chave do cache do pitch vocal.
+    public static let identificadorDoPitchVocal = "swift-f0-fp32-v1"
+    /// O SwiftF0 (MIT) em CoreML FP32 (`F-CHOPS-PITCH-NEURAL`), publicado em `modelos-v2`.
+    public static let pitchVocal: PesoDoModelo? = PesoDoModelo(
+        arquivo: "swift-f0-fp32-v1.mlmodelc.zip",
+        tamanho: 120_708,
+        sha256: "b57b0e4f3166146417d866bd54d1acf7d80ccac67b5be978831c1b97fcf6023e",
+        base: baseDoGitHubReleasesV2,
+        pastaDoModelo: "swift-f0-fp32-v1.mlmodelc"
+    )
+
+    /// O modelo de pitch vocal instalado e conferido, pronto para rodar. Nulo sem o descritor publicado, sem o arquivo ou corrompido; nunca baixa.
+    public static func pitchVocalInstalado(descritor: PesoDoModelo? = ModelosOpcionais.pitchVocal,
+                                            pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> (any ModeloDePitchVocal)? {
+        guard let descritor else { return nil }
+        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
+        guard await pesos.situacao() == .verificado else { return nil }
+        let modelo = try await pesos.garantir()
+        return try ModeloDePitchVocalCoreML(compilado: modelo, identificador: identificadorDoPitchVocal + "-" + descritor.sha256.prefix(12))
     }
 }

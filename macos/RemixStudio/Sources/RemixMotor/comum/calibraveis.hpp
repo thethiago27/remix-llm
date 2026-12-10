@@ -69,5 +69,9 @@ inline constexpr double GRADE_LOCAL_CONTRASTE_MIN = 2.0;
 // sobe com ela. É o critério com que a triagem de 28/11 descartou a correção ("menos de 5 cents nas duas"), perto do limiar de discriminação de
 // altura; o A/B da 36.16 decide.
 inline constexpr double AFINACAO_REFERENCIA_CENTS = 5.0;
+// F-VOZ-MICRO-QUANT (Frente 2): deslocamento máximo por ataque, janela de captura (acima preserva síncopes) e força de puxada rumo à semicolcheia.
+inline constexpr double VOZ_QUANT_MAX_MS = 25.0;
+inline constexpr double VOZ_QUANT_CAPTURA_MS = 45.0;
+inline constexpr double VOZ_QUANT_FORCA = 0.65;
 
 }  // namespace remix::calibraveis

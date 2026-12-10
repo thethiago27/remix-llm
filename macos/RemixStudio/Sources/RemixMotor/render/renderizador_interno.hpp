@@ -72,6 +72,7 @@ private:
     sintese::KitDeBateria kit_;
     DetectorDePausas pausas_;
     BancoDeSilabas silabas_;
+    std::optional<BancoDeSilabas> silabasComFlags_;  // F-CHOPS-PITCH-NEURAL (Frente 2): sílabas com F0 neural, isolado de `silabas_`
     std::vector<Audio> caixasDeRolo_;
     std::map<std::tuple<int, std::vector<double>, std::int64_t>, Audio> notasCache_;
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
