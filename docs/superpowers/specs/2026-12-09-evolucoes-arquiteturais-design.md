@@ -25,9 +25,9 @@ O RemixStudio já tem uma arquitetura sólida em macOS 27 / Apple Silicon (Swift
 - **Frente B (Motor simbólico de groove, fills e transições — `F-GROOVE-SIMBOLICO`):** camada determinística em C++20 (com PRNG `PCG64` semeado por seção/compasso/camada) para fills de frase (compassos 4/8/12/16), mapa de acentos/ghost notes/micro-timing por kit, notas de aproximação no baixo e polimento de condução de vozes, refletidos também na exportação MIDI.
 - **Frente C (Análise harmônica Viterbi `F-HARMONIA-VITERBI` + grade/downbeat neural CoreML `F-GRADE-NEURAL`):** melhorar acordes, desempate de relativo maior/menor e detecção do tempo "1" (inclusive em funk/reggaeton) sem quebrar o formato `Analise` v1 nem as fixtures de paridade.
 - **Frente D (Roteamento semântico, `propor_naipe` e modo offline assistido via `FoundationModels`):** protocolo `RoteadorDePedido` com implementação on-device (`@Generable`) e fallback determinístico por regras, ferramenta `propor_naipe(naipe, secao)` compartilhada entre o agente (fechando a Fase 3a da Tarefa 46, total **10 ferramentas** após `registrar_partitura` e `editar_secao`) e um novo gerador opt-in `PlanejadorLocalFoundationModels` (sem alterar `.automatico` nem `Regras.swift`).
-- **Frente E (Separação CoreML 4-stems + Buses/Envios `F-BUSES-MIX` + Saturação Neural BNNS Graph `F-SAT-NEURAL`):**
-  - `SeparadorCoreML` (`htdemucs-coreml` 4-stems em FP16 no ANE/GPU) implementando `protocol Separador` (drop-in completo no cache, `bateria_original` e análise de bateria/baixo, com pré-checagem de RAM macOS e geometria de bloco proporcional à taxa de amostragem);
-  - roteamento configurável de buses + dois envios compartilhados (`envio_sala`, `envio_eco`) atrás de `F-BUSES-MIX`;
+- **Frente E (Separação CoreML 4-stems + Saturação Neural BNNS Graph `F-SAT-NEURAL`):**
+  - `SeparadorCoreML` (`htdemucs-coreml` 4-stems em FP16) implementando `protocol Separador` (drop-in completo no cache, `bateria_original` e análise de bateria/baixo, com pré-checagem de RAM macOS e geometria de bloco proporcional à taxa de amostragem);
+  - *(Frente E2 `F-BUSES-MIX` removida por decisão do usuário em 10/12/2026, dando preferência às novas flags `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO`.)*
   - mini-pipeline próprio em PyTorch + `coremltools` (MIT) para treinar/destilar 3 modelos TCN causais (`calor`, `fita`, `clube`) e executá-los em C++20 via `Accelerate BNNS Graph` (overlap-save sem clique, alocação única fora do render, zero GPL extra) atrás de `F-SAT-NEURAL`.
 
 ### Não objetivos
@@ -35,6 +35,7 @@ O RemixStudio já tem uma arquitetura sólida em macOS 27 / Apple Silicon (Swift
 - **Não** alterar o planejador clássico nem o planejador por regras puro (`Regras.swift`), que permanecem como baseline do A/B.
 - **Não** mover o `ServidorMCPLocal` para um processo XPC separado; manter in-process evita duplicar stems e análises em memória.
 - **Não** incluir busca semântica de samples (`CLAP` + `USearch`) nesta entrega — fica registrada como evolução futura caso o app adote bibliotecas grandes de samples/presets.
+- **Não** implementar `F-BUSES-MIX` (Frente E2): removida por decisão do usuário em 10/12/2026 em favor de `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO`.
 - **Não** alterar o site (`site/`) nem introduzir jargão técnico na interface pública (Princípio #1 do `PRODUCT.md`).
 
 ### Antiobjetivos (falha mesmo que tecnicamente funcione)
@@ -93,10 +94,10 @@ O RemixStudio já tem uma arquitetura sólida em macOS 27 / Apple Silicon (Swift
 | **A. `RoteadorDePedido` híbrido (`FoundationModels` on-device com `@Generable` -> fallback `RoteadorPorRegras`) + `PlanejadorLocalFoundationModels` opcional (escolhida)** | Custo zero de API, latência < 300 ms no Apple Silicon, 100% offline, saída tipada sem JSON malformado, degradação transparente quando Apple Intelligence está indisponível | Exige testes com mock do protocolo para CI/ambientes sem Apple Intelligence ativa |
 | B. Só regex/palavras-chave (Fase 3a simples) | Zero dependência de sistema | Frágil para pedidos descritivos de DJ (*"mais escuro e hipnótico pro pico das 3h, sem tirar a emoção da voz"*) |
 
-### 4.5 Frente E — Separação CoreML + Buses + Saturação BNNS Graph
+### 4.5 Frente E — Separação CoreML + Saturação BNNS Graph
 | Abordagem | Prós | Contras |
 |---|---|---|
-| **A. `SeparadorCoreML` em Swift (`protocol Separador`) + `F-BUSES-MIX` e `F-SAT-NEURAL` via `Accelerate BNNS Graph` no C++20 (escolhida)** | Separação no ANE/Metal sem tocar no `demucs.cpp` (mantém CPU como fallback); `BNNSGraph` já vem no `Accelerate` sem dependências extras nem conflito GPL; cada camada entra atrás da própria flag | Requer pipeline de conversão offline (`coremltools`) dos pesos abertos + hashes no `GerenciadorDePesos` |
+| **A. `SeparadorCoreML` em Swift (`protocol Separador`) + `F-SAT-NEURAL` via `Accelerate BNNS Graph` no C++20 (escolhida)** | Separação rápida sem tocar no `demucs.cpp` (mantém CPU como fallback); `BNNSGraph` já vem no `Accelerate` sem dependências extras nem conflito GPL; compõe limpo com `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO` | Requer pipeline de conversão offline (`coremltools`) dos pesos abertos + hashes no `GerenciadorDePesos` |
 | B. Portar BS-RoFormer para GGML/Eigen em C++ | Tudo dentro de `RemixMotor` | Muito lento em CPU comparado ao ANE/Metal e enorme esforço de manutenção |
 | C. Chamar `CoreML` a partir do C++ para saturação por bus | Mesma stack do separador | Ponte ObjC++ por bloco de áudio, overhead de `MLMultiArray` e risco de não-determinismo entre backends ANE/GPU; `BNNSGraph` roda direto em float32 na CPU vetorizada AMX com determinismo previsível |
 
@@ -116,8 +117,8 @@ flowchart TD
 
     Tools --> Render["RemixMotor C++20 (rm_renderizar, ABI 6/7)"]
     Render --> Groove["Frente B: F-GROOVE-SIMBOLICO (Fills, Accents, Bass Transitions, Voicings + MIDI)"]
-    Groove --> Buses["Frente E2: F-BUSES-MIX (Cadeia por Bus + envio_sala + envio_eco)"]
-    Buses --> BNNS["Frente E3: F-SAT-NEURAL (Accelerate BNNS Graph TCN/WaveNet em bateria, baixo e master)"]
+    Groove --> Estudio["F-VOZ-ESTUDIO + F-MASTER-ESTUDIO (Cadeia Vocal e Masterizacao de Estudio)"]
+    Estudio --> BNNS["Frente E3: F-SAT-NEURAL (Accelerate BNNS Graph TCN/WaveNet em bateria, baixo e master)"]
     BNNS --> Saida["remix.wav + stems + MIDI + metricas-v2 + A/B cego"]
 ```
 
@@ -260,7 +261,7 @@ Ambas as flags preservam `Analise` v1 bit-a-bit e gravam seus resultados em **`d
 - **Arquitetura de modelo aberto (inspirada no `DownbeatTrackerCondMPS`):**
   - Modelo alvo: arquitetura aberta **Beat This!** (MIT, CPJKU — transformer/TCN multi-head de beat + downbeat, sem HMM pesada) exportada offline com `coremltools` para pacote `.mlmodelc.zip` (~10–15 MB em FP16).
   - **Contrato de tensores:**
-    - Entrada: `mel_spec` `Float32 [1, T, 128]` (log-mel 128 bandas, 22.050 Hz, 50 fps, janela deslizante de 30 s com sobreposição de 5 s e média ponderada Hann na zona de sobreposição).
+    - Entrada: `mel_spec` `Float32 [1, T, 128]` (log-mel 128 bandas, 22.050 Hz, 50 fps, janela deslizante de 30 s com sobreposição de 5 s e média ponderada Hann na zona de sobreposição). *(Superado na construção: as janelas são as do `split_predict_aggregate` do beat_this; veja "Os modelos de verdade, 47.8".)*
     - Saídas: `beat_logits [1, T]` e `downbeat_logits [1, T]`.
   - **Onde roda (`Sources/RemixCore/Audio/AnalisadorDeGradeCoreML.swift`):**
     - Roda em Swift puro usando `CoreML` (`MLModelConfiguration.computeUnits = .all`) + `Accelerate/vDSP` para o log-mel (100% determinístico e rápido no ANE: < 0,8 s para uma faixa de 4 minutos).
@@ -270,13 +271,14 @@ Ambas as flags preservam `Analise` v1 bit-a-bit e gravam seus resultados em **`d
     - **Cache isolado:** gravado em sidecar próprio `grade-neural-<hash_modelo>.json` (ou chaveado pelo hash do modelo no `CacheDeDetalhes`), de modo que instalar o modelo depois de uma música já analisada não sirva `detalhes.json` obsoleto sem `grade_neural`. O `Pipeline` mescla `grade_neural` no objeto `detalhes` passado em `opcoes_json["detalhes"]`:
       ```json
       "grade_neural": {
-        "modelo": "beat-this-small-fp16-v1",
+        "modelo": "beat-this-small-fp32-v1",
         "inicios_compasso_s": [0.42, 2.42, ...],
         "bpm": 120.0,
         "deslocamento_tempos": 2,
         "confianca_downbeat": 0.91
       }
       ```
+      *(O identificador era `beat-this-small-fp16-v1`; o modelo publicado é o FP32, veja "Os modelos de verdade, 47.8".)*
     - **Precedência sobre `F-GRADE-LOCAL`:** em `render/flags/grade_neural.cpp` (e `ponte/render.cpp`), quando `F-GRADE-NEURAL` está ligada e `confianca_downbeat >= limiar` (padrão `0.60`, validando `inicios_compasso_s.size() == analise.iniciosCompasso.size()`), ela tem **precedência sobre `F-GRADE-LOCAL`** (que registra aviso de que foi substituída pela grade neural quando ambas estiverem ativas), corrigindo o deslocamento do tempo "1" em funk e reggaeton sem risco de índice fora de faixa. Sem o modelo baixado, a flag entra em `avisos` (*"Flag F-GRADE-NEURAL ignorada: pesos do modelo de grade não instalados."*) e `F-GRADE-LOCAL` assume normalmente se ligada.
 
 ---
@@ -316,7 +318,7 @@ Aproveita o fato de o `Package.swift` já exigir `.macOS("27.0")` (Apple Silicon
 
 ---
 
-### 5.5 Frente E — Separação CoreML (ANE), Buses/Envios (`F-BUSES-MIX`) e Saturação Neural BNNS Graph (`F-SAT-NEURAL`)
+### 5.5 Frente E — Separação CoreML e Saturação Neural BNNS Graph (`F-SAT-NEURAL`)
 
 #### E1. `SeparadorCoreML` (`Sources/RemixCore/Audio/SeparadorCoreML.swift`)
 Implementa `public protocol Separador: Sendable` já existente em `Separador.swift`, **sem alterar uma linha da ABI C nem do `demucs.cpp`**:
@@ -327,34 +329,16 @@ Implementa `public protocol Separador: Sendable` já existente em `Separador.swi
   - `memoriaNecessariaBytes`: orçamento declarado de `450_000_000` bytes (~450 MB) para HTDemucs FP16. Antes de carregar o `MLModel`, confere a memória disponível no macOS via `vm_statistics64` (páginas livres + inativas + purgeable) e teto de `80%` de `ProcessInfo.processInfo.physicalMemory` (mesma linha do `Renderizador::conferirMemoria` em `renderizador.cpp`; `os_proc_available_memory` é indisponível no macOS); se insuficiente, retorna erro acionável sugerindo fallback para `htdemucs-cpp`.
   - **Cache e A/B:** estender `Caches.swift` e `Pipeline.swift` para respeitar o `identificador` do separador selecionado no cache (sem devolver stems antigos do `htdemucs-cpp` quando o usuário escolher `htdemucs-coreml`), e adicionar `separador` opcional em `PedidoDeVersoesAB` / `PreparoAB` para o A/B cego da Parada 4.
   - `geometriaDeBloco(taxaEntrada:taxaModelo:blocoModelo:hopModelo:)`: calcula `inBlock`, `inHop`, `outBlock`, `outHop` e faz overlap-add com janela Hann quadrática + reamostragem via `motor.converter` (`soxr HQ`) se o mix não estiver a 44.100 Hz.
-  - **Execução:** `MLModelConfiguration` com `computeUnits = .all` (ANE + GPU), progresso por bloco via `Progresso` e cancelamento cooperativo (`Task.checkCancellation()` a cada bloco).
+  - **Execução:** *(Superado na construção: o modelo roda na CPU, que é a unidade mais rápida para ele; veja "Os modelos de verdade, 47.8".)* `MLModelConfiguration` com `computeUnits = .all` (ANE + GPU), progresso por bloco via `Progresso` e cancelamento cooperativo (`Task.checkCancellation()` a cada bloco).
   - **Extensão futura já prevista:** um 2º estágio opcional (pós-Fase 4) rodando *BS-RoFormer* para refinar apenas `vocals.wav` ou um *Drum Splitter* sobre `drums.wav` (`drums_kick/snare/hat/other.wav`), preservando sempre os 4 stems base.
 
-#### E2. Roteamento por Buses e Envios Compartilhados (`F-BUSES-MIX`)
-Materializa a leitura **5.4(b)** da spec `2026-12-08` de forma limpa, atrás de flag própria:
-- **Registro da flag:** `id: "F-BUSES-MIX"`, `sintomas: [3, 6]` (*grave embolado*, *voz sumida na mixagem*), `buses: ["bateria", "baixo", "sintes", "harmonia", "chops", "vocal", "fx", "master"]`, `altera_analise: false`, `estado: experimental`, `campos: ["mix"]`.
-- **Campo opcional no nível raiz do `Plano` (`plano.mix`, via `CampoDoFormato2` com `escopo: .plano`):**
-  ```json
-  "mix": {
-    "envio_sala": {"tamanho": 0.45, "corte_grave_hz": 220},
-    "envio_eco": {"divisao": "3/8", "feedback": 0.35, "corte_grave_hz": 300},
-    "buses": {
-      "vocal": {"envio_sala": 0.25, "envio_eco": 0.15, "brilho_db": 1.5},
-      "sintes": {"envio_sala": 0.30, "envio_eco": 0.20, "sidechain": 0.65},
-      "baixo": {"corte_sub_hz": 30, "mono_abaixo_hz": 120},
-      "bateria": {"cola_db": 2.0}
-    }
-  }
-  ```
-- **Implementação em `Sources/RemixMotor/render/flags/buses_mix.{hpp,cpp}`:**
-  - **Novos blocos DSP em `Sources/RemixMotor/efeitos/`:** acrescentar biquad *high-shelf* (`brilho_db`), *M/S low-end mono-maker* (`mono_abaixo_hz`) e *makeup gain* no `efeitos::Compressor` (`cola_db`), combinados com `reverb.cpp`, `simples.cpp` e `cadeia.cpp`.
-  - **Defaults quando `plano.mix` é omitido** *(decisão minha)*: aplica o preset conservador acima automaticamente quando `F-BUSES-MIX` está ligada, permitindo A/B cego sobre planos existentes sem cair no bloqueio `trechosIguais` do `PreparoAB`.
-  - **Composição com o motor existente *(decisões minhas)*:** (a) ganhos individuais por instrumento de sinte continuam antes da soma no bus `"sintes"`; (b) o reverb/eco embutido de `tratarVocal` e `tratarChops` é desligado sob `F-BUSES-MIX` para evitar duplo reverb; (c) os retornos dos auxiliares (`aux_sala`, `aux_eco`, ambos com passa-alta `corte_grave_hz`) são computados separadamente para voz e música (somando o retorno da voz no bus `"vocal"` e o da música no bus `"fx"`), preservando o mesmo conjunto de chaves de `buses` da Propriedade 28 (`IsolamentoDasFlagsTests`) sem contaminar `somaBase` nem `V-SMR-DA-VOZ`; (d) em `breque`, as caudas dos envios soam naturalmente; em `parada_de_fita`, a parada atua também sobre o retorno auxiliar da música.
+#### E2. ~~Roteamento por Buses e Envios Compartilhados (`F-BUSES-MIX`)~~ *(Removida em 10/12/2026)*
+- **Decisão do usuário (10/12/2026):** `F-BUSES-MIX` foi removida do escopo, dando preferência às cadeias dedicadas **`F-VOZ-ESTUDIO`** (`render/flags/voz_estudio.{hpp,cpp}`) e **`F-MASTER-ESTUDIO`** (`render/flags/master_estudio.{hpp,cpp}`).
 
 #### E3. Saturação / Coloração Neural via `Accelerate BNNS Graph` (`F-SAT-NEURAL`)
 Aplica a técnica de inferência lock-free do `Mil2BNNSModel` usando exclusivamente a API pública `BNNSGraph` do `Accelerate.framework` (já linkado em `RemixMotor` no `Package.swift` — zero dependência externa e zero conflito de licença GPL):
 - **Registro da flag:** `id: "F-SAT-NEURAL"`, `sintomas: [3, 6]` (*grave embolado/sem corpo*, *cola/calor de estúdio*), `buses: ["bateria", "baixo", "master"]`, `altera_analise: false`, `estado: experimental`, `campos: ["saturacao"]`.
-- **Campo opcional no nível raiz do `Plano` (`plano.saturacao`, irmão independente de `plano.mix`):** *(decisão minha: separado de `plano.mix` para permitir A/B independente de `F-BUSES-MIX`, com default `{perfil: "fita", drive: 0.35, buses: ["bateria", "master"]}` quando omitido).*
+- **Campo opcional no nível raiz do `Plano` (`plano.saturacao`):** *(default `{perfil: "fita", drive: 0.35, buses: ["bateria", "master"]}` quando omitido).*
   ```json
   "saturacao": {
     "perfil": "fita",
@@ -387,7 +371,7 @@ Todos os testes seguem o ciclo vermelho → verde, com mutantes temporários nas
 | **B** | `GrooveSimbolicoTests` (C++ / `RemixMotorTests`) | Sem `F-GROOVE-SIMBOLICO`, todas as fixtures atuais saem bit-a-bit idênticas; com a flag ligada, duas execuções geram exatamente os mesmos bits (determinismo `PCG64`); kick nunca sofre micro-timing; fills não colidem com `virada`/`parada_de_fita`/`breque`; `rm_exportar_midi` reflete fills e approach notes; buses alterados respeitam exatamente os declarados no catálogo. |
 | **C** | `HarmoniaViterbiTests` (`RemixMotorTests`), `GradeNeuralTests` (`RemixCoreTests`) | Viterbi reduz transições espúrias em fixtures sintéticas com ruído de croma e desempata relativo maior/menor; sem `F-HARMONIA-VITERBI` / `F-GRADE-NEURAL`, `Analise` v1 e renders sem flags não mudam 1 bit; sem modelo CoreML instalado, `F-GRADE-NEURAL` degrada com aviso e sem crash. |
 | **D** | `RoteadorDePedidoTests` (`RemixCoreTests`) | Chip explícito sempre vence com `confianca = 1.0`; mock de `FoundationModels` indisponível cai em `RoteadorPorRegras` sem erro; saída `@Generable` só aceita estilos e flags do catálogo; modo offline grava `OrigemDoPlano.localOnDevice` sem tocar no baseline `Regras`. |
-| **E** | `SeparadorCoreMLTests`, `BusesMixTests`, `SaturacaoBNNSTests`, `IsolamentoDasFlagsTests` | `SeparadorCoreML` respeita checagem de RAM macOS (`vm_statistics64` / `physicalMemory`), recusa pacotes sem SHA-256, grava atomicamente em `stems/<id>/<chave>/` e cancela limpo; `F-BUSES-MIX` mantém sub limpo nos envios e o mesmo conjunto de chaves de `buses` (Propriedade 28); `F-SAT-NEURAL` roda overlap-save sem clique e sem alocação por bloco, compensa ganho RMS, passa em `todasJuntas()` com fixture sintética local e degrada com aviso sem pesos. |
+| **E** | `SeparadorCoreMLTests`, `SaturacaoNeuralTests`, `SaturacaoDoPlanoTests`, `MasterEstudioTests`, `VozEstudioTests`, `IsolamentoDasFlagsTests` | `SeparadorCoreML` respeita checagem de RAM macOS (`vm_statistics64` / `physicalMemory`), recusa pacotes sem SHA-256, grava atomicamente em `stems/<id>/<chave>/` e cancela limpo; `F-SAT-NEURAL` roda overlap-save sem clique e sem alocação por bloco, compensa ganho RMS, passa em `todasJuntas()` com fixture sintética local e degrada com aviso sem pesos; `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO` respeitam isolamento de bus e teto True Peak. |
 
 ---
 
@@ -407,9 +391,9 @@ As 5 frentes foram ordenadas para entregar ganho rápido onde o esforço é meno
 4. **Fase 4 — Frente C2 (`F-GRADE-NEURAL` CoreML) + Frente E1 (`SeparadorCoreML` HTDemucs 4-stems FP16 no ANE)**
    - Evolui o `GerenciadorDePesos` para catálogo multi-artefato (`.bin` + `.mlmodelc.zip` verificados por SHA-256) e introduz *Beat This!* (alinhamento preservando `nCompassos()`) + *HTDemucs* 4-stems FP16 no ANE, além de `separador` por lado no `PreparoAB`.
    - *Parada 4:* benchmark de tempo/memória no Apple Silicon + A/B cego em faixas de funk/reggaeton (alinhamento do tempo "1") e comparação `htdemucs-cpp` vs `htdemucs-coreml`.
-5. **Fase 5 — Frente E2 (`F-BUSES-MIX`) + Frente E3 (`F-SAT-NEURAL` via `Accelerate BNNS Graph` + `tools/treino-bnns/`)**
-   - Fecha a leitura 5.4(b) da Tarefa 46, treina/empacota os 3 modelos TCN causais MIT (`calor`, `fita`, `clube`) e integra a inferência overlap-save no `RemixMotor` em `bateria`, `baixo` e `master`.
-   - *Parada 5:* A/B cego com compensação de loudness (`LUFS` igualado) validando ganho real de clareza vocal e cola de estúdio.
+5. **Fase 5 — Frente E3 (`F-SAT-NEURAL` via `Accelerate BNNS Graph` + `tools/treino-bnns/`) + `F-VOZ-ESTUDIO` / `F-MASTER-ESTUDIO`** *(Frente E2 `F-BUSES-MIX` removida em 10/12/2026)*
+   - Treina/empacota os 3 modelos TCN causais MIT (`calor`, `fita`, `clube`) e integra a inferência overlap-save no `RemixMotor` em `bateria`, `baixo` e `master`, convivendo com `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO`.
+   - *Parada 5:* A/B cego com compensação de loudness (`LUFS` igualado) validando ganho real de clareza vocal, masterização e cola de estúdio.
 
 ---
 
@@ -430,6 +414,7 @@ As 5 frentes foram ordenadas para entregar ganho rápido onde o esforço é meno
 3. **Frente C2 (`F-GRADE-NEURAL`):** preservar `nCompassos()` da Análise v1 (corrigindo fase do tempo "1" em `{0,1,2,3}` e encaixando inícios compatíveis com `secoes`/`chops`/`acordes`, com precedência sobre `F-GRADE-LOCAL`).
 4. **Frente C1 (`F-HARMONIA-VITERBI`):** aplicar `acordes_meio_compasso` nas camadas `seguir_original: true` e expor `tom_viterbi` + acordes em `inspecionar_analise` (sem trocar `tom` silenciosamente no render quando `plano.tom == nil`, preservando `F-BAIXO-ROBUSTO`).
 5. **Frente D (`FoundationModels`) + Tarefa 46 Fase 3a:** `RoteadorDePedido` on-device + `propor_naipe` como ferramenta MCP (total 10 ferramentas) + `PlanejadorLocalFoundationModels` opt-in nos Ajustes (sem alterar `.automatico` nem `Regras.swift`).
+6. **Remoção da Frente E2 (`F-BUSES-MIX`, 10/12/2026):** descartada por decisão do usuário, dando preferência às flags `F-VOZ-ESTUDIO` e `F-MASTER-ESTUDIO` junto à `F-SAT-NEURAL`.
 
 ### Decisões minhas (para conferir na leitura)
 1. **Manter o plano JSON declarativo + `editar_secao`** em vez de sandbox `JavaScriptCore` — preserva determinismo, `swift-property-based` e compatibilidade com Gemini v2 e Claude Code.
@@ -533,3 +518,170 @@ A seção 5.2 deixou alguns pontos para quem constrói. Eles ficaram assim:
 5. **O JSON.**
    - Os acordes saem como objetos `{"tonica", "qualidade"}`, como no design, e não como os pares da v1.
    - Sem harmonia, a tônica é −1 e a qualidade é `""`, o mesmo que a v1 usa para o acorde indefinido.
+
+### Decisões da construção da 47.4 (minhas, para conferir)
+1. **O registro da flag.**
+   - Ficou sem `altera_analise`. O design pedia `true`, mas a flag não troca a análise do render como a F-GRADE-LOCAL: ela lê os detalhes, como a F-BAIXO-ROBUSTO e a F-TOM-CONFIANCA, que também não têm `altera_analise`.
+   - Sem esse atributo, a Propriedade 28 cobre a flag. Com `true`, ela ficaria de fora do teste de isolamento.
+2. **Os buses.**
+   - São `baixo`, `sintes`, `midi` e `master`. O design listava também `chops`, mas os chops seguem a escala do tom, sem acorde, e não mudam com a flag.
+   - Os sintes e o baixo com a flag entram na segunda programação das flags harmônicas. Os ganhos dos outros buses saem dos de sem a flag, como na F-TOM-CONFIANCA.
+3. **Os sintes.**
+   - Só as camadas com `seguir_original` mudam.
+   - Até o passo 7, toca o acorde da primeira metade do compasso. A partir do passo 8, o da segunda.
+   - Numa metade sem harmonia, toca a metade anterior, até 4 compassos para trás (como a herança de hoje).
+   - Com a flag, os acordes da v1 não entram nessas camadas.
+4. **O baixo.**
+   - A nota da análise (ou a da F-BAIXO-ROBUSTO) continua mandando.
+   - Num compasso sem nota, toca a tônica do acorde de meio compasso dele (a primeira metade, ou a segunda), antes de herdar a nota do compasso anterior.
+   - Se nem assim houver nota, continua como hoje: a tônica do acorde da v1, depois os graus.
+5. **A inspeção.**
+   - `inspecionar_analise` só mostra o `tom_viterbi` e os acordes de meio compasso com a F-HARMONIA-VITERBI no job. Sem a flag, o agente vê a mesma saída de antes e não lê acordes que o render não toca.
+   - A descrição da ferramenta não mudou, para a lista de ferramentas do agente continuar a mesma.
+6. **Os detalhes de antes da 47.3.**
+   - No cache, eles não têm o campo. Com eles, a flag é desligada com o aviso "os detalhes não têm a harmonia de Viterbi".
+   - A assinatura do cache dos detalhes não mudou. Os detalhes de uma música já analisada só ganham a harmonia quando são calculados de novo.
+
+### Decisões da construção da 47.8, Frente C2 (minhas, para conferir)
+1. **O registro da F-GRADE-NEURAL.**
+   - Os buses são os da F-GRADE-LOCAL: `vocal`, `bateria`, `harmonia`, `chops`, `sintes`, `fx` e `master`, sem `baixo` nem `midi`. As duas trocam a grade do render do mesmo jeito.
+   - `altera_analise` é `true`, como na F-GRADE-LOCAL.
+2. **A confiança mínima e os motivos.**
+   - A constante 0,60 é local ao motor (`CONFIANCA_MINIMA_DA_GRADE_NEURAL`), sem L- calibrável.
+   - Os motivos para ignorar a flag, nesta ordem:
+     - "a análise não tem os detalhes";
+     - "pesos do modelo de grade não instalados" (sem o campo `grade_neural` nos detalhes);
+     - "os detalhes são de outra análise";
+     - "a confiança do tempo 1 da grade neural (0,45) fica abaixo de 0,60".
+3. **A precedência.**
+   - Com as duas grades efetivas, a F-GRADE-LOCAL sai depois do resolver, com o aviso "Flag F-GRADE-LOCAL ignorada: a F-GRADE-NEURAL tem precedência sobre ela.".
+   - A F-SMART-TEMPO do outro agente (sem commit, achada na hora de juntar o worktree) também troca os inícios dos compassos, e troca o BPM. Com a neural efetiva, ela sai do mesmo jeito, depois da local, com o aviso "Flag F-SMART-TEMPO ignorada: a F-GRADE-NEURAL tem precedência sobre ela.".
+   - Encadear não serve: a neural parte da análise de sempre, e ficaria o BPM da smart tempo com os inícios da neural.
+   - A F-SMART-TEMPO e a F-GRADE-LOCAL continuam encadeadas como o outro agente deixou: a local refina a análise da smart tempo.
+   - O teste do Requisito 43.1 (`CombinacaoDeFlagsTests`) pedia todas as flags de cada pior caso efetivas juntas. Com a precedência, isso não vale mais quando a neural e uma das outras duas grades estão no mesmo conjunto.
+   - O teste ganhou a tabela das precedências. Num conjunto com a neural e uma grade que ela tira, ele roda as duas escolhas: uma só com a neural, outra com a local e a smart tempo.
+   - Um A/B nunca aprova as grades juntas, porque elas são alternativas.
+4. **O alinhamento ao `nCompassos()`.**
+   - O `bpm` da grade é informativo: 60 sobre a mediana dos intervalos de beat (ou 240 sobre a dos compassos). O render só usa os inícios.
+   - Os picos: logit > 0, máximo em ±3 quadros, o primeiro do platô e refino parabólico.
+   - A votação do deslocamento: a fase vencedora entre as 4 posições do compasso. O empate vai para a menor, e a confiança é a parte da vencedora.
+   - O encaixe: cada início andado d·compasso/4 vai ao downbeat mais perto, até 70 ms, e fica crescente.
+5. **O log-mel.**
+   - É o do `torchaudio.transforms.MelSpectrogram` com os parâmetros publicados do Beat This!. O teste confere contra o torchaudio com erro menor que 0,002.
+   - Conferido contra o Beat This! real em 10/12/2026 (seção "Os modelos de verdade", abaixo).
+6. **O cache e os pesos.**
+   - O cache da grade é separado do dos detalhes (`<stem>_<assinatura>_grade-neural.json`). A assinatura junta a versão, a da análise e o identificador do modelo.
+   - O descritor `ModelosOpcionais.gradeNeural` fica nulo até o artefato ser publicado; onde publicar é do usuário.
+   - O identificador do modelo é `beat-this-small-fp32-v1-` mais os 12 primeiros caracteres do SHA-256 (era `fp16`; o modelo publicado é o FP32, veja abaixo).
+   - O ambiente Python fica em `tools/treino-bnns/.venv` (uv, Python 3.11, torch 2.7.0, coremltools 9.0), fora do git.
+
+### Decisões da construção da 47.8, Frente E1 (minhas, para conferir)
+1. **A interface do modelo é provisória.** *(Superado: veja "Os modelos de verdade, 47.8"; a interface ficou esta, com L = 343.980.)*
+   - O contrato é `mix` [1, 2, L] em Float32 na entrada e `stems` [1, 4, 2, L] na saída (drums, bass, other e vocals), em Float32 ou Float16, a 44.100 Hz. Os nomes e o L saem da descrição do modelo.
+   - Ele vale até a conversão do HTDemucs, que espera o download do checkpoint (decisão do usuário). Se o STFT e o iSTFT do HTDemucs não converterem no coremltools 9, eles passam para fora do modelo.
+   - O protocolo `ModeloDeSeparacao` fica no nível da forma de onda, para essa mudança não sair do lugar.
+2. **Os blocos.**
+   - O avanço é de três quartos do bloco, como o `overlap = 0.25` do demucs.
+   - Na sobreposição, o bloco que sai desce com cosseno² e o que entra sobe com seno², que somam 1 (o demucs usa pesos triangulares). Um modelo sem memória sai exato em qualquer tamanho, e o teste prova isso com constantes em cada stem.
+   - O último bloco é completado com zeros.
+   - `geometriaDeBloco` existe e é testada como função pura. O separador converte o mix para 44.100 Hz antes (soxr, pelo `motor.converter`), e com isso as duas geometrias são sempre iguais.
+3. **A memória.**
+   - A conta é o orçamento do modelo (450 MB) mais 48 bytes por amostra: o mix estéreo no motor, os 4 stems estéreo acumulados em Float e o stem que está sendo gravado.
+   - Dez minutos pedem 1,7 GB.
+   - O limite é o menor entre a memória livre (páginas livres, inativas e purgáveis do `vm_statistics64`) e 80% da RAM. Se o `host_statistics64` falhar, vale só os 80%.
+   - A conferência roda antes de abrir o modelo. A recusa sugere a separação nativa.
+4. **O cache.**
+   - Os stems vão para `stems/htdemucs-coreml/<chave>`.
+   - Com o CoreML escolhido, valem os stems do projeto e depois só os do CoreML. O nativo nunca devolve os do CoreML, e o CoreML nunca devolve os do htdemucs-cpp nem os importados do Python: assim um A/B de separadores não mistura as duas separações.
+   - A pasta não leva a versão do modelo, como a do nativo. Uma conversão nova com o mesmo identificador precisa de "Separar de novo".
+5. **A escolha.**
+   - `TipoDeSeparador.demucsCoreML` fica gravado como `"htdemucs-coreml"` no `projeto.json`, no mesmo campo de hoje.
+   - O `analiseEmCache` procura os stems do separador salvo no projeto. A importação de projetos do Python continua com o nativo.
+   - Sem o modelo instalado, o job para com "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp).". Nunca baixa o modelo e não pergunta pelos pesos do htdemucs.
+6. **A execução.**
+   - `computeUnits = .all`, com uma previsão por vez. *(Superado: o modelo de verdade roda na CPU; veja "Os modelos de verdade, 47.8".)*
+   - Os blocos rodam em sequência na tarefa do job, como a grade neural. O progresso sai por bloco e o cancelamento é conferido antes de cada um.
+   - A saída é lida pelos strides do `MLMultiArray`, em Float32 ou Float16, porque a Neural Engine pode devolver as linhas acolchoadas. As fixtures rodam na CPU ou na GPU e não reproduzem esse acolchoamento.
+7. **O que ficou para depois (desvios do design).**
+   - A terceira opção no seletor de Fonte ▸ Separação espera o modelo existir. A escolha já é gravada e lida.
+   - O `separador` no `PedidoDeVersoesAB` e no `PreparoAB` fica para a Parada 4, que precisa do modelo de verdade e de um render do mesmo plano com dois conjuntos de stems.
+   - O segundo estágio (BS-RoFormer ou o separador de bateria) também fica para depois.
+   - O descritor `ModelosOpcionais.separacaoCoreML` (identificador `htdemucs-4s-fp16-v1`) fica nulo até a publicação.
+8. **As fixtures.**
+   - São dois modelos sintéticos de uns 7 KB, `separacao-fp32` e `separacao-fp16`, em `Tests/Referencias/separacao-coreml`.
+   - Nenhum tem memória: drums = 0,5 mix, bass = −0,25 mix, other = 0,125 mix com os canais trocados e vocals = mix com o canal direito invertido.
+   - O de Float16 passa pela leitura em meia precisão. A troca de canais pega um erro de layout ou de strides.
+
+### Decisões da construção da 47.9, Frente E3 (minhas, para conferir)
+1. **O campo da raiz.**
+   - `saturacao` é o primeiro campo do formato 2 fora das seções.
+   - No Swift, `CampoDoFormato2` ganhou o `nivel` (`.secao` ou `.raiz`) e o `Plano` ganhou o `camposDaRaiz`. O escritor grava o campo no fim, com `"formato": 2` na frente.
+   - No motor, `DefinicaoDeFlag` ganhou `camposDaRaiz`. O catálogo JSON junta os campos dos dois níveis em `campos`, que é o que a paridade Swift x motor compara.
+   - O aviso do campo sem a flag cita o nome sem caminho: "Campos do formato 2 ignorados sem a flag F-SAT-NEURAL: saturacao.".
+   - O `DeltaDoPlano` do outro agente compara `kit`, `swing` e as seções, e não reporta uma mudança em `saturacao`.
+2. **Os pesos.**
+   - O motor recebe a pasta em `pesos_saturacao` nas opções do render, sem função C nova (a ABI não muda).
+   - A pasta tem `calor.mlmodelc`, `fita.mlmodelc` e `clube.mlmodelc`. O zip publicado é `sat-bnns-v1.mlmodelc.zip` e se abre na pasta `sat-bnns-v1`. O descritor `ModelosOpcionais.saturacaoNeural` fica nulo até a publicação.
+   - Os pesos são conferidos depois do resolver, e não num `motivoParaIgnorar`, porque o resolver não vê as opções. A exportação MIDI não fica com um aviso de pesos que não usa.
+   - Os motivos para ignorar a flag:
+     - "pesos de saturação neural não instalados" (o do design);
+     - "os pesos de saturação neural não têm o perfil <perfil>";
+     - "o modelo do perfil <perfil> não abriu (<motivo do BNNS Graph>)".
+   - As prévias do planejador recebem a mesma pasta que o render do job.
+3. **O modelo no motor.**
+   - O histórico do overlap-save é fixo em 512 amostras: o avanço é 1536, e qualquer modelo com campo receptivo de até 513 sai exato.
+   - O motor compila o modelo a cada render, e não uma vez por job. Abrir o modelo real (34.850 parâmetros, 228 KB compilado) leva 7 ms.
+   - Processar 3 minutos leva 2,5 s por canal, numa thread. Com bateria e master (o padrão), são uns 10 s a mais por render. Os canais podem rodar em paralelo com dois contextos, se pesar.
+   - Uma execução que falha vira `ErroDeArquivo`, e o render para em vez de sair com parte do bus sem saturar.
+4. **O nível de entrada (−18 dBFS).**
+   - O bus inteiro entra no modelo com −18 dBFS de RMS (`NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS`) e volta ao RMS que tinha.
+   - Assim o drive vale o mesmo em qualquer bus e em qualquer nível. A flag muda a cor e não o volume.
+   - Os modelos treinam com esse nível, com ±12/+6 dB de variação por trecho.
+5. **A precedência no funk.**
+   - É por bus: no bus que o modelo satura, a pegada fica a de sempre, sem a multibanda, e a saturação a mais é só a do modelo.
+   - Quando o modelo satura a bateria e o baixo, a F-GRAVE-SAT-MULTIBANDA não muda mais nada e sai, com o aviso "Flag F-GRAVE-SAT-MULTIBANDA ignorada: a F-SAT-NEURAL satura a bateria e o baixo no lugar dela.".
+   - Com o padrão (bateria e master), as duas valem: a multibanda segue no 808, e o `todasJuntas()` passa sem mudar a regra de "todas efetivas".
+6. **As fixtures.**
+   - São três modelos sintéticos em `Tests/Referencias/saturacao-neural`:
+     - `calor` = tanh(x(1 + 2d));
+     - `fita` = tanh(x(1 + 3d)), com 3,6 KB;
+     - `clube` = tanh((0,6 x[i] + 0,4 x[i − 256])(1 + 6d)), com 5,3 KB, acima dos 4 KB do design.
+   - O `clube` é o único com memória, e é ele que prova o overlap-save contra a fórmula exata.
+7. **O treino (`tools/treino-bnns`).**
+   - A TCN tem kernel 2, dilatações de 1 a 256 (9 blocos), 16 canais, FiLM pelo drive e ativação com portão. O campo receptivo é de 512, e o construtor recusa mais de 513.
+   - As cadeias de referência só têm memória que cabe em 11,6 ms. A cola do clube é um envelope de 1 ms de ataque e 6 ms de release, e não um compressor de bus de verdade. A parte par do calor perde o DC por uma média móvel de 256 amostras.
+   - O `exportar.py` confere cada perfil pelo mesmo código do motor (`verificar_bnns.cpp`) contra o PyTorch, com 512 amostras de silêncio na frente, com tolerância de 1e-4. O modelo sem treino deu 1,2e-7.
+   - Os dados são gerados na memória, sem WAV no disco. Com `--musica`, entram trechos de uma pasta; o treino não confere os direitos deles.
+   - O primeiro treino (09/12/2026, MPS, 6.000 passos por perfil, uns 20 minutos cada) teve estes resultados, todos medidos com o ESR com pré-ênfase na validação:
+
+     | Perfil | ESR | Maior diferença motor × PyTorch | Abrir |
+     |---|---|---|---|
+     | `calor` | 0,0248 | 1,5e-7 | 7 a 18 ms |
+     | `fita` | 0,0187 | 2,1e-7 | 7 ms |
+     | `clube` | 0,0189 | 1,5e-7 | 7 ms |
+
+   - O zip tem 425.741 bytes, com SHA-256 `c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d`. Ele fica em `tools/treino-bnns/saida`, fora do git, até o usuário decidir onde publicar.
+   - Ninguém ouviu os perfis ainda. O ESR mede a distância até a cadeia de referência, e não se o som agrada: isso fica para o A/B pelo ouvido.
+
+### Os modelos de verdade, 47.8 (10/12/2026, minhas, para conferir)
+O usuário autorizou baixar os dois checkpoints e trocar os modelos sintéticos pelos de verdade. Os conversores, as versões, os SHA-256 e as medidas estão em `tools/conversao-coreml/README.md`. A conferência roda em `ModelosReaisTests` (só com `REMIX_MODELOS_REAIS=<pasta>` e as referências locais), na música inteira do Guess.
+
+1. **O Beat This! (C2).**
+   - O modelo publicado é o FP32 (`beat-this-small-fp32-v1`, 8 MB), e não o FP16 do design: o CoreML em FP32 reproduz o PyTorch com diferença de logit de 1e-4, e em FP16 alguns quadros mudam de lado do limiar e uma janela perde um downbeat. O modelo tem 2,1 M de parâmetros, e o FP32 só custa 4 MB a mais.
+   - **As janelas mudaram (desvio do design).** O contrato dizia janelas de 30 s com 5 s de sobreposição e média com Hann. Com os pesos do PyTorch e o log-mel do Python, essas janelas davam 81 downbeats contra os 94 do beat_this (13 perdidos): o modelo foi treinado e é usado com as janelas do `split_predict_aggregate`. Agora o Swift copia essas janelas: 1.500 quadros, borda de 6 descartada, passo de 1.488, a primeira começando em −6, a última encostada no fim (`avoid_short_end`) e, na sobreposição, vale a janela que veio antes (`keep_first`). O teste `GradeNeuralNucleoTests/janelas` confere os inícios e a origem de cada quadro.
+   - **O alinhamento do MP3.** A referência do Python precisa ler o MP3 como o app (529 amostras de silêncio no começo, `MotorNativo.atrasoDoDecodificadorMP3`). Sem isso, ela fica 12 ms adiantada e 5 dos 96 downbeats mudam.
+   - **O resultado.** Na música inteira, o Swift (log-mel, janelas, CoreML e picos) dá 308 de 308 beats e 96 de 96 downbeats (F 1,0000 nos dois, com ±70 ms). O BPM da grade alinhada é 130,39 (análise: 130,01). A confiança do tempo "1" é 0,61, logo acima dos 0,60 do motor. Ela é da música e do alinhamento, e não da conversão. O modelo leva de 0,5 a 1 s para os 7.172 quadros.
+   - Os limites do teste são F ≥ 0,99 nos beats e nos downbeats, e o BPM a menos de 1% do da análise.
+2. **O HTDemucs (E1).**
+   - **A interface ficou a provisória.** O STFT e o iSTFT entraram no modelo como convoluções reais com a base de Fourier (o CoreML não converte complexos), e o modelo trocado reproduz o original com diferença de 7,6e-6. A entrada é `mix` [1, 2, 343980] (7,8 s, o trecho de treino) e a saída `stems` [1, 4, 2, 343980].
+   - **A normalização (faltava).** O demucs e o htdemucs-cpp separam a música normalizada pela média e pelo desvio (n − 1) do mix mono da música inteira, e devolvem a escala aos stems. O `SeparacaoEmBlocos.separar` não fazia isso, e agora faz (`normalizacao`, com teste).
+   - **A CPU, e não a Neural Engine (desvio do design).** O design pedia `computeUnits = .all`. Medido por trecho de 7,8 s: CPU 0,93 s em FP32 e 0,45 s em FP16; GPU em FP32 118 s; Neural Engine (com as partes sensíveis em FP32) de 3,7 a 8,2 s. O `ModeloDeSeparacaoCoreML` abre na CPU por padrão, e o teste `SeparadorCoreMLTests/coreML` confere isso.
+   - **O FP16, como no design.** Na música inteira, o FP16 fica a 33 dB (other) a 46 dB (bass) do PyTorch nos mesmos blocos. O erro não é uniforme: num trecho de 7,8 s, o other chegou a 19 dB. Por isso o conversor confere a música inteira (30 dB em cada stem). Mesmo o pior trecho fica abaixo do erro do próprio HTDemucs contra as fontes de verdade (uns 9 dB no other, no artigo). A diferença entre dois separadores com grades diferentes é bem maior: o CoreML e o htdemucs-cpp ficam a 16 dB no other e a 25 dB no bass. O FP16 leva 27 s na música inteira (o htdemucs-cpp, 228 s), com pico de 482 MB no processo. O FP32 levaria 39 s e de 670 a 760 MB. Nos trechos baixos, o erro relativo do FP16 cresce (o pior segundo do other fica em 6 dB). Ninguém ouviu os stems ainda: se o ouvido achar artefato, o FP32 (264 MB) é a troca, com o identificador `htdemucs-4s-fp32-v1`.
+   - **Os limites do teste (mudaram depois de reprovar).**
+     - A regra que eu tinha posto antes de medir era "o CoreML fica a menos de 1 dB do htdemucs-cpp na distância até os stems do demucs do Python, em cada stem". Ela reprovou nas duas precisões, do mesmo jeito: o CoreML ficou 4,0 dB atrás no bass (24,9 contra 28,9 dB de SI-SDR) e 1,5 dB no drums.
+     - Como o FP32 reprova igual ao FP16, a diferença não é da precisão, e sim da grade. O demucs sorteia o deslocamento da grade (`shifts=1`), e o htdemucs-cpp sorteia outro. O PyTorch com `shifts=0` (a grade começando no zero, como a do Swift) dá 25,3, 25,0, 15,2 e 20,6 dB, e o CoreML fica a menos de 0,7 dB disso em cada stem. Com quatro sementes, o mesmo demucs dá de 25,8 a 26,7 dB no bass. O htdemucs-cpp fica mais perto (28,9 dB), provavelmente porque o deslocamento dele cai perto do que o Python sorteou; não investiguei. Isso não pesa contra o CoreML, porque o FP32 reproduz o PyTorch.
+     - Os limites agora são dois. O primeiro é contra a música inteira separada pelo PyTorch do mesmo jeito que o Swift (30 dB em cada stem). Com o CoreML em FP32, essa comparação dá de 94 a 107 dB, o que prova que a conversão e o Swift fazem a conta do script.
+     - O segundo é contra os stems do demucs do Python (o SI-SDR, porque o demucs grava cada stem dividido pelo próprio pico), 1,5 dB abaixo do `shifts=0`. É a âncora independente: o script copia a conta do Swift e repetiria um erro dela, como a normalização que faltava.
+     - A distância do htdemucs-cpp sai no relatório do teste, sem limite.
+   - **A memória.** O orçamento declarado de 450 MB ficou. Medido, o FP16 aberto ocupa uns 170 MB além do áudio, e a conta (450 MB mais 48 bytes por amostra) segue conservadora.
+   - **O identificador** continua `htdemucs-4s-fp16-v1`. O descritor `ModelosOpcionais.separacaoCoreML` segue nulo até a publicação (decisão do usuário).
