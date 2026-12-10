@@ -1,0 +1,149 @@
+# tools/conversao-coreml: os modelos CoreML do app e dos testes
+
+Licença MIT. Tarefas 47.8 e 47.9, design de 09/12/2026 (`docs/superpowers/specs/2026-12-09-evolucoes-arquiteturais-design.md`, Frentes C2, E1
+e E3, e a seção 9).
+
+Nada daqui entra no build do SwiftPM.
+
+## O ambiente
+
+É o de `tools/treino-bnns/.venv` (uv, Python 3.11), fora do git, com:
+
+- torch 2.7.0 e torchaudio 2.7.0, coremltools 9.0;
+- **numpy abaixo de 2.4** (2.3.5): o numpy 2.4 transformou em erro a conversão de um array de uma dimensão para escalar, e o coremltools 9.0
+  faz isso ao converter os `int()` do grafo do HTDemucs ("only 0-dimensional arrays can be converted to Python scalars");
+- `demucs==4.0.1` e o `beat_this` do GitHub (commit `b95c8ab`), instalados com o torch preso:
+
+```
+uv pip install --python tools/treino-bnns/.venv/bin/python -c <restrições: torch==2.7.0, torchaudio==2.7.0, coremltools==9.0> \
+    demucs==4.0.1 "beat_this @ git+https://github.com/CPJKU/beat_this@b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c" "numpy>=2.3,<2.4"
+```
+
+A compilação usa o `xcrun coremlcompiler`.
+
+## Os checkpoints
+
+Cada um numa pasta própria em `checkpoints/` (fora do git). Os dois são pickles: abrem com `weights_only=True`, liberando só as classes que o
+arquivo declara.
+
+| Modelo | Arquivo | Origem | SHA-256 | Licença |
+|---|---|---|---|---|
+| HTDemucs 4 stems | `checkpoints/htdemucs/955717e8-8726e21a.th` (84.141.911 bytes) | `https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th` | `8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4` (o nome traz o prefixo) | MIT (código e pesos, Meta) |
+| Beat This! small0 | `checkpoints/beat-this/small0.ckpt` (8.451.101 bytes) | `https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt` | `6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b` (conferido no download de 10/12/2026; não há hash publicado) | MIT (código e pesos, JKU) |
+
+O checkpoint do HTDemucs é o mesmo de onde saíram os pesos ggml do htdemucs-cpp (`.stems/referencias/pesos/pesos.json`).
+
+## `converter_htdemucs.py`
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_htdemucs.py saida --musica <mp3> [--inicio 60] [--precisao fp16|fp32] \
+    [--referencia .stems/referencias/guess/separacao-coreml]
+```
+
+- **A interface** é a do `ModeloDeSeparacaoCoreML`: `mix` Float32 [1, 2, 343980] (7,8 s, o trecho de treino) → `stems` [1, 4, 2, 343980]
+  (drums, bass, other, vocals).
+- **O STFT.** O CoreML não converte complexos. Os quatro métodos do HTDemucs que tocam no espectrograma (`_spec`, `_magnitude`, `_mask`,
+  `_ispec`) são trocados por versões reais: o STFT é uma conv1d com a base de Fourier janelada e o iSTFT é a conv_transpose1d com a mesma base,
+  dividida pela soma das janelas ao quadrado. O modelo trocado reproduz o original com diferença de 1,1e-5 (SDR acima de 100 dB).
+- **A atenção.** O atalho do `nn.MultiheadAttention` (`_native_multi_head_attention`) não tem conversão no coremltools; o script o desliga
+  (`torch.backends.mha.set_fastpath_enabled(False)`) antes de rastrear.
+- **A precisão e a unidade.** Medido num trecho de 7,8 s (Guess, aos 60 s), contra o PyTorch em FP32 (as linhas de FP16 e FP32 na CPU são
+  da conversão final, com a música lida em float32; as outras, dos experimentos com a música lida em 16 bits):
+
+| Versão | Unidade | Tempo por trecho | SDR (drums, bass, other, vocals) | Tamanho |
+|---|---|---|---|---|
+| FP32 | CPU | 0,92 s | 107, 108, 85, 102 dB | 264 MB |
+| FP32 | todas (GPU) | 118 s | 118, 123, 97, 112 dB | |
+| FP16 | CPU | 0,41 s | 43, 45, 19, 38 dB | 132 MB (zip de 110 MB) |
+| FP16 misto (reduções, DFT e normas em FP32) | CPU e Neural Engine | 3,7 a 8,2 s | 45, 49, 25, 45 dB | 164 a 173 MB |
+| FP32 com pesos int8 por canal | CPU | 0,92 s | 34, 41, 12, 28 dB | 121 MB |
+
+  Na CPU, os modelos mistos saíram errados (SDR negativo). O app abre o separador na CPU (`ModeloDeSeparacaoCoreML`, `unidades: .cpuOnly`).
+- **O publicado é o FP16** (`htdemucs-4s-fp16-v1`, 132 MB). Na música inteira (Guess, 2 min 23 s, pelo separador do Swift):
+
+| | drums | bass | other | vocals |
+|---|---|---|---|---|
+| CoreML FP32 x PyTorch nos mesmos blocos (SDR) | 107 dB | 106 dB | 94 dB | 101 dB |
+| CoreML FP16 x PyTorch nos mesmos blocos (SDR) | 44 dB | 46 dB | 33 dB | 38 dB |
+| CoreML x htdemucs-cpp (SDR, FP16 ou FP32) | 25 dB | 25 dB | 16 dB | 22 dB |
+| PyTorch, 4 sementes do deslocamento, x demucs do Python (SI-SDR) | 25,6 a 26,8 dB | 25,8 a 26,7 dB | 14,9 a 17,8 dB | 20,5 a 23,0 dB |
+
+  O erro do FP16 fica muito abaixo da diferença entre dois separadores que dividem a música em blocos diferentes, e o FP16 é mais rápido
+  (27 s contra 39 s na música inteira) e mais leve (pico de 482 MB contra 670 a 760 MB). O FP32 exato mostra que a normalização, os blocos e a
+  sobreposição do Swift são os do script. O erro do FP16 não é uniforme: o other dá 19 dB no trecho dos 60 s e 33 dB na música inteira, e
+  nos trechos baixos o erro relativo cresce (o pior segundo do other fica em 6 dB). Mesmo assim, fica abaixo do erro do próprio HTDemucs
+  contra as fontes de verdade (uns 9 dB no other, no artigo). Ninguém ouviu ainda. Por isso a etapa 3 olha a música inteira (30 dB em cada
+  stem, o limite do `ModelosReaisTests`), e o trecho só sai como informação.
+- **A referência** (`--referencia`) é a música inteira separada pelo PyTorch (o modelo original, em FP32) do mesmo jeito que o
+  `SeparacaoEmBlocos.separar` do Swift. Ela fica em `.stems/`, fora do git.
+
+## `converter_beat_this.py`
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_beat_this.py saida --musica <mp3> [--referencia <json>]
+```
+
+- **A interface** é a do `ModeloDeGradeCoreML`: `mel_spec` Float32 [1, 1500, 128] → `beat_logits` e `downbeat_logits` [1, 1500].
+- **A precisão.** Publica o FP32 (`beat-this-small-fp32-v1`, 8 MB): o CoreML reproduz o PyTorch com diferença de logit de 1e-4 e nenhum quadro
+  muda de lado do limiar. Em FP16 os logits se afastam até 1, alguns quadros mudam de lado e uma janela perde um downbeat; o modelo é pequeno
+  demais para a economia valer.
+- **A referência.** Com `--referencia`, grava os beats e downbeats da música inteira pelo pipeline do próprio beat_this (`Audio2Beats`, sem
+  DBN), para o teste do Swift. Fica em `.stems/`, fora do git.
+- **O alinhamento do MP3.** Os dois conversores leem a música como o app: o Core Audio (`afconvert`) descarta o atraso do decodificador de MP3,
+  e o app põe 529 amostras de silêncio no começo (`MotorNativo.atrasoDoDecodificadorMP3`), para ficar no alinhamento do libsndfile do Python
+  antigo, que é o da análise. Sem isso, a referência fica 12 ms adiantada e 5 dos 96 downbeats mudam.
+
+## `ModelosReaisTests` (no SwiftPM)
+
+```
+REMIX_MODELOS_REAIS=<pasta com os .mlmodelc> swift test --filter ModelosReaisTests
+```
+
+Roda só com essa variável e com as referências locais (`.stems`). Compara, na música inteira:
+
+- a grade: o log-mel do Swift, as janelas, o CoreML e os picos contra o beat_this do Python;
+- a separação, com dois limites, o tempo e a memória:
+  - contra o PyTorch nos mesmos blocos (a referência do `--referencia`): 30 dB em cada stem;
+  - contra os stems do demucs do Python, pelo SI-SDR (o demucs grava cada stem dividido pelo próprio pico), 1,5 dB abaixo do que o PyTorch
+    com `shifts=0` dá contra eles. É a âncora independente. O demucs do Python sorteia o deslocamento da grade (`shifts=1`), e quatro
+    sementes dão de 25,8 a 26,7 dB no bass; com `shifts=0`, dá 25,0.
+  - A distância até o htdemucs-cpp sai no relatório, sem limite. Ele sorteia outro deslocamento (o `mt19937` com a semente padrão) e fica mais
+    perto do demucs do Python no bass (28,9 dB), provavelmente porque o deslocamento dele cai perto do que o Python sorteou; não foi
+    investigado.
+
+## `modelos_sinteticos.py`
+
+Gera os modelos CoreML pequenos dos testes, sem pesos treinados e com a interface dos de verdade:
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/modelos_sinteticos.py <pasta> [todos|grade|saturacao|separacao]
+```
+
+| Alvo | Arquivos | Vão para | Interface |
+|---|---|---|---|
+| `grade` | `grade-sintetica.mlmodelc` | `Tests/Referencias/grade-neural` | `mel_spec` [1, 1500, 128] → `beat_logits` e `downbeat_logits` [1, 1500] |
+| `saturacao` | `calor`, `fita` e `clube.mlmodelc` | `Tests/Referencias/saturacao-neural` | `audio` [1, 1, 2048] e `drive` [1, 1, 1] → `saida` [1, 1, 2048] |
+| `separacao` | `separacao-fp32` e `separacao-fp16.mlmodelc` | `Tests/Referencias/separacao-coreml` | `mix` [1, 2, 4096] → `stems` [1, 4, 2, 4096] |
+
+A conta de cada um está no começo do script. O `clube` é o único com memória, e é ele que prova o overlap-save do motor. Os de separação
+trocam os canais num dos stems, para pegar um erro de layout ou de strides.
+
+## `referencia_logmel.py`
+
+Grava `Tests/Referencias/grade-neural/logmel.json`: o log-mel do Beat This! calculado pelo torchaudio, com os parâmetros publicados, sobre um
+sinal que o teste do Swift sabe gerar igual.
+
+## Os artefatos de 10/12/2026
+
+Em `saida/`, fora do git, com os descritores que o `ModelosOpcionais` recebe quando forem publicados:
+
+| Zip | Bytes | SHA-256 | Pasta dentro |
+|---|---|---|---|
+| `htdemucs-4s-fp16-v1.mlmodelc.zip` | 110.324.027 | `e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2` | `htdemucs-4s-fp16-v1.mlmodelc` |
+| `beat-this-small-fp32-v1.mlmodelc.zip` | 8.033.993 | `c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca` | `beat-this-small-fp32-v1.mlmodelc` |
+
+## O que ainda falta (decisões do usuário)
+
+- **Onde publicar.** Cada `.mlmodelc.zip` ganha o descritor em `ModelosOpcionais` (endereço, tamanho e SHA-256) quando for publicado. Até lá
+  os descritores ficam nulos, e as flags e o separador que os usam ficam de fora, com o aviso. O zip muda de SHA a cada conversão (o `ditto`
+  grava as datas), então o descritor sai da conversão que for publicada.

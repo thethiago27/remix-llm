@@ -1,0 +1,41 @@
+// Roda um .mlmodelc da F-SAT-NEURAL pelo mesmo código do motor (efeitos/saturacao_bnns.cpp): lê float32 cru de um canal, processa em
+// overlap-save com o drive e grava a saída. É como exportar.py confere que o BNNS Graph aceita o modelo e que o campo receptivo cabe no
+// histórico do motor, contra uma passada longa do PyTorch.
+//
+// Uso: verificar_bnns <modelo.mlmodelc> <drive> <entrada.f32> <saida.f32>
+// Licença MIT.
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "efeitos/saturacao_bnns.hpp"
+
+int main(int argc, char **argv) {
+    if (argc != 5) {
+        std::fprintf(stderr, "uso: %s <modelo.mlmodelc> <drive> <entrada.f32> <saida.f32>\n", argv[0]);
+        return 2;
+    }
+    std::string erro;
+    const auto inicio = std::chrono::steady_clock::now();
+    auto modelo = remix::efeitos::SaturacaoBNNS::abrir(argv[1], erro);
+    const auto aberto = std::chrono::steady_clock::now();
+    if (!modelo) {
+        std::fprintf(stderr, "o modelo não abriu: %s\n", erro.c_str());
+        return 1;
+    }
+    std::ifstream entrada(argv[3], std::ios::binary | std::ios::ate);
+    const auto bytes = static_cast<std::size_t>(entrada.tellg());
+    std::vector<float> canal(bytes / sizeof(float));
+    entrada.seekg(0);
+    entrada.read(reinterpret_cast<char *>(canal.data()), static_cast<std::streamsize>(canal.size() * sizeof(float)));
+    modelo->processar(canal.data(), static_cast<std::int64_t>(canal.size()), std::strtof(argv[2], nullptr));
+    const auto fim = std::chrono::steady_clock::now();
+    const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+    std::fprintf(stderr, "abrir: %.1f ms; processar %zu amostras: %.1f ms\n", ms(aberto - inicio), canal.size(), ms(fim - aberto));
+    std::ofstream saida(argv[4], std::ios::binary);
+    saida.write(reinterpret_cast<const char *>(canal.data()), static_cast<std::streamsize>(canal.size() * sizeof(float)));
+    return 0;
+}
