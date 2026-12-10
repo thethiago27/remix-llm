@@ -47,8 +47,9 @@ ignorado pelo git, como a pasta `saida/`.
    tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --pontos tools/treino-bnns/saida/pontos
    ```
 
-   Ele imprime o tamanho e o SHA-256 do zip. Com eles se escreve o descritor `ModelosOpcionais.saturacaoNeural`, que fica nulo até o artefato
-   ser publicado. Onde publicar é decisão do usuário.
+   Ele imprime o tamanho e o SHA-256 do zip. O artefato de 10/12/2026 (`sat-bnns-v1.mlmodelc.zip`, 425.741 bytes, SHA-256
+   `c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d`) está publicado na release `modelos-v1` do repositório
+   (`https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1`) e registrado em `ModelosOpcionais.saturacaoNeural`.
 
 ## O que cada perfil imita (`cadeias.py`)
 

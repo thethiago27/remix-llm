@@ -272,7 +272,38 @@ struct GerenciadorDeModelosCompiladosTests {
         let instalada = try #require(try await ModelosOpcionais.saturacaoInstalada(descritor: peso, pasta: pasta))
         #expect(instalada.lastPathComponent == "saturacao-neural")
         #expect(conteudo(de: instalada) == ["calor.mlmodelc", "clube.mlmodelc", "fita.mlmodelc"], "\(conteudo(de: instalada))")
-        #expect(ModelosOpcionais.saturacaoNeural == nil && ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v1")
+        #expect(ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v1")
+    }
+
+    @Test("os três descritores opcionais apontam para o GitHub Releases modelos-v1 com tamanho, SHA-256 e pasta exatos, e não baixam sozinhos")
+    func descritoresPublicadosNoGitHubReleases() async throws {
+        let base = "https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/"
+
+        let grade = try #require(ModelosOpcionais.gradeNeural)
+        #expect(grade.url.absoluteString == base + "beat-this-small-fp32-v1.mlmodelc.zip")
+        #expect(grade.tamanho == 8_033_993)
+        #expect(grade.sha256 == "c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca")
+        #expect(grade.pastaDoModelo == "beat-this-small-fp32-v1.mlmodelc")
+
+        let saturacao = try #require(ModelosOpcionais.saturacaoNeural)
+        #expect(saturacao.url.absoluteString == base + "sat-bnns-v1.mlmodelc.zip")
+        #expect(saturacao.tamanho == 425_741)
+        #expect(saturacao.sha256 == "c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d")
+        #expect(saturacao.pastaDoModelo == "sat-bnns-v1")
+
+        let separacao = try #require(ModelosOpcionais.separacaoCoreML)
+        #expect(separacao.url.absoluteString == base + "htdemucs-4s-fp16-v1.mlmodelc.zip")
+        #expect(separacao.tamanho == 110_324_027)
+        #expect(separacao.sha256 == "e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2")
+        #expect(separacao.pastaDoModelo == "htdemucs-4s-fp16-v1.mlmodelc")
+
+        // Em pasta vazia, nenhum dos helpers de consulta dispara download
+        let pastaVazia = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pastaVazia) }
+        #expect(try await ModelosOpcionais.gradeInstalada(pasta: pastaVazia) == nil)
+        #expect(try await ModelosOpcionais.saturacaoInstalada(pasta: pastaVazia) == nil)
+        #expect(try await ModelosOpcionais.separacaoInstalada(pasta: pastaVazia) == nil)
+        #expect(conteudo(de: pastaVazia).isEmpty)
     }
 
     @Test("o zip baixado e conferido é extraído: a pasta do modelo abre no CoreML; um zip sem a pasta esperada não deixa nada além do zip; apagar tira os dois")

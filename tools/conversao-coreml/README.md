@@ -72,8 +72,10 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_htdemucs.
   (27 s contra 39 s na música inteira) e mais leve (pico de 482 MB contra 670 a 760 MB). O FP32 exato mostra que a normalização, os blocos e a
   sobreposição do Swift são os do script. O erro do FP16 não é uniforme: o other dá 19 dB no trecho dos 60 s e 33 dB na música inteira, e
   nos trechos baixos o erro relativo cresce (o pior segundo do other fica em 6 dB). Mesmo assim, fica abaixo do erro do próprio HTDemucs
-  contra as fontes de verdade (uns 9 dB no other, no artigo). Ninguém ouviu ainda. Por isso a etapa 3 olha a música inteira (30 dB em cada
-  stem, o limite do `ModelosReaisTests`), e o trecho só sai como informação.
+  contra as fontes de verdade, que é bem maior. Ninguém ouviu ainda.
+- **Os limites do conversor mudaram depois de reprovar.** A etapa 3 começou com 25 dB num trecho de 7,8 s. O other deu 22,3 dB, e o limite
+  desceu para 20 dB. Com a música lida em float32, o mesmo trecho deu 19,3 dB e reprovou de novo. Aí a etapa 3 passou a olhar a música
+  inteira, com 30 dB em cada stem (o limite do `ModelosReaisTests`), onde o FP16 dá 33 dB ou mais; o trecho só sai como informação.
 - **A referência** (`--referencia`) é a música inteira separada pelo PyTorch (o modelo original, em FP32) do mesmo jeito que o
   `SeparacaoEmBlocos.separar` do Swift. Ela fica em `.stems/`, fora do git.
 
@@ -133,17 +135,13 @@ trocam os canais num dos stems, para pegar um erro de layout ou de strides.
 Grava `Tests/Referencias/grade-neural/logmel.json`: o log-mel do Beat This! calculado pelo torchaudio, com os parâmetros publicados, sobre um
 sinal que o teste do Swift sabe gerar igual.
 
-## Os artefatos de 10/12/2026
+## Os artefatos publicados em 10/12/2026 (`modelos-v1`)
 
-Em `saida/`, fora do git, com os descritores que o `ModelosOpcionais` recebe quando forem publicados:
+Publicados no GitHub Releases do repositório (`https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1`) e registrados em `ModelosOpcionais.swift` (junto com `sat-bnns-v1.mlmodelc.zip`, de `tools/treino-bnns`):
 
 | Zip | Bytes | SHA-256 | Pasta dentro |
 |---|---|---|---|
 | `htdemucs-4s-fp16-v1.mlmodelc.zip` | 110.324.027 | `e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2` | `htdemucs-4s-fp16-v1.mlmodelc` |
 | `beat-this-small-fp32-v1.mlmodelc.zip` | 8.033.993 | `c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca` | `beat-this-small-fp32-v1.mlmodelc` |
 
-## O que ainda falta (decisões do usuário)
-
-- **Onde publicar.** Cada `.mlmodelc.zip` ganha o descritor em `ModelosOpcionais` (endereço, tamanho e SHA-256) quando for publicado. Até lá
-  os descritores ficam nulos, e as flags e o separador que os usam ficam de fora, com o aviso. O zip muda de SHA a cada conversão (o `ditto`
-  grava as datas), então o descritor sai da conversão que for publicada.
+Ao reconverter no futuro, o zip muda de SHA-256 a cada geração (o `ditto` grava as datas), então o descritor em `ModelosOpcionais.swift` deve sempre sair do zip efetivamente publicado na release correspondente.

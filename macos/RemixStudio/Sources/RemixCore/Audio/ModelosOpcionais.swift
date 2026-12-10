@@ -1,15 +1,24 @@
 import Foundation
 
-// Tarefas 47.8 e 47.9 (design de 09/12/2026, Fases 4 e 5): os modelos opcionais em CoreML, cada um num `.mlmodelc.zip` conferido pelo
-// `GerenciadorDePesos` (tamanho e SHA-256 obrigatórios) e baixado só com a confirmação do usuário. O descritor de cada um nasce quando o
-// artefato convertido (tools/conversao-coreml) for publicado, com o endereço, o tamanho e o SHA-256; até lá ele é nulo, e a flag que o usa
-// fica de fora com o aviso do motor ("pesos do modelo de grade não instalados").
+// Tarefas 47.8 e 47.9 (design de 09/12/2026, Fases 4 e 5): os modelos opcionais em CoreML e BNNS Graph, cada um num `.mlmodelc.zip`
+// conferido pelo `GerenciadorDePesos` (tamanho e SHA-256 obrigatórios) e baixado só com a confirmação do usuário. Os três artefatos
+// ficam publicados no GitHub Releases do repositório (`modelos-v1`); sem o arquivo baixado localmente, a flag correspondente fica de
+// fora com o aviso do motor.
 
 public enum ModelosOpcionais {
+    /// Base dos `.mlmodelc.zip` publicados na release `modelos-v1` do repositório.
+    public static let baseDoGitHubReleases = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/")!
+
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.
     public static let identificadorDaGrade = "beat-this-small-fp32-v1"
-    /// O Beat This! convertido (F-GRADE-NEURAL). Nulo até a publicação: o lugar do arquivo é decisão do usuário.
-    public static let gradeNeural: PesoDoModelo? = nil
+    /// O Beat This! small0 em CoreML FP32 (`F-GRADE-NEURAL`), publicado em `modelos-v1`.
+    public static let gradeNeural: PesoDoModelo? = PesoDoModelo(
+        arquivo: "beat-this-small-fp32-v1.mlmodelc.zip",
+        tamanho: 8_033_993,
+        sha256: "c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca",
+        base: baseDoGitHubReleases,
+        pastaDoModelo: "beat-this-small-fp32-v1.mlmodelc"
+    )
 
     /// O modelo de grade instalado e conferido, pronto para rodar. Nulo sem o descritor publicado, sem o arquivo ou com ele corrompido: nunca
     /// baixa (o download só sai dos Ajustes, com a confirmação do usuário).
@@ -24,8 +33,14 @@ public enum ModelosOpcionais {
 
     /// Os três modelos da F-SAT-NEURAL (calor, fita e clube, de tools/treino-bnns) num `.mlmodelc.zip` só, que se abre na pasta deste nome.
     public static let identificadorDaSaturacao = "sat-bnns-v1"
-    /// Os modelos de saturação treinados (F-SAT-NEURAL). Nulo até a publicação, como o da grade.
-    public static let saturacaoNeural: PesoDoModelo? = nil
+    /// Os três perfis TCN causais de saturação (`F-SAT-NEURAL`), publicados em `modelos-v1`.
+    public static let saturacaoNeural: PesoDoModelo? = PesoDoModelo(
+        arquivo: "sat-bnns-v1.mlmodelc.zip",
+        tamanho: 425_741,
+        sha256: "c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d",
+        base: baseDoGitHubReleases,
+        pastaDoModelo: "sat-bnns-v1"
+    )
 
     /// A pasta com calor.mlmodelc, fita.mlmodelc e clube.mlmodelc, instalada e conferida, que vai ao motor em `pesos_saturacao`. Nula sem o
     /// descritor publicado, sem o arquivo ou com ele corrompido; nunca baixa. O motor abre o perfil do plano e confere a interface dele.
@@ -39,8 +54,14 @@ public enum ModelosOpcionais {
 
     /// O HTDemucs de 4 stems convertido para CoreML FP16 (Frente E1), num `.mlmodelc.zip`.
     public static let identificadorDaSeparacao = "htdemucs-4s-fp16-v1"
-    /// O separador em CoreML. Nulo até a publicação, como os outros.
-    public static let separacaoCoreML: PesoDoModelo? = nil
+    /// O HTDemucs 4-stems em CoreML FP16 (`SeparadorCoreML`), publicado em `modelos-v1`.
+    public static let separacaoCoreML: PesoDoModelo? = PesoDoModelo(
+        arquivo: "htdemucs-4s-fp16-v1.mlmodelc.zip",
+        tamanho: 110_324_027,
+        sha256: "e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2",
+        base: baseDoGitHubReleases,
+        pastaDoModelo: "htdemucs-4s-fp16-v1.mlmodelc"
+    )
 
     /// O `.mlmodelc` do separador, instalado e conferido. O `SeparadorCoreML` só o abre depois de conferir a memória. Nulo sem o descritor
     /// publicado, sem o arquivo ou com ele corrompido; nunca baixa.
