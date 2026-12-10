@@ -47,6 +47,67 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
         }
         return HarmoniaViterbi(tom: Tonalidade(tonica: Int(tonica), modo: modo), confianca: confianca, acordes: acordes)
     }
+
+    /// Pós-processamento Smart Tempo (fase do tempo "1", dejitter e snap de BPM preservando `nCompassos()`).
+    public struct SmartTempo: Sendable, Equatable {
+        public let bpmOriginal: Double
+        public let bpmAjustado: Double
+        public let bpmSnapped: Bool
+        public let deslocamentoTempos: Int
+        public let confiancaDownbeat: Double
+        public let iniciosCompasso: [Double]
+    }
+
+    /// Acumulador tonal multi-janela com vocabulário de 35 classes enarmônicas (inspirado em `KeyAnalyzer` / `KeyModel`).
+    public struct KeyAccumulator: Sendable, Equatable {
+        public struct Candidato: Sendable, Equatable {
+            public let classe35: Int
+            public let nome: String
+            public let tonica: Int
+            public let modo: String
+            public let probabilidade: Double
+        }
+
+        public let janelasAcumuladas: Int
+        public let estabilidade: Double
+        public let indiceClasse35: Int
+        public let tomEnarmonico: String
+        public let candidatosRanqueados: [Candidato]
+    }
+
+    public var smartTempo: SmartTempo? {
+        guard case .objeto(let st)? = objeto["smart_tempo"],
+              let bpmOrig = st["bpm_original"]?.comoDoublePython,
+              let bpmAj = st["bpm_ajustado"]?.comoDoublePython,
+              case .booleano(let snapped)? = st["bpm_snapped"],
+              let desl = st["deslocamento_tempos"]?.comoDoublePython,
+              let conf = st["confianca_downbeat"]?.comoDoublePython,
+              case .lista(let iniLista)? = st["inicios_compasso_s"] else { return nil }
+        let inicios = iniLista.compactMap(\.comoDoublePython)
+        guard inicios.count == iniLista.count, inicios.count >= 2 else { return nil }
+        return SmartTempo(bpmOriginal: bpmOrig, bpmAjustado: bpmAj, bpmSnapped: snapped,
+                          deslocamentoTempos: Int(desl), confiancaDownbeat: conf, iniciosCompasso: inicios)
+    }
+
+    public var keyAccumulator: KeyAccumulator? {
+        guard case .objeto(let ka)? = objeto["key_accumulator"],
+              let janelas = ka["janelas_acumuladas"]?.comoDoublePython,
+              let estabilidade = ka["estabilidade"]?.comoDoublePython,
+              let indice = ka["indice_classe_35"]?.comoDoublePython,
+              case .texto(let nome)? = ka["tom_enarmonico"],
+              case .lista(let lista)? = ka["candidatos_ranqueados"] else { return nil }
+        let candidatos: [KeyAccumulator.Candidato] = lista.compactMap { item in
+            guard case .objeto(let o) = item,
+                  let c35 = o["classe_35"]?.comoDoublePython,
+                  case .texto(let nm)? = o["nome"],
+                  let ton = o["tonica"]?.comoDoublePython,
+                  case .texto(let md)? = o["modo"],
+                  let prob = o["probabilidade"]?.comoDoublePython else { return nil }
+            return KeyAccumulator.Candidato(classe35: Int(c35), nome: nm, tonica: Int(ton), modo: md, probabilidade: prob)
+        }
+        return KeyAccumulator(janelasAcumuladas: Int(janelas), estabilidade: estabilidade,
+                              indiceClasse35: Int(indice), tomEnarmonico: nome, candidatosRanqueados: candidatos)
+    }
     public let margemDoTom: Double
     public let afinacaoCents: Double
     public let blocos: [Bloco]

@@ -8,6 +8,8 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
     case downloadDosPesosNaoConfirmado
     case planoEditadoInvalido([String])
     case memoria(String)
+    /// O separador em CoreML foi escolhido sem o modelo instalado (tarefa 47.8).
+    case separacaoCoreMLIndisponivel
 
     public var errorDescription: String? {
         switch self {
@@ -19,6 +21,8 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
             "O plano editado não passou na validação:\n- " + erros.joined(separator: "\n- ")
         case .memoria(let mensagem):
             "\(mensagem) Use o preview parcial (Saída ▸ Preview parcial) ou desligue “Exportar stems”."
+        case .separacaoCoreMLIndisponivel:
+            "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp)."
         }
     }
 }
@@ -53,6 +57,12 @@ public struct Pipeline: Sendable {
                                                        _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorClaudeCode
     /// A conferência do Claude Code no começo do job, antes da separação: o `claude` existe e o login é o da assinatura.
     public typealias ConferenciaDoClaudeCode = @Sendable (OpcoesDoJob) async throws -> Void
+    /// O modelo de grade da F-GRADE-NEURAL instalado, ou nulo sem ele (tarefa 47.8).
+    public typealias FornecedorDoModeloDeGrade = @Sendable () async throws -> (any ModeloDeGrade)?
+    /// A pasta dos modelos da F-SAT-NEURAL instalados, ou nula sem eles (tarefa 47.9).
+    public typealias FornecedorDosPesosDeSaturacao = @Sendable () async throws -> URL?
+    /// O `.mlmodelc` do separador em CoreML (tarefa 47.8), quando instalado.
+    public typealias FornecedorDoSeparadorCoreML = @Sendable () async throws -> URL?
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -75,12 +85,19 @@ public struct Pipeline: Sendable {
     let fabricaDoGeminiV2: FabricaDoGeminiV2
     let fabricaDoClaudeCode: FabricaDoClaudeCode
     let conferenciaDoClaudeCode: ConferenciaDoClaudeCode
+    /// O modelo de beat e downbeat da F-GRADE-NEURAL (tarefa 47.8), quando instalado; os testes passam um sintético.
+    let modeloDeGrade: FornecedorDoModeloDeGrade
+    /// Os modelos de saturação da F-SAT-NEURAL (tarefa 47.9), quando instalados; os testes passam os sintéticos.
+    let pesosDeSaturacao: FornecedorDosPesosDeSaturacao
+    /// O modelo do separador em CoreML (tarefa 47.8), quando instalado; os testes passam um sintético.
+    let separadorCoreML: FornecedorDoSeparadorCoreML
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
                 armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
-                conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil) {
+                conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
+                pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -96,7 +113,8 @@ public struct Pipeline: Sendable {
         }
         self.fabricaDoGeminiV2 = fabricaDoGeminiV2 ?? { opcoes, ferramentas, log, progresso in
             try PlanejadorGeminiV2(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, guardarNoServidor: opcoes.guardarNoServidor,
-                                   orcamento: opcoes.orcamentoV2, ferramentas: ferramentas, aoRegistrarLog: log, aoProgredir: progresso)
+                                   orcamento: opcoes.orcamentoV2, ferramentas: ferramentas, juiz: JuizDeRespostaOnDevice(),
+                                   aoRegistrarLog: log, aoProgredir: progresso)
         }
         self.fabricaDoClaudeCode = fabricaDoClaudeCode ?? { opcoes, ferramentas, log, progresso in
             // a conferência do login já rodou no começo do job; aqui só o caminho do `claude`
@@ -104,6 +122,9 @@ public struct Pipeline: Sendable {
             return PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
                                         executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
         }
+        self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada() }
+        self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada() }
+        self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada() }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
@@ -141,7 +162,8 @@ public struct Pipeline: Sendable {
     /// A análise já guardada no cache para a música e os stems do projeto, sem rodar o motor (para reabrir o projeto com os painéis cheios).
     public func analiseEmCache(de projeto: Projeto) -> (analise: Analise, stems: Set<String>)? {
         guard let musica = projeto.musica, let mix = try? repositorio.resolverCaminho(musica.arquivo, campo: "musica.arquivo", em: projeto.id),
-              let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id)) else { return nil }
+              let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id),
+                                             separador: TipoDeSeparador(salvo: projeto.opcoes.separador)) else { return nil }
         func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
         guard let analise = try? cacheDeAnalise.ler(mix: mix, vocal: stems.pasta.appendingPathComponent("vocals.wav"),
                                                     base: caminho(Self.baseDaAnalise(stems.disponiveis)),
@@ -306,8 +328,12 @@ public struct Pipeline: Sendable {
             detalhesDoRender = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "as flags que os leem ficam de fora",
                                                        eventos)
         }
+        if opcoes.flags.contains("F-GRADE-NEURAL"), let detalhes = detalhesDoRender {  // tarefa 47.8
+            detalhesDoRender = try await comGradeNeural(detalhes, analise: analise, musica: musica, stems: stems, eventos)
+        }
+        let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
         let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                            flags: opcoes.flags, detalhes: detalhesDoRender)
+                                            flags: opcoes.flags, detalhes: detalhesDoRender, pesosDeSaturacao: saturacao)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
             do {
@@ -606,7 +632,8 @@ public struct Pipeline: Sendable {
     }
 
     /// Projeto (stems prontos), depois `htdemucs-cpp/<chave>`, depois `htdemucs/<chave>`; sem nenhum (ou com "Separar de novo"), a
-    /// separação nativa. Os pesos só são baixados com a confirmação do usuário (`permitirDownloadDosPesos`).
+    /// separação nativa. Os pesos só são baixados com a confirmação do usuário (`permitirDownloadDosPesos`). Com o separador em CoreML, só os
+    /// stems do projeto e os de `htdemucs-coreml/<chave>`; sem eles, a separação em CoreML, que nunca baixa o modelo.
     private func obterStems(_ musica: URL, chave: String, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> StemsEncontrados {
         if opcoes.separador == .stemsProntos {
@@ -615,10 +642,20 @@ public struct Pipeline: Sendable {
             eventos.yield(.etapa("Carregando stems enviados...", fracao: 0.15))
             return StemsEncontrados(pasta: prontos.pasta, origem: .projeto, disponiveis: prontos.disponiveis())
         }
-        if !opcoes.separarDeNovo, let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto) {
+        if !opcoes.separarDeNovo, let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto, separador: opcoes.separador) {
             eventos.yield(.etapa(achados.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(achados.origem.rawValue))...",
                                  fracao: 0.15))
             return achados
+        }
+        if opcoes.separador == .demucsCoreML {
+            guard let compilado = try await separadorCoreML() else { throw ErroDoPipeline.separacaoCoreMLIndisponivel }
+            eventos.yield(.etapa("Separando stems com o HTDemucs em CoreML...", faixa: .separacao))
+            let identificador = ModelosOpcionais.identificadorDaSeparacao
+            let separador = SeparadorCoreML(motor: motor, caches: caches, separarDeNovo: true) {
+                try ModeloDeSeparacaoCoreML(compilado: compilado, identificador: identificador)
+            }
+            let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
+            return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCoreML, disponiveis: separados.disponiveis())
         }
         if await pesos.situacao() != .verificado {
             guard opcoes.permitirDownloadDosPesos else { throw ErroDoPipeline.downloadDosPesosNaoConfirmado }
@@ -647,7 +684,8 @@ public struct Pipeline: Sendable {
         let limiares = try self.limiares ?? Limiares.doBundle()
         let ferramentas = FerramentasV2(
             motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: opcoes.flags, detalhes: detalhes,
-                                             limiteDeMemoriaMB: limiteDeMemoriaMB),
+                                             limiteDeMemoriaMB: limiteDeMemoriaMB,
+                                             pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil)),
             skills: catalogo, audioExperimental: opcoes.audioExperimental)
         let faixa = FaixaDeProgresso.planejamento
         let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
@@ -674,6 +712,53 @@ public struct Pipeline: Sendable {
         } catch {
             eventos.yield(.log("Detalhes da análise indisponíveis (\(Self.descrever(error))); \(semEles)."))
             return nil
+        }
+    }
+
+    /// A pasta dos modelos da F-SAT-NEURAL, só com a flag (tarefa 47.9). Sem eles, ou com o erro de lê-los, nula: o motor desliga a flag com o
+    /// aviso. `log` nulo cala as linhas (a prévia do planejador pede os mesmos pesos, e o log fica com as do render); o cancelamento passa adiante.
+    private func pesosDeSaturacaoDoJob(_ flags: Set<FlagDoMotor.ID>, log: (@Sendable (String) -> Void)?) async throws -> URL? {
+        guard flags.contains("F-SAT-NEURAL") else { return nil }
+        do {
+            guard let pasta = try await pesosDeSaturacao() else {
+                log?("Modelos de saturação neural não instalados: a F-SAT-NEURAL fica de fora.")
+                return nil
+            }
+            return pasta
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            log?("Modelos de saturação neural indisponíveis (\(Self.descrever(error))): a F-SAT-NEURAL fica de fora.")
+            return nil
+        }
+    }
+
+    /// Os detalhes do render com a grade neural do modelo instalado (tarefa 47.8), lida do cache ou calculada e guardada. Sem o modelo, ou sem a
+    /// grade, os detalhes seguem como estão e o motor desliga a F-GRADE-NEURAL com o aviso; o cancelamento passa adiante.
+    private func comGradeNeural(_ detalhes: DetalhesDaAnalise, analise: Analise, musica: URL, stems: StemsEncontrados,
+                                _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
+        func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
+        do {
+            guard let modelo = try await modeloDeGrade() else {
+                eventos.yield(.log("Modelo de grade neural não instalado: a F-GRADE-NEURAL fica de fora."))
+                return detalhes
+            }
+            eventos.yield(.etapa("Calculando a grade neural...", faixa: .render))
+            let (grade, doCache) = try await CacheDaGradeNeural(caches: caches).gradeComCache(
+                motor: motor, mix: musica, vocal: stems.pasta.appendingPathComponent("vocals.wav"), base: caminho(Self.baseDaAnalise(stems.disponiveis)),
+                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), analise: analise, modelo: modelo)
+            guard let grade else {
+                eventos.yield(.log("A grade neural não saiu (a música é curta demais ou a análise não tem compasso): a F-GRADE-NEURAL fica de fora."))
+                return detalhes
+            }
+            if doCache { eventos.yield(.log("Grade neural reaproveitada do cache em disco.")) }
+            eventos.yield(.log("Grade neural: tempo 1 deslocado \(grade.deslocamentoTempos) tempo(s), confiança \(String(format: "%.2f", grade.confiancaDownbeat))."))
+            return try detalhes.comGradeNeural(grade)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Grade neural indisponível (\(Self.descrever(error))): a F-GRADE-NEURAL fica de fora."))
+            return detalhes
         }
     }
 

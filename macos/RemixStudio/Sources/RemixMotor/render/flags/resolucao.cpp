@@ -55,12 +55,17 @@ FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, c
 
 std::vector<std::string> avisosDosCamposDoFormato2(const nlohmann::json &plano, const Catalogo &catalogo, const FlagsDoRender &flags) {
     std::vector<std::string> avisos;
+    if (!plano.is_object()) return avisos;
     const auto secoes = plano.find("secoes");
-    if (secoes == plano.end() || !secoes->is_array()) return avisos;
+    const bool temSecoes = secoes != plano.end() && secoes->is_array();
     for (const auto &definicao : catalogo) {
-        if (definicao.camposDoPlano.empty() || flags.ligada(definicao.id)) continue;
+        if ((definicao.camposDoPlano.empty() && definicao.camposDaRaiz.empty()) || flags.ligada(definicao.id)) continue;
         std::string caminhos;
-        for (std::size_t i = 0; i < secoes->size(); ++i) {
+        for (const auto &campo : definicao.camposDaRaiz) {  // tarefa 47.9
+            const auto valor = plano.find(campo);
+            if (valor != plano.end() && !valor->is_null()) caminhos += (caminhos.empty() ? "" : ", ") + campo;
+        }
+        for (std::size_t i = 0; temSecoes && i < secoes->size(); ++i) {
             const auto &secao = (*secoes)[i];
             if (!secao.is_object()) continue;
             for (const auto &campo : definicao.camposDoPlano) {

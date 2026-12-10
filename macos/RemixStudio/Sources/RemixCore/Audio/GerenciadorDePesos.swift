@@ -12,12 +12,16 @@ public struct PesoDoModelo: Sendable, Equatable {
     public let tamanho: Int64
     public let sha256: String
     public let base: URL
+    /// Tarefa 47.8 (os modelos CoreML opcionais): quando o arquivo é um `.mlmodelc.zip`, a pasta do modelo compilado que ele traz
+    /// ("beat-this.mlmodelc"), extraída ao lado dele depois de conferido o zip; nula nos pesos de arquivo único (o htdemucs).
+    public let pastaDoModelo: String?
 
-    public init(arquivo: String, tamanho: Int64, sha256: String, base: URL = PesoDoModelo.baseDoHuggingFace) {
+    public init(arquivo: String, tamanho: Int64, sha256: String, base: URL = PesoDoModelo.baseDoHuggingFace, pastaDoModelo: String? = nil) {
         self.arquivo = arquivo
         self.tamanho = tamanho
         self.sha256 = sha256
         self.base = base
+        self.pastaDoModelo = pastaDoModelo
     }
 
     public var url: URL { base.appendingPathComponent(arquivo) }
@@ -90,15 +94,25 @@ public actor GerenciadorDePesos {
 
     public nonisolated var caminho: URL { pasta.appendingPathComponent(peso.arquivo) }
 
+    /// O que se abre: a pasta do modelo compilado quando o peso é um `.mlmodelc.zip`, o próprio arquivo nos outros.
+    public nonisolated var caminhoDoModelo: URL {
+        peso.pastaDoModelo.map { pasta.appendingPathComponent($0, isDirectory: true) } ?? caminho
+    }
+
     public func situacao() -> SituacaoDoPeso {
         guard FileManager.default.fileExists(atPath: caminho.path) else { return .ausente }
         return confere(caminho) ? .verificado : .corrompido
     }
 
-    /// Devolve o caminho dos pesos verificados, baixando se faltarem (só depois de o usuário confirmar o download).
+    /// Devolve o caminho dos pesos verificados (o do modelo, num `.mlmodelc.zip`), baixando se faltarem (só depois de o usuário confirmar o
+    /// download). Com o zip conferido e a pasta do modelo apagada, extrai de novo.
     public func garantir(progresso: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
-        if situacao() == .verificado { return caminho }
-        return try await baixar(progresso: progresso)
+        if situacao() == .verificado {
+            if peso.pastaDoModelo != nil && !FileManager.default.fileExists(atPath: caminhoDoModelo.path) { try extrair() }
+            return caminhoDoModelo
+        }
+        _ = try await baixar(progresso: progresso)
+        return caminhoDoModelo
     }
 
     /// Baixa para um temporário em `Modelos/`, confere tamanho e SHA-256 e só então põe no lugar. Qualquer falha apaga o temporário;
@@ -119,6 +133,7 @@ public actor GerenciadorDePesos {
         do { try FileManager.default.moveItem(at: baixado, to: temporario) } catch { throw ErroDosPesos.gravacao(error.localizedDescription) }
         guard confere(temporario) else { throw ErroDosPesos.naoConferem }
         try colocarNoLugar(temporario)
+        try extrair()
         progresso(1.0)
         return caminho
     }
@@ -132,12 +147,43 @@ public actor GerenciadorDePesos {
         do { try FileManager.default.copyItem(at: origem, to: temporario) } catch { throw ErroDosPesos.gravacao(error.localizedDescription) }
         guard confere(temporario) else { throw ErroDosPesos.naoConferem }
         try colocarNoLugar(temporario)
+        try extrair()
         return caminho
     }
 
     public func apagar() throws {
-        guard FileManager.default.fileExists(atPath: caminho.path) else { return }
-        do { try FileManager.default.removeItem(at: caminho) } catch { throw ErroDosPesos.gravacao(error.localizedDescription) }
+        for alvo in Set([caminho, caminhoDoModelo]) where FileManager.default.fileExists(atPath: alvo.path) {
+            do { try FileManager.default.removeItem(at: alvo) } catch { throw ErroDosPesos.gravacao(error.localizedDescription) }
+        }
+    }
+
+    /// Num `.mlmodelc.zip` já conferido: extrai com o `ditto` numa pasta temporária e põe a pasta do modelo no lugar da antiga. Um zip sem a
+    /// pasta esperada não deixa nada (o zip conferido fica, e a pasta antiga também).
+    private func extrair() throws {
+        guard let nome = peso.pastaDoModelo else { return }
+        let temporaria = pasta.appendingPathComponent(".\(nome).\(UUID().uuidString).extraindo", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaria) }
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", caminho.path, temporaria.path]
+        ditto.standardOutput = FileHandle.nullDevice
+        ditto.standardError = FileHandle.nullDevice
+        do { try ditto.run() } catch { throw ErroDosPesos.gravacao("não extraiu \(peso.arquivo) (\(error.localizedDescription))") }
+        ditto.waitUntilExit()
+        let extraida = temporaria.appendingPathComponent(nome, isDirectory: true)
+        var pastaDeVerdade: ObjCBool = false
+        guard ditto.terminationStatus == 0, FileManager.default.fileExists(atPath: extraida.path, isDirectory: &pastaDeVerdade), pastaDeVerdade.boolValue else {
+            throw ErroDosPesos.gravacao("\(peso.arquivo) não traz a pasta \(nome)")
+        }
+        do {
+            if FileManager.default.fileExists(atPath: caminhoDoModelo.path) {
+                _ = try FileManager.default.replaceItemAt(caminhoDoModelo, withItemAt: extraida)
+            } else {
+                try FileManager.default.moveItem(at: extraida, to: caminhoDoModelo)
+            }
+        } catch {
+            throw ErroDosPesos.gravacao(error.localizedDescription)
+        }
     }
 
     // MARK: Conferência

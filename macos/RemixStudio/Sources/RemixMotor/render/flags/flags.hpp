@@ -48,6 +48,8 @@ struct DefinicaoDeFlag {
     std::function<std::string(const ContextoDasFlags &)> motivoParaIgnorar;
     // Os campos de seção do formato 2 que só esta flag honra ("grave" na F-GRAVE-DUCK, 34.1), os mesmos do CampoDoFormato2.catalogo do Swift
     std::vector<std::string> camposDoPlano;
+    // Os campos da raiz do plano que só esta flag honra ("saturacao" na F-SAT-NEURAL, 47.9), também no CampoDoFormato2.catalogo, com o nível raiz
+    std::vector<std::string> camposDaRaiz;
 };
 
 using Catalogo = std::vector<DefinicaoDeFlag>;
@@ -72,8 +74,8 @@ struct FlagsDoRender {
 FlagsDoRender resolver(const nlohmann::json &opcoes, const Catalogo &catalogo, const ContextoDasFlags &contexto);
 
 // Os campos do formato 2 que o plano traz e que nenhuma flag ligada honra (Modelo 9, Requisito 37.5, tarefa 33.5): um aviso por flag do catálogo
-// que não está em `flags.efetivas`, na ordem do catálogo, "Campos do formato 2 ignorados sem a flag <id>: secoes[<i>].<campo>, ….". Um campo
-// nulo conta como ausente.
+// que não está em `flags.efetivas`, na ordem do catálogo, "Campos do formato 2 ignorados sem a flag <id>: secoes[<i>].<campo>, ….", com os
+// da raiz do plano antes dos das seções, pelo nome ("saturacao"). Um campo nulo conta como ausente.
 std::vector<std::string> avisosDosCamposDoFormato2(const nlohmann::json &plano, const Catalogo &catalogo, const FlagsDoRender &flags);
 
 }  // namespace flags

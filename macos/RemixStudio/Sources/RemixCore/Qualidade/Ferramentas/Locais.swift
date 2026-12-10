@@ -133,7 +133,9 @@ extension FerramentasV2 {
         case "frases_vocais": saida = InspecaoDaAnalise.frasesVocais(escolhidas, analise, contexto.detalhes)
         case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
         case "confianca":
-            saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
+            saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares,
+                                                viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"),
+                                                smartTempo: contexto.flags.contains("F-SMART-TEMPO"))
         default:
             guard let bpm, bpm > 0 else { return .recusa(args.recusa("o aspecto esticamento pede 'bpm_alvo', o bpm do remix.").texto) }
             saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
@@ -175,10 +177,19 @@ extension FerramentasV2 {
         }
         let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
                                   limiares: contexto.limiares)
+        let lintAnterior = estado.registros.last?.lint
+        let deltaPlano = estado.cacheDeSnapshot.atualizar(com: plano)
+        let deltaLint = lintAnterior.map { DeltaDeLint.calcular(de: $0, para: achados) }
         let registro = estado.registrar(plano, lint: achados)
-        let saida: JSONValor = .objeto(ObjetoJSON([
+        var pares: [(String, JSONValor)] = [
             ("registrado", true), ("registro", .inteiro(Int64(registro.numero))), ("avisos", .textos(validacao.avisos)), ("lint", lintComoJSON(achados)),
-        ]))
+        ]
+        if let deltaPlano { pares.append(("delta_plano", deltaPlano.paraJSON())) }
+        if let deltaLint { pares.append(("delta_lint", deltaLint.paraJSON())) }
+        if let resumoDelta = RenderizadorDeDeltaDeContexto.renderizar(plano: deltaPlano, lint: deltaLint) {
+            pares.append(("resumo_delta", .texto(resumoDelta)))
+        }
+        let saida: JSONValor = .objeto(ObjetoJSON(pares))
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
     }
 }
@@ -208,6 +219,16 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-GROOVE-SIMBOLICO: o groove da seção. Sem o campo, o motor já usa variacao 0.5, fills frase, humanizar 0.35 e transicoes_baixo true. variacao: hats fantasmas na segunda metade e a nota de aproximação nova do baixo; fills: as viradas no fim das frases de 4 e 8 compassos; humanizar: acentos e até 6 ms de micro-timing no hat e no perc; transicoes_baixo: nota de aproximação antes de cada troca de nota do baixo.",
     ]
 
+    static let saturacao: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": [
+            "perfil": ["type": "string", "enum": ["calor", "fita", "clube"]],
+            "drive": ["type": "number", "minimum": 0, "maximum": 1],
+            "buses": ["type": "array", "minItems": 1, "uniqueItems": true, "items": ["type": "string", "enum": ["bateria", "baixo", "master"]]],
+        ],
+        "description": "Só com a flag F-SAT-NEURAL: a saturação neural do plano inteiro. Sem o campo, o motor já usa perfil fita, drive 0.35 e buses bateria e master. perfil: calor (válvula e transformador), fita (histerese, agudos macios e corpo no grave) ou clube (clipper paralelo e cola de bus); drive: quanto o modelo empurra; buses: onde ele satura. O volume de cada bus não muda: a flag muda a cor, não o nível.",
+    ]
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -218,6 +239,7 @@ public enum SchemaDoFormato2 {
         if ligados.contains("grave") { schema = schema.atualizando(secao) { $0.comChave("grave", grave) } }
         if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
         if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
+        if ligados.contains("saturacao") { schema = schema.atualizando(["properties"]) { $0.comChave("saturacao", saturacao) } }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema
     }
@@ -342,7 +364,9 @@ enum InspecaoDaAnalise {
     }
 
     /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, o tom ganha o de Viterbi, com a confiança.
-    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false) -> JSONValor {
+    /// Com `smartTempo` (F-SMART-TEMPO) ou `keyAccumulator` nos detalhes, expõe também fase de downbeat, estabilidade tonal e grafia enarmônica.
+    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false,
+                          smartTempo: Bool = false) -> JSONValor {
         var tom = ObjetoJSON([("analise", .texto(analise.tonalidade.nome))])
         guard let detalhes else {
             return .objeto(ObjetoJSON([("tom", .objeto(tom)), ("detalhes", indisponiveis)]))
@@ -356,6 +380,13 @@ enum InspecaoDaAnalise {
         }
         tom["margem"] = .real(detalhes.margemDoTom)
         if viterbi, let h = detalhes.harmoniaViterbi { tom["viterbi"] = tomViterbi(h) }
+        if let ka = detalhes.keyAccumulator {
+            tom["enarmonico"] = .objeto(ObjetoJSON([
+                ("tom", .texto(ka.tomEnarmonico)),
+                ("estabilidade", .real(ka.estabilidade)),
+                ("janelas", .inteiro(Int64(ka.janelasAcumuladas))),
+            ]))
+        }
         let contrasteMinimo = limiares.entrada("L-GRADE-LOCAL-CONTRASTE-MIN")?.valor ?? Verificador.contrasteMinimoDaGrade
         let blocos: [JSONValor] = detalhes.blocos.map { b in
             .objeto(ObjetoJSON([("compassos", [.inteiro(Int64(b.compassos.lowerBound)), .inteiro(Int64(b.compassos.upperBound))]),
@@ -363,9 +394,18 @@ enum InspecaoDaAnalise {
         }
         let soltos: [JSONValor] = detalhes.blocos.filter { $0.contraste < contrasteMinimo }
             .map { [.inteiro(Int64($0.compassos.lowerBound)), .inteiro(Int64($0.compassos.upperBound))] }
+        var gradeObj = ObjetoJSON([("blocos", .lista(blocos)), ("blocos_sem_trava", .lista(soltos)), ("limiar_de_contraste", .real(contrasteMinimo))])
+        if smartTempo, let st = detalhes.smartTempo {
+            gradeObj["smart_tempo"] = .objeto(ObjetoJSON([
+                ("bpm_ajustado", .real(st.bpmAjustado)),
+                ("bpm_snapped", .booleano(st.bpmSnapped)),
+                ("deslocamento_tempos", .inteiro(Int64(st.deslocamentoTempos))),
+                ("confianca_downbeat", .real(st.confiancaDownbeat)),
+            ]))
+        }
         return .objeto(ObjetoJSON([
             ("tom", .objeto(tom)),
-            ("grade", .objeto(ObjetoJSON([("blocos", .lista(blocos)), ("blocos_sem_trava", .lista(soltos)), ("limiar_de_contraste", .real(contrasteMinimo))]))),
+            ("grade", .objeto(gradeObj)),
             ("forca_grave_por_tempo", .lista(detalhes.forcaDoGravePorTempo.map { .real($0) })), ("afinacao_cents", .real(detalhes.afinacaoCents)),
         ]))
     }

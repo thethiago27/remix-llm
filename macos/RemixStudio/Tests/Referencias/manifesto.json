@@ -5833,6 +5833,306 @@
         "meta": 0.0001
       },
       "versionado": true
+    },
+    "grade-neural/grade-sintetica.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "8bfb15eb4d73077c5c26caade037ffba65e7f345fdb507ab5194f995474ee229",
+      "bytes": 243,
+      "origem": "modelo CoreML sintético com a interface do Beat This! convertido: tools/conversao-coreml/modelos_sinteticos.py grade (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "grade-neural/grade-sintetica.mlmodelc/coremldata.bin": {
+      "sha256": "789d4ad382c20464b9c0a7587204620b21e7c328360bdf39e06dda3892b3ab0f",
+      "bytes": 433,
+      "origem": "modelo CoreML sintético com a interface do Beat This! convertido: tools/conversao-coreml/modelos_sinteticos.py grade (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "grade-neural/grade-sintetica.mlmodelc/metadata.json": {
+      "sha256": "7fac4905d40a3c4155b9a9b6494b4b76c421272c784a0adcbf09794e3deb19c0",
+      "bytes": 1977,
+      "origem": "modelo CoreML sintético com a interface do Beat This! convertido: tools/conversao-coreml/modelos_sinteticos.py grade (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "grade-neural/grade-sintetica.mlmodelc/model.mil": {
+      "sha256": "24dd8fa02d639527fdae76cc1df6368b1fec0ddcdb75f9f8800e53bcf168b3e3",
+      "bytes": 2946,
+      "origem": "modelo CoreML sintético com a interface do Beat This! convertido: tools/conversao-coreml/modelos_sinteticos.py grade (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "grade-neural/logmel.json": {
+      "sha256": "1e3ecd1950428324362d8b46c976164daccac78200d6a30085d509aa1fed2c0f",
+      "bytes": 58303,
+      "origem": "log-mel do Beat This! pelo torchaudio: tools/conversao-coreml/referencia_logmel.py (tarefa 47.8)",
+      "grupo": "grade_neural",
+      "tolerancia": {
+        "tipo": "espectral",
+        "comparacao": "log-mel quadro a quadro, 128 bandas",
+        "meta": 0.002
+      },
+      "versionado": true
+    },
+    "saturacao-neural/calor.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "76366ef9ec8e331cb3285a2359f9e810341ecc06d0a260da389635dc1beedbf5",
+      "bytes": 243,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/calor.mlmodelc/coremldata.bin": {
+      "sha256": "c4d59cb65da66526b4a82183b51f4d68caa324b0be5f82ddec32cdedfa727af8",
+      "bytes": 404,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/calor.mlmodelc/metadata.json": {
+      "sha256": "d32481e8ac026ad26266e8829a794540e4f83c9f03175b89bb3eb319f0dae4f0",
+      "bytes": 1906,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/calor.mlmodelc/model.mil": {
+      "sha256": "e25628fef5de153797475ca72675971049b347d4217677a0937c2405b86fa4f4",
+      "bytes": 1011,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/clube.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "d91ce42a70d2ac1f2f14a0284ffa5d6b945c8c890a9215a6a6b00605e20c9a57",
+      "bytes": 243,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/clube.mlmodelc/coremldata.bin": {
+      "sha256": "09e9df761ad921587ebd435cf27402c43cc6fe72d8f6bbc7e48074a4dcda062f",
+      "bytes": 404,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/clube.mlmodelc/metadata.json": {
+      "sha256": "e5d1694aa0fb1a333a4a94f9d992a9765cc52d0ee57ac65b4319114b5f40e41d",
+      "bytes": 1963,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/clube.mlmodelc/model.mil": {
+      "sha256": "e80295d35bccbe7fe924b6d453aff8edd726dce6bb595cfe93623cf73352b4fe",
+      "bytes": 2727,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/fita.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "e684bb6aed026a9f3c5da3f9b1459e5d035e0b26daed7a8defffd172da702f73",
+      "bytes": 243,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/fita.mlmodelc/coremldata.bin": {
+      "sha256": "286102b06e635df3420973723092d992211eda2a3c9e3f0e19767888be41d403",
+      "bytes": 403,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/fita.mlmodelc/metadata.json": {
+      "sha256": "2194f62b0d734170a8521373387a3c748a15f1da89c3411d32d94b78a1c83134",
+      "bytes": 1904,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural/fita.mlmodelc/model.mil": {
+      "sha256": "1797aec0faa2aea9a3ac23eaf392d786c9d5b4c8bcc18477d8f9c79000e36c98",
+      "bytes": 1013,
+      "origem": "modelos CoreML sintéticos da F-SAT-NEURAL (calor, fita e clube): tools/conversao-coreml/modelos_sinteticos.py saturacao (tarefa 47.9)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp16.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "28e8f4e482d84c6c0b40f0f5ca4cd49a8ee7176c432f960329badbc8e58f4da0",
+      "bytes": 243,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp16.mlmodelc/coremldata.bin": {
+      "sha256": "2f25a96e4f59af8bf6db694fe3c13c261e47b22adeac5b5c4000fadfb5ac68db",
+      "bytes": 390,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp16.mlmodelc/metadata.json": {
+      "sha256": "6dc3eaec575fccedaa435f14f824a442aa5e6a5ac75167081cde784eb9ab536c",
+      "bytes": 1705,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp16.mlmodelc/model.mil": {
+      "sha256": "984d66960bce5a1a04c9ebfd766c690bf7e3b02d9887107977d44db2f0383fd8",
+      "bytes": 4748,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp32.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "f3bd6b13f4f6c275d19a42c45bbcf758cf9e120823cfd169dee1700276b7a662",
+      "bytes": 243,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp32.mlmodelc/coremldata.bin": {
+      "sha256": "5eb5d7f2b84c1859a01cf636555f17c6d9a74a9184d2166c3a0ab141647e43e8",
+      "bytes": 390,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp32.mlmodelc/metadata.json": {
+      "sha256": "baa770668c39b542003466ca1f3463a8b7cf7be2ed49ac00bd1a333555d0d8fb",
+      "bytes": 1694,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "separacao-coreml/separacao-fp32.mlmodelc/model.mil": {
+      "sha256": "a06b11c822f4df788d7628ad218ba2743549d2fa5ac4f32b52a06754ed5fe141",
+      "bytes": 4594,
+      "origem": "modelos CoreML sintéticos do separador em CoreML (Float32 e Float16): tools/conversao-coreml/modelos_sinteticos.py separacao (tarefa 47.8)",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
     }
   }
 }

@@ -58,23 +58,31 @@ public struct Sinte: Sendable, Hashable {
     public init(instrumento: Instrumento) { self.instrumento = instrumento }
 }
 
-/// Um campo de seção do formato 2 do plano (D23, Modelo 9, tarefa 33.5): o nome da chave em `secoes[]`, a flag do motor que o honra e a
-/// validação dele, que devolve as mensagens de erro (com o prefixo da seção) e recebe a seção inteira, para as regras entre campos.
+/// Um campo do formato 2 do plano (D23, Modelo 9, tarefa 33.5): o nome da chave em `secoes[]` (ou na raiz do plano, desde a 47.9), a flag do
+/// motor que o honra e a validação dele, que devolve as mensagens de erro (com o prefixo da seção) e recebe a seção inteira, para as regras
+/// entre campos. Um campo da raiz recebe o plano inteiro e o prefixo vazio.
 public struct CampoDoFormato2: Sendable {
+    /// Onde o campo mora: em cada seção (`secoes[].grave`) ou na raiz do plano (`saturacao`, 47.9).
+    public enum Nivel: Sendable { case secao, raiz }
+
     public let nome: String
     public let flag: FlagDoMotor.ID
+    public let nivel: Nivel
     public let validar: @Sendable (_ valor: JSONValor, _ secao: ObjetoJSON, _ prefixo: String) -> [String]
 
-    public init(nome: String, flag: FlagDoMotor.ID, validar: @escaping @Sendable (_ valor: JSONValor, _ secao: ObjetoJSON, _ prefixo: String) -> [String]) {
+    public init(nome: String, flag: FlagDoMotor.ID, nivel: Nivel = .secao,
+                validar: @escaping @Sendable (_ valor: JSONValor, _ secao: ObjetoJSON, _ prefixo: String) -> [String]) {
         self.nome = nome
         self.flag = flag
+        self.nivel = nivel
         self.validar = validar
     }
 
     /// Os campos do formato 2, na ordem em que o escritor os grava. Nasce vazio, como o catálogo de flags do motor: um campo só entra junto da
     /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1), `breque` com a F-BREQUE-COM-CAUDA (34.12) e `groove` com a F-GROOVE-SIMBOLICO
-    /// (47.1). O motor tem a mesma lista, nos `camposDoPlano` de cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove]
+    /// (47.1), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos `camposDoPlano` e `camposDaRaiz` de
+    /// cada flag (render/flags/catalogo.cpp).
+    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao]
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {
@@ -109,6 +117,8 @@ public struct Plano: Sendable, Hashable {
     public var kit = Kit.house
     public var tom: Tonalidade?
     public var swing = 0.0
+    /// Os campos do formato 2 da raiz do plano (`CampoDoFormato2.catalogo` com o nível raiz), como vieram no JSON (47.9).
+    public var camposDaRaiz = ObjetoJSON()
 
     public init(bpm: Double, secoes: [SecaoDoPlano]) {
         self.bpm = bpm
@@ -137,7 +147,9 @@ extension Plano {
         for (i, item) in itens.enumerated() {
             var secao = try SecaoDoPlano(json: item, rotulo: "Plano: secoes[\(i)]")
             if case .objeto(let s) = item {
-                for campo in campos { if let valor = s[campo.nome], valor != .nulo { secao.camposDoFormato2[campo.nome] = valor } }
+                for campo in campos where campo.nivel == .secao {
+                    if let valor = s[campo.nome], valor != .nulo { secao.camposDoFormato2[campo.nome] = valor }
+                }
             }
             secoes.append(secao)
         }
@@ -155,6 +167,9 @@ extension Plano {
             self.tom = Tonalidade(tonica: tonica, modo: modo)
         }
         swing = try Leitura.numero(dados["swing"], padrao: 0, "Plano: 'swing'")
+        for campo in campos where campo.nivel == .raiz {
+            if let valor = dados[campo.nome], valor != .nulo { camposDaRaiz[campo.nome] = valor }
+        }
     }
 }
 
@@ -307,11 +322,13 @@ extension Plano {
             return .objeto(ObjetoJSON(pares))
         }
         let tomJSON: JSONValor = tom.map { .objeto(ObjetoJSON([("tonica", .texto(Notas.nomes[$0.tonica])), ("modo", .texto($0.modo.rawValue))])) } ?? .nulo
-        var pares: [(String, JSONValor)] = secoes.contains { $0.camposDoFormato2.count > 0 } ? [("formato", .inteiro(2))] : []
+        let comCampos = camposDaRaiz.count > 0 || secoes.contains { $0.camposDoFormato2.count > 0 }
+        var pares: [(String, JSONValor)] = comCampos ? [("formato", .inteiro(2))] : []
         pares += [
             ("bpm", .real(bpm)), ("transpor_semitons", .inteiro(Int64(transporSemitons))), ("secoes", .lista(secoesJSON)),
             ("justificativa", .texto(justificativa)), ("kit", .texto(kit.rawValue)), ("tom", tomJSON), ("swing", .real(swing)),
         ]
+        for par in camposDaRaiz.pares { pares.append((par.chave, par.valor)) }
         return .objeto(ObjetoJSON(pares))
     }
 }

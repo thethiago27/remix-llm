@@ -23,9 +23,27 @@ public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case claudeCode = "claude-code"
 }
 
-/// De onde vêm os stems: separação nativa (com os caches antes) ou a pasta de stems prontos do projeto.
+/// De onde vêm os stems: separação nativa (com os caches antes), a pasta de stems prontos do projeto ou a separação pelo HTDemucs em CoreML
+/// (tarefa 47.8, com o cache dela só).
 public enum TipoDeSeparador: String, Codable, Sendable, CaseIterable {
-    case demucsNativo, stemsProntos
+    case demucsNativo, stemsProntos, demucsCoreML
+
+    /// O nome gravado no `projeto.json`; um nome desconhecido volta à separação nativa.
+    public init(salvo: String) {
+        switch salvo {
+        case "stems-prontos": self = .stemsProntos
+        case "htdemucs-coreml": self = .demucsCoreML
+        default: self = .demucsNativo
+        }
+    }
+
+    public var salvo: String {
+        switch self {
+        case .demucsNativo: "htdemucs-cpp"
+        case .stemsProntos: "stems-prontos"
+        case .demucsCoreML: "htdemucs-coreml"
+        }
+    }
 }
 
 /// As opções de um job, com os campos da paridade com a CLI e a GUI (as flags do motor entram nas fases Q).

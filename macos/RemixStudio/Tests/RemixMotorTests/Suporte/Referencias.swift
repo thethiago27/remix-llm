@@ -22,6 +22,9 @@ enum Referencias {
     static let locaisDisponiveis: Bool = FileManager.default.fileExists(atPath: locais.appendingPathComponent("manifesto-local.json").path)
 
     static func versionada(_ relativo: String) -> URL { versionadas.appendingPathComponent(relativo) }
+    /// Os modelos sintéticos da F-SAT-NEURAL (tarefa 47.9): calor.mlmodelc, fita.mlmodelc e clube.mlmodelc, de
+    /// tools/conversao-coreml/modelos_sinteticos.py, para os testes da flag e o todasJuntas() rodarem sem os modelos treinados.
+    static let pesosDeSaturacaoSinteticos = versionadas.appendingPathComponent("saturacao-neural", isDirectory: true)
     static func local(_ relativo: String) -> URL { locais.appendingPathComponent(relativo) }
 
     static func manifesto(local ehLocal: Bool = false) throws -> [String: Any] {

@@ -1,0 +1,12 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 1, 2048]> audio, tensor<fp32, [1, 1, 1]> drive) {
+            tensor<fp32, []> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, []>(0x1.8p+1)];
+            tensor<fp32, [1, 1, 1]> mul_0 = mul(x = drive, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<fp32, []> add_0_y_0 = const()[name = tensor<string, []>("add_0_y_0"), val = tensor<fp32, []>(0x1p+0)];
+            tensor<fp32, [1, 1, 1]> add_0 = add(x = mul_0, y = add_0_y_0)[name = tensor<string, []>("add_0")];
+            tensor<fp32, [1, 1, 2048]> mul_1 = mul(x = audio, y = add_0)[name = tensor<string, []>("mul_1")];
+            tensor<fp32, [1, 1, 2048]> saida = tanh(x = mul_1)[name = tensor<string, []>("saida")];
+        } -> (saida);
+}

@@ -14,9 +14,12 @@
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grade_local.hpp"
+#include "render/flags/grade_neural.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/flags/groove_simbolico.hpp"
+#include "render/flags/sat_neural.hpp"
 #include "render/flags/paleta_2.hpp"
+#include "render/flags/smart_tempo.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/renderizador.hpp"
 
@@ -148,6 +151,13 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");
         opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada, detalhes, &analise});
+        remix::flags::darPrecedenciaAGradeNeural(opcoes.render.flags);  // tarefa 47.8: com as duas grades efetivas, vale a neural
+        // F-SAT-NEURAL (tarefa 47.9): o campo e o modelo do perfil, com a flag ligada; sem os pesos, ela sai com o aviso, antes dos avisos dos
+        // campos, para o `saturacao` do plano ganhar o dele. Depois, no funk, a precedência sobre a F-GRAVE-SAT-MULTIBANDA
+        opcoes.render.saturacaoNeural = remix::flags::prepararSaturacaoNeural(opcoes.render.flags, opcoes.pedido, planoJSON);
+        if (opcoes.render.saturacaoNeural) {
+            remix::flags::darPrecedenciaASaturacaoNeural(opcoes.render.flags, plano, opcoes.render.saturacaoNeural->plano);
+        }
         remix::flags::conferirPaleta2(plano, opcoes.render.flags);  // F-PALETA-2 (tarefa 46.8): os valores novos só com a flag
         for (auto &aviso : remix::flags::avisosDosCamposDoFormato2(planoJSON, remix::flags::catalogo(), opcoes.render.flags)) {
             opcoes.render.flags.avisos.push_back(std::move(aviso));
@@ -172,19 +182,31 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (opcoes.render.flags.ligada(remix::flags::F_HARMONIA_VITERBI)) {  // tarefa 47.4
             opcoes.render.acordesDeMeioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
         }
-        // F-GRADE-LOCAL (tarefa 36.9): a análise com a grade por bloco entra no render no lugar da de sempre (alteraAnalise), com um cache de
-        // compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade
+        // F-GRADE-LOCAL (tarefa 36.9) e F-SMART-TEMPO: a análise com a grade refinada entra no render no lugar da de sempre (alteraAnalise),
+        // com um cache de compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade.
         std::optional<remix::flags::GradeLocal> grade;
+        std::optional<remix::Analise> analiseSmart;
+        if (opcoes.render.flags.ligada(remix::flags::F_SMART_TEMPO)) {
+            analiseSmart = remix::flags::aplicarSmartTempo(analise, *detalhes);
+            entrada.analise = &*analiseSmart;
+        }
         if (opcoes.render.flags.ligada(remix::flags::F_GRADE_LOCAL)) {
-            grade = remix::flags::gradeLocal(analise, *detalhes);
+            grade = remix::flags::gradeLocal(*entrada.analise, *detalhes);
             entrada.analise = &grade->analise;
+        }
+        // F-GRADE-NEURAL (tarefa 47.8): os inícios do modelo de beat e downbeat, do mesmo jeito; a precedência já tirou a F-GRADE-LOCAL e a
+        // F-SMART-TEMPO
+        std::optional<remix::flags::GradeNeural> neural;
+        if (opcoes.render.flags.ligada(remix::flags::F_GRADE_NEURAL)) {
+            neural = remix::flags::gradeNeural(analise, *detalhes);
+            entrada.analise = &neural->analise;
         }
 
         remix::ContextoDoRender contexto;
         contexto.cancelamento = job ? &job->cancelamento : nullptr;
         contexto.progresso = job ? &job->progresso : nullptr;
         contexto.pool = &motor->pool;
-        contexto.cache = grade ? nullptr : &motor->cache_compassos;
+        contexto.cache = (grade || analiseSmart || neural) ? nullptr : &motor->cache_compassos;
 
         auto resultado = remix::renderizar(plano, entrada, opcoes.render, contexto);
         if (job) job->cancelamento.verificar();

@@ -113,8 +113,8 @@ struct GrooveSimbolicoTests {
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-GROOVE-SIMBOLICO" }, "a flag não está no catálogo")
         #expect(doMotor == FlagDoMotor(id: "F-GROOVE-SIMBOLICO", sintomas: [5], busesAlterados: todosOsBuses))
-        let campo = try #require(CampoDoFormato2.catalogo.last)
-        #expect(campo.nome == "groove" && campo.flag == "F-GROOVE-SIMBOLICO")
+        let campo = try #require(CampoDoFormato2.catalogo.first { $0.nome == "groove" })
+        #expect(campo.flag == "F-GROOVE-SIMBOLICO")
     }
 
     @Test("o kick e o clap do padrão saem como estão, na grade, em todo compasso, com qualquer groove")

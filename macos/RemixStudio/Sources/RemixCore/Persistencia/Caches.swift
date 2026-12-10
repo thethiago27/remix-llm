@@ -55,6 +55,8 @@ public enum OrigemDeStems: String, Sendable, Equatable, Codable {
     case projeto
     case htdemucsCpp = "htdemucs-cpp"
     case htdemucs
+    /// A separação pelo HTDemucs em CoreML (tarefa 47.8).
+    case htdemucsCoreML = "htdemucs-coreml"
 }
 
 /// Resultado da busca de stems no projeto e nos caches.
@@ -110,6 +112,11 @@ public struct GerenciadorDeCaches: Sendable {
         pastaDeStems.appending(path: "htdemucs-cpp/\(chave)", directoryHint: .isDirectory)
     }
 
+    /// Os stems da separação em CoreML (tarefa 47.8), numa pasta só deles: a escolha do separador nunca devolve os stems do outro.
+    public func pastaStemsCoreML(chave: String) -> URL {
+        pastaDeStems.appending(path: "htdemucs-coreml/\(chave)", directoryHint: .isDirectory)
+    }
+
     public func pastaStemsImportados(chave: String) -> URL {
         pastaDeStems.appending(path: "htdemucs/\(chave)", directoryHint: .isDirectory)
     }
@@ -124,7 +131,8 @@ public struct GerenciadorDeCaches: Sendable {
     public func buscarStems(
         chave: String,
         pastaDoProjeto: URL? = nil,
-        forcarSeparacaoNativa: Bool = false
+        forcarSeparacaoNativa: Bool = false,
+        separador: TipoDeSeparador = .demucsNativo
     ) -> StemsEncontrados? {
         guard !forcarSeparacaoNativa else { return nil }
 
@@ -137,6 +145,14 @@ public struct GerenciadorDeCaches: Sendable {
         }
 
         guard Self.chaveSegura(chave) else { return nil }
+
+        // com o CoreML escolhido, só os stems dele (tarefa 47.8): os do htdemucs-cpp ou os importados do Python seriam outra separação
+        if separador == .demucsCoreML {
+            let coreML = pastaStemsCoreML(chave: chave)
+            let disponiveisCoreML = stemsDisponiveis(em: coreML)
+            return Self.temTodosOsStemsDemucs(disponiveisCoreML)
+                ? StemsEncontrados(pasta: coreML, origem: .htdemucsCoreML, disponiveis: disponiveisCoreML) : nil
+        }
 
         let nativo = pastaStemsNativos(chave: chave)
         let disponiveisNativos = stemsDisponiveis(em: nativo)

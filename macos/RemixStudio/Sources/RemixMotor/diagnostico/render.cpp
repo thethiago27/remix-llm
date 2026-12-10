@@ -18,9 +18,13 @@
 #include "render/flags/flags.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/grade_local.hpp"
+#include "render/flags/grade_neural.hpp"
 #include "render/flags/grave_sat.hpp"
 #include "render/flags/groove_simbolico.hpp"
+#include "render/flags/master_estudio.hpp"
+#include "render/flags/sat_neural.hpp"
 #include "render/flags/swing_vocal.hpp"
+#include "render/flags/voz_estudio.hpp"
 #include "render/grade.hpp"
 #include "render/programacao.hpp"
 #include "render/time_stretch.hpp"
@@ -444,8 +448,37 @@ void registrar_render(Registro &r) {
         c.saida = {{"inicios_compasso", refinada.analise.iniciosCompasso}, {"fases", std::move(fases)}};
     };
 
+    // F-GRADE-NEURAL (tarefa 47.8): a análise com a grade neural dos detalhes, a mesma que o render usa com a flag.
+    // {"analise": análise JSON, "detalhes": detalhes.json} -> {"inicios_compasso", "deslocamento_tempos", "confianca", "modelo"}
+    r["grade_neural"] = [](Contexto &c) {
+        const auto neural = flags::gradeNeural(lerAnalise(c.parametros.at("analise")), c.parametros.at("detalhes"));
+        c.saida = {{"inicios_compasso", neural.analise.iniciosCompasso}, {"deslocamento_tempos", neural.deslocamentoTempos},
+                   {"confianca", neural.confianca}, {"modelo", neural.modelo}};
+    };
+
+    // F-SAT-NEURAL (tarefa 47.9): o modelo de saturação pelo BNNS Graph. {"modelo": caminho do .mlmodelc, "drive", "bus"?: false} + entrada
+    // RMAudio -> {"canais", "amostras", "taxa"} + audio_saida. Sem "bus", cada canal pelo modelo, em overlap-save, sem mudar o nível; com
+    // "bus": true, a saturação do bus do render (a entrada no nível do modelo e a saída com o RMS de antes).
+    r["saturacao_bnns"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("saturacao_bnns: áudio de entrada ausente.");
+        std::string erro;
+        std::shared_ptr<efeitos::SaturacaoBNNS> modelo = efeitos::SaturacaoBNNS::abrir(c.parametros.at("modelo").get<std::string>(), erro);
+        if (!modelo) throw ErroDeEntrada("saturacao_bnns: " + erro + ".");
+        const auto drive = c.parametros.at("drive").get<double>();
+        Audio saida = *c.entrada;
+        if (c.parametros.value("bus", false)) {
+            flags::SaturacaoNeural saturacao{{}, modelo};
+            saturacao.plano.drive = drive;
+            flags::saturarBus(saida, saturacao);
+        } else {
+            for (int32_t canal = 0; canal < saida.canais; ++canal) modelo->processar(saida.canal(canal), saida.amostras, static_cast<float>(drive));
+        }
+        c.saida = descreverAudio(saida);
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
     // flags::resolver e os avisos dos campos do formato 2 com um catálogo sintético (tarefas 33.1 e 33.5), porque o do motor nasce vazio.
-    // {"opcoes": {"flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta, "campos"?: [campos do formato 2]}],
+    // {"opcoes": {"flags"?}, "catalogo": [{"id", "ignorar"?: motivo do pré-requisito que falta, "campos"?: [campos do formato 2], "campos_raiz"?: [os da raiz]}],
     //  "plano"?: plano JSON} -> {"flags_efetivas", "avisos"}, na ordem do render: os das flags desligadas e depois os dos campos
     r["resolver_flags"] = [](Contexto &c) {
         flags::Catalogo catalogo;
@@ -456,6 +489,7 @@ void registrar_render(Registro &r) {
                 definicao.motivoParaIgnorar = [motivo = item.at("ignorar").get<std::string>()](const flags::ContextoDasFlags &) { return motivo; };
             }
             if (item.contains("campos")) definicao.camposDoPlano = item.at("campos").get<std::vector<std::string>>();
+            if (item.contains("campos_raiz")) definicao.camposDaRaiz = item.at("campos_raiz").get<std::vector<std::string>>();
             catalogo.push_back(std::move(definicao));
         }
         auto resolvidas = flags::resolver(c.parametros.value("opcoes", json::object()), catalogo, {});
@@ -463,6 +497,73 @@ void registrar_render(Registro &r) {
             for (auto &aviso : flags::avisosDosCamposDoFormato2(c.parametros.at("plano"), catalogo, resolvidas)) resolvidas.avisos.push_back(std::move(aviso));
         }
         c.saida = {{"flags_efetivas", resolvidas.efetivas}, {"avisos", resolvidas.avisos}};
+    };
+
+    // F-MASTER-ESTUDIO: cadeia completa de masterização de estúdio (ou estágio isolado) para testes unitários.
+    // {"lufs_alvo"?, "agressivo"?, "respeitar_reducao_maxima"?, "estagio"?: "completo" | "spread" | "match_eq" | "multibanda" | "carater"} + RMAudio
+    r["master_estudio"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("master_estudio: áudio de entrada ausente.");
+        const auto &p = c.parametros;
+        const int sr = static_cast<int>(c.entrada->taxa);
+        const std::int64_t fim = p.value("fim_musical", c.entrada->amostras);
+        const bool agressivo = p.value("agressivo", false);
+        const std::string estagio = p.value("estagio", std::string("completo"));
+        if (estagio == "spread") {
+            double fator = 1.0, corrAntes = 1.0, corrDepois = 1.0;
+            Audio saida = flags::aplicarSpreadMidSideSeguro(*c.entrada, fim, sr, &fator, &corrAntes, &corrDepois);
+            c.saida = descreverAudio(saida);
+            c.saida["fator_spread"] = fator;
+            c.saida["correlacao_antes"] = corrAntes;
+            c.saida["correlacao_depois"] = corrDepois;
+            c.audio_saida = std::make_unique<Audio>(std::move(saida));
+            return;
+        }
+        if (estagio == "match_eq") {
+            std::array<double, 6> ganhos{};
+            Audio saida = flags::aplicarMatchEqAdaptativo(*c.entrada, fim, agressivo, sr, &ganhos);
+            c.saida = descreverAudio(saida);
+            c.saida["ganhos_db"] = ganhos;
+            c.audio_saida = std::make_unique<Audio>(std::move(saida));
+            return;
+        }
+        if (estagio == "multibanda") {
+            Audio saida = flags::aplicarCompressorMultibanda(*c.entrada, agressivo, sr);
+            c.saida = descreverAudio(saida);
+            c.audio_saida = std::make_unique<Audio>(std::move(saida));
+            return;
+        }
+        if (estagio == "carater") {
+            Audio saida = flags::aplicarCaraterAnalogoComCompensacao(*c.entrada, agressivo, sr);
+            c.saida = descreverAudio(saida);
+            c.audio_saida = std::make_unique<Audio>(std::move(saida));
+            return;
+        }
+        flags::RelatorioMasterEstudio rel;
+        const double lufsAlvo = p.value("lufs_alvo", agressivo ? -8.0 : -10.0);
+        const bool respeitarMax = p.value("respeitar_reducao_maxima", false);
+        Audio saida = flags::masterizarEstudio(*c.entrada, fim, lufsAlvo, agressivo, sr, nullptr, respeitarMax, &rel);
+        c.saida = descreverAudio(saida);
+        c.saida["lufs_entrada"] = rel.lufsEntrada;
+        c.saida["lufs_saida"] = rel.lufsSaida;
+        c.saida["correlacao_antes"] = rel.correlacaoAntes;
+        c.saida["correlacao_depois"] = rel.correlacaoDepois;
+        c.saida["fator_spread"] = rel.fatorSpread;
+        c.saida["ganhos_match_eq_db"] = rel.ganhosMatchEqDb;
+        c.saida["release_estagio2_ms"] = rel.releaseEstagio2Ms;
+        c.saida["reducao_pico_db"] = rel.reducaoPicoDb;
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-VOZ-ESTUDIO: cadeia vocal de estúdio (HPF, EQ dinâmico de lama, de-esser split-band e presença/ar).
+    r["voz_estudio"] = [](Contexto &c) {
+        if (!c.entrada) throw ErroDeEntrada("voz_estudio: áudio de entrada ausente.");
+        flags::RelatorioVozEstudio rel;
+        Audio saida = flags::processarVozEstudio(*c.entrada, static_cast<int>(c.entrada->taxa), &rel);
+        c.saida = descreverAudio(saida);
+        c.saida["reducao_media_deesser_db"] = rel.reducaoMediaDeEsserDb;
+        c.saida["reducao_maxima_deesser_db"] = rel.reducaoMaximaDeEsserDb;
+        c.saida["reducao_media_lama_db"] = rel.reducaoMediaLamaDb;
+        c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 }
 

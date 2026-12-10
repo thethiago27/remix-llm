@@ -72,8 +72,10 @@ let todosOsBusesDoRender = ["baixo", "bateria", "chops", "fx", "harmonia", "sint
 extension MusicaSinteticaDeRender {
     /// Renderiza com todos os buses e as métricas v2, e guarda só as impressões (o áudio do render é liberado na volta). `detalhes` vai ao
     /// render para as flags que os leem (ABI 6).
-    func impressao(_ plano: Plano, stems: StemsDoRender? = nil, flags: Set<FlagDoMotor.ID> = [], detalhes: DetalhesDaAnalise? = nil) async throws -> ImpressaoDoRender {
+    func impressao(_ plano: Plano, stems: StemsDoRender? = nil, flags: Set<FlagDoMotor.ID> = [], detalhes: DetalhesDaAnalise? = nil,
+                   pesosDeSaturacao: URL? = nil) async throws -> ImpressaoDoRender {
         ImpressaoDoRender(try await motor.renderizar(analise: analise, plano: plano, stems: stems ?? self.stems,
-                                                     opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: flags, detalhes: detalhes)))
+                                                     opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: flags, detalhes: detalhes,
+                                                                            pesosDeSaturacao: pesosDeSaturacao)))
     }
 }

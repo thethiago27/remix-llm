@@ -113,6 +113,11 @@ private struct Validador {
         if !Self.inteiroEntre(transpor, -LimitesDoPlano.transposicaoMaxima, LimitesDoPlano.transposicaoMaxima) {
             erro("transpor_semitons deve ser inteiro entre -\(LimitesDoPlano.transposicaoMaxima) e \(LimitesDoPlano.transposicaoMaxima).")
         }
+        // os campos do formato 2 da raiz (47.9), como os das seções: nulo é como ausente, e valem sem a flag, que o motor ignora com o aviso
+        for campo in camposDoFormato2 where campo.nivel == .raiz {
+            guard let valor = plano[campo.nome], valor != .nulo else { continue }
+            for mensagem in campo.validar(valor, plano, "") { erro(mensagem) }
+        }
 
         guard case .lista(let secoes)? = plano["secoes"], !secoes.isEmpty else {
             erro("O plano precisa de uma lista 'secoes' não vazia.")
@@ -282,7 +287,7 @@ private struct Validador {
         }
 
         // campos do formato 2: nulo é como ausente, e uma chave fora do catálogo segue ignorada, como no Python
-        for campo in camposDoFormato2 {
+        for campo in camposDoFormato2 where campo.nivel == .secao {
             guard let valor = s[campo.nome], valor != .nulo else { continue }
             for mensagem in campo.validar(valor, s, prefixo) { erro(mensagem) }
         }
@@ -425,6 +430,37 @@ extension CampoDoFormato2 {
         }
         if let transicoes = groove["transicoes_baixo"], transicoes != .nulo {
             if case .booleano = transicoes {} else { erros.append("\(prefixo): groove.transicoes_baixo deve ser true ou false.") }
+        }
+        return erros
+    }
+
+    /// `saturacao`, na raiz do plano (tarefa 47.9, design de 09/12/2026, Frente E3), que só a F-SAT-NEURAL honra: `perfil` calor, fita ou
+    /// clube, `drive` de 0 a 1 e `buses` uma lista não vazia, sem repetição, de bateria, baixo e master; cada chave ausente ou nula fica no padrão
+    /// do motor (fita, 0,35, bateria e master). As mensagens são as do motor (render/flags/sat_neural.cpp), sem o prefixo de seção.
+    public static let saturacao = CampoDoFormato2(nome: "saturacao", flag: "F-SAT-NEURAL", nivel: .raiz) { valor, _, _ in
+        guard case .objeto(let saturacao) = valor else { return ["saturacao deve ser um objeto com 'perfil', 'drive' e 'buses'."] }
+        var erros: [String] = []
+        let desconhecidas = saturacao.chaves.filter { !["perfil", "drive", "buses"].contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("saturacao só aceita 'perfil', 'drive' e 'buses' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        if let perfil = saturacao["perfil"], perfil != .nulo, !Validador.pertence(perfil, ["calor", "fita", "clube"]) {
+            erros.append("saturacao.perfil deve ser um de calor, fita, clube.")
+        }
+        if let drive = saturacao["drive"], drive != .nulo, !(drive.ehNumeroFinitoPython && Validador.dentro(drive, 0, 1)) {
+            erros.append("saturacao.drive deve ser um número entre 0 e 1.")
+        }
+        if let buses = saturacao["buses"], buses != .nulo {
+            var vistos: [String] = []
+            var valido = false
+            if case .lista(let itens) = buses, !itens.isEmpty {
+                valido = true
+                for item in itens {
+                    guard case .texto(let bus) = item, ["bateria", "baixo", "master"].contains(bus), !vistos.contains(bus) else { valido = false; break }
+                    vistos.append(bus)
+                }
+            }
+            if !valido { erros.append("saturacao.buses deve ser uma lista não vazia, sem repetição, de bateria, baixo e master.") }
         }
         return erros
     }

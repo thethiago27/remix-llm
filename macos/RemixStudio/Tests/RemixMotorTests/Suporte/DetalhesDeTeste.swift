@@ -19,6 +19,13 @@ struct DetalhesDeTeste {
     /// detalhes saem sem o campo, como os de antes da 47.3.
     var meioCompasso: ((_ metade: Int) -> (tonica: Int, qualidade: String))?
     var tomViterbi: (tonica: Int, modo: String, confianca: Double) = (9, "menor", 0.6)
+    /// Smart Tempo nos detalhes sintéticos (para F-SMART-TEMPO em CombinacaoDeFlagsTests).
+    var incluirSmartTempo = false
+    /// A grade neural (tarefa 47.8): os inícios dos compassos a partir dos da análise, o deslocamento do tempo 1 e a confiança. Nula, os
+    /// detalhes saem sem o campo, como os de quem não instalou o modelo.
+    var gradeNeural: ((_ iniciosDaAnalise: [Double]) -> [Double])?
+    var deslocamentoNeural = 1
+    var confiancaNeural = 0.9
 
     /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
     /// de Dó maior vira Si bemol), a afinação de referência 20 cents acima, a grade sem trava e o baixo com confiança zero, ora com um segundo
@@ -34,6 +41,7 @@ struct DetalhesDeTeste {
         d.baixo = { k, a in a < 0 ? (-1, nil) : (k % 2 == 0 ? ((a + 5) % 12, 0.0) : ((a + 1) % 12, 0.0)) }
         // a F-HARMONIA-VITERBI (47.4): acordes que não são os da análise, com troca no meio do compasso e metades sem harmonia
         d.meioCompasso = { w in w % 6 == 5 ? (-1, "") : ((w * 5) % 12, w % 2 == 0 ? "maior" : "menor") }
+        d.incluirSmartTempo = true
         return d
     }
 
@@ -72,6 +80,24 @@ struct DetalhesDeTeste {
             }
             let tomV = ObjetoJSON([("tonica", .inteiro(Int64(tomViterbi.tonica))), ("modo", .texto(tomViterbi.modo)), ("confianca", .real(tomViterbi.confianca))])
             raiz["harmonia_viterbi"] = .objeto(ObjetoJSON([("tom", .objeto(tomV)), ("acordes_meio_compasso", .lista(acordes))]))
+        }
+        if incluirSmartTempo {
+            let inicios: [JSONValor] = analise.iniciosCompasso.map { .real($0) }
+            raiz["smart_tempo"] = .objeto(ObjetoJSON([
+                ("bpm_original", .real(analise.bpm)),
+                ("bpm_ajustado", .real(round(analise.bpm))),
+                ("bpm_snapped", .booleano(true)),
+                ("deslocamento_tempos", .inteiro(0)),
+                ("confianca_downbeat", .real(0.8)),
+                ("pontuacao_por_tempo", .lista([.real(1.0), .real(0.4), .real(0.5), .real(0.4)])),
+                ("inicios_compasso_s", .lista(inicios)),
+            ]))
+        }
+        if let gradeNeural {
+            raiz["grade_neural"] = .objeto(ObjetoJSON([
+                ("modelo", .texto("beat-this-teste")), ("inicios_compasso_s", .lista(gradeNeural(analise.iniciosCompasso).map { .real($0) })),
+                ("bpm", .real(analise.bpm)), ("deslocamento_tempos", .inteiro(Int64(deslocamentoNeural))), ("confianca_downbeat", .real(confiancaNeural)),
+            ]))
         }
         return try DetalhesDaAnalise(texto: EscritorJSON.escrever(.objeto(raiz), indentacao: nil))
     }

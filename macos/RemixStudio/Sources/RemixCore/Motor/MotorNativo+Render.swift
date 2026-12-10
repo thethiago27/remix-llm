@@ -40,15 +40,19 @@ public struct OpcoesDeRender: Sendable {
     /// `"detalhes"` (ABI 6, tarefas 36.9, 36.11 e 36.13): os detalhes da mesma análise, que só as flags que os leem usam; sem eles, essas
     /// flags ficam de fora com o aviso. `nil` não manda o campo.
     public var detalhes: DetalhesDaAnalise?
+    /// `"pesos_saturacao"` (tarefa 47.9): a pasta com calor.mlmodelc, fita.mlmodelc e clube.mlmodelc, os modelos da F-SAT-NEURAL; sem ela, a
+    /// flag fica de fora com o aviso. `nil` não manda o campo.
+    public var pesosDeSaturacao: URL?
 
     public init(buses: [String] = [], metricas: Bool = true, metricasV2: Bool = false, limiteDeMemoriaMB: Int? = nil, flags: Set<FlagDoMotor.ID> = [],
-                detalhes: DetalhesDaAnalise? = nil) {
+                detalhes: DetalhesDaAnalise? = nil, pesosDeSaturacao: URL? = nil) {
         self.buses = buses
         self.metricas = metricas
         self.metricasV2 = metricasV2
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
         self.flags = flags
         self.detalhes = detalhes
+        self.pesosDeSaturacao = pesosDeSaturacao
     }
 
     /// O valor de `"metricas"`: `true`, `false` ou `"v2"`, os únicos que o motor aceita.
@@ -85,6 +89,7 @@ extension MotorNativo {
         if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
         if !opcoes.flags.isEmpty { opcoesObjeto["flags"] = .lista(opcoes.flags.sorted().map { .texto($0) }) }
         if let detalhes = opcoes.detalhes { opcoesObjeto["detalhes"] = .objeto(detalhes.objeto) }
+        if let pesos = opcoes.pesosDeSaturacao { opcoesObjeto["pesos_saturacao"] = .texto(pesos.path) }
         let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
 
         return try await noMotor(progresso: progresso) { job in

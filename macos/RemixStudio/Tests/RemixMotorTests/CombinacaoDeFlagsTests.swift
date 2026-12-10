@@ -15,11 +15,25 @@ import Testing
 // shortcut: o pior caso não roda cada subconjunto do catálogo (são 2^14); quando um A/B aprovar flags, a primeira parte roda o conjunto exato.
 
 /// Os detalhes que pedem correção às flags harmônicas (os da Propriedade 28), com a grade travada e 20 ms adiantada em todo bloco: sem bloco
-/// travado, a F-GRADE-LOCAL não muda a grade.
+/// travado, a F-GRADE-LOCAL não muda a grade. A grade neural (tarefa 47.8) tem os inícios de dentro 15 ms atrasados, com confiança 0,9.
 private func detalhesDaCombinacao(_ analise: Analise) throws -> DetalhesDaAnalise {
     var d = DetalhesDeTeste.quePedemCorrecao
     d.bloco = { _ in (8.0, 20.0) }
+    d.gradeNeural = { inicios in inicios.indices.map { k in k == 0 || k == inicios.count - 1 ? inicios[k] : inicios[k] + 0.015 } }
     return try d.detalhes(para: analise)
+}
+
+/// As precedências do motor: com a primeira efetiva, as outras saem com aviso. As três trocam a grade do render (tarefa 47.8), e um conjunto
+/// aprovado nunca as tem juntas; num conjunto com a vencedora e uma vencida, o pior caso roda as duas escolhas.
+private let precedencias: [(vencedora: FlagDoMotor.ID, vencidas: Set<FlagDoMotor.ID>)] = [("F-GRADE-NEURAL", ["F-GRADE-LOCAL", "F-SMART-TEMPO"])]
+
+private func semConflito(_ conjunto: [FlagDoMotor]) -> [[FlagDoMotor]] {
+    precedencias.reduce([conjunto]) { conjuntos, precedencia in
+        conjuntos.flatMap { c -> [[FlagDoMotor]] in
+            guard c.contains(where: { $0.id == precedencia.vencedora }), c.contains(where: { precedencia.vencidas.contains($0.id) }) else { return [c] }
+            return [c.filter { !precedencia.vencidas.contains($0.id) }, c.filter { $0.id != precedencia.vencedora }]
+        }
+    }
 }
 
 /// Os casos, pelo nome com que as impressões de antes da Q2 os gravaram: os três planos de teste mais curtos da paridade (os da Propriedade 28)
@@ -65,7 +79,8 @@ private func conferir(_ conjuntos: [[FlagDoMotor]]) async throws {
             let uniao = conjunto.reduce(into: Set<String>()) { $0.formUnion($1.busesAlterados) }
             let onde = "\(rotulo), \(ids)"
             if !busesDoAudio.isSubset(of: uniao) {
-                let r = try await musica.impressao(plano, stems: stems, flags: Set(ids), detalhes: detalhes)
+                let r = try await musica.impressao(plano, stems: stems, flags: Set(ids), detalhes: detalhes,
+                                                   pesosDeSaturacao: Referencias.pesosDeSaturacaoSinteticos)
                 if r.audio != semFlags.audio { exercitado[indice] = true }
                 #expect(r.flagsEfetivas == ids, "\(onde): efetivas \(r.flagsEfetivas), avisos \(r.avisos)")
                 for (bus, impressao) in semFlags.audio where !uniao.contains(bus) {
@@ -94,7 +109,7 @@ struct CombinacaoDeFlagsTests {
         let aprovadas = try MotorNativo.catalogoDeFlags().filter { $0.estado != .experimental }
         print("COMBINAÇÃO, aprovadas: \(aprovadas.count) flag(s): \(aprovadas.map(\.id))")
         guard !aprovadas.isEmpty else { return }  // até o primeiro A/B aprovar uma flag (34.3 a 36.16), o conjunto é vazio
-        try await conferir([aprovadas])
+        try await conferir(semConflito(aprovadas))
     }
 
     @Test("o pior caso de qualquer conjunto aprovado: para cada bus do render e o MIDI, todas as flags do catálogo que não o declaram, ligadas juntas, deixam iguais ao render sem flags, bit a bit, os buses fora da união dos que elas declaram; a base sem flags é o render de antes da Q2")
@@ -103,8 +118,9 @@ struct CombinacaoDeFlagsTests {
         let todos = todosOsBusesDoRender + ["midi"]
         var conjuntos: [[FlagDoMotor]] = []
         for bus in todos {
-            let conjunto = catalogo.filter { !$0.busesAlterados.contains(bus) }
-            if !conjunto.isEmpty && !conjuntos.contains(where: { $0.map(\.id) == conjunto.map(\.id) }) { conjuntos.append(conjunto) }
+            for conjunto in semConflito(catalogo.filter { !$0.busesAlterados.contains(bus) }) {
+                if !conjunto.isEmpty && !conjuntos.contains(where: { $0.map(\.id) == conjunto.map(\.id) }) { conjuntos.append(conjunto) }
+            }
         }
         for conjunto in conjuntos {
             let uniao = conjunto.reduce(into: Set<String>()) { $0.formUnion($1.busesAlterados) }

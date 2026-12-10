@@ -16,8 +16,10 @@ struct CapturaDoMaster {
 
 // Com `dinamico` (F-MASTER-DINAMICO, tarefa 34.6), a normalização, o limiter e a segunda passada dão lugar aos da flag
 // (render/flags/master_dinamico.cpp); o resto do master é o mesmo.
+// Com `estudio` (F-MASTER-ESTUDIO), roda a cadeia completa de masterização de estúdio (render/flags/master_estudio.cpp),
+// compondo com `dinamico` quando ambas estão ligadas.
 Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura = nullptr,
-                 bool dinamico = false);
+                 bool dinamico = false, bool estudio = false);
 
 // O que a normalização e o limiter do master usam, também na F-MASTER-DINAMICO.
 namespace master {

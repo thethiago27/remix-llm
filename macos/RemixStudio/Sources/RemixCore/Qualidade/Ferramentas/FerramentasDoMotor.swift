@@ -97,12 +97,14 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
     let opcoes: OpcoesDeRender
     private var audios: [String: AudioNativo] = [:]
 
+    /// `pesosDeSaturacao` (tarefa 47.9): a pasta dos modelos da F-SAT-NEURAL, a mesma do render do job, para a prévia medir o mesmo som.
     public init(motor: MotorNativo, analise: Analise, stems: StemsDoRender, flags: Set<FlagDoMotor.ID>, detalhes: DetalhesDaAnalise?,
-                limiteDeMemoriaMB: Int?) {
+                limiteDeMemoriaMB: Int?, pesosDeSaturacao: URL? = nil) {
         self.motor = motor
         self.analise = analise
         self.stems = stems
-        opcoes = OpcoesDeRender(buses: [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB, flags: flags, detalhes: detalhes)
+        opcoes = OpcoesDeRender(buses: [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB, flags: flags, detalhes: detalhes,
+                                pesosDeSaturacao: pesosDeSaturacao)
     }
 
     public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> MetricasV2 {

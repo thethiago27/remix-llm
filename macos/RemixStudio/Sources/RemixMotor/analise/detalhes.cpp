@@ -7,6 +7,8 @@
 
 #include "analise/grade.hpp"
 #include "analise/harmonia.hpp"
+#include "analise/key_accumulator.hpp"
+#include "analise/smart_tempo.hpp"
 #include "analise/viterbi_harmonia.hpp"
 #include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
@@ -144,7 +146,7 @@ double afinacao_cents(const std::vector<float> &y) {
 // m2b: blocos de 8 compassos (o último pode ser menor) com o atraso e o contraste do agudo da bateria (caixa e chimbal, em colcheias), do
 // grave (semínimas) e da voz (semicolcheias), e a força do grave em cada tempo do compasso, normalizada pelo maior.
 json grade(const std::vector<double> &bateria, const std::vector<double> *voz, double sr, const std::vector<double> &inicios,
-           const ContextoDaAnalise &ctx) {
+           const ContextoDaAnalise &ctx, std::vector<double> *onGraveOut = nullptr, std::vector<double> *onAgudoOut = nullptr) {
     const auto on_grave = envelope_de_ataque(bateria, sr, dsp::butter(4, {120.0}, "lowpass", sr));
     verificar(ctx);
     const auto on_agudo = envelope_de_ataque(bateria, sr, dsp::butter(4, {2000.0}, "highpass", sr));
@@ -190,6 +192,8 @@ json grade(const std::vector<double> &bateria, const std::vector<double> *voz, d
     const double maior = *std::max_element(forca.begin(), forca.end());
     json porTempo = json::array();
     for (double f : forca) porTempo.push_back(maior > 0.0 ? f / maior : 0.0);
+    if (onGraveOut) *onGraveOut = on_grave;
+    if (onAgudoOut) *onAgudoOut = on_agudo;
     return {{"blocos", std::move(blocos)}, {"forca_grave_por_tempo", std::move(porTempo)}};
 }
 
@@ -346,7 +350,8 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
     const Audio &bateria = entrada.bateria ? *entrada.bateria : *entrada.mix;
     std::vector<double> voz64;
     if (entrada.vocal && entrada.vocal->taxa == bateria.taxa) voz64 = mono64(*entrada.vocal);
-    saida["grade"] = grade(mono64(bateria), voz64.empty() ? nullptr : &voz64, bateria.taxa, analise.iniciosCompasso, ctx);
+    std::vector<double> onGrave, onAgudo;
+    saida["grade"] = grade(mono64(bateria), voz64.empty() ? nullptr : &voz64, bateria.taxa, analise.iniciosCompasso, ctx, &onGrave, &onAgudo);
     saida["grade"]["fonte"] = entrada.bateria ? "bateria" : "mix";
     verificar(ctx);
     informar(ctx, 0.75);
@@ -357,6 +362,11 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
     verificar(ctx);
     // F-HARMONIA-VITERBI (tarefa 47.3): os acordes de meio compasso e o tom com o relativo desempatado; a análise v1 não muda
     saida["harmonia_viterbi"] = para_json(harmonia_viterbi(cromaDoTom, analise));
+    verificar(ctx);
+    // F-SMART-TEMPO + KeyAccumulator multi-janela (35 classes enarmônicas): reutilizam envelopes e croma já calculados
+    const auto ativacoesSmart = extrair_ativacoes_grade(onGrave, onAgudo, bateria.taxa, analise, &cromaDoTom);
+    saida["smart_tempo"] = para_json(pos_processar_grade(analise, ativacoesSmart));
+    saida["key_accumulator"] = para_json(acumular_tonalidade(cromaDoTom));
     verificar(ctx);
     informar(ctx, 1.0);
     return saida;

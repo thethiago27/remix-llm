@@ -1,0 +1,35 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 2, 4096]> mix) {
+            tensor<int32, [3]> slice_by_index_0_begin_0 = const()[name = tensor<string, []>("slice_by_index_0_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
+            tensor<int32, [3]> slice_by_index_0_end_0 = const()[name = tensor<string, []>("slice_by_index_0_end_0"), val = tensor<int32, [3]>([1, 1, 4096])];
+            tensor<fp32, [1, 1, 4096]> slice_by_index_0 = slice_by_index(begin = slice_by_index_0_begin_0, end = slice_by_index_0_end_0, x = mix)[name = tensor<string, []>("slice_by_index_0")];
+            tensor<int32, [3]> slice_by_index_1_begin_0 = const()[name = tensor<string, []>("slice_by_index_1_begin_0"), val = tensor<int32, [3]>([0, 1, 0])];
+            tensor<int32, [3]> slice_by_index_1_end_0 = const()[name = tensor<string, []>("slice_by_index_1_end_0"), val = tensor<int32, [3]>([1, 2, 4096])];
+            tensor<fp32, [1, 1, 4096]> slice_by_index_1 = slice_by_index(begin = slice_by_index_1_begin_0, end = slice_by_index_1_end_0, x = mix)[name = tensor<string, []>("slice_by_index_1")];
+            tensor<int32, []> concat_0_axis_0 = const()[name = tensor<string, []>("concat_0_axis_0"), val = tensor<int32, []>(1)];
+            tensor<bool, []> concat_0_interleave_0 = const()[name = tensor<string, []>("concat_0_interleave_0"), val = tensor<bool, []>(false)];
+            tensor<fp32, [1, 2, 4096]> concat_0 = concat(axis = concat_0_axis_0, interleave = concat_0_interleave_0, values = (slice_by_index_1, slice_by_index_0))[name = tensor<string, []>("concat_0")];
+            tensor<fp32, []> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, []>(0x1p-1)];
+            tensor<fp32, [1, 2, 4096]> mul_0 = mul(x = mix, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<fp32, []> mul_1_y_0 = const()[name = tensor<string, []>("mul_1_y_0"), val = tensor<fp32, []>(-0x1p-2)];
+            tensor<fp32, [1, 2, 4096]> mul_1 = mul(x = mix, y = mul_1_y_0)[name = tensor<string, []>("mul_1")];
+            tensor<fp32, []> mul_2_y_0 = const()[name = tensor<string, []>("mul_2_y_0"), val = tensor<fp32, []>(0x1p-3)];
+            tensor<fp32, [1, 2, 4096]> mul_2 = mul(x = concat_0, y = mul_2_y_0)[name = tensor<string, []>("mul_2")];
+            tensor<fp32, [1, 2, 1]> mul_3_y_0 = const()[name = tensor<string, []>("mul_3_y_0"), val = tensor<fp32, [1, 2, 1]>([[[0x1p+0], [-0x1p+0]]])];
+            tensor<fp32, [1, 2, 4096]> mul_3 = mul(x = mix, y = mul_3_y_0)[name = tensor<string, []>("mul_3")];
+            tensor<int32, [1]> expand_dims_0_axes_0 = const()[name = tensor<string, []>("expand_dims_0_axes_0"), val = tensor<int32, [1]>([1])];
+            tensor<fp32, [1, 1, 2, 4096]> expand_dims_0 = expand_dims(axes = expand_dims_0_axes_0, x = mul_0)[name = tensor<string, []>("expand_dims_0")];
+            tensor<int32, [1]> expand_dims_1_axes_0 = const()[name = tensor<string, []>("expand_dims_1_axes_0"), val = tensor<int32, [1]>([1])];
+            tensor<fp32, [1, 1, 2, 4096]> expand_dims_1 = expand_dims(axes = expand_dims_1_axes_0, x = mul_1)[name = tensor<string, []>("expand_dims_1")];
+            tensor<int32, [1]> expand_dims_2_axes_0 = const()[name = tensor<string, []>("expand_dims_2_axes_0"), val = tensor<int32, [1]>([1])];
+            tensor<fp32, [1, 1, 2, 4096]> expand_dims_2 = expand_dims(axes = expand_dims_2_axes_0, x = mul_2)[name = tensor<string, []>("expand_dims_2")];
+            tensor<int32, [1]> expand_dims_3_axes_0 = const()[name = tensor<string, []>("expand_dims_3_axes_0"), val = tensor<int32, [1]>([1])];
+            tensor<fp32, [1, 1, 2, 4096]> expand_dims_3 = expand_dims(axes = expand_dims_3_axes_0, x = mul_3)[name = tensor<string, []>("expand_dims_3")];
+            tensor<int32, []> concat_1_axis_0 = const()[name = tensor<string, []>("concat_1_axis_0"), val = tensor<int32, []>(1)];
+            tensor<bool, []> concat_1_interleave_0 = const()[name = tensor<string, []>("concat_1_interleave_0"), val = tensor<bool, []>(false)];
+            tensor<fp32, [1, 4, 2, 4096]> concat_1 = concat(axis = concat_1_axis_0, interleave = concat_1_interleave_0, values = (expand_dims_0, expand_dims_1, expand_dims_2, expand_dims_3))[name = tensor<string, []>("concat_1")];
+            tensor<fp32, [1, 4, 2, 4096]> stems = identity(x = concat_1)[name = tensor<string, []>("stems")];
+        } -> (stems);
+}

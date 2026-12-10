@@ -9,6 +9,7 @@
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
 #include "render/flags/master_dinamico.hpp"
+#include "render/flags/master_estudio.hpp"
 
 namespace remix {
 namespace master {
@@ -42,7 +43,10 @@ using master::ganhoLinear;
 using master::limitar;
 using master::multiplicar;
 
-Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico) {
+Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico, bool estudio) {
+    if (estudio) {
+        return flags::masterizarEstudio(std::move(mix), fimMusical, lufsAlvo, agressivo, sr, captura, dinamico);
+    }
     const auto n = mix.amostras;
     // remove DC e energia subsônica (< 28 Hz) que roubam headroom do compressor e do limiter
     const auto sos = dsp::butter(2, {28.0}, "highpass", sr);

@@ -25,6 +25,11 @@ void registrar_afinacao_referencia(Catalogo &catalogo);  // render/flags/afinaca
 void registrar_paleta_2(Catalogo &catalogo);             // render/flags/paleta_2.cpp (tarefa 46.8)
 void registrar_groove_simbolico(Catalogo &catalogo);     // render/flags/groove_simbolico.cpp (tarefa 47.1)
 void registrar_harmonia_viterbi(Catalogo &catalogo);     // render/flags/harmonia_viterbi.cpp (tarefa 47.4)
+void registrar_master_estudio(Catalogo &catalogo);       // render/flags/master_estudio.cpp
+void registrar_voz_estudio(Catalogo &catalogo);          // render/flags/voz_estudio.cpp
+void registrar_smart_tempo(Catalogo &catalogo);          // render/flags/smart_tempo.cpp
+void registrar_grade_neural(Catalogo &catalogo);         // render/flags/grade_neural.cpp (tarefa 47.8)
+void registrar_sat_neural(Catalogo &catalogo);           // render/flags/sat_neural.cpp (tarefa 47.9)
 
 namespace {
 
@@ -59,6 +64,11 @@ const Catalogo &catalogo() {
         registrar_paleta_2(registradas);
         registrar_groove_simbolico(registradas);
         registrar_harmonia_viterbi(registradas);
+        registrar_master_estudio(registradas);
+        registrar_voz_estudio(registradas);
+        registrar_smart_tempo(registradas);
+        registrar_grade_neural(registradas);
+        registrar_sat_neural(registradas);
         return registradas;
     }();
     return tabela;
@@ -67,8 +77,11 @@ const Catalogo &catalogo() {
 nlohmann::json paraJSON(const Catalogo &catalogo) {
     nlohmann::json lista = nlohmann::json::array();
     for (const auto &flag : catalogo) {
+        // os campos das seções e os da raiz numa lista só: os nomes são o que os dois catálogos (o do motor e o do Swift) comparam
+        std::vector<std::string> campos = flag.camposDoPlano;
+        campos.insert(campos.end(), flag.camposDaRaiz.begin(), flag.camposDaRaiz.end());
         lista.push_back({{"id", flag.id}, {"sintomas", flag.sintomas}, {"buses", flag.buses}, {"altera_analise", flag.alteraAnalise},
-                         {"estado", nome(flag.estado)}, {"campos", flag.camposDoPlano}});
+                         {"estado", nome(flag.estado)}, {"campos", campos}});
     }
     return nlohmann::json{{"flags", std::move(lista)}};
 }

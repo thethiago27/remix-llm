@@ -1,0 +1,24 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 1500, 128]> mel_spec) {
+            tensor<int32, [3]> slice_by_index_0_begin_0 = const()[name = tensor<string, []>("slice_by_index_0_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
+            tensor<int32, [3]> slice_by_index_0_end_0 = const()[name = tensor<string, []>("slice_by_index_0_end_0"), val = tensor<int32, [3]>([1, 1500, 1])];
+            tensor<fp32, [1, 1500, 1]> slice_by_index_0 = slice_by_index(begin = slice_by_index_0_begin_0, end = slice_by_index_0_end_0, x = mel_spec)[name = tensor<string, []>("slice_by_index_0")];
+            tensor<int32, [1]> squeeze_0_axes_0 = const()[name = tensor<string, []>("squeeze_0_axes_0"), val = tensor<int32, [1]>([2])];
+            tensor<fp32, [1, 1500]> squeeze_0 = squeeze(axes = squeeze_0_axes_0, x = slice_by_index_0)[name = tensor<string, []>("squeeze_0")];
+            tensor<fp32, []> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, []>(0x1p+3)];
+            tensor<fp32, [1, 1500]> mul_0 = mul(x = squeeze_0, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<fp32, []> beat_logits_y_0 = const()[name = tensor<string, []>("beat_logits_y_0"), val = tensor<fp32, []>(0x1p+2)];
+            tensor<fp32, [1, 1500]> beat_logits = sub(x = mul_0, y = beat_logits_y_0)[name = tensor<string, []>("beat_logits")];
+            tensor<int32, [3]> slice_by_index_1_begin_0 = const()[name = tensor<string, []>("slice_by_index_1_begin_0"), val = tensor<int32, [3]>([0, 0, 1])];
+            tensor<int32, [3]> slice_by_index_1_end_0 = const()[name = tensor<string, []>("slice_by_index_1_end_0"), val = tensor<int32, [3]>([1, 1500, 2])];
+            tensor<fp32, [1, 1500, 1]> slice_by_index_1 = slice_by_index(begin = slice_by_index_1_begin_0, end = slice_by_index_1_end_0, x = mel_spec)[name = tensor<string, []>("slice_by_index_1")];
+            tensor<int32, [1]> squeeze_1_axes_0 = const()[name = tensor<string, []>("squeeze_1_axes_0"), val = tensor<int32, [1]>([2])];
+            tensor<fp32, [1, 1500]> squeeze_1 = squeeze(axes = squeeze_1_axes_0, x = slice_by_index_1)[name = tensor<string, []>("squeeze_1")];
+            tensor<fp32, []> mul_1_y_0 = const()[name = tensor<string, []>("mul_1_y_0"), val = tensor<fp32, []>(0x1p+3)];
+            tensor<fp32, [1, 1500]> mul_1 = mul(x = squeeze_1, y = mul_1_y_0)[name = tensor<string, []>("mul_1")];
+            tensor<fp32, []> downbeat_logits_y_0 = const()[name = tensor<string, []>("downbeat_logits_y_0"), val = tensor<fp32, []>(0x1p+2)];
+            tensor<fp32, [1, 1500]> downbeat_logits = sub(x = mul_1, y = downbeat_logits_y_0)[name = tensor<string, []>("downbeat_logits")];
+        } -> (beat_logits, downbeat_logits);
+}

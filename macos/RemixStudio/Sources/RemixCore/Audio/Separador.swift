@@ -75,24 +75,33 @@ public struct SeparadorNativo: Separador {
 
         let mix = try await motor.converter(try await motor.decodificar(musica), taxa: 44100, canais: 2)
         let separados = try await motor.separar(mix, pesos: caminhoDosPesos, opcoes: opcoes, progresso: progresso)
+        let audios = [separados.drums, separados.bass, separados.other, separados.vocals]
+        try await Stems.gravarDoDemucs(em: destino.pasta, chave: chave, motor: motor) { audios[$0] }
+        return destino
+    }
+}
 
+extension Stems {
+    /// Grava os 4 stems do demucs (na ordem de `doDemucs`) em float32 (D17) numa pasta temporária ao lado de `pasta` e só no fim a põe no lugar
+    /// dela; qualquer falha ou cancelamento apaga a temporária. `audio(i)` é chamado uma vez por stem, na hora de gravar (a separação em CoreML
+    /// monta cada um só então, para não ter os quatro no motor ao mesmo tempo).
+    static func gravarDoDemucs(em pasta: URL, chave: String, motor: MotorNativo, _ audio: (Int) throws -> AudioNativo) async throws {
         let fm = FileManager.default
-        let pai = destino.pasta.deletingLastPathComponent()
+        let pai = pasta.deletingLastPathComponent()
         let temporaria = pai.appendingPathComponent(".tmp_\(chave)_\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: temporaria) }
         do { try fm.createDirectory(at: temporaria, withIntermediateDirectories: true) }
         catch { throw ErroDePersistencia.gravacao(arquivo: temporaria.lastPathComponent, motivo: error.localizedDescription) }
-        for (nome, audio) in zip(Stems.doDemucs, [separados.drums, separados.bass, separados.other, separados.vocals]) {
+        for (indice, nome) in doDemucs.enumerated() {
             try Task.checkCancellation()
-            try await motor.gravarWAV(audio, em: temporaria.appendingPathComponent("\(nome).wav"), bits: 32)  // float32 (D17)
+            try await motor.gravarWAV(try audio(indice), em: temporaria.appendingPathComponent("\(nome).wav"), bits: 32)
         }
         try Task.checkCancellation()
         do {
-            if fm.fileExists(atPath: destino.pasta.path) { try fm.removeItem(at: destino.pasta) }
-            try fm.moveItem(at: temporaria, to: destino.pasta)
+            if fm.fileExists(atPath: pasta.path) { try fm.removeItem(at: pasta) }
+            try fm.moveItem(at: temporaria, to: pasta)
         } catch {
-            throw ErroDePersistencia.gravacao(arquivo: destino.pasta.lastPathComponent, motivo: error.localizedDescription)
+            throw ErroDePersistencia.gravacao(arquivo: pasta.lastPathComponent, motivo: error.localizedDescription)
         }
-        return destino
     }
 }

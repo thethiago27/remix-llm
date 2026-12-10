@@ -21,9 +21,11 @@
 #include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
+#include "render/flags/master_estudio.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/flags/tom_confianca.hpp"
+#include "render/flags/voz_estudio.hpp"
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
@@ -560,9 +562,15 @@ ResultadoDoRender Renderizador::executar() {
         const bool esticarFlag = esticarOpcoes || esticarContinuo;
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
-        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags;
+        // F-SAT-NEURAL (tarefa 47.9): o modelo satura a bateria e o baixo que vão à saída e ao master (a música dos ganhos fica sem a flag), e o
+        // mix antes do master; no funk, no lugar da pegada multibanda da F-GRAVE-SAT-MULTIBANDA em cada bus que ele satura
+        const auto &satNeural = opcoes_.saturacaoNeural;
+        const bool satBateria = satNeural && satNeural->plano.bateria;
+        const bool satBaixo = satNeural && satNeural->plano.baixo;
+        const bool satGrave = satBateria || satBaixo;
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags || satGrave;
         conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsComFlagsAtivos ? 1 : 0) +
-                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0));
+                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) + (satGrave ? 1 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -728,8 +736,9 @@ ResultadoDoRender Renderizador::executar() {
                 if (saturacao) {
                     // a pegada com a saturação só acima do crossover, cada bus com a energia da pegada sem a flag
                     auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX);
-                    bateriaComFlags = std::move(par.first);
-                    baixo808ComFlags = std::move(par.second);
+                    // F-SAT-NEURAL (47.9): no bus que o modelo satura, a pegada fica a de sempre, e a saturação a mais é só a do modelo
+                    bateriaComFlags = satBateria ? bateria : std::move(par.first);
+                    baixo808ComFlags = satBaixo ? baixo808 : std::move(par.second);
                 } else if (notasComFlags) {
                     baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
                 } else {
@@ -772,6 +781,11 @@ ResultadoDoRender Renderizador::executar() {
                 baixoMix = somarO808(std::move(baixoComFlags), baixo808ComFlags);
                 baixo808ComFlags = Audio();
             }
+        }
+        // F-SAT-NEURAL (47.9): a bateria e o baixo que saem, com as outras flags, passam pelo modelo; os sem a flag já estão em `base`
+        if (satBateria) flags::saturarBus(*bateriaQueSai, *satNeural);
+        if (satBaixo) flags::saturarBus(baixoMix, *satNeural);
+        if (graveComFlags || esticarFlag || satGrave) {
             musicaComFlags = *bateriaQueSai;
             somarBus(musicaComFlags, baixoMix);
         } else if (outraMusica) {
@@ -886,6 +900,10 @@ ResultadoDoRender Renderizador::executar() {
             multiplicarPorEscalar(vozComFlags, static_cast<float>(ganhoDaVoz));
             vocal = std::move(vozComFlags);
         }
+        // F-VOZ-ESTUDIO: cadeia vocal de estúdio (HPF 95 Hz, EQ dinâmico de lama, de-esser split-band e presença/ar) só no bus vocal
+        if (opcoes_.flags.ligada(flags::F_VOZ_ESTUDIO)) {
+            vocal = flags::processarVozEstudio(vocal, SR_MIX);
+        }
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
         somarBus(mix, outraMusica ? musicaComFlags : musica);
         somarBus(mix, fx);
@@ -894,15 +912,23 @@ ResultadoDoRender Renderizador::executar() {
         base = Audio();
         verificarCancelamento();
 
+        // F-SAT-NEURAL (47.9): o mix inteiro pelo modelo antes do master, com o RMS de antes
+        if (satNeural && satNeural->plano.master) {
+            etapa_ = "saturar o master";
+            flags::saturarBus(mix, *satNeural);
+            verificarCancelamento();
+        }
+
         etapa_ = "masterizar";
         informar(0.8, "Masterizando");
         resultado_.fimMusical = fimMusical;
         // F-MASTER-DINAMICO (tarefa 34.6): o alvo do funk sai de L-MASTER-DINAMICO-LUFS-FUNK, e o limiter tira no máximo L-MASTER-DINAMICO-REDUCAO-MAX-DB
         const bool masterDinamico = opcoes_.flags.ligada(flags::F_MASTER_DINAMICO);
+        const bool masterEstudio = opcoes_.flags.ligada(flags::F_MASTER_ESTUDIO);
         resultado_.lufsAlvo = funk ? (masterDinamico ? calibraveis::MASTER_DINAMICO_LUFS_FUNK : -8.0) : -10.0;
         CapturaDoMaster captura;  // só com as métricas v2; a saída do master não muda
         resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
-                                      masterDinamico);
+                                      masterDinamico, masterEstudio);
 
         etapa_ = "medir o render";
         std::vector<std::pair<std::string, Audio>> todos = std::move(instrumentais);

@@ -1,0 +1,24 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 1, 2048]> audio, tensor<fp32, [1, 1, 1]> drive) {
+            tensor<fp32, []> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, []>(0x1.8p+2)];
+            tensor<fp32, [1, 1, 1]> mul_0 = mul(x = drive, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<fp32, []> add_0_y_0 = const()[name = tensor<string, []>("add_0_y_0"), val = tensor<fp32, []>(0x1p+0)];
+            tensor<fp32, [1, 1, 1]> add_0 = add(x = mul_0, y = add_0_y_0)[name = tensor<string, []>("add_0")];
+            tensor<int32, [6]> pad_0_pad_0 = const()[name = tensor<string, []>("pad_0_pad_0"), val = tensor<int32, [6]>([0, 0, 0, 0, 256, 0])];
+            tensor<string, []> pad_0_mode_0 = const()[name = tensor<string, []>("pad_0_mode_0"), val = tensor<string, []>("constant")];
+            tensor<fp32, []> pad_0_constant_val_0 = const()[name = tensor<string, []>("pad_0_constant_val_0"), val = tensor<fp32, []>(0x0p+0)];
+            tensor<fp32, [1, 1, 2304]> pad_0 = pad(constant_val = pad_0_constant_val_0, mode = pad_0_mode_0, pad = pad_0_pad_0, x = audio)[name = tensor<string, []>("pad_0")];
+            tensor<int32, [3]> slice_by_size_0_begin_0 = const()[name = tensor<string, []>("slice_by_size_0_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
+            tensor<int32, [3]> slice_by_size_0_size_0 = const()[name = tensor<string, []>("slice_by_size_0_size_0"), val = tensor<int32, [3]>([1, 1, 2048])];
+            tensor<fp32, [1, 1, 2048]> slice_by_size_0 = slice_by_size(begin = slice_by_size_0_begin_0, size = slice_by_size_0_size_0, x = pad_0)[name = tensor<string, []>("slice_by_size_0")];
+            tensor<fp32, []> mul_1_y_0 = const()[name = tensor<string, []>("mul_1_y_0"), val = tensor<fp32, []>(0x1.333334p-1)];
+            tensor<fp32, [1, 1, 2048]> mul_1 = mul(x = audio, y = mul_1_y_0)[name = tensor<string, []>("mul_1")];
+            tensor<fp32, []> mul_2_y_0 = const()[name = tensor<string, []>("mul_2_y_0"), val = tensor<fp32, []>(0x1.99999ap-2)];
+            tensor<fp32, [1, 1, 2048]> mul_2 = mul(x = slice_by_size_0, y = mul_2_y_0)[name = tensor<string, []>("mul_2")];
+            tensor<fp32, [1, 1, 2048]> add_1 = add(x = mul_1, y = mul_2)[name = tensor<string, []>("add_1")];
+            tensor<fp32, [1, 1, 2048]> mul_3 = mul(x = add_1, y = add_0)[name = tensor<string, []>("mul_3")];
+            tensor<fp32, [1, 1, 2048]> saida = tanh(x = mul_3)[name = tensor<string, []>("saida")];
+        } -> (saida);
+}

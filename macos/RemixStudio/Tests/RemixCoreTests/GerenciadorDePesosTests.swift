@@ -238,3 +238,81 @@ private final class CaixaDeProgressoDosPesos: @unchecked Sendable {
     func anotar(_ v: Double) { trava.lock(); lista.append(v); trava.unlock() }
     var valores: [Double] { trava.lock(); defer { trava.unlock() }; return lista }
 }
+
+// Tarefa 47.8: os modelos CoreML opcionais vêm num `.mlmodelc.zip`, conferido como os pesos do htdemucs e extraído ao lado dele.
+@Suite("Gerenciador de pesos com o .mlmodelc.zip (tarefa 47.8)")
+struct GerenciadorDeModelosCompiladosTests {
+    /// O zip de uma pasta (com a pasta dentro), o PesoDoModelo dele num host próprio e o conteúdo.
+    private func zipDe(_ pasta: URL, nome: String, pastaDoModelo: String = "grade-sintetica.mlmodelc") throws -> (peso: PesoDoModelo, conteudo: Data, host: String) {
+        let destino = FileManager.default.temporaryDirectory.appendingPathComponent("\(nome)-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: destino) }
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-c", "-k", "--keepParent", pasta.path, destino.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+        let bytes = try Data(contentsOf: destino)
+        let host = "modelos-\(nome)-\(UUID().uuidString.lowercased()).teste"
+        let hex = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let peso = PesoDoModelo(arquivo: "\(nome).mlmodelc.zip", tamanho: Int64(bytes.count), sha256: hex, base: URL(string: "https://\(host)/m/")!,
+                                pastaDoModelo: pastaDoModelo)
+        return (peso, bytes, host)
+    }
+
+    @Test("os modelos de saturação (47.9): o zip com a pasta dos três perfis instala a pasta, e só conferida ela vai ao motor; sem descritor, nada")
+    func saturacao() async throws {
+        let modelos = Referencias.versionada("saturacao-neural")
+        let (peso, bytes, host) = try zipDe(modelos, nome: "sat-bnns-v1", pastaDoModelo: "saturacao-neural")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        #expect(try await ModelosOpcionais.saturacaoInstalada(descritor: peso, pasta: pasta) == nil, "instalou sem baixar")
+        #expect(try await ModelosOpcionais.saturacaoInstalada(descritor: nil, pasta: pasta) == nil)
+        _ = try await GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        let instalada = try #require(try await ModelosOpcionais.saturacaoInstalada(descritor: peso, pasta: pasta))
+        #expect(instalada.lastPathComponent == "saturacao-neural")
+        #expect(conteudo(de: instalada) == ["calor.mlmodelc", "clube.mlmodelc", "fita.mlmodelc"], "\(conteudo(de: instalada))")
+        #expect(ModelosOpcionais.saturacaoNeural == nil && ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v1")
+    }
+
+    @Test("o zip baixado e conferido é extraído: a pasta do modelo abre no CoreML; um zip sem a pasta esperada não deixa nada além do zip; apagar tira os dois")
+    func zip() async throws {
+        let modelo = Referencias.versionada("grade-neural/grade-sintetica.mlmodelc")
+        let (peso, bytes, host) = try zipDe(modelo, nome: "grade")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let pesos = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        #expect(await pesos.situacao() == .ausente)
+        let caminho = try await pesos.garantir()
+        #expect(caminho == pesos.caminhoDoModelo && caminho.lastPathComponent == "grade-sintetica.mlmodelc")
+        #expect(conteudo(de: pasta) == ["grade-sintetica.mlmodelc", "grade.mlmodelc.zip"], "\(conteudo(de: pasta))")
+        let grade = try ModeloDeGradeCoreML(compilado: caminho, identificador: "baixado")
+        #expect(try grade.logits(janela: [Float](repeating: 0, count: 1500 * 128)).beat.allSatisfy { $0 == -4 })
+        // a pasta apagada volta do zip conferido, sem baixar de novo
+        try FileManager.default.removeItem(at: caminho)
+        let pedidos = CentralDePesosSimulada.compartilhada.pedidos(host)
+        #expect(try await pesos.garantir() == caminho && FileManager.default.fileExists(atPath: caminho.appendingPathComponent("model.mil").path))
+        #expect(CentralDePesosSimulada.compartilhada.pedidos(host) == pedidos)
+        // instalado e conferido, o catálogo dos opcionais abre o modelo
+        let instalado = try #require(try await ModelosOpcionais.gradeInstalada(descritor: peso, pasta: pasta))
+        #expect(instalado.identificador == "beat-this-small-fp32-v1-" + peso.sha256.prefix(12))
+        #expect(try await ModelosOpcionais.gradeInstalada(descritor: nil, pasta: pasta) == nil)
+        try await pesos.apagar()
+        #expect(conteudo(de: pasta).isEmpty)
+
+        // um zip conferido que não traz a pasta do modelo
+        let outra = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: outra) }
+        let vazia = outra.appendingPathComponent("outra-coisa", isDirectory: true)
+        try FileManager.default.createDirectory(at: vazia, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: vazia.appendingPathComponent("a.txt"))
+        let (pesoRuim, bytesRuins, hostRuim) = try zipDe(vazia, nome: "ruim")
+        CentralDePesosSimulada.compartilhada.registrar(hostRuim, .dados(status: 200, corpo: bytesRuins))
+        let pastaRuim = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pastaRuim) }
+        let ruim = GerenciadorDePesos(peso: pesoRuim, pasta: pastaRuim, sessao: sessaoSimulada())
+        await #expect(throws: ErroDosPesos.gravacao("ruim.mlmodelc.zip não traz a pasta grade-sintetica.mlmodelc")) { _ = try await ruim.garantir() }
+        #expect(conteudo(de: pastaRuim) == ["ruim.mlmodelc.zip"], "\(conteudo(de: pastaRuim))")
+    }
+}
