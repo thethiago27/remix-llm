@@ -39,6 +39,11 @@ BrequeDaSecao lerBrequeDaSecao(const nlohmann::json &breque, const nlohmann::jso
         std::ranges::any_of(*fx, [](const nlohmann::json &e) { return e == "pausa_antes_do_drop"; })) {
         throw ErroDeEntrada("Plano: " + caminho + " e pausa_antes_do_drop na mesma seção; use um só.");
     }
+    // a parada de fita da paleta 2 (F-PALETA-2, tarefa 46.8) também age no último tempo da seção
+    if (const auto fx = secao.find("fx"); fx != secao.end() && fx->is_array() &&
+        std::ranges::any_of(*fx, [](const nlohmann::json &e) { return e == "parada_de_fita"; })) {
+        throw ErroDeEntrada("Plano: " + caminho + " e parada_de_fita na mesma seção; use um só.");
+    }
     return lido;
 }
 

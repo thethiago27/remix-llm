@@ -30,15 +30,33 @@ public enum LimitesDoPlano {
     public static let maximoDeCompassos = 160
     public static let transposicaoMaxima = 3
     public static let stemsDeHarmonia: Set<String> = ["harmonia", "other", "instrumental"]
+
+    /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos de cada enum, que só valem com a flag (D23). As listas de cima ficam como estão,
+    /// e as mensagens de sempre também; com a flag, a validação, o schema e a partitura somam estas a elas.
+    public static let flagDaPaleta2: FlagDoMotor.ID = "F-PALETA-2"
+    public static let instrumentosDaPaleta2 = ["pad", "stab", "lead", "acid", "sino"]
+    public static let timbresDoBaixoDaPaleta2 = ["reese"]
+    public static let efeitosDaPaleta2 = ["downlifter", "prato_reverso", "parada_de_fita", "eco_no_vocal", "gate_ritmico"]
+
+    public static func instrumentos(flags: Set<FlagDoMotor.ID>) -> [String] {
+        flags.contains(flagDaPaleta2) ? instrumentos + instrumentosDaPaleta2 : instrumentos
+    }
+    public static func timbresDoBaixo(flags: Set<FlagDoMotor.ID>) -> [String] {
+        flags.contains(flagDaPaleta2) ? timbresDoBaixo + timbresDoBaixoDaPaleta2 : timbresDoBaixo
+    }
+    public static func efeitos(flags: Set<FlagDoMotor.ID>) -> [String] { flags.contains(flagDaPaleta2) ? efeitos + efeitosDaPaleta2 : efeitos }
 }
 
-public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?) -> ResultadoValidacao {
-    validarPlano(dados, analise: analise, stems: stems, camposDoFormato2: CampoDoFormato2.catalogo)
+/// `flags` são as do job: só com a `F-PALETA-2` os valores da paleta 2 valem (tarefa 46.8). Sem flags, a validação de sempre, que os recusa com
+/// uma mensagem que diz a flag.
+public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = []) -> ResultadoValidacao {
+    validarPlano(dados, analise: analise, stems: stems, camposDoFormato2: CampoDoFormato2.catalogo, flags: flags)
 }
 
 /// O mesmo, com os campos do formato 2 dados (os testes usam um catálogo sintético, porque o de verdade nasce vazio).
-func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2]) -> ResultadoValidacao {
-    var v = Validador(analise: analise, stems: stems, camposDoFormato2: camposDoFormato2)
+func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2],
+                  flags: Set<FlagDoMotor.ID> = []) -> ResultadoValidacao {
+    var v = Validador(analise: analise, stems: stems, camposDoFormato2: camposDoFormato2, flags: flags)
     v.validar(dados)
     return v.resultado
 }
@@ -49,12 +67,21 @@ private struct Validador {
     /// Formato 2 (tarefa 33.5, padrão desde a R9): um plano sem `formato` já é do formato 2, e os planos de antes, sem nenhum destes campos,
     /// validam como no Python.
     let camposDoFormato2: [CampoDoFormato2]
+    /// A `F-PALETA-2` está entre as flags do job (tarefa 46.8)
+    let paleta2: Bool
     var resultado = ResultadoValidacao()
 
-    init(analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2]) {
+    init(analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2], flags: Set<FlagDoMotor.ID>) {
         self.analise = analise
         self.stems = stems
         self.camposDoFormato2 = camposDoFormato2
+        paleta2 = flags.contains(LimitesDoPlano.flagDaPaleta2)
+    }
+
+    /// O valor é da paleta 2 e a flag não está ligada: a mensagem diz a flag, em vez da lista de sempre.
+    func semAFlag(_ valor: JSONValor?, _ daPaleta2: [String]) -> String? {
+        guard !paleta2, case .texto(let t)? = valor, daPaleta2.contains(t) else { return nil }
+        return t
     }
 
     mutating func erro(_ mensagem: String) { resultado.erros.append(mensagem) }
@@ -189,8 +216,11 @@ private struct Validador {
             if baixo["seguir_original"]?.ehVerdadeiro == true && fonte == nil {
                 erro("\(prefixo): baixo.seguir_original precisa de uma 'fonte' para saber quais compassos seguir.")
             }
-            if !Self.pertence(baixo["timbre"] ?? .texto("sintetizado"), LimitesDoPlano.timbresDoBaixo) {
-                erro("\(prefixo): baixo.timbre deve ser um de \(LimitesDoPlano.timbresDoBaixo.joined(separator: ", ")).")
+            let timbres = paleta2 ? LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2 : LimitesDoPlano.timbresDoBaixo
+            if let valor = semAFlag(baixo["timbre"], LimitesDoPlano.timbresDoBaixoDaPaleta2) {
+                erro("\(prefixo): baixo.timbre '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).")
+            } else if !Self.pertence(baixo["timbre"] ?? .texto("sintetizado"), timbres) {
+                erro("\(prefixo): baixo.timbre deve ser um de \(timbres.joined(separator: ", ")).")
             }
             validarVolume(prefixo, "baixo.volume", baixo["volume"] ?? .real(1))
             if !Self.listaDeInteiros(baixo["graus"] ?? .lista([.inteiro(1)]), tamanho: 1...8, valores: 1...7) {
@@ -236,10 +266,19 @@ private struct Validador {
 
         // fx
         var fxValido: [JSONValor] = []
-        if case .lista(let l) = s["fx"] ?? .lista([]), l.allSatisfy({ Self.pertence($0, LimitesDoPlano.efeitos) }) {
+        let efeitos = paleta2 ? LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2 : LimitesDoPlano.efeitos
+        if case .lista(let l) = s["fx"] ?? .lista([]), l.allSatisfy({ Self.pertence($0, efeitos) }) {
             fxValido = l
+            if paleta2, l.contains(.texto("parada_de_fita")), l.contains(.texto("pausa_antes_do_drop")) {
+                erro("\(prefixo): parada_de_fita e pausa_antes_do_drop na mesma seção; use um só.")
+            }
+        } else if case .lista(let l) = s["fx"] ?? .lista([]),
+                  l.allSatisfy({ Self.pertence($0, efeitos) || semAFlag($0, LimitesDoPlano.efeitosDaPaleta2) != nil }) {
+            for item in l {
+                if let valor = semAFlag(item, LimitesDoPlano.efeitosDaPaleta2) { erro("\(prefixo): fx '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).") }
+            }
         } else {
-            erro("\(prefixo): fx deve ser uma lista com itens de \(LimitesDoPlano.efeitos.joined(separator: ", ")).")
+            erro("\(prefixo): fx deve ser uma lista com itens de \(efeitos.joined(separator: ", ")).")
         }
 
         // campos do formato 2: nulo é como ausente, e uma chave fora do catálogo segue ignorada, como no Python
@@ -261,8 +300,11 @@ private struct Validador {
             erro("\(prefixo): cada camada de sinte é um objeto.")
             return
         }
-        if !Self.pertence(camada["instrumento"], LimitesDoPlano.instrumentos) {
-            erro("\(prefixo): instrumento deve ser um de \(LimitesDoPlano.instrumentos.joined(separator: ", ")).")
+        let instrumentos = paleta2 ? LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2 : LimitesDoPlano.instrumentos
+        if let valor = semAFlag(camada["instrumento"], LimitesDoPlano.instrumentosDaPaleta2) {
+            erro("\(prefixo): instrumento '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).")
+        } else if !Self.pertence(camada["instrumento"], instrumentos) {
+            erro("\(prefixo): instrumento deve ser um de \(instrumentos.joined(separator: ", ")).")
         }
         let papel = camada["papel"] ?? .texto("acordes")
         if !Self.pertence(papel, LimitesDoPlano.papeis) { erro("\(prefixo): papel deve ser um de \(LimitesDoPlano.papeis.joined(separator: ", ")).") }
@@ -352,6 +394,37 @@ extension CampoDoFormato2 {
         }
         if case .lista(let fx)? = secao["fx"], fx.contains(.texto("pausa_antes_do_drop")) {
             erros.append("\(prefixo): breque e pausa_antes_do_drop na mesma seção; use um só.")
+        }
+        // a parada de fita da paleta 2 (F-PALETA-2, tarefa 46.8) também age no último tempo da seção
+        if case .lista(let fx)? = secao["fx"], fx.contains(.texto("parada_de_fita")) {
+            erros.append("\(prefixo): breque e parada_de_fita na mesma seção; use um só.")
+        }
+        return erros
+    }
+
+    /// `secoes[].groove` (tarefa 47.1, design de 09/12/2026, Frente B), que só a F-GROOVE-SIMBOLICO honra: `variacao` e `humanizar` de 0 a 1,
+    /// `fills` nenhum, sutil ou frase, e `transicoes_baixo` true ou false; cada chave ausente ou nula fica no padrão do motor (0,5, frase, 0,35
+    /// e true). Como os outros campos do formato 2, vale sem a flag, e o motor o ignora com o aviso.
+    public static let groove = CampoDoFormato2(nome: "groove", flag: "F-GROOVE-SIMBOLICO") { valor, _, prefixo in
+        guard case .objeto(let groove) = valor else {
+            return ["\(prefixo): groove deve ser um objeto com 'variacao', 'fills', 'humanizar' e 'transicoes_baixo'."]
+        }
+        var erros: [String] = []
+        let chaves = ["variacao", "fills", "humanizar", "transicoes_baixo"]
+        let desconhecidas = groove.chaves.filter { !chaves.contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("\(prefixo): groove só aceita 'variacao', 'fills', 'humanizar' e 'transicoes_baixo' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        for chave in ["variacao", "humanizar"] {
+            if let numero = groove[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && Validador.dentro(numero, 0, 1)) {
+                erros.append("\(prefixo): groove.\(chave) deve ser um número entre 0 e 1.")
+            }
+        }
+        if let fills = groove["fills"], fills != .nulo, !Validador.pertence(fills, ["nenhum", "sutil", "frase"]) {
+            erros.append("\(prefixo): groove.fills deve ser um de nenhum, sutil, frase.")
+        }
+        if let transicoes = groove["transicoes_baixo"], transicoes != .nulo {
+            if case .booleano = transicoes {} else { erros.append("\(prefixo): groove.transicoes_baixo deve ser true ou false.") }
         }
         return erros
     }

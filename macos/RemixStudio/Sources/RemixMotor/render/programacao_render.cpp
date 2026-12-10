@@ -7,6 +7,7 @@
 #include "comum/erros.hpp"
 #include "efeitos/efeitos.hpp"
 #include "render/flags/fx_sem_sub.hpp"
+#include "render/flags/groove_simbolico.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
 #include "sintese/instrumentos.hpp"
@@ -24,6 +25,12 @@ TratamentoDeSinte tratamentoDe(Instrumento instrumento) {
         case Instrumento::pluck: return {0.8, 0.45, 0.5, 0.15, 0.25};
         case Instrumento::piano: return {0.9, 0.3, 0.4, 0.12, 0.0};
         case Instrumento::orgao: return {0.7, 0.45, 0.3, 0.08, 0.0};
+        // paleta 2 (F-PALETA-2, tarefa 46.8): o pad bombeia e abre a sala; o stab e o sino levam o eco pontuado; o acid fica quase seco
+        case Instrumento::pad: return {0.45, 0.8, 0.85, 0.3, 0.0};
+        case Instrumento::stab: return {0.7, 0.5, 0.5, 0.15, 0.2};
+        case Instrumento::lead: return {0.6, 0.4, 0.6, 0.18, 0.2};
+        case Instrumento::acid: return {0.6, 0.35, 0.3, 0.08, 0.15};
+        case Instrumento::sino: return {0.7, 0.3, 0.6, 0.2, 0.25};
     }
     throw ErroDeEntrada("render: instrumento desconhecido.");
 }
@@ -54,7 +61,8 @@ bool temEfeito(const SecaoDoPlano &secao, Efeito e) { return std::ranges::find(s
 
 }  // namespace
 
-std::vector<std::int64_t> Renderizador::programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus) {
+std::vector<std::int64_t> Renderizador::programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus, int indiceDaSecao) {
+    if (opcoes_.groove) return programarBateriaComGroove(secao, inicio, bus, indiceDaSecao);
     std::vector<std::int64_t> kicks;
     const Audio *sons[4] = {&kit_.kick, &kit_.clap, &kit_.hat, &kit_.perc};
     const std::string *padroesDaSecao[4] = {&secao.kick, &secao.clap, &secao.hat, &secao.perc};
@@ -77,6 +85,34 @@ std::vector<std::int64_t> Renderizador::programarBateria(const SecaoDoPlano &sec
     return kicks;
 }
 
+std::vector<std::int64_t> Renderizador::programarBateriaComGroove(const SecaoDoPlano &secao, int inicio, Audio &bus, int indiceDaSecao) {
+    constexpr double GANHO_DA_CAIXA = 0.5;  // a caixa do rolo nos fills, entre o clap e o perc
+    std::vector<std::int64_t> kicks;
+    const Audio *sons[5] = {&kit_.kick, &kit_.clap, &kit_.hat, &kit_.perc, caixasDeRolo_.empty() ? nullptr : &caixasDeRolo_.front()};
+    const std::string *padroesDaSecao[4] = {&secao.kick, &secao.clap, &secao.hat, &secao.perc};
+    const auto indice = static_cast<std::size_t>(indiceDaSecao);
+    const flags::GrooveDaSecao groove = opcoes_.groove->daSecao(indice);
+    for (int k = 0; k < secao.compassos; ++k) {
+        const bool virada = temEfeito(secao, Efeito::virada) && k == secao.compassos - 1;
+        std::array<std::string, 4> padroes;
+        for (int nome = 0; nome < 4; ++nome) padroes[static_cast<std::size_t>(nome)] = std::string(padraoDoCompasso(*padroesDaSecao[nome], k));
+        if (virada) padroes[1] = std::string(PASSOS_POR_COMPASSO, 'x');
+        const bool ocupado = flags::ultimoCompassoOcupado(secao, k, opcoes_.groove->temBreque(indice));
+        for (const auto &golpe : flags::bateriaComGroove(padroes, secao, plano_.kit, k, groove, ocupado)) {
+            const int peca = static_cast<int>(golpe.peca);
+            if (sons[peca] == nullptr) continue;
+            double ganho = (peca < 4 ? ganhoDaBateria(peca) : GANHO_DA_CAIXA) * velocidadeDoSimbolo(golpe.simbolo) * golpe.ganho;
+            if (peca == 1 && virada) ganho *= 0.3 + 0.7 * static_cast<double>(golpe.passo) / (PASSOS_POR_COMPASSO - 1);  // rufar crescendo
+            const std::int64_t posicao =
+                std::max<std::int64_t>(0, grade_.passo(inicio + k, golpe.passo) + std::llround(golpe.atrasoS * SR_MIX));
+            somar(bus, posicao, *sons[peca], ganho);
+            if (peca == 0) kicks.push_back(posicao);
+        }
+        if (temEfeito(secao, Efeito::roloDeCaixa)) roloDeCaixa(k, secao.compassos, inicio, bus);
+    }
+    return kicks;
+}
+
 void Renderizador::roloDeCaixa(int compasso, int total, int inicio, Audio &bus) {
     // rufar de build que acelera e sobe levemente o tom perto do drop
     const double fracao = static_cast<double>(compasso) / total;
@@ -92,7 +128,7 @@ void Renderizador::roloDeCaixa(int compasso, int total, int inicio, Audio &bus) 
     }
 }
 
-void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags) {
+void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags, int indiceDaSecao) {
     if (secao.baixo.padrao.empty()) return;
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
     const Analise &notas = comFlags && analiseDoBaixoComFlags_ ? *analiseDoBaixoComFlags_ : analise_;
@@ -100,9 +136,19 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;  // F-AFINACAO-REFERENCIA (tarefa 36.15)
     std::vector<int> midis;
     for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons, escala));
-    const auto batidas = batidasDoPadrao(secao.baixo.padrao, secao.compassos);
+    // as batidas com a nota de cada uma: a do compasso, ou, com a F-GROOVE-SIMBOLICO (tarefa 47.1), as aproximações
+    std::vector<flags::BatidaDoBaixo> batidas;
+    if (opcoes_.groove) {
+        std::vector<std::tuple<int, int, char>> doPadrao;
+        for (const auto &b : batidasDoPadrao(secao.baixo.padrao, secao.compassos)) doPadrao.emplace_back(b.compasso, b.passo, b.simbolo);
+        batidas = flags::baixoComGroove(doPadrao, midis, opcoes_.groove->daSecao(static_cast<std::size_t>(indiceDaSecao)), tom_, escala);
+    } else {
+        for (const auto &b : batidasDoPadrao(secao.baixo.padrao, secao.compassos)) {
+            batidas.push_back({b.compasso, b.passo, b.simbolo, midis[static_cast<std::size_t>(b.compasso)]});
+        }
+    }
     for (std::size_t n = 0; n < batidas.size(); ++n) {
-        const auto [k, i, simbolo] = batidas[n];
+        const auto [k, i, simbolo, midi] = batidas[n];
         const std::int64_t a = grade_.passo(inicio + k, i);
         std::int64_t b;
         if (n + 1 < batidas.size()) {
@@ -117,9 +163,9 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
         }
         const std::int64_t duracao = static_cast<std::int64_t>(
             static_cast<double>(std::min(b - a, grade_.amostra(inicio + k + 1) - grade_.amostra(inicio + k))) * 0.97);
-        const int midi = midis[static_cast<std::size_t>(k)];
-        Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808 ? sintese::nota_808(midi, duracao, SR_MIX, seco, desvio)
-                     : secao.baixo.timbre == TimbreDoBaixo::slap ? sintese::nota_slap(midi, duracao, SR_MIX, desvio)
+        Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808    ? sintese::nota_808(midi, duracao, SR_MIX, seco, desvio)
+                     : secao.baixo.timbre == TimbreDoBaixo::slap  ? sintese::nota_slap(midi, duracao, SR_MIX, desvio)
+                     : secao.baixo.timbre == TimbreDoBaixo::reese ? sintese::nota_reese(midi, duracao, SR_MIX, desvio)  // paleta 2
                                                                   : sintese::nota_de_baixo(midi, duracao, SR_MIX, desvio);
         somar(bus, a, nota, velocidadeDoSimbolo(simbolo) * secao.baixo.volume);
     }
@@ -131,6 +177,7 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;
     const auto batidas = batidasDoPadrao(camada.padrao, secao.compassos);
     std::vector<double> acordeAnterior;
+    double notaAnterior = -1.0;  // a nota mais aguda do toque anterior da camada, de onde o lead desliza (paleta 2); negativa no primeiro
     for (std::size_t n = 0; n < batidas.size(); ++n) {
         const auto [k, i, simbolo] = batidas[n];
         const std::int64_t a = grade_.passo(inicio + k, i);
@@ -146,6 +193,22 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
         }
         // quantiza a duração em múltiplos de 4 amostras (~0,09 ms) para evitar misses de ±1 amostra da grade
         const std::int64_t duracaoCache = ((duracao + 3) / 4) * 4;
+        if (daPaleta2(camada.instrumento)) {
+            // a paleta 2 (F-PALETA-2, tarefa 46.8): o lead depende da nota anterior e o acid do acento, então os dois entram na chave
+            const bool acento = simbolo == 'x';
+            auto chaveDasNotas = notas;
+            if (camada.instrumento == Instrumento::lead) chaveDasNotas.push_back(notaAnterior);
+            if (camada.instrumento == Instrumento::acid) chaveDasNotas.push_back(acento ? 1.0 : 0.0);
+            const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), std::move(chaveDasNotas), duracaoCache);
+            auto it = notasCache_.find(chave);
+            if (it == notasCache_.end()) {
+                it = notasCache_.emplace(chave, sintese::tocar_paleta_2(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX, notaAnterior,
+                                                                        acento)).first;
+            }
+            if (!notas.empty()) notaAnterior = *std::ranges::max_element(notas);
+            somar(bus, a, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
+            continue;
+        }
         const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), notas, duracaoCache);
         auto it = notasCache_.find(chave);
         if (it == notasCache_.end()) it = notasCache_.emplace(chave, sintese::tocar(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX)).first;

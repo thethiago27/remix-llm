@@ -22,6 +22,8 @@ void registrar_baixo_robusto(Catalogo &catalogo);    // render/flags/baixo_robus
 void registrar_tom_confianca(Catalogo &catalogo);    // render/flags/tom_confianca.cpp (tarefa 36.13)
 void registrar_grade_local(Catalogo &catalogo);      // render/flags/grade_local.cpp (tarefa 36.9)
 void registrar_afinacao_referencia(Catalogo &catalogo);  // render/flags/afinacao_referencia.cpp (tarefa 36.15)
+void registrar_paleta_2(Catalogo &catalogo);             // render/flags/paleta_2.cpp (tarefa 46.8)
+void registrar_groove_simbolico(Catalogo &catalogo);     // render/flags/groove_simbolico.cpp (tarefa 47.1)
 
 namespace {
 
@@ -53,6 +55,8 @@ const Catalogo &catalogo() {
         registrar_tom_confianca(registradas);
         registrar_grade_local(registradas);
         registrar_afinacao_referencia(registradas);
+        registrar_paleta_2(registradas);
+        registrar_groove_simbolico(registradas);
         return registradas;
     }();
     return tabela;

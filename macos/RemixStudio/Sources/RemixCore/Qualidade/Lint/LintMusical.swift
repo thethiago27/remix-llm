@@ -146,7 +146,7 @@ struct ContextoDoLint {
 /// Algoritmo 9. `stems` é o conjunto do job, como na validação (nil não restringe nada). Sem `detalhes`, as regras que os leem não rodam.
 public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
                         limiares: Limiares) -> [AchadoDoLint] {
-    guard validarPlano(dados, analise: analise, stems: stems).ok, let plano = try? Plano(json: dados) else { return [] }
+    guard validarPlano(dados, analise: analise, stems: stems, flags: flags).ok, let plano = try? Plano(json: dados) else { return [] }
     let contexto = ContextoDoLint(plano: plano, analise: analise, detalhes: detalhes, flags: flags, limiares: limiares)
     var achados: [AchadoDoLint] = []
     for regra in RegrasDoLint.todas where !regra.usaDetalhes || detalhes != nil {

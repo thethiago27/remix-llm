@@ -8,32 +8,52 @@ import UniformTypeIdentifiers
 struct PlanoView: View {
     @Environment(EstudioStore.self) private var estudio
     @State private var selecao: TextSelection?
+    @State private var aba = Aba.json
+
+    /// A aba do cartão: o editor do plano em JSON ou a partitura da versão atual (tarefa 46.3).
+    enum Aba: String, CaseIterable, Identifiable {
+        case json = "Plano JSON"
+        case partitura = "Partitura"
+        var id: String { rawValue }
+    }
 
     var body: some View {
-        @Bindable var estudio = estudio
         Cartao(titulo: "Plano") {
-            TimelineDoPlano(secoes: estudio.secoesDoPlano, escolhidas: escolhidas) { estudio.alternarSecaoDoPreview($0) }
-            TextEditor(text: $estudio.textoDoPlano, selection: $selecao)
-                .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 180, maxHeight: 360)
-                .scrollContentBackground(.hidden)
-                .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-            HStack {
-                Button("Formatar") { estudio.formatarPlano() }
-                Button("Validar") { posicionar(estudio.validarPlano()) }
-                Button("Aplicar e renderizar") { estudio.aplicarERenderizar(); posicionar(estudio.verificacao) }
-                    .buttonStyle(.borderedProminent).disabled(estudio.ocupado || estudio.textoDoPlano.isEmpty)
-                Spacer()
-                Button("Importar plano JSON…") { importar() }
+            Picker("Aba", selection: $aba) {
+                ForEach(Aba.allCases) { Text($0.rawValue).tag($0) }
             }
-            verificacao
-            if !estudio.avisos.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Avisos").font(Tema.legenda).foregroundStyle(.secondary)
-                    ForEach(estudio.avisos, id: \.self) { Label($0, systemImage: "info.circle").font(.callout) }
-                }
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
+            TimelineDoPlano(secoes: estudio.secoesDoPlano, escolhidas: escolhidas) { estudio.alternarSecaoDoPreview($0) }
+            if aba == .partitura {
+                PartituraView()
+            } else {
+                editor
             }
             historico
+        }
+    }
+
+    @ViewBuilder private var editor: some View {
+        @Bindable var estudio = estudio
+        TextEditor(text: $estudio.textoDoPlano, selection: $selecao)
+            .font(.system(.caption, design: .monospaced))
+            .frame(minHeight: 180, maxHeight: 360)
+            .scrollContentBackground(.hidden)
+            .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        HStack {
+            Button("Formatar") { estudio.formatarPlano() }
+            Button("Validar") { posicionar(estudio.validarPlano()) }
+            Button("Aplicar e renderizar") { estudio.aplicarERenderizar(); posicionar(estudio.verificacao) }
+                .buttonStyle(.borderedProminent).disabled(estudio.ocupado || estudio.textoDoPlano.isEmpty)
+            Spacer()
+            Button("Importar plano JSON…") { importar() }
+        }
+        verificacao
+        if !estudio.avisos.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Avisos").font(Tema.legenda).foregroundStyle(.secondary)
+                ForEach(estudio.avisos, id: \.self) { Label($0, systemImage: "info.circle").font(.callout) }
+            }
         }
     }
 

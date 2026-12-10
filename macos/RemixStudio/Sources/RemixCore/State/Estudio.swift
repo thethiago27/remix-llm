@@ -47,13 +47,14 @@ public enum EditorDoPlano {
         case aprovado(JSONValor, avisos: [String])
     }
 
-    public static func verificar(_ texto: String, analise: Analise, stems: Set<String>?) -> Verificacao {
+    /// `flags` são as da Saída do projeto: com a `F-PALETA-2`, a paleta 2 vale (tarefa 46.8).
+    public static func verificar(_ texto: String, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = []) -> Verificacao {
         let plano: JSONValor
         do { plano = try LeitorJSON.ler(texto) } catch {
             return .jsonInvalido(mensagem: "JSON do plano inválido: \(error.motivo) (linha \(error.linha), coluna \(error.coluna))",
                                  linha: error.linha, coluna: error.coluna)
         }
-        let validacao = validarPlano(plano, analise: analise, stems: stems)
+        let validacao = validarPlano(plano, analise: analise, stems: stems, flags: flags)
         return validacao.ok ? .aprovado(plano, avisos: validacao.avisos) : .reprovado(validacao.erros)
     }
 

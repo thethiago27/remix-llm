@@ -149,7 +149,7 @@ extension FerramentasV2 {
         case .failure(let m): return .recusa(m.texto)
         case .success(let p): plano = p
         }
-        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems)
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
         let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
                                   limiares: contexto.limiares)
         var saida = lintComoJSON(achados)
@@ -167,7 +167,7 @@ extension FerramentasV2 {
             return .recusa(m.texto)
         case .success(let p): plano = p
         }
-        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems)
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
         guard validacao.ok else {
             estado.ultimosErros = validacao.erros
             return .recusa("ERROS DE VALIDAÇÃO (corrija todos e chame registrar_plano novamente):\n- " + validacao.erros.joined(separator: "\n- "))
@@ -196,6 +196,17 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-BREQUE-COM-CAUDA: o breque antes do drop; não use junto de pausa_antes_do_drop na mesma seção.",
     ]
 
+    static let groove: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": [
+            "variacao": ["type": "number", "minimum": 0, "maximum": 1],
+            "fills": ["type": "string", "enum": ["nenhum", "sutil", "frase"]],
+            "humanizar": ["type": "number", "minimum": 0, "maximum": 1],
+            "transicoes_baixo": ["type": "boolean"],
+        ],
+        "description": "Só com a flag F-GROOVE-SIMBOLICO: o groove da seção. Sem o campo, o motor já usa variacao 0.5, fills frase, humanizar 0.35 e transicoes_baixo true. variacao: hats fantasmas na segunda metade e a nota de aproximação nova do baixo; fills: as viradas no fim das frases de 4 e 8 compassos; humanizar: acentos e até 6 ms de micro-timing no hat e no perc; transicoes_baixo: nota de aproximação antes de cada troca de nota do baixo.",
+    ]
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -205,6 +216,28 @@ public enum SchemaDoFormato2 {
         let secao = ["properties", "secoes", "items", "properties"]
         if ligados.contains("grave") { schema = schema.atualizando(secao) { $0.comChave("grave", grave) } }
         if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
+        if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
+        if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
+        return schema
+    }
+
+    /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos nos enums do instrumento, do timbre do baixo e dos efeitos, com o que cada um é.
+    /// Sem a flag, o schema não os lista (D23).
+    static func comAPaleta2(_ schema: JSONValor, secao: [String]) -> JSONValor {
+        var schema = schema
+        schema = schema.atualizando(secao + ["sintes", "items", "properties", "instrumento"]) {
+            $0.comChave("enum", .textos(LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2))
+                .comChave("description", "Só com a flag F-PALETA-2: pad (cama de serras lenta, house e garage), stab (acorde curto de house e rave), lead (serra monofônica com glide, big room e brazilian bass), acid (linha 303 monofônica; o 'x' é o acento), sino (FM de sino ou marimba, melodias de brazilian bass).")
+        }
+        schema = schema.atualizando(secao + ["baixo", "properties", "timbre"]) {
+            let antes: String = if case .objeto(let o) = $0, case .texto(let t)? = o["description"] { t + " " } else { "" }
+            return $0.comChave("enum", .textos(LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2))
+                .comChave("description", .texto(antes + "Só com a flag F-PALETA-2: reese (duas serras desafinadas, UK garage)."))
+        }
+        schema = schema.atualizando(secao + ["fx"]) {
+            $0.comChave("items", ["type": "string", "enum": .textos(LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2)])
+                .comChave("description", "Só com a flag F-PALETA-2: downlifter (ruído descendo, na saída do drop), prato_reverso (antes do drop), parada_de_fita (tape stop no último tempo; não junto de pausa_antes_do_drop), eco_no_vocal (o último tempo da voz em eco pontuado), gate_ritmico (corta a harmonia e os sintes em semicolcheias).")
+        }
         return schema
     }
 }

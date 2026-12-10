@@ -20,6 +20,7 @@
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/groove_simbolico.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
@@ -81,6 +82,7 @@ struct OpcoesDoRender {
     flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
     std::vector<std::optional<flags::GraveDaSecao>> grave;  // `secoes[].grave`, lido só com a F-GRAVE-DUCK (tarefa 34.1)
     std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
+    std::optional<flags::GrooveDoPlano> groove;  // `secoes[].groove` e os padrões, só com a F-GROOVE-SIMBOLICO (tarefa 47.1); sem a flag, nenhum
     // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
     std::optional<std::vector<int>> notasDoBaixoComFlags;
     // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma

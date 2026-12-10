@@ -47,6 +47,16 @@ void registrar_instrumentos(Registro &r) {
     r["sintese_impacto"] = [](Contexto &c) {  // {"n"} -> áudio estéreo float32
         c.audio_saida = std::make_unique<Audio>(sintese::impacto(c.parametros.at("n").get<std::int64_t>()));
     };
+    // Paleta 2 (F-PALETA-2, tarefa 46.8): {"instrumento": "pad"|"stab"|"lead"|"acid"|"sino", "notas", "n", "anterior"?, "acento"?} -> estéreo
+    r["sintese_tocar_paleta_2"] = [](Contexto &c) {
+        c.audio_saida = std::make_unique<Audio>(sintese::tocar_paleta_2(
+            c.parametros.at("instrumento").get<std::string>(), c.parametros.at("notas").get<std::vector<double>>(),
+            c.parametros.at("n").get<std::int64_t>(), sintese::SR, c.parametros.value("anterior", -1.0), c.parametros.value("acento", true)));
+    };
+    r["sintese_reese"] = [](Contexto &c) {  // {"midi", "n", "desvio_semitons"?} -> áudio mono float32
+        c.audio_saida = std::make_unique<Audio>(sintese::nota_reese(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
+                                                                    sintese::SR, c.parametros.value("desvio_semitons", 0.0)));
+    };
 }
 
 }  // namespace remix::diagnostico

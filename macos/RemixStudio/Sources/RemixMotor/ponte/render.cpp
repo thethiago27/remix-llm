@@ -14,6 +14,8 @@
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/grade_local.hpp"
 #include "render/flags/grave_duck.hpp"
+#include "render/flags/groove_simbolico.hpp"
+#include "render/flags/paleta_2.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/renderizador.hpp"
 
@@ -145,12 +147,17 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");
         opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada, detalhes, &analise});
+        remix::flags::conferirPaleta2(plano, opcoes.render.flags);  // F-PALETA-2 (tarefa 46.8): os valores novos só com a flag
         for (auto &aviso : remix::flags::avisosDosCamposDoFormato2(planoJSON, remix::flags::catalogo(), opcoes.render.flags)) {
             opcoes.render.flags.avisos.push_back(std::move(aviso));
         }
         // cada flag lê do JSON os campos do formato 2 dela, só quando está ligada (tarefa 34.1): sem a flag, o campo fica ignorado, com o aviso
         if (opcoes.render.flags.ligada(remix::flags::F_GRAVE_DUCK)) opcoes.render.grave = remix::flags::lerGrave(planoJSON);
         if (opcoes.render.flags.ligada(remix::flags::F_BREQUE_COM_CAUDA)) opcoes.render.breque = remix::flags::lerBreque(planoJSON);
+        if (opcoes.render.flags.ligada(remix::flags::F_GROOVE_SIMBOLICO)) {  // tarefa 47.1
+            opcoes.render.groove = remix::flags::lerGroove(planoJSON);
+            for (const auto &breque : opcoes.render.breque) opcoes.render.groove->comBreque.push_back(breque.has_value());
+        }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
         if (opcoes.render.flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) {

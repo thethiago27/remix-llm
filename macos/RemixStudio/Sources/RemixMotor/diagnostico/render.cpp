@@ -1,9 +1,12 @@
 // Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, grave_sat_multibanda, fx_sem_sub).
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "comum/calibraveis.hpp"
@@ -16,6 +19,7 @@
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/grade_local.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/groove_simbolico.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/grade.hpp"
 #include "render/programacao.hpp"
@@ -309,6 +313,46 @@ void registrar_render(Registro &r) {
         const std::vector<double> anterior = p.value("anterior", std::vector<double>{});
         c.saida = {{"notas", resolverNotasCamada(analise, tom, secao.sintes.at(p.at("camada").get<std::size_t>()), secao, fonte,
                                                  p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
+    };
+
+    // F-GROOVE-SIMBOLICO (tarefa 47.1): a bateria de um compasso com o groove do campo da seção (ou o padrão), a mesma do render e do MIDI.
+    // {"plano", "secao" (índice), "compasso", "breque"? (a seção tem breque honrado)} ->
+    // {"golpes": [{"peca" (0 kick, 1 clap, 2 hat, 3 perc, 4 caixa), "passo", "simbolo", "ganho", "atraso_s"}]}
+    r["groove_bateria"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const auto plano = lerPlano(p.at("plano"));
+        const auto groove = flags::lerGroove(p.at("plano"));
+        const auto indice = p.at("secao").get<std::size_t>();
+        const auto &secao = plano.secoes.at(indice);
+        const int k = p.at("compasso").get<int>();
+        std::array<std::string, 4> padroes = {std::string(padraoDoCompasso(secao.kick, k)), std::string(padraoDoCompasso(secao.clap, k)),
+                                               std::string(padraoDoCompasso(secao.hat, k)), std::string(padraoDoCompasso(secao.perc, k))};
+        if (std::ranges::find(secao.fx, Efeito::virada) != secao.fx.end() && k == secao.compassos - 1) {
+            padroes[1] = std::string(PASSOS_POR_COMPASSO, 'x');
+        }
+        const bool ocupado = flags::ultimoCompassoOcupado(secao, k, p.value("breque", false));
+        nlohmann::json golpes = nlohmann::json::array();
+        for (const auto &g : flags::bateriaComGroove(padroes, secao, plano.kit, k, groove.daSecao(indice), ocupado)) {
+            golpes.push_back({{"peca", static_cast<int>(g.peca)}, {"passo", g.passo}, {"simbolo", std::string(1, g.simbolo)}, {"ganho", g.ganho},
+                              {"atraso_s", g.atrasoS}});
+        }
+        c.saida = {{"golpes", std::move(golpes)}};
+    };
+
+    // F-GROOVE-SIMBOLICO (tarefa 47.1): as batidas do baixo com as aproximações, as mesmas do render e do MIDI.
+    // {"batidas": [[compasso, passo, "x"]], "midis", "groove"?, "tonica", "modo"} -> {"batidas": [[compasso, passo, "x", midi]]}
+    r["groove_baixo"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        std::vector<std::tuple<int, int, char>> batidas;
+        for (const auto &b : p.at("batidas")) batidas.emplace_back(b.at(0).get<int>(), b.at(1).get<int>(), b.at(2).get<std::string>().at(0));
+        const auto midis = p.at("midis").get<std::vector<int>>();
+        const nlohmann::json planoDoCampo = {{"secoes", nlohmann::json::array({{{"groove", p.value("groove", nlohmann::json())}}})}};
+        const Tonalidade tom{p.at("tonica").get<int>(), p.at("modo").get<std::string>() == "menor" ? Modo::menor : Modo::maior};
+        nlohmann::json saida = nlohmann::json::array();
+        for (const auto &b : flags::baixoComGroove(batidas, midis, flags::lerGroove(planoDoCampo).daSecao(0), tom, nullptr)) {
+            saida.push_back({b.compasso, b.passo, std::string(1, b.simbolo), b.midi});
+        }
+        c.saida = {{"batidas", std::move(saida)}};
     };
 
     // F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): a saturação da flag, a mesma da pegada do render com a flag.

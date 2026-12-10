@@ -91,7 +91,7 @@ extension MusicaSinteticaDeRender {
     /// Um plano pequeno (3 seções de 1 a 3 compassos) com todos os campos sorteados: fonte, vocal, bateria, baixo, chops, sintes, efeitos.
     func planoSorteado(_ s: inout Sorteio) -> Plano {
         let padroes = ["x...x...x...x...", "....x.......x...", "..x...x...x...x.", "x.o.x..ox.o.x...", "x...x...x...x...o...o...x...x..."]
-        let todosOsFx = Efeito.allCases
+        let todosOsFx = Efeito.paleta1
         var secoes: [SecaoDoPlano] = []
         for i in 0..<3 {
             var secao = SecaoDoPlano(nome: "s\(i)", compassos: s.inteiro(1...3))
@@ -107,7 +107,7 @@ extension MusicaSinteticaDeRender {
             secao.perc = s.escolher(padroes + [""])
             secao.baixo.padrao = s.escolher(padroes + [""])
             secao.baixo.graus = (0..<s.inteiro(1...3)).map { _ in s.inteiro(1...7) }
-            secao.baixo.timbre = s.escolher(TimbreDoBaixo.allCases)
+            secao.baixo.timbre = s.escolher(TimbreDoBaixo.paleta1)
             secao.baixo.seguirOriginal = s.inteiro(0...1) == 1
             secao.fx = todosOsFx.filter { _ in s.inteiro(0...3) == 0 }
             if s.inteiro(0...1) == 1 {
@@ -116,7 +116,7 @@ extension MusicaSinteticaDeRender {
                 secao.chops = chops
             }
             for _ in 0..<s.inteiro(0...2) {
-                var camada = Sinte(instrumento: s.escolher(Instrumento.allCases))
+                var camada = Sinte(instrumento: s.escolher(Instrumento.paleta1))
                 camada.papel = s.escolher(Papel.allCases)
                 camada.padrao = s.escolher(padroes)
                 camada.graus = (0..<s.inteiro(1...3)).map { _ in s.inteiro(1...7) }

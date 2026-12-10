@@ -20,6 +20,7 @@ public protocol RepositorioDeProjetos: Sendable {
         skills: [SkillRegistrada],
         flagsEfetivas: [String],
         reparos: [ReparoAplicado],
+        partitura: Partitura?,
         em id: Projeto.ID
     ) async throws -> VersaoDoPlano
 }
@@ -28,7 +29,7 @@ public extension RepositorioDeProjetos {
     /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills, sem flags).
     func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
         try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [],
-                                      flagsEfetivas: [], reparos: [], em: id)
+                                      flagsEfetivas: [], reparos: [], partitura: nil, em: id)
     }
 }
 
@@ -207,6 +208,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         skills: [SkillRegistrada] = [],
         flagsEfetivas: [String] = [],
         reparos: [ReparoAplicado] = [],
+        partitura: Partitura? = nil,
         em id: Projeto.ID
     ) throws -> VersaoDoPlano {
         var projeto = try carregar(id)
@@ -221,6 +223,24 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         let destinoPlano = pastaDePlanos(id).appending(path: nomeArquivo)
         try gravarAtomicamente(Data(texto.utf8), em: destinoPlano)
 
+        // Tarefa 46.2: toda versão leva a partitura ao lado do plano; sem a do agente, a derivada do plano (se ele decodifica e tem seções)
+        var caminhoDaPartitura: String?
+        var destinoDaPartitura: URL?
+        if let partitura = partitura ?? Self.partituraDerivada(de: plano) {
+            let nome = "\(numeroFormatado)-\(origem.rawValue).partitura.json"
+            let relativo = "planos/\(nome)"
+            try Projeto.validarCaminhoRelativo(relativo, campo: "versoes_do_plano.partitura")
+            let destino = pastaDePlanos(id).appending(path: nome)
+            do {
+                try gravarAtomicamente(Data(EscritorJSON.escrever(partitura.paraJSON(), indentacao: 2).utf8), em: destino)
+            } catch {
+                try? FileManager.default.removeItem(at: destinoPlano)
+                throw error
+            }
+            caminhoDaPartitura = relativo
+            destinoDaPartitura = destino
+        }
+
         let agora = Self.agoraEmSegundos()
         let versao = VersaoDoPlano(
             numero: numero,
@@ -232,6 +252,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             skills: skills,
             flagsEfetivas: flagsEfetivas,
             reparos: reparos,
+            partitura: caminhoDaPartitura,
             criadoEm: agora
         )
         projeto.versoesDoPlano.append(versao)
@@ -241,9 +262,36 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             try salvar(projeto)
         } catch {
             try? FileManager.default.removeItem(at: destinoPlano)
+            if let destinoDaPartitura { try? FileManager.default.removeItem(at: destinoDaPartitura) }
             throw error
         }
         return versao
+    }
+
+    /// A partitura que o app deriva de um plano sem agente; nula se o plano não decodifica ou não tem seções.
+    static func partituraDerivada(de plano: JSONValor) -> Partitura? {
+        guard let decodificado = try? Plano(json: plano), !decodificado.secoes.isEmpty else { return nil }
+        return Partitura.derivar(de: decodificado)
+    }
+
+    /// A partitura de uma versão: a gravada ao lado do plano, ou, numa versão sem ela (as de antes da 46), a derivada do plano na hora.
+    public func carregarPartitura(versao numero: Int, em id: Projeto.ID) throws -> Partitura {
+        let projeto = try carregar(id)
+        guard let versao = projeto.versoesDoPlano.first(where: { $0.numero == numero }) else {
+            throw ErroDePersistencia.leitura(arquivo: "versão \(numero)", motivo: "versão não encontrada no projeto")
+        }
+        guard let caminho = versao.partitura else {
+            guard let derivada = Self.partituraDerivada(de: try carregarPlano(versao: numero, em: id)) else {
+                throw ErroDePersistencia.leitura(arquivo: versao.arquivo, motivo: "o plano não tem seções para derivar a partitura")
+            }
+            return derivada
+        }
+        let url = try resolverCaminho(caminho, campo: "versoes_do_plano.partitura", em: id)
+        do {
+            return try Partitura(json: LeitorJSON.ler(String(contentsOf: url, encoding: .utf8)))
+        } catch {
+            throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: error.localizedDescription)
+        }
     }
 
     /// Lê o JSON de uma versão salva do plano usando `LeitorJSON`, validando o caminho relativo antes de abrir.

@@ -422,7 +422,7 @@ final class EstudioStore {
     // MARK: Plano
 
     func formatarPlano() {
-        do { textoDoPlano = try EditorDoPlano.formatar(textoDoPlano) } catch { verificacao = EditorDoPlano.verificar(textoDoPlano, analise: analiseOuVazia, stems: nil) }
+        do { textoDoPlano = try EditorDoPlano.formatar(textoDoPlano) } catch { verificacao = EditorDoPlano.verificar(textoDoPlano, analise: analiseOuVazia, stems: nil, flags: opcoes.flags) }
     }
 
     @discardableResult
@@ -431,7 +431,7 @@ final class EstudioStore {
             mensagem = "Analise a música antes de validar o plano (Só analisar)."
             return nil
         }
-        let resultado = EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis)
+        let resultado = EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis, flags: opcoes.flags)
         verificacao = resultado
         if case .aprovado(_, let avisos) = resultado { self.avisos = avisos }
         return resultado

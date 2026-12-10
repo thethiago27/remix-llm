@@ -11,6 +11,7 @@
 #include "metricas/lufs.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/fx_sem_sub.hpp"
+#include "render/flags/paleta_2.hpp"
 #include "sintese/instrumentos.hpp"
 #include "sintese/sintese.hpp"
 
@@ -212,8 +213,21 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
     const float molhado = plano.kit == Kit::funk ? 0.04f : 0.12f;  // funk é seco
     efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
     Audio leve = efeitos::processar_efeito(seco, levePlugin);
+    // paleta 2 (F-PALETA-2, tarefa 46.8b): o eco pontuado do último tempo de cada seção com eco_no_vocal, por cima da voz tratada; sem o efeito,
+    // a voz sai como sempre
+    const auto comEco = [&](Audio voz) {
+        int inicio = 0;
+        for (const auto &secao : plano.secoes) {
+            if (contem(secao.fx, Efeito::ecoNoVocal)) {
+                flags::ecoNoVocal(voz, seco, grade.amostra(inicio + secao.compassos - 0.25), grade.amostra(inicio + secao.compassos), 60.0 / grade.bpm,
+                                  sr);
+            }
+            inicio += secao.compassos;
+        }
+        return voz;
+    };
     const bool temReverb = std::ranges::any_of(plano.secoes, [](const SecaoDoPlano &s) { return contem(s.fx, Efeito::reverbNoVocal); });
-    if (!temReverb) return leve;
+    if (!temReverb) return comEco(std::move(leve));
 
     efeitos::Reverb distantePlugin(0.9f, 0.4f, 0.35f, 0.7f);
     const Audio distante = efeitos::processar_efeito(seco, distantePlugin);
@@ -249,7 +263,7 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
             l[i] = l[i] * (1.0f - m) + d[i] * m;
         }
     }
-    return leve;
+    return comEco(std::move(leve));
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
@@ -307,6 +321,16 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
                     d[i] += v[i] * ((r * r) * 0.15f);
                 }
             }
+        }
+        // paleta 2 (F-PALETA-2, tarefa 46.8b): o downlifter e o prato reverso no fx, e a parada de fita no último tempo da base inteira (a
+        // música, o fx e os buses de instrumento, como a pausa_antes_do_drop: a voz segue)
+        if (contem(secao.fx, Efeito::downlifter)) flags::downlifter(fx, a, b, grade.amostra(inicio + 1) - a, idx, crossoverDaSireneEDoRiser, sr);
+        if (contem(secao.fx, Efeito::pratoReverso)) flags::pratoReverso(fx, a, b, grade.amostra(inicio + 1) - a, idx, crossoverDaSireneEDoRiser, sr);
+        if (contem(secao.fx, Efeito::paradaDeFita)) {
+            const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
+            for (Audio *alvo : musicas) flags::paradaDeFita(*alvo, ultimoTempo, b, sr);
+            flags::paradaDeFita(fx, ultimoTempo, b, sr);
+            for (Audio *bus : busesPausa) flags::paradaDeFita(*bus, ultimoTempo, b, sr);
         }
         if (breques) {
             // F-BREQUE-COM-CAUDA (tarefa 34.12): o breque do campo, ou o da pausa (1 tempo, com cauda). A música e o fx calam; os buses de

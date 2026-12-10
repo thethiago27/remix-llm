@@ -35,7 +35,7 @@ extension Verificador {
             guard let edicao = Self.reparo(portao, &candidatas, flags: flags) else { continue }
             var candidato = raiz
             candidato["secoes"] = .lista(candidatas)
-            guard validarPlano(.objeto(candidato), analise: analise, stems: stems).ok else { continue }
+            guard validarPlano(.objeto(candidato), analise: analise, stems: stems, flags: flags).ok else { continue }
             secoes = candidatas
             reparos.append(ReparoAplicado(portao: portao.id, edicao: edicao))
         }
@@ -198,7 +198,7 @@ public enum LacoDeVerificacao {
         while !atual.relatorio.aprovado, !atual.relatorio.temPortaoDuroReprovado, rodadas < rodadasMaximas {
             try Task.checkCancellation()
             guard let (novo, reparos) = verificador.reparar(atual.plano, relatorio: atual.relatorio, analise: analise, stems: stems, flags: flags),
-                  validarPlano(novo, analise: analise, stems: stems).ok else { break }
+                  validarPlano(novo, analise: analise, stems: stems, flags: flags).ok else { break }
             let novoRender = try await renderizar(novo)
             let novoRelatorio = try verificar(novo, novoRender)
             rodadas += 1

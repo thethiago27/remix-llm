@@ -191,7 +191,7 @@ extension FerramentasV2 {
         case .booleano(let b)?: comAudio = b
         default: return .recusa(args.recusa("'com_audio' é true ou false.").texto)
         }
-        let validacao = validarPlano(dados, analise: contexto.analise, stems: contexto.stems)
+        let validacao = validarPlano(dados, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
         guard validacao.ok else {
             return .recusa("ERRO: o plano não passou na validação; corrija antes de pedir a prévia:\n- " + validacao.erros.joined(separator: "\n- "))
         }

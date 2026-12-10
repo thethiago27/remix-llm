@@ -20,6 +20,7 @@
 #include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
+#include "render/flags/paleta_2.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/flags/voz_por_secao.hpp"
@@ -599,7 +600,7 @@ ResultadoDoRender Renderizador::executar() {
             }
             if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicio, bateriaOriginal);
             if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
-            kicksPorSecao.push_back(programarBateria(secao, inicio, bateria));
+            kicksPorSecao.push_back(programarBateria(secao, inicio, bateria, indiceDaSecao));
             kicks.insert(kicks.end(), kicksPorSecao.back().begin(), kicksPorSecao.back().end());
             if (secao.chops) {
                 programarChops(secao, inicio, chops);
@@ -618,10 +619,18 @@ ResultadoDoRender Renderizador::executar() {
                     programarSinte(camada, secao, inicio, comFlags->second, true);
                 }
             }
-            programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk);
+            // paleta 2 (F-PALETA-2, tarefa 46.8b): o gate rítmico corta a harmonia e os sintes da seção antes do tratamento (o eco e o reverb dos
+            // sintes ficam por cima do corte)
+            if (std::ranges::find(secao.fx, Efeito::gateRitmico) != secao.fx.end()) {
+                flags::gateRitmico(harmonia, grade_, inicio, secao.compassos, SR_MIX);
+                for (auto &par : camadas) flags::gateRitmico(par.second, grade_, inicio, secao.compassos, SR_MIX);
+                for (auto &par : camadasComFlags) flags::gateRitmico(par.second, grade_, inicio, secao.compassos, SR_MIX);
+            }
+            programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808 : baixo, plano_.kit == Kit::funk, false,
+                           indiceDaSecao);
             if (notasComFlags) {
                 programarBaixo(secao, inicio, secao.baixo.timbre == TimbreDoBaixo::b808 ? baixo808NotasComFlags : baixoNotasComFlags,
-                               plano_.kit == Kit::funk, true);
+                               plano_.kit == Kit::funk, true, indiceDaSecao);
             }
             inicio += secao.compassos;
             ++indiceDaSecao;
@@ -662,6 +671,9 @@ ResultadoDoRender Renderizador::executar() {
                 }
                 if (secao.bateriaOriginal) colocarBateriaOriginal(secao, inicioWf, bateriaOriginalComFlags);
                 if (secao.harmoniaOriginal) colocarHarmonia(secao, inicioWf, harmoniaComFlags);
+                if (std::ranges::find(secao.fx, Efeito::gateRitmico) != secao.fx.end()) {
+                    flags::gateRitmico(harmoniaComFlags, grade_, inicioWf, secao.compassos, SR_MIX);  // paleta 2, como na primeira passada
+                }
                 inicioWf += secao.compassos;
                 ++secaoWf;
             }

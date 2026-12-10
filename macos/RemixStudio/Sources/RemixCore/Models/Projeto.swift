@@ -161,6 +161,9 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     public var flagsEfetivas: [String]
     /// Nas versões com origem "reparo" (tarefa 33.7): o portão e a edição de cada reparo, em caminho JSON.
     public var reparos: [ReparoAplicado]
+    /// A partitura da versão (tarefa 46.2), ao lado do plano: `planos/NNNN-<origem>.partitura.json`. Nula nas versões de antes da 46 e nas de
+    /// um plano que não decodifica; nelas, `carregarPartitura` deriva a partitura do plano na hora.
+    public var partitura: String?
     public var criadoEm: Date
 
     public init(
@@ -173,6 +176,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         skills: [SkillRegistrada] = [],
         flagsEfetivas: [String] = [],
         reparos: [ReparoAplicado] = [],
+        partitura: String? = nil,
         criadoEm: Date
     ) {
         self.numero = numero
@@ -184,6 +188,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.skills = skills
         self.flagsEfetivas = flagsEfetivas
         self.reparos = reparos
+        self.partitura = partitura
         self.criadoEm = criadoEm
     }
 
@@ -197,6 +202,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case skills
         case flagsEfetivas = "flags_efetivas"
         case reparos
+        case partitura
         case criadoEm = "criado_em"
     }
 
@@ -211,6 +217,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         skills = try c.decodeIfPresent([SkillRegistrada].self, forKey: .skills) ?? []
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         reparos = try c.decodeIfPresent([ReparoAplicado].self, forKey: .reparos) ?? []
+        partitura = try c.decodeIfPresent(String.self, forKey: .partitura)
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
 }
@@ -377,6 +384,7 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         }
         for (i, versao) in versoesDoPlano.enumerated() {
             try Self.validarCaminhoRelativo(versao.arquivo, campo: "versoes_do_plano[\(i)].arquivo")
+            if let partitura = versao.partitura { try Self.validarCaminhoRelativo(partitura, campo: "versoes_do_plano[\(i)].partitura") }
         }
         for (i, render) in renders.enumerated() {
             try Self.validarCaminhoRelativo(render.pasta, campo: "renders[\(i)].pasta")

@@ -77,9 +77,22 @@ enum class Efeito {
     sirene,
     roloDeCaixa,
     impacto,
+    // paleta 2 (F-PALETA-2, tarefa 46.8b), no fim
+    downlifter,
+    pratoReverso,
+    paradaDeFita,
+    ecoNoVocal,
+    gateRitmico,
 };
-enum class TimbreDoBaixo { sintetizado, b808, slap };
-enum class Instrumento { supersaw, pluck, piano, orgao };
+// Os valores da paleta 2 (F-PALETA-2, tarefa 46.8) ficam no fim dos enums, nunca no meio: o cache de notas usa o índice do instrumento. O
+// plano os lê sempre; quem os recusa sem a flag é flags::conferirPaleta2, depois de resolver as flags (render/flags/paleta_2.hpp).
+enum class TimbreDoBaixo { sintetizado, b808, slap, reese };
+enum class Instrumento { supersaw, pluck, piano, orgao, pad, stab, lead, acid, sino };
+inline bool daPaleta2(Instrumento i) noexcept { return static_cast<int>(i) >= static_cast<int>(Instrumento::pad); }
+inline bool daPaleta2(TimbreDoBaixo t) noexcept { return t == TimbreDoBaixo::reese; }
+inline bool daPaleta2(Efeito e) noexcept { return static_cast<int>(e) >= static_cast<int>(Efeito::downlifter); }
+// O lead e o acid tocam uma nota por vez: de um acorde, a mais aguda (no render e no MIDI).
+inline bool ehMonofonico(Instrumento i) noexcept { return i == Instrumento::lead || i == Instrumento::acid; }
 enum class Papel { acordes, arpejo, melodia };
 enum class Voicing { triade, cinco, setima };
 

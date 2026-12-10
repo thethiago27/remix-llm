@@ -6,9 +6,26 @@ public enum Efeito: String, Sendable, Hashable, CaseIterable {
     case filtroAbrindo = "filtro_abrindo", filtroFechando = "filtro_fechando", riser, virada
     case pausaAntesDoDrop = "pausa_antes_do_drop", reverbNoVocal = "reverb_no_vocal", sirene
     case roloDeCaixa = "rolo_de_caixa", impacto
+    // paleta 2 (F-PALETA-2, tarefa 46.8b), no fim
+    case downlifter, pratoReverso = "prato_reverso", paradaDeFita = "parada_de_fita", ecoNoVocal = "eco_no_vocal", gateRitmico = "gate_ritmico"
+    public static let paleta1: [Efeito] = [.filtroAbrindo, .filtroFechando, .riser, .virada, .pausaAntesDoDrop, .reverbNoVocal, .sirene,
+                                           .roloDeCaixa, .impacto]
+    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
 }
-public enum TimbreDoBaixo: String, Sendable, Hashable, CaseIterable { case sintetizado, b808 = "808", slap }
-public enum Instrumento: String, Sendable, Hashable, CaseIterable { case supersaw, pluck, piano, orgao }
+/// Os valores da paleta 2 (`F-PALETA-2`, tarefa 46.8) ficam no fim, nunca no meio, como no motor, e só valem com a flag. Quem sorteia ou lista
+/// a paleta de sempre usa `paleta1`, nunca `allCases`.
+public enum TimbreDoBaixo: String, Sendable, Hashable, CaseIterable {
+    case sintetizado, b808 = "808", slap
+    case reese
+    public static let paleta1: [TimbreDoBaixo] = [.sintetizado, .b808, .slap]
+    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
+}
+public enum Instrumento: String, Sendable, Hashable, CaseIterable {
+    case supersaw, pluck, piano, orgao
+    case pad, stab, lead, acid, sino
+    public static let paleta1: [Instrumento] = [.supersaw, .pluck, .piano, .orgao]
+    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
+}
 public enum Papel: String, Sendable, Hashable, CaseIterable { case acordes, arpejo, melodia }
 public enum Voicing: String, Sendable, Hashable, CaseIterable { case triade, cinco = "5", setima = "7" }
 
@@ -55,9 +72,9 @@ public struct CampoDoFormato2: Sendable {
     }
 
     /// Os campos do formato 2, na ordem em que o escritor os grava. Nasce vazio, como o catálogo de flags do motor: um campo só entra junto da
-    /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1) e `breque` com a F-BREQUE-COM-CAUDA (34.12). O motor tem a mesma lista, nos
-    /// `camposDoPlano` de cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.grave, .breque]
+    /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1), `breque` com a F-BREQUE-COM-CAUDA (34.12) e `groove` com a F-GROOVE-SIMBOLICO
+    /// (47.1). O motor tem a mesma lista, nos `camposDoPlano` de cada flag (render/flags/catalogo.cpp).
+    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove]
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {

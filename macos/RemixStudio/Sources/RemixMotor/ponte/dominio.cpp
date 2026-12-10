@@ -299,6 +299,12 @@ std::optional<Efeito> lerEfeito(std::string_view s) {
     if (s == "sirene") return Efeito::sirene;
     if (s == "rolo_de_caixa") return Efeito::roloDeCaixa;
     if (s == "impacto") return Efeito::impacto;
+    // paleta 2 (F-PALETA-2)
+    if (s == "downlifter") return Efeito::downlifter;
+    if (s == "prato_reverso") return Efeito::pratoReverso;
+    if (s == "parada_de_fita") return Efeito::paradaDeFita;
+    if (s == "eco_no_vocal") return Efeito::ecoNoVocal;
+    if (s == "gate_ritmico") return Efeito::gateRitmico;
     return std::nullopt;
 }
 
@@ -306,6 +312,7 @@ std::optional<TimbreDoBaixo> lerTimbreDoBaixo(std::string_view s) {
     if (s == "sintetizado") return TimbreDoBaixo::sintetizado;
     if (s == "808") return TimbreDoBaixo::b808;
     if (s == "slap") return TimbreDoBaixo::slap;
+    if (s == "reese") return TimbreDoBaixo::reese;  // paleta 2 (F-PALETA-2)
     return std::nullopt;
 }
 
@@ -314,6 +321,12 @@ std::optional<Instrumento> lerInstrumento(std::string_view s) {
     if (s == "pluck") return Instrumento::pluck;
     if (s == "piano") return Instrumento::piano;
     if (s == "orgao") return Instrumento::orgao;
+    // paleta 2 (F-PALETA-2)
+    if (s == "pad") return Instrumento::pad;
+    if (s == "stab") return Instrumento::stab;
+    if (s == "lead") return Instrumento::lead;
+    if (s == "acid") return Instrumento::acid;
+    if (s == "sino") return Instrumento::sino;
     return std::nullopt;
 }
 
@@ -520,6 +533,11 @@ std::string_view nome(Efeito e) {
         case Efeito::sirene: return "sirene";
         case Efeito::roloDeCaixa: return "rolo_de_caixa";
         case Efeito::impacto: return "impacto";
+        case Efeito::downlifter: return "downlifter";
+        case Efeito::pratoReverso: return "prato_reverso";
+        case Efeito::paradaDeFita: return "parada_de_fita";
+        case Efeito::ecoNoVocal: return "eco_no_vocal";
+        case Efeito::gateRitmico: return "gate_ritmico";
     }
 }
 
@@ -528,6 +546,7 @@ std::string_view nome(TimbreDoBaixo t) {
         case TimbreDoBaixo::sintetizado: return "sintetizado";
         case TimbreDoBaixo::b808: return "808";
         case TimbreDoBaixo::slap: return "slap";
+        case TimbreDoBaixo::reese: return "reese";
     }
 }
 
@@ -537,6 +556,11 @@ std::string_view nome(Instrumento i) {
         case Instrumento::pluck: return "pluck";
         case Instrumento::piano: return "piano";
         case Instrumento::orgao: return "orgao";
+        case Instrumento::pad: return "pad";
+        case Instrumento::stab: return "stab";
+        case Instrumento::lead: return "lead";
+        case Instrumento::acid: return "acid";
+        case Instrumento::sino: return "sino";
     }
 }
 

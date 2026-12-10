@@ -23,13 +23,13 @@ private func planoSorteado(_ g: inout GeradorAleatorio, _ analise: Analise) -> P
         s.harmoniaOriginal = g.sorte(0.3)
         s.kick = g.escolher(padroes)
         s.baixo.padrao = g.escolher(padroes + [""])
-        s.baixo.timbre = g.escolher(TimbreDoBaixo.allCases)
+        s.baixo.timbre = g.escolher(TimbreDoBaixo.paleta1)
         s.baixo.volume = g.escolher([0.2, 0.6, 1.0, 1.3])
         s.baixo.seguirOriginal = g.sorte(0.4)
         s.baixo.graus = [1 + g.inteiro(7)]
-        s.fx = Efeito.allCases.filter { _ in g.sorte(0.3) }
+        s.fx = Efeito.paleta1.filter { _ in g.sorte(0.3) }
         for _ in 0..<g.inteiro(3) {
-            var camada = Sinte(instrumento: g.escolher(Instrumento.allCases))
+            var camada = Sinte(instrumento: g.escolher(Instrumento.paleta1))
             camada.padrao = g.escolher(padroes)
             camada.graus = [1 + g.inteiro(7)]
             camada.volume = g.escolher([0.2, 0.8, 1.0, 1.5])

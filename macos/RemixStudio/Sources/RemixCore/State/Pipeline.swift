@@ -253,7 +253,7 @@ public struct Pipeline: Sendable {
             }
         }
 
-        let validacao = validarPlano(dados, analise: analise, stems: disponiveis)
+        let validacao = validarPlano(dados, analise: analise, stems: disponiveis, flags: opcoes.flags)
         guard validacao.ok else {
             if origem == .edicao { throw ErroDoPipeline.planoEditadoInvalido(validacao.erros) }
             throw PlanoInvalido(erros: validacao.erros)
@@ -328,7 +328,7 @@ public struct Pipeline: Sendable {
             do {
                 let revisado = try await llm.planejador.revisar(analise, pedido: pedidoFinal, planoAtual: dados,
                                                                 relatorio: relatorio.paraDict(), stems: disponiveis)
-                let validacaoDaRevisao = validarPlano(revisado, analise: analise, stems: disponiveis)
+                let validacaoDaRevisao = validarPlano(revisado, analise: analise, stems: disponiveis, flags: opcoes.flags)
                 guard validacaoDaRevisao.ok else { throw PlanoInvalido(erros: validacaoDaRevisao.erros) }
                 plano = try filtrar(revisado).render
                 eventos.yield(.etapa("Re-renderizando plano revisado...", fracao: 0.92))
@@ -394,7 +394,7 @@ public struct Pipeline: Sendable {
                                                                              relatorio: laco.relatorio, stems: disponiveis, flags: opcoes.flags,
                                                                              limiares: job.limiares, restante: restante)
                             resultado.revisaoV2 = revisao
-                            let validacaoDaRevisao = validarPlano(revisao.plano, analise: analise, stems: disponiveis)
+                            let validacaoDaRevisao = validarPlano(revisao.plano, analise: analise, stems: disponiveis, flags: opcoes.flags)
                             guard validacaoDaRevisao.ok else { throw PlanoInvalido(erros: validacaoDaRevisao.erros) }
                             let planoRevisado = try Plano(json: revisao.plano)
                             let feito = try await renderizar(planoRevisado, faixa: .revisao)

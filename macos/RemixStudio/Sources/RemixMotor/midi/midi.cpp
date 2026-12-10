@@ -5,6 +5,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <array>
 #include <map>
 #include <tuple>
 
@@ -129,12 +130,18 @@ int programaDoInstrumento(std::string_view nome) {
     if (nome == "piano") return 0;
     if (nome == "orgao") return 17;
     if (nome == "supersaw") return 81;
+    // paleta 2 (F-PALETA-2, tarefa 46.8), programas General MIDI contados do 0
+    if (nome == "pad") return 89;   // Pad 2 (warm)
+    if (nome == "stab") return 62;  // Synth Brass 1
+    if (nome == "lead") return 81;  // Lead 2 (sawtooth), como o supersaw
+    if (nome == "acid") return 38;  // Synth Bass 1, o do baixo
+    if (nome == "sino") return 14;  // Tubular Bells
     return 80;  // pluck e o padrão do Python
 }
 
 }  // namespace
 
-std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise, const Escala *escalaDasFlags) {
+std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise, const Escala *escalaDasFlags, const flags::GrooveDoPlano *groove) {
     const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
     const double swing = plano.swing;
     const auto tickDoPasso = [&](int compasso, int passo) -> std::int64_t {
@@ -149,7 +156,10 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
     constexpr int NOTAS_BATERIA[4] = {36, 39, 42, 64};  // kick, clap, hat, perc
     constexpr int NOTA_CAIXA_ROLO = 38;
 
+    // F-GROOVE-SIMBOLICO (tarefa 47.1): o micro-timing em ticks, no andamento do plano
+    const double ticksPorSegundo = static_cast<double>(TPQN) * plano.bpm / 60.0;
     int inicio = 0;
+    std::size_t indiceDaSecao = 0;
     for (const auto &secao : plano.secoes) {
         const std::int64_t tSecao = static_cast<std::int64_t>(inicio) * TICKS_COMPASSO;
         const std::int64_t tFimSecao = static_cast<std::int64_t>(inicio + secao.compassos) * TICKS_COMPASSO;
@@ -161,7 +171,23 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
         const std::string *padroes[4] = {&secao.kick, &secao.clap, &secao.hat, &secao.perc};
         for (int k = 0; k < secao.compassos; ++k) {
             const bool virada = temEfeito(secao, Efeito::virada) && k == secao.compassos - 1;
-            for (int nome = 0; nome < 4; ++nome) {
+            if (groove) {
+                // a mesma bateria do render (render/flags/groove_simbolico.hpp), com a caixa do rolo nos fills
+                std::array<std::string, 4> doCompasso;
+                for (int nome = 0; nome < 4; ++nome) doCompasso[static_cast<std::size_t>(nome)] = std::string(padraoDoCompasso(*padroes[nome], k));
+                if (virada) doCompasso[1] = std::string(PASSOS_POR_COMPASSO, 'x');
+                const bool ocupado = flags::ultimoCompassoOcupado(secao, k, groove->temBreque(indiceDaSecao));
+                for (const auto &golpe : flags::bateriaComGroove(doCompasso, secao, plano.kit, k, groove->daSecao(indiceDaSecao), ocupado)) {
+                    const int peca = static_cast<int>(golpe.peca);
+                    const std::int64_t t0 = std::max<std::int64_t>(
+                        0, tickDoPasso(inicio + k, golpe.passo) + static_cast<std::int64_t>(std::nearbyint(golpe.atrasoS * ticksPorSegundo)));
+                    if (t0 >= limitePausa) continue;
+                    double ganho = velocidadeDoSimbolo(golpe.simbolo) * golpe.ganho;
+                    if (peca == 1 && virada) ganho *= 0.3 + 0.7 * static_cast<double>(golpe.passo) / (PASSOS_POR_COMPASSO - 1);
+                    bateria.push_back({t0, TICKS_PASSO / 2, peca < 4 ? NOTAS_BATERIA[peca] : NOTA_CAIXA_ROLO, velocidadeMidi(ganho)});
+                }
+            }
+            for (int nome = 0; nome < 4 && !groove; ++nome) {
                 std::string padrao(padraoDoCompasso(*padroes[nome], k));
                 if (virada && nome == 1) padrao = std::string(PASSOS_POR_COMPASSO, 'x');
                 for (std::size_t i = 0; i < padrao.size(); ++i) {
@@ -194,9 +220,19 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             for (int k = 0; k < secao.compassos; ++k) {
                 midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons, escalaDasFlags));
             }
-            const auto batidas = batidasDe(secao.baixo.padrao, secao.compassos);
+            // as batidas com a nota de cada uma: a do compasso, ou, com a F-GROOVE-SIMBOLICO (tarefa 47.1), as aproximações do render
+            std::vector<flags::BatidaDoBaixo> batidas;
+            if (groove) {
+                std::vector<std::tuple<int, int, char>> doPadrao;
+                for (const auto &b : batidasDe(secao.baixo.padrao, secao.compassos)) doPadrao.emplace_back(b.compasso, b.passo, b.simbolo);
+                batidas = flags::baixoComGroove(doPadrao, midis, groove->daSecao(indiceDaSecao), tom, escalaDasFlags);
+            } else {
+                for (const auto &b : batidasDe(secao.baixo.padrao, secao.compassos)) {
+                    batidas.push_back({b.compasso, b.passo, b.simbolo, midis[static_cast<std::size_t>(b.compasso)]});
+                }
+            }
             for (std::size_t n = 0; n < batidas.size(); ++n) {
-                const auto [k, i, simbolo] = batidas[n];
+                const auto [k, i, simbolo, midi] = batidas[n];
                 const std::int64_t t0 = tickDoPasso(inicio + k, i);
                 if (t0 >= limitePausa) continue;
                 std::int64_t t1;
@@ -211,7 +247,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
                 }
                 t1 = std::min({t1, limitePausa, t0 + TICKS_COMPASSO});
                 const auto dur = std::max<std::int64_t>(30, static_cast<std::int64_t>(static_cast<double>(t1 - t0) * 0.95));
-                baixo.push_back({t0, dur, midis[static_cast<std::size_t>(k)], velocidadeMidi(velocidadeDoSimbolo(simbolo) * secao.baixo.volume)});
+                baixo.push_back({t0, dur, midi, velocidadeMidi(velocidadeDoSimbolo(simbolo) * secao.baixo.volume)});
             }
         }
 
@@ -231,6 +267,10 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
                                                        escalaDasFlags);
                 if (camada.papel == Papel::acordes) acordeAnterior = notas;
                 const int vel = velocidadeMidi(velocidadeDoSimbolo(simbolo) * camada.volume);
+                if (ehMonofonico(camada.instrumento)) {  // o lead e o acid da paleta 2 tocam só a mais aguda, como no render
+                    if (!notas.empty()) lista.push_back({t0, dur, static_cast<int>(std::nearbyint(*std::ranges::max_element(notas))), vel});
+                    continue;
+                }
                 for (double nota : notas) lista.push_back({t0, dur, static_cast<int>(std::nearbyint(nota)), vel});
             }
         }
@@ -254,6 +294,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             }
         }
         inicio += secao.compassos;
+        ++indiceDaSecao;
     }
 
     std::vector<Bytes> faixas = {montarFaixaDeEventos("Estrutura", std::move(meta))};
@@ -278,8 +319,8 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
     return arquivo;
 }
 
-void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho, const Escala *escala) {
-    const auto bytes = montarMidi(plano, analise, escala);
+void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho, const Escala *escala, const flags::GrooveDoPlano *groove) {
+    const auto bytes = montarMidi(plano, analise, escala, groove);
     namespace fs = std::filesystem;
     const fs::path destino(caminho);
     std::error_code ec;

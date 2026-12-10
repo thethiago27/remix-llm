@@ -10,7 +10,10 @@
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
 #include "render/flags/baixo_robusto.hpp"
+#include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/groove_simbolico.hpp"
+#include "render/flags/paleta_2.hpp"
 #include "render/flags/tom_confianca.hpp"
 
 namespace {
@@ -46,11 +49,21 @@ extern "C" RMStatus rm_exportar_midi(const char *analise_json, const char *plano
         }
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes, "opcoes_midi.json");
         const auto flags = remix::flags::resolver(opcoes, remix::flags::catalogo(), {&plano, nullptr, detalhes, &analise});
+        remix::flags::conferirPaleta2(plano, flags);  // F-PALETA-2 (tarefa 46.8): os valores novos só com a flag
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
         remix::Analise doMidi = analise;
         if (flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) doMidi.notasBaixo = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
         std::optional<remix::Escala> escala;
         if (flags.ligada(remix::flags::F_TOM_CONFIANCA)) escala = remix::flags::escalaComConfianca(tom, *detalhes);
-        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr);
+        // F-GROOVE-SIMBOLICO (tarefa 47.1): a bateria e o baixo do render, com o `breque` que a F-BREQUE-COM-CAUDA honraria nele
+        std::optional<remix::flags::GrooveDoPlano> groove;
+        if (flags.ligada(remix::flags::F_GROOVE_SIMBOLICO)) {
+            const json planoJSON = json::parse(plano_json);
+            groove = remix::flags::lerGroove(planoJSON);
+            if (flags.ligada(remix::flags::F_BREQUE_COM_CAUDA)) {
+                for (const auto &breque : remix::flags::lerBreque(planoJSON)) groove->comBreque.push_back(breque.has_value());
+            }
+        }
+        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr, groove ? &*groove : nullptr);
     });
 }

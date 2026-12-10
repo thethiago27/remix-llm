@@ -40,11 +40,14 @@ private:
     Audio picotar(const Audio &trecho, std::int64_t alvo, int divisoes) const;
 
     // partes programadas (programacao.cpp)
-    std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus);
+    std::vector<std::int64_t> programarBateria(const SecaoDoPlano &secao, int inicio, Audio &bus, int indiceDaSecao = 0);
+    // F-GROOVE-SIMBOLICO (tarefa 47.1): a bateria com os fills, a variação, os acentos e o micro-timing (render/flags/groove_simbolico.hpp)
+    std::vector<std::int64_t> programarBateriaComGroove(const SecaoDoPlano &secao, int inicio, Audio &bus, int indiceDaSecao);
     void roloDeCaixa(int compasso, int total, int inicio, Audio &bus);
     // Com `comFlags`, as notas das flags harmônicas: as do baixo da F-BAIXO-ROBUSTO (tarefa 36.11, `analiseDoBaixoComFlags_`), a escala dos
     // graus da F-TOM-CONFIANCA (tarefa 36.13, `opcoes_.escalaComFlags`) e a afinação da F-AFINACAO-REFERENCIA (tarefa 36.15, `opcoes_.desvioDaAfinacao`).
-    void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false);
+    // Com a F-GROOVE-SIMBOLICO (tarefa 47.1, `opcoes_.groove`), as notas de aproximação da seção `indiceDaSecao`.
+    void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false, int indiceDaSecao = 0);
     void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags = false);
     // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
     // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA
