@@ -8,6 +8,7 @@
 #include "comum/erros.hpp"
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
+#include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/baixo_robusto.hpp"
@@ -167,6 +168,9 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (opcoes.render.flags.ligada(remix::flags::F_AFINACAO_REFERENCIA)) {
             // abaixo do limiar, a flag vale e a síntese fica em A440: sem desvio, sem a segunda programação
             if (const double desvio = remix::flags::desvioDaAfinacao(*detalhes); desvio != 0.0) opcoes.render.desvioDaAfinacao = desvio;
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_HARMONIA_VITERBI)) {  // tarefa 47.4
+            opcoes.render.acordesDeMeioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
         }
         // F-GRADE-LOCAL (tarefa 36.9): a análise com a grade por bloco entra no render no lugar da de sempre (alteraAnalise), com um cache de
         // compassos esticados só deste render, porque a chave do cache compartilhado não tem a grade

@@ -439,3 +439,97 @@ As 5 frentes foram ordenadas para entregar ganho rápido onde o esforço é meno
 5. **Formato 2 e composição DSP:** `plano.saturacao` na raiz (irmão independente de `plano.mix`), defaults conservadores quando omitidos para permitir A/B sobre planos existentes, retornos de `aux_sala`/`aux_eco` separados por papel (voz -> `"vocal"`, música -> `"fx"`, preservando Propriedade 28 e `V-SMR-DA-VOZ`), `F-SAT-NEURAL` substituindo `F-GRAVE-SAT-MULTIBANDA` em `kit == .funk` quando ambas ativas, e fixture sintética `.mlmodelc` local (< 4 KB) em `Tests/Referencias/` para `IsolamentoDasFlagsTests.todasJuntas()`.
 6. **Pré-checagem de memória macOS no `SeparadorCoreML` via `vm_statistics64` + `physicalMemory`** (substituindo `os_proc_available_memory`, indisponível no macOS) e `RotaDoPedido.flagsSugeridas` estritamente consultivo.
 7. **Busca semântica (`CLAP` + `USearch`) fora deste ciclo**, pois hoje o motor sintetiza instrumentos/kits determinísticos em vez de navegar bibliotecas grandes de samples.
+
+### Decisões da construção da 47.1 (minhas, para conferir)
+A seção 5.2 deixou alguns pontos para quem constrói. Eles ficaram assim:
+
+1. **Onde o fill toca.** A seção 5.2 fala em "últimos 2 tempos" e em "passos 12..15". Ficaram os dois:
+   - um tempo (passos 12 a 15) no fill curto: compassos 4 e 12 com `frase`, e 8 e 16 com `sutil`;
+   - dois tempos (passos 8 a 15) no fill longo: compassos múltiplos de 8 com `frase`.
+
+   Só há fill em seções de 8 compassos ou mais.
+2. **Os moldes de fill por kit.** O molde de cada compasso sai do PCG64, pelo nome da seção e pelo compasso.
+   - No house, há três moldes curtos e dois longos, só com as peças que existem:
+     - a caixa do rolo crescendo;
+     - a caixa nos passos 13 e 15, com o clap fantasma no 14;
+     - o hat no 13 e no 15, com a caixa no 14 e no 15.
+   - No funk, os mesmos desenhos usam o perc no lugar da caixa, com claps fantasmas. A caixa nunca entra.
+   - No render, a caixa do fill tem o ganho da caixa do rolo (0,5). No MIDI, é a nota 38, a mesma do rolo.
+3. **O que o fill tira do lugar.**
+   - O hat do padrão sai do trecho do fill.
+   - O perc do padrão sai só quando o fill usa o perc.
+   - O kick e o clap do padrão ficam.
+   - O clap fantasma do fill só entra onde o clap do padrão não toca.
+4. **Quando não há fill.**
+   - No último compasso com `virada`, `rolo_de_caixa`, `pausa_antes_do_drop`, `parada_de_fita` ou `breque`. O `breque` só conta quando a F-BREQUE-COM-CAUDA também está ligada, porque sem ela o motor ignora o campo.
+   - Em nenhum compasso de uma seção com `rolo_de_caixa`. A seção 5.2 só falava do último compasso, mas o rolo já toca a caixa na seção inteira.
+5. **A variação.**
+   - São hats fantasmas ('o', ganho 0,6) nas semicolcheias ímpares vazias, só na segunda metade das seções de 8 compassos ou mais, e só antes do fill.
+   - Um mesmo conjunto vale para a metade inteira, sorteado pela seção e pelo passo, cada passo com chance `0,5 × variacao`.
+   - Só entram onde o hat do compasso toca ao menos duas vezes. Uma seção sem hat continua sem hat.
+6. **Os acentos e o micro-timing.**
+   - Valem só no hat, no perc e nos fantasmas.
+   - O peso de cada passo:
+     - passos múltiplos de 4: 1,0;
+     - passos pares: 0,88;
+     - passos ímpares: 0,52 a 0,68, sorteado.
+   - O ganho fica `1 − humanizar × (1 − peso)`.
+   - O desvio fica `humanizar × 6 ms × (2v − 1)`, com `v` sorteado por golpe.
+   - O kick, o clap e os golpes do fill ficam na grade.
+   - O micro-timing dos arpejos fica na 47.2, com os sintes.
+7. **A semente.** É o FNV-1a de 64 bits do nome da seção, de um byte 0, do compasso (4 bytes little-endian), do papel, de outro byte 0 e do passo. Duas seções com o mesmo nome têm o mesmo groove. Isso é de propósito: é a mesma seção repetida.
+8. **O baixo.**
+   - A nota seguinte é a do próximo compasso da mesma seção, já resolvida pelo render: a mesma lista de notas por compasso, com a F-BAIXO-ROBUSTO e a escala da F-TOM-CONFIANCA quando ligadas. O último compasso da seção não olha a seção seguinte.
+   - A aproximação é a primeira destas que for da escala, diferente da nota atual e dentro de Mi1 a Ré#2: alvo − 1, alvo − 2, alvo + 1, alvo + 2. Se nenhuma servir, entra o cromatismo de ±1. Se ainda assim nada servir, fica o alvo.
+   - A aproximação troca a última batida do compasso quando ela cai no passo 14 ou 15 e não é a primeira batida do compasso.
+   - Fora disso, com `variacao` de 0,5 ou mais, entra uma batida nova 'o' no passo 15.
+   - O tempo 1 nunca muda, nem de nota nem de lugar.
+9. **A mesma conta no render e no MIDI.**
+   - O render e o MIDI chamam as mesmas funções puras.
+   - O micro-timing chega ao MIDI em ticks, no andamento do plano.
+   - As primitivas de diagnóstico `groove_bateria` e `groove_baixo` expõem essas funções aos testes.
+
+### Decisões da construção da 47.2 (minhas, para conferir)
+1. **O piso da condução de vozes.**
+   - O "penaliza notas abaixo de Fá3" virou um custo de 6 semitons. Uma candidata abaixo de Fá3 (53) só fica se estiver mais de 6 semitons mais perto da média do acorde anterior do que a da oitava de cima. Assim, a oitava que o plano pediu ainda manda quando a diferença é grande.
+   - Vale só onde a condução já roda: camadas de acordes com acorde anterior e voicing que não é o `5`. O primeiro acorde de cada camada não muda.
+   - "O baixo ativo na seção" quer dizer que o padrão do baixo tem alguma batida.
+   - Sem a flag, ou sem baixo, a condução é a de sempre, bit a bit.
+2. **A dobra na oitava de cima.**
+   - O "opcionalmente" do design ficou assim: a dobra entra sempre que as condições valem (segunda metade das seções de 16 compassos ou mais, com `variacao` de 0,6 ou mais).
+   - Só nas camadas de acordes. O lead e o acid ficam de fora, porque tocam só a mais aguda, e a dobra trocaria a nota deles.
+   - A nota dobrada não entra no acorde anterior da condução, para não puxar o acorde seguinte para cima.
+   - O teto é Mi6 (88), uma oitava acima do topo do centro da oitava 0.
+3. **O micro-timing dos arpejos.**
+   - Só o começo do toque sai da grade. A duração fica a da grade, no render e no MIDI, e o cache de notas do render continua valendo.
+   - A semente leva o índice da camada (`arpejo0`, `arpejo1`…), para dois arpejos da mesma seção não andarem juntos.
+   - Os acordes e a melodia ficam na grade.
+   - No MIDI, um toque que cairia em cima da pausa ou depois dela fica de fora, como antes.
+
+### Decisões da construção da 47.3 (minhas, para conferir)
+1. **O croma.**
+   - É o `chroma_cqt` padrão do sinal do tom dos detalhes (o harmônico da harmonia mais o da base). Os detalhes o calculam uma vez, e o tom e a harmonia de Viterbi leem o mesmo. Não há CQT nova, e o tom dos detalhes sai bit a bit igual.
+   - O meio do compasso é o ponto médio, em tempo, entre dois inícios.
+2. **A emissão.**
+   - É a similaridade de cosseno com as mesmas tríades dos acordes da análise v1 (a tônica com 1,2).
+   - Somam-se 0,18 quando o baixo do compasso é a tônica, a terça ou a quinta do estado.
+   - O resultado é multiplicado por 5. Com essa escala, trocar no meio do compasso pede pelo menos 0,17 de vantagem naquela metade.
+   - Abaixo do limiar de energia dos acordes da v1 (0,1 do percentil 85), a metade é forçada ao estado sem harmonia. Acima dele, esse estado é impossível.
+3. **As transições.**
+   - O campo harmônico são as seis tríades do maior relativo. No modo menor, entra também a dominante maior.
+   - Para o campo: −0,35.
+   - Fora dele, com a tônica do destino a até 2 quintas da tônica de onde sai: −0,65.
+   - O resto: −1,4.
+   - A troca no meio do compasso custa −0,85 a mais.
+   - Entrar e sair do silêncio é de graça, porque a emissão já decide.
+   - No empate, o Viterbi fica com o estado de menor índice.
+4. **O desempate do tom.**
+   - Só entre o tom da análise v1 e o relativo dele.
+   - Cada metade de compasso com a tríade de tônica pesa 1.
+   - As duas metades do primeiro compasso das seções de energia máxima pesam 2 a mais.
+   - O último acorde com harmonia pesa 2 a mais.
+   - A confiança é a parte do vencedor na soma das duas tônicas.
+   - Sem nenhuma das duas, ou empatadas, fica o tom da análise com 0,5.
+5. **O JSON.**
+   - Os acordes saem como objetos `{"tonica", "qualidade"}`, como no design, e não como os pares da v1.
+   - Sem harmonia, a tônica é −1 e a qualidade é `""`, o mesmo que a v1 usa para o acorde indefinido.

@@ -15,6 +15,10 @@ struct DetalhesDeTeste {
     var bloco: (_ primeiro: Int) -> (contraste: Double, atrasoMs: Double) = { _ in (8.0, 0.0) }
     /// O segundo estimador do baixo em cada compasso, a partir do compasso e da nota da análise (-1 sem nota).
     var baixo: (_ compasso: Int, _ daAnalise: Int) -> (alternativo: Int, confianca: Double?) = { _, a in (a, a < 0 ? nil : 1.0) }
+    /// A harmonia de Viterbi (tarefa 47.3): o acorde de cada metade de compasso (tônica -1 e qualidade "" sem harmonia) e o tom. Nula, os
+    /// detalhes saem sem o campo, como os de antes da 47.3.
+    var meioCompasso: ((_ metade: Int) -> (tonica: Int, qualidade: String))?
+    var tomViterbi: (tonica: Int, modo: String, confianca: Double) = (9, "menor", 0.6)
 
     /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
     /// de Dó maior vira Si bemol), a afinação de referência 20 cents acima, a grade sem trava e o baixo com confiança zero, ora com um segundo
@@ -28,6 +32,8 @@ struct DetalhesDeTeste {
         d.afinacaoCents = 20  // acima de L-AFINACAO-REFERENCIA-CENTS: a síntese sobe 0,2 semitom
         d.bloco = { _ in (1.2, 0.0) }
         d.baixo = { k, a in a < 0 ? (-1, nil) : (k % 2 == 0 ? ((a + 5) % 12, 0.0) : ((a + 1) % 12, 0.0)) }
+        // a F-HARMONIA-VITERBI (47.4): acordes que não são os da análise, com troca no meio do compasso e metades sem harmonia
+        d.meioCompasso = { w in w % 6 == 5 ? (-1, "") : ((w * 5) % 12, w % 2 == 0 ? "maior" : "menor") }
         return d
     }
 
@@ -53,12 +59,20 @@ struct DetalhesDeTeste {
             ("margem", .real(margem)), ("classes_fortes_harmonia", .lista(fortesDaHarmonia.map { .inteiro(Int64($0)) })),
             ("classes_fortes_voz", fortesDaVoz.map { .lista($0.map { .inteiro(Int64($0)) }) } ?? .nulo),
         ])
-        let raiz = ObjetoJSON([
+        var raiz = ObjetoJSON([
             ("versao", .inteiro(1)), ("tom", .objeto(tom)), ("afinacao_cents", .real(afinacaoCents)),
             ("grade", .objeto(ObjetoJSON([("blocos", .lista(blocos)), ("forca_grave_por_tempo", .lista([.real(1), .real(0.8), .real(0.9), .real(0.8)])),
                                           ("fonte", .texto("bateria"))]))),
             ("frases_vocais", .lista([])), ("baixo", .lista(listaDoBaixo)),
         ])
+        if let meioCompasso {
+            let acordes: [JSONValor] = (0..<(2 * compassos)).map { w in
+                let (t, q) = meioCompasso(w)
+                return .objeto(ObjetoJSON([("tonica", .inteiro(Int64(t))), ("qualidade", .texto(q))]))
+            }
+            let tomV = ObjetoJSON([("tonica", .inteiro(Int64(tomViterbi.tonica))), ("modo", .texto(tomViterbi.modo)), ("confianca", .real(tomViterbi.confianca))])
+            raiz["harmonia_viterbi"] = .objeto(ObjetoJSON([("tom", .objeto(tomV)), ("acordes_meio_compasso", .lista(acordes))]))
+        }
         return try DetalhesDaAnalise(texto: EscritorJSON.escrever(.objeto(raiz), indentacao: nil))
     }
 }

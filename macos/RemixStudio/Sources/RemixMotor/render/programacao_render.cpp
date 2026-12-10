@@ -135,7 +135,9 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
     const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;  // F-AFINACAO-REFERENCIA (tarefa 36.15)
     std::vector<int> midis;
-    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons, escala));
+    // F-HARMONIA-VITERBI (tarefa 47.4): os acordes de meio compasso, só na segunda programação (a das flags harmônicas)
+    const std::vector<Acorde> *meio = comFlags && opcoes_.acordesDeMeioCompasso ? &*opcoes_.acordesDeMeioCompasso : nullptr;
+    for (int k = 0; k < secao.compassos; ++k) midis.push_back(resolverNotaBaixo(notas, tom_, secao, fonte, k, plano_.transporSemitons, escala, meio));
     // as batidas com a nota de cada uma: a do compasso, ou, com a F-GROOVE-SIMBOLICO (tarefa 47.1), as aproximações
     std::vector<flags::BatidaDoBaixo> batidas;
     if (opcoes_.groove) {
@@ -171,8 +173,15 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
     }
 }
 
-void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags) {
+void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags, int indiceDaSecao) {
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
+    // F-GROOVE-SIMBOLICO (tarefa 47.2): o piso da condução de vozes, a dobra na oitava e o micro-timing dos arpejos
+    std::optional<flags::GrooveDaSecao> groove;
+    if (opcoes_.groove) groove = opcoes_.groove->daSecao(static_cast<std::size_t>(indiceDaSecao));
+    const int piso = groove ? flags::pisoDaConducao(secao) : 0;
+    const auto indiceDaCamada = static_cast<std::size_t>(&camada - secao.sintes.data());
+    // F-HARMONIA-VITERBI (tarefa 47.4): os acordes de meio compasso, só na segunda programação (a das flags harmônicas)
+    const std::vector<Acorde> *meio = comFlags && opcoes_.acordesDeMeioCompasso ? &*opcoes_.acordesDeMeioCompasso : nullptr;
     const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;
     const auto batidas = batidasDoPadrao(camada.padrao, secao.compassos);
@@ -185,8 +194,14 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
                                                             : grade_.amostra(inicio + secao.compassos);
         const std::int64_t duracao = proxima - a;
         auto notas = resolverNotasCamada(analise_, tom_, camada, secao, fonte, k, static_cast<int>(n), plano_.transporSemitons, acordeAnterior,
-                                         escala);
+                                         escala, piso, meio, i);
         if (camada.papel == Papel::acordes) acordeAnterior = notas;
+        // com o groove, só o começo do toque sai da grade (a duração fica a da grade, e o cache das notas também)
+        std::int64_t comeco = a;
+        if (groove) {
+            if (flags::comDobra(secao, camada, k, *groove)) flags::dobrarNaOitava(notas);
+            comeco = std::max<std::int64_t>(0, a + std::llround(flags::atrasoDoSinte(secao, indiceDaCamada, k, i, *groove) * SR_MIX));
+        }
         // F-AFINACAO-REFERENCIA (tarefa 36.15): a síntese sobe com a afinação de referência; a condução de vozes segue nas notas de sempre
         if (desvio != 0.0) {
             for (double &nota : notas) nota += desvio;
@@ -206,13 +221,13 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
                                                                         acento)).first;
             }
             if (!notas.empty()) notaAnterior = *std::ranges::max_element(notas);
-            somar(bus, a, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
+            somar(bus, comeco, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
             continue;
         }
         const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), notas, duracaoCache);
         auto it = notasCache_.find(chave);
         if (it == notasCache_.end()) it = notasCache_.emplace(chave, sintese::tocar(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX)).first;
-        somar(bus, a, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
+        somar(bus, comeco, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
     }
 }
 

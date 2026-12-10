@@ -141,7 +141,8 @@ int programaDoInstrumento(std::string_view nome) {
 
 }  // namespace
 
-std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise, const Escala *escalaDasFlags, const flags::GrooveDoPlano *groove) {
+std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise, const Escala *escalaDasFlags, const flags::GrooveDoPlano *groove,
+                                     const std::vector<Acorde> *meioCompasso) {
     const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
     const double swing = plano.swing;
     const auto tickDoPasso = [&](int compasso, int passo) -> std::int64_t {
@@ -218,7 +219,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
         if (!secao.baixo.padrao.empty()) {
             std::vector<int> midis;
             for (int k = 0; k < secao.compassos; ++k) {
-                midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons, escalaDasFlags));
+                midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons, escalaDasFlags, meioCompasso));
             }
             // as batidas com a nota de cada uma: a do compasso, ou, com a F-GROOVE-SIMBOLICO (tarefa 47.1), as aproximações do render
             std::vector<flags::BatidaDoBaixo> batidas;
@@ -251,21 +252,31 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             }
         }
 
-        // Sintes (com voice-leading e tétrades idênticos ao render)
-        for (const auto &camada : secao.sintes) {
+        // Sintes (com voice-leading e tétrades idênticos ao render; com a F-GROOVE-SIMBOLICO, tarefa 47.2, o piso, a dobra e o micro-timing
+        // dos arpejos do render)
+        const std::optional<flags::GrooveDaSecao> grooveDosSintes = groove ? std::optional(groove->daSecao(indiceDaSecao)) : std::nullopt;
+        for (std::size_t c = 0; c < secao.sintes.size(); ++c) {
+            const auto &camada = secao.sintes[c];
             auto &lista = sintes[std::string(nome(camada.instrumento))];
             const auto batidas = batidasDe(camada.padrao, secao.compassos);
             std::vector<double> acordeAnterior;
             for (std::size_t n = 0; n < batidas.size(); ++n) {
                 const auto [k, i, simbolo] = batidas[n];
-                const std::int64_t t0 = tickDoPasso(inicio + k, i);
-                if (t0 >= limitePausa) continue;
+                const std::int64_t naGrade = tickDoPasso(inicio + k, i);
                 std::int64_t t1 = n + 1 < batidas.size() ? tickDoPasso(inicio + batidas[n + 1].compasso, batidas[n + 1].passo) : tFimSecao;
                 t1 = std::min(t1, limitePausa);
-                const auto dur = std::max<std::int64_t>(30, static_cast<std::int64_t>(static_cast<double>(t1 - t0) * 0.95));
-                const auto notas = resolverNotasCamada(analise, tom, camada, secao, fonte, k, static_cast<int>(n), plano.transporSemitons, acordeAnterior,
-                                                       escalaDasFlags);
+                // a duração é a da grade, como no render; só o começo sai dela
+                const auto dur = std::max<std::int64_t>(30, static_cast<std::int64_t>(static_cast<double>(t1 - naGrade) * 0.95));
+                std::int64_t t0 = naGrade;
+                if (grooveDosSintes) {
+                    t0 = std::max<std::int64_t>(
+                        0, naGrade + static_cast<std::int64_t>(std::nearbyint(flags::atrasoDoSinte(secao, c, k, i, *grooveDosSintes) * ticksPorSegundo)));
+                }
+                if (naGrade >= limitePausa || t0 >= limitePausa) continue;
+                auto notas = resolverNotasCamada(analise, tom, camada, secao, fonte, k, static_cast<int>(n), plano.transporSemitons, acordeAnterior,
+                                                 escalaDasFlags, grooveDosSintes ? flags::pisoDaConducao(secao) : 0, meioCompasso, i);
                 if (camada.papel == Papel::acordes) acordeAnterior = notas;
+                if (grooveDosSintes && flags::comDobra(secao, camada, k, *grooveDosSintes)) flags::dobrarNaOitava(notas);
                 const int vel = velocidadeMidi(velocidadeDoSimbolo(simbolo) * camada.volume);
                 if (ehMonofonico(camada.instrumento)) {  // o lead e o acid da paleta 2 tocam só a mais aguda, como no render
                     if (!notas.empty()) lista.push_back({t0, dur, static_cast<int>(std::nearbyint(*std::ranges::max_element(notas))), vel});
@@ -319,8 +330,9 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
     return arquivo;
 }
 
-void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho, const Escala *escala, const flags::GrooveDoPlano *groove) {
-    const auto bytes = montarMidi(plano, analise, escala, groove);
+void exportarMidi(const Plano &plano, const Analise &analise, const std::string &caminho, const Escala *escala, const flags::GrooveDoPlano *groove,
+                  const std::vector<Acorde> *meioCompasso) {
+    const auto bytes = montarMidi(plano, analise, escala, groove, meioCompasso);
     namespace fs = std::filesystem;
     const fs::path destino(caminho);
     std::error_code ec;

@@ -17,8 +17,36 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
         public let confianca: Double?
     }
 
+    /// A harmonia de meio compasso por Viterbi (tarefa 47.3): o tom com o relativo desempatado e dois acordes por compasso (tônica -1 sem
+    /// harmonia).
+    public struct HarmoniaViterbi: Sendable, Equatable {
+        public let tom: Tonalidade
+        public let confianca: Double
+        public let acordes: [Acorde]
+
+        /// O nome do acorde de uma metade de compasso, como os da análise ("Am", "F"), e "-" sem harmonia.
+        public func nome(_ metade: Int) -> String {
+            guard metade >= 0, metade < acordes.count, acordes[metade].tonica >= 0 else { return "-" }
+            return Notas.nomes[acordes[metade].tonica] + (acordes[metade].qualidade == .menor ? "m" : "")
+        }
+    }
+
     public let texto: String
     public let objeto: ObjetoJSON
+    /// Nula nos detalhes de antes da 47.3 (o cache não guarda o campo) e quando o campo está mal formado: quem a usa de verdade é o motor, que
+    /// confere o campo e recusa o mal formado com a F-HARMONIA-VITERBI ligada.
+    public var harmoniaViterbi: HarmoniaViterbi? {
+        guard case .objeto(let h)? = objeto["harmonia_viterbi"], case .objeto(let tom)? = h["tom"],
+              let tonica = tom["tonica"]?.comoDoublePython, (0...11).contains(Int(tonica)), case .texto(let m)? = tom["modo"], let modo = Modo(rawValue: m),
+              let confianca = tom["confianca"]?.comoDoublePython, case .lista(let lista)? = h["acordes_meio_compasso"] else { return nil }
+        var acordes: [Acorde] = []
+        for item in lista {
+            guard case .objeto(let a) = item, let t = a["tonica"]?.comoDoublePython, case .texto(let q)? = a["qualidade"],
+                  let qualidade = QualidadeDoAcorde(rawValue: q), (-1...11).contains(Int(t)) else { return nil }
+            acordes.append(Acorde(tonica: Int(t), qualidade: qualidade))
+        }
+        return HarmoniaViterbi(tom: Tonalidade(tonica: Int(tonica), modo: modo), confianca: confianca, acordes: acordes)
+    }
     public let margemDoTom: Double
     public let afinacaoCents: Double
     public let blocos: [Bloco]

@@ -14,6 +14,7 @@
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/baixo_robusto.hpp"
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
 #include "render/flags/esticar_continuo.hpp"
@@ -528,8 +529,11 @@ ResultadoDoRender Renderizador::executar() {
         // F-AFINACAO-REFERENCIA (tarefa 36.15): a síntese do baixo, dos sintes e dos chops sobe com a afinação de referência, pela mesma segunda
         // programação das flags harmônicas
         const bool afinacao = opcoes_.flags.ligada(flags::F_AFINACAO_REFERENCIA) && opcoes_.desvioDaAfinacao.has_value();
-        const bool notasComFlags = baixoRobusto || tomConfianca || afinacao;
-        const bool sintesComFlags = tomConfianca || afinacao;
+        // F-HARMONIA-VITERBI (tarefa 47.4): os acordes de meio compasso mudam os sintes com `seguir_original` e as lacunas do baixo, pela mesma
+        // segunda programação; os chops seguem a escala, sem acorde, e não mudam
+        const bool viterbi = opcoes_.flags.ligada(flags::F_HARMONIA_VITERBI) && opcoes_.acordesDeMeioCompasso.has_value();
+        const bool notasComFlags = baixoRobusto || tomConfianca || afinacao || viterbi;
+        const bool sintesComFlags = tomConfianca || afinacao || viterbi;
         if (baixoRobusto) {
             analiseDoBaixoComFlags_ = analise_;
             analiseDoBaixoComFlags_->notasBaixo = *opcoes_.notasDoBaixoComFlags;
@@ -612,11 +616,11 @@ ResultadoDoRender Renderizador::executar() {
             for (const auto &camada : secao.sintes) {
                 auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == camada.instrumento; });
                 if (it == camadas.end()) it = camadas.emplace(camadas.end(), camada.instrumento, estereoZerado(n));
-                programarSinte(camada, secao, inicio, it->second);
+                programarSinte(camada, secao, inicio, it->second, false, indiceDaSecao);
                 if (sintesComFlags) {
                     auto comFlags = std::ranges::find_if(camadasComFlags, [&](const auto &par) { return par.first == camada.instrumento; });
                     if (comFlags == camadasComFlags.end()) comFlags = camadasComFlags.emplace(camadasComFlags.end(), camada.instrumento, estereoZerado(n));
-                    programarSinte(camada, secao, inicio, comFlags->second, true);
+                    programarSinte(camada, secao, inicio, comFlags->second, true, indiceDaSecao);
                 }
             }
             // paleta 2 (F-PALETA-2, tarefa 46.8b): o gate rítmico corta a harmonia e os sintes da seção antes do tratamento (o eco e o reverb dos

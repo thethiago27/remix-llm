@@ -37,7 +37,7 @@ struct BrequeDoPlanoTests {
     @Test("o catálogo do formato 2 tem o breque, honrado pela F-BREQUE-COM-CAUDA, depois do grave")
     func noCatalogo() {
         #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove"])
-        #expect(CampoDoFormato2.catalogo.last?.flag == "F-BREQUE-COM-CAUDA")
+        #expect(CampoDoFormato2.catalogo.first { $0.nome == "breque" }?.flag == "F-BREQUE-COM-CAUDA")
     }
 
     @Test("valores válidos de breque validam como o plano sem o campo: tempos 1, 2 ou 4, cauda verdadeira ou falsa, objeto vazio e nulos")

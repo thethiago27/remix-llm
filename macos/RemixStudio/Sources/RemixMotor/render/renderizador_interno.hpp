@@ -48,7 +48,7 @@ private:
     // graus da F-TOM-CONFIANCA (tarefa 36.13, `opcoes_.escalaComFlags`) e a afinação da F-AFINACAO-REFERENCIA (tarefa 36.15, `opcoes_.desvioDaAfinacao`).
     // Com a F-GROOVE-SIMBOLICO (tarefa 47.1, `opcoes_.groove`), as notas de aproximação da seção `indiceDaSecao`.
     void programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags = false, int indiceDaSecao = 0);
-    void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags = false);
+    void programarSinte(const Sinte &camada, const SecaoDoPlano &secao, int inicio, Audio &bus, bool comFlags = false, int indiceDaSecao = 0);
     // Com a F-CHOPS-LIMITE (tarefa 36.5): `limiteSemitons` limita a transposição de cada chop e `todasAsCandidatas` escolhe entre todas as
     // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA
     // e a afinação da F-AFINACAO-REFERENCIA.

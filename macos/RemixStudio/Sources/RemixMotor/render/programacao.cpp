@@ -23,7 +23,10 @@ Qual qualDoAcorde(QualidadeDoAcorde q) noexcept {
     }
 }
 
-std::vector<double> conduzirVozes(const std::vector<double> &notas, const std::vector<double> &anterior, int centroMin, int centroMax) {
+// a penalidade de uma candidata abaixo do piso da F-GROOVE-SIMBOLICO (tarefa 47.2): ela só fica se estiver mais de 6 semitons mais perto
+constexpr double PENALIDADE_ABAIXO_DO_PISO = 6.0;
+
+std::vector<double> conduzirVozes(const std::vector<double> &notas, const std::vector<double> &anterior, int centroMin, int centroMax, int piso) {
     double soma = 0.0;
     for (double n : anterior) soma += n;
     const double alvo = soma / static_cast<double>(anterior.size());
@@ -36,8 +39,15 @@ std::vector<double> conduzirVozes(const std::vector<double> &notas, const std::v
         }
         if (candidatas.empty()) candidatas.push_back(nota);
         double melhor = candidatas[0];
-        for (double c : candidatas) {
-            if (std::abs(c - alvo) < std::abs(melhor - alvo)) melhor = c;  // empate fica com a primeira, como o min do Python
+        if (piso > 0) {
+            const auto custo = [&](double c) { return std::abs(c - alvo) + (c < piso ? PENALIDADE_ABAIXO_DO_PISO : 0.0); };
+            for (double c : candidatas) {
+                if (custo(c) < custo(melhor)) melhor = c;
+            }
+        } else {
+            for (double c : candidatas) {
+                if (std::abs(c - alvo) < std::abs(melhor - alvo)) melhor = c;  // empate fica com a primeira, como o min do Python
+            }
         }
         conduzidas.push_back(melhor);
     }
@@ -54,7 +64,7 @@ int cicloDaSecao(const SecaoDoPlano &secao, int compassosDaFonte) noexcept {
 }
 
 int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const SecaoDoPlano &secao, const Secao *fonte, int compasso,
-                      int transpor, const Escala *escalaDasFlags) {
+                      int transpor, const Escala *escalaDasFlags, const std::vector<Acorde> *meioCompasso) {
     const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
     const auto &graus = secao.baixo.graus;
     const int grau = graus[static_cast<std::size_t>(compasso) % graus.size()];
@@ -62,12 +72,21 @@ int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const Secao
     if (secao.baixo.seguirOriginal && fonte != nullptr) {
         const int ciclo = cicloDaSecao(secao, fonte->compassos);
         int encontrada = -1;
-        if (!analise.notasBaixo.empty()) {
+        if (!analise.notasBaixo.empty() || meioCompasso) {
             for (int recuo = 0; recuo < 4; ++recuo) {
                 const int origem = fonte->compassoInicio + std::max(compasso - recuo, 0) % ciclo;
                 if (origem < static_cast<int>(analise.notasBaixo.size()) && analise.notasBaixo[static_cast<std::size_t>(origem)] >= 0) {
                     encontrada = analise.notasBaixo[static_cast<std::size_t>(origem)];
                     break;
+                }
+                // F-HARMONIA-VITERBI (tarefa 47.4): a lacuna da análise toca a tônica do acorde de meio compasso (a primeira metade, ou a
+                // segunda) antes de herdar a nota do compasso anterior
+                if (meioCompasso) {
+                    const auto i = 2 * static_cast<std::size_t>(origem);
+                    if (i + 1 < meioCompasso->size() && ((*meioCompasso)[i].tonica >= 0 || (*meioCompasso)[i + 1].tonica >= 0)) {
+                        encontrada = (*meioCompasso)[i].tonica >= 0 ? (*meioCompasso)[i].tonica : (*meioCompasso)[i + 1].tonica;
+                        break;
+                    }
                 }
             }
         }
@@ -84,7 +103,8 @@ int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const Secao
 
 std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade &tom, const Sinte &camada, const SecaoDoPlano &secao,
                                         const Secao *fonte, int compasso, int batida, int transpor,
-                                        const std::vector<double> &anterior, const Escala *escalaDasFlags) {
+                                        const std::vector<double> &anterior, const Escala *escalaDasFlags, int piso,
+                                        const std::vector<Acorde> *meioCompasso, int passo) {
     const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
     const auto grauDaEscala = [&](int grau) { return escala[static_cast<std::size_t>(moduloPython(grau - 1, 7))]; };
 
@@ -98,7 +118,22 @@ std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade
     // acorde do compasso: o detectado na original (mesmo ciclo do vocal) ou o grau pedido
     int tonica = -1;
     Qual qualidade = Qual::cinco;
-    if (camada.seguirOriginal && fonte != nullptr && !analise.acordes.empty()) {
+    if (camada.seguirOriginal && fonte != nullptr && meioCompasso) {
+        // F-HARMONIA-VITERBI (tarefa 47.4): a metade do compasso em que cai o passo; sem harmonia nela, a metade anterior, até 4 compassos
+        for (int recuo = 0; recuo < 4 && tonica < 0; ++recuo) {
+            const int origem = fonte->compassoInicio + std::max(compasso - recuo, 0) % cicloDaSecao(secao, fonte->compassos);
+            for (int metade = recuo == 0 && passo < 8 ? 0 : 1; metade >= 0; --metade) {
+                const auto i = 2 * static_cast<std::size_t>(origem) + static_cast<std::size_t>(metade);
+                if (i >= meioCompasso->size()) continue;
+                const Acorde &acorde = (*meioCompasso)[i];
+                if (acorde.tonica >= 0) {
+                    tonica = acorde.tonica;
+                    qualidade = qualDoAcorde(acorde.qualidade);
+                    break;
+                }
+            }
+        }
+    } else if (camada.seguirOriginal && fonte != nullptr && !analise.acordes.empty()) {
         for (int recuo = 0; recuo < 4; ++recuo) {  // compasso sem harmonia detectada: herda o anterior
             const int origem = fonte->compassoInicio + std::max(compasso - recuo, 0) % cicloDaSecao(secao, fonte->compassos);
             if (origem >= static_cast<int>(analise.acordes.size())) break;
@@ -149,7 +184,7 @@ std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade
     std::vector<double> notas;
     for (int i : intervalos) notas.push_back(static_cast<double>(raiz + i));
     if (!anterior.empty() && camada.voicing != Voicing::cinco) {
-        return conduzirVozes(notas, anterior, 48 + 12 * camada.oitava, 76 + 12 * camada.oitava);
+        return conduzirVozes(notas, anterior, 48 + 12 * camada.oitava, 76 + 12 * camada.oitava, piso);
     }
     return notas;
 }

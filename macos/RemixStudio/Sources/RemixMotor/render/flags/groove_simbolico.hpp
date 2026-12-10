@@ -101,4 +101,17 @@ std::vector<BatidaDoBaixo> baixoComGroove(const std::vector<std::tuple<int, int,
 // entre Mi1 (28) e Ré#2 (39); sem nenhuma, a vizinha cromática dentro da faixa.
 int notaDeAproximacao(int atual, int alvo, const Tonalidade &tom, const Escala &escala);
 
+// Os sintes (tarefa 47.2). O piso da condução de vozes: Fá3 (53) quando o baixo toca na seção, 0 (sem piso) quando não.
+inline constexpr int FA3 = 53;
+int pisoDaConducao(const SecaoDoPlano &secao);
+// A dobra na oitava de cima da voz mais aguda: só nas camadas de acordes (não no lead nem no acid, que tocam só a mais aguda), na segunda
+// metade das seções de 16 compassos ou mais, com `variacao` de 0,6 ou mais, e só se a dobra fica até Mi6 (88: o teto do centro da oitava 0,
+// Mi5, uma oitava acima).
+inline constexpr int MI6 = 88;
+bool comDobra(const SecaoDoPlano &secao, const Sinte &camada, int compasso, const GrooveDaSecao &groove);
+void dobrarNaOitava(std::vector<double> &notas);
+// O micro-timing de um toque de arpejo, em segundos: `humanizar` × 6 ms × (2v − 1), com v sorteado pela seção, pela camada, pelo compasso
+// e pelo passo; 0 fora dos arpejos.
+double atrasoDoSinte(const SecaoDoPlano &secao, std::size_t indiceDaCamada, int compasso, int passo, const GrooveDaSecao &groove);
+
 }  // namespace remix::flags

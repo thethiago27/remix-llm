@@ -131,8 +131,9 @@ extension FerramentasV2 {
         switch aspecto {
         case "secoes": saida = InspecaoDaAnalise.secoes(escolhidas, analise)
         case "frases_vocais": saida = InspecaoDaAnalise.frasesVocais(escolhidas, analise, contexto.detalhes)
-        case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes)
-        case "confianca": saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares)
+        case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
+        case "confianca":
+            saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
         default:
             guard let bpm, bpm > 0 else { return .recusa(args.recusa("o aspecto esticamento pede 'bpm_alvo', o bpm do remix.").texto) }
             saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
@@ -304,8 +305,16 @@ enum InspecaoDaAnalise {
         return .lista(l.compactMap { $0.comoDoublePython.map { nota(Int($0)) } })
     }
 
-    static func harmonia(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?) -> JSONValor {
+    /// O tom de Viterbi, para o agente (tarefa 47.4): o nome e a confiança.
+    static func tomViterbi(_ h: DetalhesDaAnalise.HarmoniaViterbi) -> JSONValor {
+        .objeto(ObjetoJSON([("tom", .texto(h.tom.nome)), ("confianca", .real(h.confianca))]))
+    }
+
+    /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, cada compasso ganha os dois acordes de meio compasso, e
+    /// a saída, o tom de Viterbi: os acordes que o render toca nas camadas com `seguir_original`. Sem a flag, a saída de sempre.
+    static func harmonia(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?, viterbi: Bool = false) -> JSONValor {
         let baixo = Dictionary((detalhes?.baixo ?? []).map { ($0.compasso, $0) }, uniquingKeysWith: { a, _ in a })
+        let harmoniaViterbi = viterbi ? detalhes?.harmoniaViterbi : nil
         var compassos: [JSONValor] = []
         for s in escolhidas {
             for k in s.compassoInicio..<(s.compassoInicio + s.compassos) {
@@ -315,10 +324,14 @@ enum InspecaoDaAnalise {
                     o["baixo_alternativo"] = nota(b.alternativo)
                     o["confianca_do_baixo"] = b.confianca.map { .real($0) } ?? .nulo
                 }
+                if let harmoniaViterbi {
+                    o["acordes_meio_compasso"] = .lista([.texto(harmoniaViterbi.nome(2 * k)), .texto(harmoniaViterbi.nome(2 * k + 1))])
+                }
                 compassos.append(.objeto(o))
             }
         }
         var saida = ObjetoJSON([("compassos", .lista(compassos))])
+        if let harmoniaViterbi { saida["tom_viterbi"] = tomViterbi(harmoniaViterbi) }
         if let detalhes, case .objeto(let tom)? = detalhes.objeto["tom"] {
             saida["classes_fortes_voz"] = classes(tom["classes_fortes_voz"])
             saida["classes_fortes_harmonia"] = classes(tom["classes_fortes_harmonia"])
@@ -328,7 +341,8 @@ enum InspecaoDaAnalise {
         return .objeto(saida)
     }
 
-    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares) -> JSONValor {
+    /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, o tom ganha o de Viterbi, com a confiança.
+    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false) -> JSONValor {
         var tom = ObjetoJSON([("analise", .texto(analise.tonalidade.nome))])
         guard let detalhes else {
             return .objeto(ObjetoJSON([("tom", .objeto(tom)), ("detalhes", indisponiveis)]))
@@ -341,6 +355,7 @@ enum InspecaoDaAnalise {
             })
         }
         tom["margem"] = .real(detalhes.margemDoTom)
+        if viterbi, let h = detalhes.harmoniaViterbi { tom["viterbi"] = tomViterbi(h) }
         let contrasteMinimo = limiares.entrada("L-GRADE-LOCAL-CONTRASTE-MIN")?.valor ?? Verificador.contrasteMinimoDaGrade
         let blocos: [JSONValor] = detalhes.blocos.map { b in
             .objeto(ObjetoJSON([("compassos", [.inteiro(Int64(b.compassos.lowerBound)), .inteiro(Int64(b.compassos.upperBound))]),

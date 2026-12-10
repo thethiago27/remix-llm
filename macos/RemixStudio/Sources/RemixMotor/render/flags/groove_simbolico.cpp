@@ -279,6 +279,27 @@ std::vector<BatidaDoBaixo> baixoComGroove(const std::vector<std::tuple<int, int,
     return saida;
 }
 
+int pisoDaConducao(const SecaoDoPlano &secao) {
+    return std::ranges::any_of(secao.baixo.padrao, [](char c) { return c != '.'; }) ? FA3 : 0;
+}
+
+bool comDobra(const SecaoDoPlano &secao, const Sinte &camada, int compasso, const GrooveDaSecao &groove) {
+    return camada.papel == Papel::acordes && !ehMonofonico(camada.instrumento) && secao.compassos >= 16 && compasso >= secao.compassos / 2 &&
+           groove.variacao >= 0.6;
+}
+
+void dobrarNaOitava(std::vector<double> &notas) {
+    if (notas.empty()) return;
+    const double dobra = *std::ranges::max_element(notas) + 12.0;
+    if (dobra <= MI6) notas.push_back(dobra);
+}
+
+double atrasoDoSinte(const SecaoDoPlano &secao, std::size_t indiceDaCamada, int compasso, int passo, const GrooveDaSecao &groove) {
+    if (indiceDaCamada >= secao.sintes.size() || secao.sintes[indiceDaCamada].papel != Papel::arpejo) return 0.0;
+    const double v = aleatorio(secao.nome, compasso, "arpejo" + std::to_string(indiceDaCamada), passo);
+    return groove.humanizar * ATRASO_MAXIMO_S * (2.0 * v - 1.0);
+}
+
 void registrar_groove_simbolico(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_GROOVE_SIMBOLICO);

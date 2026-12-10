@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "analise/rastro.hpp"
+#include "librosa/mel.hpp"
 #include "ponte/dominio.hpp"
 
 namespace remix::analise {
@@ -24,6 +25,8 @@ Tonalidade estimar_tonalidade(const std::vector<float> &sinal_harmonico, Rastro 
 // As partes do `_estimar_tonalidade` que os detalhes da análise (tarefa 30.5) também usam: o croma médio do chroma_cqt padrão (arredondado a
 // float32, como o NumPy) e as 24 correlações de Pearson com os perfis, maior de Dó a Si e depois menor de Dó a Si.
 std::array<double, 12> croma_medio(const std::vector<float> &sinal);
+// O mesmo, sobre o croma já calculado (o `chroma_cqt` padrão do sinal): os detalhes o reusam na harmonia de Viterbi (tarefa 47.3).
+std::array<double, 12> croma_medio(const librosa::MatrizFloat &croma);
 std::array<double, 24> correlacoes_do_tom(const std::array<double, 12> &croma);
 
 }  // namespace remix::analise

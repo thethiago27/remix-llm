@@ -7,6 +7,7 @@
 #include "comum/erros.hpp"
 #include "diagnostico/registro.hpp"
 #include "analise/analise.hpp"
+#include "analise/viterbi_harmonia.hpp"
 #include "librosa/beat.hpp"
 #include "ponte/dominio.hpp"
 #include "librosa/cqt.hpp"
@@ -96,6 +97,30 @@ void registrar_analise(Registro &r) {
         const auto y = sinal(c);
         c.saida["valores"] = librosa::harmonic(y.data(), y.size(), c.parametros.value("margin", 1.0));
     };
+    // F-HARMONIA-VITERBI (tarefa 47.3). {"croma": [[12 valores] por metade de compasso], "notas_baixo"?, "tonica", "modo"} -> {"estados"}
+    r["harmonia_viterbi_decodificar"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const auto &colunas = p.at("croma");
+        analise::CromaDeMeioCompasso croma(colunas.size());
+        for (std::size_t w = 0; w < colunas.size(); ++w) {
+            for (std::size_t r = 0; r < 12; ++r) croma[w][r] = colunas.at(w).at(r).get<double>();
+        }
+        const Tonalidade tom{p.at("tonica").get<int>(), p.at("modo").get<std::string>() == "menor" ? Modo::menor : Modo::maior};
+        c.saida["estados"] = analise::decodificar_harmonia(croma, p.value("notas_baixo", std::vector<int>{}), tom);
+    };
+    // {"de", "para", "no_meio", "tonica", "modo"} -> {"custo"}
+    r["harmonia_viterbi_transicao"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const Tonalidade tom{p.at("tonica").get<int>(), p.at("modo").get<std::string>() == "menor" ? Modo::menor : Modo::maior};
+        c.saida["custo"] = analise::transicao_harmonica(p.at("de").get<int>(), p.at("para").get<int>(), p.at("no_meio").get<bool>(), tom);
+    };
+    // {"estados", "analise"} -> {"tonica", "modo", "confianca"}
+    r["harmonia_viterbi_tom"] = [](Contexto &c) {
+        const auto analise = lerAnalise(c.parametros.at("analise"));
+        const auto [tom, confianca] = analise::desempatar_relativo(c.parametros.at("estados").get<std::vector<int>>(), analise);
+        c.saida = {{"tonica", tom.tonica}, {"modo", std::string(nome(tom.modo))}, {"confianca", confianca}};
+    };
+
     r["analise_para_texto"] = [](Contexto &c) {
         const auto analise = lerAnalise(c.parametros.at("analise"));
         c.saida["texto"] = analise::analiseParaTextoPython(analise);

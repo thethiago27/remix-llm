@@ -119,8 +119,9 @@ std::vector<Acorde> acordes(const std::vector<float> &fonte, const std::vector<d
     return resultado;
 }
 
-std::array<double, 12> croma_medio(const std::vector<float> &sinal) {
-    const auto croma = librosa::chroma_cqt(sinal.data(), sinal.size());
+std::array<double, 12> croma_medio(const std::vector<float> &sinal) { return croma_medio(librosa::chroma_cqt(sinal.data(), sinal.size())); }
+
+std::array<double, 12> croma_medio(const librosa::MatrizFloat &croma) {
     std::array<double, 12> m{};
     for (std::size_t r = 0; r < 12; ++r) {
         double s = 0.0;

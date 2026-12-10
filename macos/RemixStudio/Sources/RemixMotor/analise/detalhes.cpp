@@ -7,6 +7,7 @@
 
 #include "analise/grade.hpp"
 #include "analise/harmonia.hpp"
+#include "analise/viterbi_harmonia.hpp"
 #include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
@@ -117,8 +118,8 @@ std::pair<double, double> melhor_atraso(const std::vector<double> &onset, double
 }
 
 // O tom pelo mesmo sinal da análise (harmônico da harmonia mais o da base), com os 3 melhores candidatos, a margem e as classes fortes.
-json tom(const std::vector<float> &sinal_tom, const std::vector<float> *harmonico_da_voz) {
-    const auto croma = croma_medio(sinal_tom);
+json tom(const librosa::MatrizFloat &croma_do_tom, const std::vector<float> *harmonico_da_voz) {
+    const auto croma = croma_medio(croma_do_tom);
     const auto correlacoes = correlacoes_do_tom(croma);
     std::array<int, 24> ordem{};
     std::iota(ordem.begin(), ordem.end(), 0);
@@ -325,7 +326,9 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
         verificar(ctx);
     }
     json saida = {{"versao", 1}};
-    saida["tom"] = tom(sinalDoTom, entrada.vocal ? &harmonicoDaVoz : nullptr);
+    // o croma do sinal do tom, uma vez: o tom e a harmonia de Viterbi (tarefa 47.3) leem o mesmo
+    const auto cromaDoTom = librosa::chroma_cqt(sinalDoTom.data(), sinalDoTom.size());
+    saida["tom"] = tom(cromaDoTom, entrada.vocal ? &harmonicoDaVoz : nullptr);
     verificar(ctx);
     informar(ctx, 0.45);
 
@@ -351,6 +354,9 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
     saida["frases_vocais"] = entrada.vocal ? frases(*entrada.vocal, analise) : json::array();
     verificar(ctx);
     saida["baixo"] = entrada.base ? baixo(base22, analise) : json::array();
+    verificar(ctx);
+    // F-HARMONIA-VITERBI (tarefa 47.3): os acordes de meio compasso e o tom com o relativo desempatado; a análise v1 não muda
+    saida["harmonia_viterbi"] = para_json(harmonia_viterbi(cromaDoTom, analise));
     verificar(ctx);
     informar(ctx, 1.0);
     return saida;

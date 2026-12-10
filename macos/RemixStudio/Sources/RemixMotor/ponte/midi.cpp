@@ -13,6 +13,7 @@
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/groove_simbolico.hpp"
+#include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/tom_confianca.hpp"
 
@@ -64,6 +65,9 @@ extern "C" RMStatus rm_exportar_midi(const char *analise_json, const char *plano
                 for (const auto &breque : remix::flags::lerBreque(planoJSON)) groove->comBreque.push_back(breque.has_value());
             }
         }
-        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr, groove ? &*groove : nullptr);
+        // F-HARMONIA-VITERBI (tarefa 47.4): os acordes de meio compasso dos detalhes, nos sintes e nas lacunas do baixo, como no render
+        std::optional<std::vector<remix::Acorde>> meioCompasso;
+        if (flags.ligada(remix::flags::F_HARMONIA_VITERBI)) meioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
+        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr, groove ? &*groove : nullptr, nullptr);
     });
 }

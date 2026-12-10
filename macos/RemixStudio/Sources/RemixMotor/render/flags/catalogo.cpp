@@ -24,6 +24,7 @@ void registrar_grade_local(Catalogo &catalogo);      // render/flags/grade_local
 void registrar_afinacao_referencia(Catalogo &catalogo);  // render/flags/afinacao_referencia.cpp (tarefa 36.15)
 void registrar_paleta_2(Catalogo &catalogo);             // render/flags/paleta_2.cpp (tarefa 46.8)
 void registrar_groove_simbolico(Catalogo &catalogo);     // render/flags/groove_simbolico.cpp (tarefa 47.1)
+void registrar_harmonia_viterbi(Catalogo &catalogo);     // render/flags/harmonia_viterbi.cpp (tarefa 47.4)
 
 namespace {
 
@@ -57,6 +58,7 @@ const Catalogo &catalogo() {
         registrar_afinacao_referencia(registradas);
         registrar_paleta_2(registradas);
         registrar_groove_simbolico(registradas);
+        registrar_harmonia_viterbi(registradas);
         return registradas;
     }();
     return tabela;

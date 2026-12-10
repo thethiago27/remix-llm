@@ -28,6 +28,17 @@
 namespace remix::diagnostico {
 namespace {
 
+// "meio_compasso" dos parâmetros (F-HARMONIA-VITERBI, tarefa 47.4): [[tônica, "maior" | "menor" | ""]]; ausente, nenhum
+std::optional<std::vector<Acorde>> acordesDoParametro(const nlohmann::json &p) {
+    if (!p.contains("meio_compasso")) return std::nullopt;
+    std::vector<Acorde> acordes;
+    for (const auto &par : p.at("meio_compasso")) {
+        const auto q = par.at(1).get<std::string>();
+        acordes.push_back({par.at(0).get<int>(), q == "maior" ? QualidadeDoAcorde::maior : (q == "menor" ? QualidadeDoAcorde::menor : QualidadeDoAcorde::indefinida)});
+    }
+    return acordes;
+}
+
 using nlohmann::json;
 
 Transientes lerTransientes(const std::string &s) {
@@ -291,7 +302,8 @@ void registrar_render(Registro &r) {
         };
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
-    // render.resolver_nota_baixo. {"analise", "plano", "secao" (índice), "compasso"} -> {"midi"}; a transposição vem do plano
+    // render.resolver_nota_baixo. {"analise", "plano", "secao" (índice), "compasso", "meio_compasso"? ([[tônica, qualidade]], tarefa 47.4)}
+    // -> {"midi"}; a transposição vem do plano
     r["resolver_nota_baixo"] = [](Contexto &c) {
         const auto &p = c.parametros;
         const auto analise = lerAnalise(p.at("analise"));
@@ -299,10 +311,13 @@ void registrar_render(Registro &r) {
         const auto &secao = plano.secoes.at(p.at("secao").get<std::size_t>());
         const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
         const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
-        c.saida = {{"midi", resolverNotaBaixo(analise, tom, secao, fonte, p.at("compasso").get<int>(), plano.transporSemitons)}};
+        const auto meio = acordesDoParametro(p);
+        c.saida = {{"midi", resolverNotaBaixo(analise, tom, secao, fonte, p.at("compasso").get<int>(), plano.transporSemitons, nullptr,
+                                              meio ? &*meio : nullptr)}};
     };
 
-    // render.resolver_notas_camada. {"analise", "plano", "secao", "camada" (índice), "compasso", "batida", "anterior"?} -> {"notas"}
+    // render.resolver_notas_camada. {"analise", "plano", "secao", "camada" (índice), "compasso", "batida", "anterior"?, "piso"? (tarefa 47.2),
+    // "meio_compasso"? e "passo"? (tarefa 47.4)} -> {"notas"}
     r["resolver_notas_camada"] = [](Contexto &c) {
         const auto &p = c.parametros;
         const auto analise = lerAnalise(p.at("analise"));
@@ -311,8 +326,34 @@ void registrar_render(Registro &r) {
         const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
         const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
         const std::vector<double> anterior = p.value("anterior", std::vector<double>{});
+        const auto meio = acordesDoParametro(p);
         c.saida = {{"notas", resolverNotasCamada(analise, tom, secao.sintes.at(p.at("camada").get<std::size_t>()), secao, fonte,
-                                                 p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior)}};
+                                                 p.at("compasso").get<int>(), p.at("batida").get<int>(), plano.transporSemitons, anterior, nullptr,
+                                                 p.value("piso", 0), meio ? &*meio : nullptr, p.value("passo", 0))}};
+    };
+
+    // F-GROOVE-SIMBOLICO (tarefa 47.2): um toque de sinte com o groove do campo da seção (ou o padrão), como o render e o MIDI o tocam.
+    // {"analise", "plano", "secao", "camada", "compasso", "batida", "passo", "anterior"?} ->
+    // {"notas" (com a dobra), "conduzidas" (sem a dobra: o "anterior" do toque seguinte), "piso", "atraso_s"}
+    r["groove_sinte"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        const auto analise = lerAnalise(p.at("analise"));
+        const auto plano = lerPlano(p.at("plano"));
+        const auto indice = p.at("secao").get<std::size_t>();
+        const auto &secao = plano.secoes.at(indice);
+        const auto groove = flags::lerGroove(p.at("plano")).daSecao(indice);
+        const auto indiceDaCamada = p.at("camada").get<std::size_t>();
+        const auto &camada = secao.sintes.at(indiceDaCamada);
+        const Secao *fonte = secao.fonte.empty() ? nullptr : analise.secao(secao.fonte);
+        const Tonalidade tom = plano.tom.value_or(analise.tonalidade);
+        const int k = p.at("compasso").get<int>();
+        const int piso = flags::pisoDaConducao(secao);
+        const auto conduzidas = resolverNotasCamada(analise, tom, camada, secao, fonte, k, p.at("batida").get<int>(), plano.transporSemitons,
+                                                    p.value("anterior", std::vector<double>{}), nullptr, piso);
+        auto notas = conduzidas;
+        if (flags::comDobra(secao, camada, k, groove)) flags::dobrarNaOitava(notas);
+        c.saida = {{"notas", notas}, {"conduzidas", conduzidas}, {"piso", piso},
+                   {"atraso_s", flags::atrasoDoSinte(secao, indiceDaCamada, k, p.at("passo").get<int>(), groove)}};
     };
 
     // F-GROOVE-SIMBOLICO (tarefa 47.1): a bateria de um compasso com o groove do campo da seção (ou o padrão), a mesma do render e do MIDI.

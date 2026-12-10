@@ -89,6 +89,8 @@ struct OpcoesDoRender {
     std::optional<Escala> escalaComFlags;
     // O quanto a síntese sobe, em semitons, com a F-AFINACAO-REFERENCIA (tarefa 36.15); sem a flag, ou abaixo do limiar, nenhum
     std::optional<double> desvioDaAfinacao;
+    // Os acordes de meio compasso da F-HARMONIA-VITERBI (tarefa 47.4), dois por compasso da análise, tirados dos detalhes; sem a flag, nenhum
+    std::optional<std::vector<Acorde>> acordesDeMeioCompasso;
 };
 
 struct ContextoDoRender {
