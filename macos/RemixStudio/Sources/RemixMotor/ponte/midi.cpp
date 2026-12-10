@@ -68,6 +68,6 @@ extern "C" RMStatus rm_exportar_midi(const char *analise_json, const char *plano
         // F-HARMONIA-VITERBI (tarefa 47.4): os acordes de meio compasso dos detalhes, nos sintes e nas lacunas do baixo, como no render
         std::optional<std::vector<remix::Acorde>> meioCompasso;
         if (flags.ligada(remix::flags::F_HARMONIA_VITERBI)) meioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
-        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr, groove ? &*groove : nullptr, nullptr);
+        remix::exportarMidi(plano, doMidi, caminho, escala ? &*escala : nullptr, groove ? &*groove : nullptr, meioCompasso ? &*meioCompasso : nullptr);
     });
 }
