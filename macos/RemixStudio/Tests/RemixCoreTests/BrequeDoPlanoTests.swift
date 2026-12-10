@@ -36,7 +36,7 @@ private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(Obje
 struct BrequeDoPlanoTests {
     @Test("o catálogo do formato 2 tem o breque, honrado pela F-BREQUE-COM-CAUDA, depois do grave")
     func noCatalogo() {
-        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao"])
+        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master"])
         #expect(CampoDoFormato2.catalogo.first { $0.nome == "breque" }?.flag == "F-BREQUE-COM-CAUDA")
     }
 

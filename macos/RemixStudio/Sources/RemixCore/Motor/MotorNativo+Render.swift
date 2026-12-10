@@ -59,6 +59,71 @@ public struct OpcoesDeRender: Sendable {
     var valorDasMetricas: JSONValor { metricasV2 ? .texto("v2") : .booleano(metricas) }
 }
 
+/// Métricas diagnósticas da `F-MASTER-ESTUDIO` v2 emitidas em `render.json["master_estudio"]` quando a flag está efetiva.
+public struct RelatorioMasterEstudio: Sendable, Equatable {
+    public let perfil: String
+    public let largura: Double
+    public let cola: Double
+    public let fatorSpread: Double
+    public let correlacaoAntes: Double
+    public let correlacaoDepois: Double
+    public let ganhosMatchEqDb: [Double]
+    public let releaseEstagio2Ms: Double
+    public let reducaoPicoDb: Double
+
+    public init(perfil: String, largura: Double, cola: Double, fatorSpread: Double, correlacaoAntes: Double, correlacaoDepois: Double,
+                ganhosMatchEqDb: [Double], releaseEstagio2Ms: Double, reducaoPicoDb: Double) {
+        self.perfil = perfil
+        self.largura = largura
+        self.cola = cola
+        self.fatorSpread = fatorSpread
+        self.correlacaoAntes = correlacaoAntes
+        self.correlacaoDepois = correlacaoDepois
+        self.ganhosMatchEqDb = ganhosMatchEqDb
+        self.releaseEstagio2Ms = releaseEstagio2Ms
+        self.reducaoPicoDb = reducaoPicoDb
+    }
+
+    public init?(json: JSONValor) {
+        guard case .objeto(let o) = json,
+              case .texto(let perfil)? = o["perfil"],
+              let largura = o["largura"]?.comoDoublePython,
+              let cola = o["cola"]?.comoDoublePython,
+              let fatorSpread = o["fator_spread"]?.comoDoublePython,
+              let correlacaoAntes = o["correlacao_antes"]?.comoDoublePython,
+              let correlacaoDepois = o["correlacao_depois"]?.comoDoublePython,
+              case .lista(let listaGanhos)? = o["ganhos_match_eq_db"],
+              let releaseEstagio2Ms = o["release_estagio2_ms"]?.comoDoublePython,
+              let reducaoPicoDb = o["reducao_pico_db"]?.comoDoublePython else {
+            return nil
+        }
+        let ganhos = listaGanhos.compactMap(\.comoDoublePython)
+        guard ganhos.count == listaGanhos.count else { return nil }
+        self.init(perfil: perfil, largura: largura, cola: cola, fatorSpread: fatorSpread, correlacaoAntes: correlacaoAntes,
+                  correlacaoDepois: correlacaoDepois, ganhosMatchEqDb: ganhos, releaseEstagio2Ms: releaseEstagio2Ms,
+                  reducaoPicoDb: reducaoPicoDb)
+    }
+
+    public init?(renderJSON: JSONValor) {
+        guard case .objeto(let render) = renderJSON, let bloco = render["master_estudio"] else { return nil }
+        self.init(json: bloco)
+    }
+
+    public func paraJSON() -> JSONValor {
+        .objeto(ObjetoJSON([
+            ("perfil", .texto(perfil)),
+            ("largura", .real(largura)),
+            ("cola", .real(cola)),
+            ("fator_spread", .real(fatorSpread)),
+            ("correlacao_antes", .real(correlacaoAntes)),
+            ("correlacao_depois", .real(correlacaoDepois)),
+            ("ganhos_match_eq_db", .lista(ganhosMatchEqDb.map { .real($0) })),
+            ("release_estagio2_ms", .real(releaseEstagio2Ms)),
+            ("reducao_pico_db", .real(reducaoPicoDb)),
+        ]))
+    }
+}
+
 public struct ResultadoDoRender: Sendable {
     public let master: AudioNativo
     /// Só os buses pedidos em `OpcoesDeRender.buses` (e que existem).
@@ -73,6 +138,8 @@ public struct ResultadoDoRender: Sendable {
     public let json: String
     /// O `metricas-v2.json` (Modelo 8), só com `OpcoesDeRender.metricasV2`.
     public let metricasV2: MetricasV2?
+    /// Diagnóstico da `F-MASTER-ESTUDIO` v2 quando a flag está efetiva; `nil` sem ela.
+    public let masterEstudio: RelatorioMasterEstudio?
     /// As flags que o motor usou, e os avisos das que ele desligou ("Flag <id> ignorada: <motivo>.").
     public let flagsEfetivas: [String]
     public let avisos: [String]
@@ -149,12 +216,14 @@ extension MotorNativo {
             if let bus = rm_render_bus(render, nome) { buses[nome] = try copiar(bus) }
         }
         let metricas: MetricasDoRender? = objeto["metricas"] == nil ? nil : try MetricasDoRender(renderJSON: json)
+        let masterEstudio = RelatorioMasterEstudio(renderJSON: json)
         let textoV2 = String(cString: rm_render_metricas_v2(render))
         return ResultadoDoRender(
             master: try copiar(master), buses: buses,
             nomesDosBuses: textos(nomes),
             fimMusical: Int(fim), lufsAlvo: alvo, marcos: marcos, metricas: metricas, json: texto,
             metricasV2: textoV2.isEmpty ? nil : try MetricasV2(texto: textoV2),
+            masterEstudio: masterEstudio,
             flagsEfetivas: textos(efetivas), avisos: textos(avisos))
     }
 

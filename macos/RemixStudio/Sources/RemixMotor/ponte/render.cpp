@@ -17,6 +17,7 @@
 #include "render/flags/grade_neural.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/flags/groove_simbolico.hpp"
+#include "render/flags/master_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/smart_tempo.hpp"
@@ -116,6 +117,7 @@ json paraJSON(const remix::ResultadoDoRender &r, const OpcoesLidas &opcoes) {
     json saida = {{"fim_musical", r.fimMusical}, {"lufs_alvo", r.lufsAlvo}, {"duracao_amostras", r.audio.amostras},
                   {"marcos", std::move(marcos)}, {"buses", r.nomesDosBuses}};
     if (opcoes.render.metricas) saida["metricas"] = remix::paraJSON(r.metricas);
+    if (r.masterEstudio) saida["master_estudio"] = remix::flags::paraJSON(*r.masterEstudio);
     // Sempre presentes (Requisito 36.5); "perfil" saiu na R9, com o perfil v1
     saida["flags_efetivas"] = opcoes.render.flags.efetivas;
     saida["avisos"] = opcoes.render.flags.avisos;
@@ -168,6 +170,9 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (opcoes.render.flags.ligada(remix::flags::F_GROOVE_SIMBOLICO)) {  // tarefa 47.1
             opcoes.render.groove = remix::flags::lerGroove(planoJSON);
             for (const auto &breque : opcoes.render.breque) opcoes.render.groove->comBreque.push_back(breque.has_value());
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_MASTER_ESTUDIO)) {
+            opcoes.render.masterEstudio = remix::flags::lerMaster(planoJSON, plano.kit == remix::Kit::funk);
         }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);

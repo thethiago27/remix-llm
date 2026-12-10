@@ -305,6 +305,16 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-SAT-NEURAL: a saturação neural do plano inteiro. Sem o campo, o motor já usa perfil fita, drive 0.35 e buses bateria e master. perfil: calor (válvula e transformador), fita (histerese, agudos macios e corpo no grave) ou clube (clipper paralelo e cola de bus); drive: quanto o modelo empurra; buses: onde ele satura. O volume de cada bus não muda: a flag muda a cor, não o nível.",
     ]
 
+    static let master: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": [
+            "perfil": ["type": "string", "enum": .textos(CampoDoFormato2.perfisDeMaster)],
+            "largura": ["type": "number", "minimum": 0, "maximum": 1],
+            "cola": ["type": "number", "minimum": 0, "maximum": 1],
+        ],
+        "description": "Só com a flag F-MASTER-ESTUDIO: ajusta a masterização do plano inteiro. perfil: house, rave, brazilian_bass, piano_house, funk, garage ou transparente (sem ele, segue funk se kit==funk, senão house); largura (0 a 1): abertura Mid/Side acima de 250 Hz protegida por correlação (>= 0.35) e mono < 120 Hz; cola (0 a 1): compressor multibanda + saturação analógica + release do limiter.",
+    ]
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -316,6 +326,7 @@ public enum SchemaDoFormato2 {
         if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
         if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
         if ligados.contains("saturacao") { schema = schema.atualizando(["properties"]) { $0.comChave("saturacao", saturacao) } }
+        if ligados.contains("master") { schema = schema.atualizando(["properties"]) { $0.comChave("master", master) } }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema
     }

@@ -43,9 +43,12 @@ using master::ganhoLinear;
 using master::limitar;
 using master::multiplicar;
 
-Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico, bool estudio) {
+Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico, bool estudio,
+                 const flags::MasterDoPlano *configEstudio, flags::RelatorioMasterEstudio *relatorioEstudio) {
     if (estudio) {
-        return flags::masterizarEstudio(std::move(mix), fimMusical, lufsAlvo, agressivo, sr, captura, dinamico);
+        const auto config = configEstudio ? *configEstudio
+                                          : flags::padraoDeMaster(agressivo ? flags::PerfilDeMaster::funk : flags::PerfilDeMaster::house);
+        return flags::masterizarEstudio(std::move(mix), fimMusical, lufsAlvo, config, sr, captura, dinamico, relatorioEstudio);
     }
     const auto n = mix.amostras;
     // remove DC e energia subsônica (< 28 Hz) que roubam headroom do compressor e do limiter

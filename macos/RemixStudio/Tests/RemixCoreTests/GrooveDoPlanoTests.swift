@@ -32,7 +32,7 @@ private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(Obje
 struct GrooveDoPlanoTests {
     @Test("o catálogo do formato 2 tem o groove, honrado pela F-GROOVE-SIMBOLICO, depois do breque")
     func noCatalogo() {
-        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao"])  // a saturacao, da raiz, veio na 47.9
+        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master"])  // saturacao e master na raiz
         #expect(CampoDoFormato2.catalogo.first { $0.nome == "groove" }?.flag == "F-GROOVE-SIMBOLICO")
     }
 

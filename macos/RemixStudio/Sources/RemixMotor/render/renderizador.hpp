@@ -22,6 +22,7 @@
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/groove_simbolico.hpp"
 #include "render/flags/grave_duck.hpp"
+#include "render/flags/master_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
@@ -85,6 +86,7 @@ struct OpcoesDoRender {
     std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
     std::optional<flags::GrooveDoPlano> groove;  // `secoes[].groove` e os padrões, só com a F-GROOVE-SIMBOLICO (tarefa 47.1); sem a flag, nenhum
     std::optional<flags::SaturacaoNeural> saturacaoNeural;  // F-SAT-NEURAL (tarefa 47.9): o campo e o modelo aberto; sem a flag, nenhum
+    std::optional<flags::MasterDoPlano> masterEstudio;    // F-MASTER-ESTUDIO v2: config de `plano.master` quando a flag está ligada
     // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
     std::optional<std::vector<int>> notasDoBaixoComFlags;
     // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma
@@ -117,6 +119,7 @@ struct ResultadoDoRender {
     double lufsAlvo = 0.0;
     MetricasDoRender metricas;
     std::string metricasV2;                                 // o metricas-v2.json (Modelo 8), vazio sem `"metricas": "v2"`
+    std::optional<flags::RelatorioMasterEstudio> masterEstudio;  // preenchido só quando F-MASTER-ESTUDIO está ligada
     std::vector<CorteDeVocal> cortes;                       // argumentos de `_recortar`, na ordem das chamadas
     std::vector<std::vector<TrechoDeVocal>> sobreposicoes;  // resultado de `_resolver_sobreposicoes`
 };

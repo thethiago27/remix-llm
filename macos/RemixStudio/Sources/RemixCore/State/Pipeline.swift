@@ -512,6 +512,7 @@ public struct Pipeline: Sendable {
         resultado.duracaoS = (Double(render.master.amostras) / 44100 * 10).rounded() / 10
         resultado.relatorio = relatorio
         resultado.metricasV2 = render.metricasV2
+        resultado.masterEstudio = render.masterEstudio
         resultado.relatorioDoVerificador = relatorioDoVerificador
         resultado.render = registro
         resultado.projeto = projeto

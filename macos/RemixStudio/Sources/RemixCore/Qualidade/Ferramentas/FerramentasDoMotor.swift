@@ -7,10 +7,10 @@ import Foundation
 
 /// O motor que as ferramentas usam, atrás de um protocolo para os testes rodarem com um motor simulado.
 public protocol MotorDasFerramentasV2: Sendable {
-    /// Renderiza o plano (já filtrado nas seções da prévia) e devolve as métricas v2; com `guardarAudio`, guarda o master com o id da prévia.
-    func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> MetricasV2
-    /// Renderiza o plano inteiro e devolve as métricas v2 e o resumo do master, para o verificador.
-    func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster)
+    /// Renderiza o plano (já filtrado nas seções da prévia) e devolve as métricas v2 (+ diagnóstico de master se `F-MASTER-ESTUDIO` ativa); com `guardarAudio`, guarda o master com o id da prévia.
+    func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?)
+    /// Renderiza o plano inteiro e devolve as métricas v2, o resumo do master e o diagnóstico opcional da `F-MASTER-ESTUDIO`, para o verificador.
+    func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?)
     /// O trecho da prévia `id` de `inicioS` a `fimS`, em mono.
     func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM
 }
@@ -107,17 +107,17 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
                                 pesosDeSaturacao: pesosDeSaturacao)
     }
 
-    public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> MetricasV2 {
+    public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
         let render = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("A prévia não trouxe as métricas v2.") }
         if guardarAudio { audios[id] = render.master }
-        return metricas
+        return (metricas, render.masterEstudio)
     }
 
-    public func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster) {
+    public func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?) {
         let render = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("O render da verificação não trouxe as métricas v2.") }
-        return (metricas, SinalDoMaster(render.master))
+        return (metricas, SinalDoMaster(render.master), render.masterEstudio)
     }
 
     public func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM {
@@ -207,16 +207,19 @@ extension FerramentasV2 {
         }
         guard orcamento.contar(.previa) else { return .recusa(orcamento.motivoDaRecusa(.previa)) }
         let id = "P\(estado.previas.count + 1)"
-        let metricas: MetricasV2
-        do { metricas = try await motor.previa(filtrado, id: id, guardarAudio: comAudio) }
+        let retorno: (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?)
+        do { retorno = try await motor.previa(filtrado, id: id, guardarAudio: comAudio) }
         catch is CancellationError { throw CancellationError() }
         catch { return .recusa("ERRO: a prévia falhou no motor: \(Pipeline.descrever(error))") }
+        let metricas = retorno.metricas
         estado.previas[id] = PreviaDaSessao(id: id, plano: filtrado, comAudio: comAudio)
-        let saida: JSONValor = .objeto(ObjetoJSON([
+        var paresSaida: [(String, JSONValor)] = [
             ("id_previa", .texto(id)), ("secoes", .textos(filtrado.secoes.map(\.nome))), ("compassos", .inteiro(Int64(filtrado.totalCompassos))),
             ("com_audio", .booleano(comAudio)),
             ("metricas", .objeto(ObjetoJSON([("global", .objeto(metricas.global)), ("secoes", .lista(metricas.secoes.map { .objeto($0) }))]))),
-        ]))
+        ]
+        if let master = retorno.masterEstudio { paresSaida.append(("master_estudio", master.paraJSON())) }
+        let saida: JSONValor = .objeto(ObjetoJSON(paresSaida))
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
     }
 
@@ -232,9 +235,11 @@ extension FerramentasV2 {
         guard let registro = estado.registros.last else { return .recusa("ERRO: nenhum plano registrado; chame registrar_plano antes de verificar_plano.") }
         guard orcamento.contar(.verificacao) else { return .recusa(orcamento.motivoDaRecusa(.verificacao)) }
         let relatorio: RelatorioDoVerificador
+        let masterEstudio: RelatorioMasterEstudio?
         do {
             let plano = try Plano(json: registro.plano)
             let render = try await motor.renderInteiro(plano)
+            masterEstudio = render.masterEstudio
             relatorio = try Verificador().verificar(render.metricas, master: render.master, plano: plano, analise: contexto.analise,
                                                     detalhes: contexto.detalhes, limiares: contexto.limiares)
         } catch is CancellationError { throw CancellationError() }
@@ -248,6 +253,7 @@ extension FerramentasV2 {
             for (chave, valor) in r.pares where chave != "rodadas_de_reparo" && chave != "reparos_aplicados" { saida[chave] = valor }
         }
         saida["reparos_sugeridos"] = .lista(sugeridos.map { ["portao": .texto($0.portao), "edicao": .texto($0.edicao)] })
+        if let masterEstudio { saida["master_estudio"] = masterEstudio.paraJSON() }
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(.objeto(saida)), aceita: true)
     }
 

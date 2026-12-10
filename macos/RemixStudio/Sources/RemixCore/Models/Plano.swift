@@ -82,7 +82,7 @@ public struct CampoDoFormato2: Sendable {
     /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1), `breque` com a F-BREQUE-COM-CAUDA (34.12) e `groove` com a F-GROOVE-SIMBOLICO
     /// (47.1), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos `camposDoPlano` e `camposDaRaiz` de
     /// cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao]
+    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao, .master]
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {

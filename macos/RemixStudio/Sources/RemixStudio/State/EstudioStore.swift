@@ -353,7 +353,7 @@ final class EstudioStore {
             avisos = r.avisos
             verificacao = nil
             if let relatorio = r.relatorio { self.relatorio = relatorio }
-            if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas) }
+            if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas, masterEstudio: r.masterEstudio) }
             if r.render != nil { relatorioDoVerificador = r.relatorioDoVerificador }
             if r.sessaoV2 != nil || r.render != nil {
                 // num render, carregarRender lê o mesmo de lint.json e de sessao-llm.jsonl; um render sem o v2 limpa a área
@@ -399,12 +399,14 @@ final class EstudioStore {
            let json = try? LeitorJSON.ler(texto), let lido = try? RelatorioCritica(json: json) {
             relatorio = lido
         }
+        var masterEstudio: RelatorioMasterEstudio?
         if let texto = try? String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8),
            let json = try? LeitorJSON.ler(texto) {
             marcos = MarcoDoRemix.lista(renderJSON: json)
+            masterEstudio = RelatorioMasterEstudio(renderJSON: json)
         }
         diagnostico = (try? String(contentsOf: pasta.appendingPathComponent("metricas-v2.json"), encoding: .utf8))
-            .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0) }
+            .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0, masterEstudio: masterEstudio) }
         relatorioDoVerificador = (try? String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8))
             .flatMap { try? LeitorJSON.ler($0) }.flatMap { try? RelatorioDoVerificador(json: $0) }
         lint = (try? String(contentsOf: pasta.appendingPathComponent("lint.json"), encoding: .utf8)).flatMap { try? LeitorJSON.ler($0) }.map(lerLint) ?? []

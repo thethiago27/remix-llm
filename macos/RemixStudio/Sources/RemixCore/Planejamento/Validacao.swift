@@ -465,6 +465,29 @@ extension CampoDoFormato2 {
         return erros
     }
 
+    /// Os perfis espectrais da `F-MASTER-ESTUDIO` v2 em `plano.master`.
+    public static let perfisDeMaster = ["house", "rave", "brazilian_bass", "piano_house", "funk", "garage", "transparente"]
+
+    /// `master`, na raiz do plano, que só a F-MASTER-ESTUDIO honra: `perfil` (um de 7 estilos), `largura` de 0 a 1 e `cola` de 0 a 1; todos
+    /// opcionais (chaves ausentes ou nulas herdam o padrão do perfil ou do `kit`). As mensagens batem com `render/flags/master_estudio.cpp`.
+    public static let master = CampoDoFormato2(nome: "master", flag: "F-MASTER-ESTUDIO", nivel: .raiz) { valor, _, _ in
+        guard case .objeto(let master) = valor else { return ["master deve ser um objeto com 'perfil', 'largura' e 'cola'."] }
+        var erros: [String] = []
+        let desconhecidas = master.chaves.filter { !["perfil", "largura", "cola"].contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("master só aceita 'perfil', 'largura' e 'cola' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        if let perfil = master["perfil"], perfil != .nulo, !Validador.pertence(perfil, perfisDeMaster) {
+            erros.append("master.perfil deve ser um de \(perfisDeMaster.joined(separator: ", ")).")
+        }
+        for chave in ["largura", "cola"] {
+            if let numero = master[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && Validador.dentro(numero, 0, 1)) {
+                erros.append("master.\(chave) deve ser um número entre 0 e 1.")
+            }
+        }
+        return erros
+    }
+
     /// `secoes[].grave` (Modelo 9, Requisito 37.3, tarefa 34.1), que só a F-GRAVE-DUCK honra: `dono` é kick, 808, baixo ou compartilhado (o
     /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo e não tem o Python
     /// para copiar, então uma chave fora dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.

@@ -140,6 +140,46 @@ struct FerramentasDoMotorTests {
         _ = try await s.chamar("registrar_plano", ["plano_json": base])
         let verificacao = try BancadaDeFerramentas.json(try await s.chamar("verificar_plano").texto)
         #expect(verificacao["aprovado"] != nil && s.estado.registros.last?.verificacao != nil)
+        #expect(previa["master_estudio"] == nil && verificacao["master_estudio"] == nil)
         print("MOTOR NATIVO 39.4: prévia, trecho e verificação em \(String(format: "%.1f", Date().timeIntervalSince(inicio))) s; verificador: \(EscritorJSON.escrever(verificacao["portoes"] ?? .nulo, indentacao: nil))")
+    }
+
+    @Test("previa_secoes e verificar_plano incluem master_estudio apenas quando o motor o retorna (F-MASTER-ESTUDIO)")
+    func masterEstudioNasFerramentas() async throws {
+        let falso = RelatorioMasterEstudio(
+            perfil: "rave", largura: 0.7, cola: 0.65, fatorSpread: 1.21,
+            correlacaoAntes: 0.9, correlacaoDepois: 0.82,
+            ganhosMatchEqDb: [1.1, 0.4, -0.5, -0.2, 0.3, -0.7],
+            releaseEstagio2Ms: 92.0, reducaoPicoDb: 1.4)
+        let simCom = FerramentasV2(motor: MotorSimulado(masterEstudio: { _ in falso }), skills: try CatalogoDeSkills.carregarDoBundle())
+        var sCom = SessaoDeFerramentas(ferramentas: simCom, contexto: try BancadaDeFerramentas.contexto())
+        let rPrevia = try BancadaDeFerramentas.json(try await sCom.chamar("previa_secoes", ["plano_json": base, "secoes": "build_1"]).texto)
+        #expect(rPrevia["master_estudio"]?["perfil"] == "rave" && rPrevia["master_estudio"]?["fator_spread"]?.comoDoublePython == 1.21)
+        _ = try await sCom.chamar("registrar_plano", ["plano_json": base])
+        let rVerif = try BancadaDeFerramentas.json(try await sCom.chamar("verificar_plano").texto)
+        #expect(rVerif["master_estudio"]?["release_estagio2_ms"]?.comoDoublePython == 92.0)
+
+        // Motor nativo real com F-MASTER-ESTUDIO e plano.master = {"perfil": "rave"}
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 128)
+        let (_, separados) = try await motor.gerarMusicaDeTeste()
+        let stems = StemsDoRender(vocal: try await motor.converter(separados.vocals, taxa: 44100, canais: 2),
+                                  bateria: try await motor.converter(separados.drums, taxa: 44100, canais: 2))
+        let analise = try PlanosDeLint.analise()
+        let nativo = MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stems, flags: ["F-MASTER-ESTUDIO"],
+                                             detalhes: nil, limiteDeMemoriaMB: nil)
+        let fNativo = FerramentasV2(motor: nativo, skills: try CatalogoDeSkills.carregarDoBundle())
+        var sNativo = SessaoDeFerramentas(ferramentas: fNativo, contexto: try BancadaDeFerramentas.contexto(flags: ["F-MASTER-ESTUDIO"]))
+        var planoObj = PlanosDeLint.base
+        if case .objeto(var o) = planoObj {
+            o["master"] = ["perfil": "rave", "largura": 0.75, "cola": 0.6]
+            planoObj = .objeto(o)
+        }
+        let planoRave = BancadaDeFerramentas.textoDoPlano(planoObj)
+        let previaNativa = try BancadaDeFerramentas.json(try await sNativo.chamar("previa_secoes", ["plano_json": planoRave, "secoes": "build_1"]).texto)
+        let mePrevia = try #require(previaNativa["master_estudio"])
+        #expect(mePrevia["perfil"] == "rave" && mePrevia["ganhos_match_eq_db"]?.lista?.count == 6)
+        _ = try await sNativo.chamar("registrar_plano", ["plano_json": planoRave])
+        let verifNativa = try BancadaDeFerramentas.json(try await sNativo.chamar("verificar_plano").texto)
+        #expect(verifNativa["master_estudio"]?["perfil"] == "rave")
     }
 }

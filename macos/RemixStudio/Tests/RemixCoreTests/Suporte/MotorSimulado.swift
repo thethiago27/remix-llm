@@ -7,13 +7,16 @@ final class MotorSimulado: MotorDasFerramentasV2, @unchecked Sendable {
     private let trava = NSLock()
     private var feitos: [(tipo: String, secoes: [String])] = []
     private let reprovar: @Sendable (Plano) -> Bool
+    private let masterEstudio: (@Sendable (Plano) -> RelatorioMasterEstudio?)?
     /// O tamanho fixo do trecho de áudio; nil dá o tamanho do pedido (16 kHz). As propriedades usam um trecho curto: o WAV e o base64 de 15 s,
     /// em centenas de sessões no build de depuração, levavam minutos.
     private let amostrasDoTrecho: Int?
 
-    init(reprovar: @escaping @Sendable (Plano) -> Bool = { _ in false }, amostrasDoTrecho: Int? = nil) {
+    init(reprovar: @escaping @Sendable (Plano) -> Bool = { _ in false }, amostrasDoTrecho: Int? = nil,
+         masterEstudio: (@Sendable (Plano) -> RelatorioMasterEstudio?)? = nil) {
         self.reprovar = reprovar
         self.amostrasDoTrecho = amostrasDoTrecho
+        self.masterEstudio = masterEstudio
     }
 
     var renders: [(tipo: String, secoes: [String])] { trava.lock(); defer { trava.unlock() }; return feitos }
@@ -22,14 +25,14 @@ final class MotorSimulado: MotorDasFerramentasV2, @unchecked Sendable {
         trava.lock(); feitos.append((tipo, plano.secoes.map(\.nome))); trava.unlock()
     }
 
-    func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> MetricasV2 {
+    func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
         anotar("previa", plano)
-        return try Self.metricas(plano)
+        return (try Self.metricas(plano), masterEstudio?(plano))
     }
 
-    func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster) {
+    func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?) {
         anotar("inteiro", plano)
-        return (try Self.metricas(plano), SinalDoMaster(canais: 2, amostras: Verificador.amostrasEsperadas(plano), finito: !reprovar(plano)))
+        return (try Self.metricas(plano), SinalDoMaster(canais: 2, amostras: Verificador.amostrasEsperadas(plano), finito: !reprovar(plano)), masterEstudio?(plano))
     }
 
     func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM {

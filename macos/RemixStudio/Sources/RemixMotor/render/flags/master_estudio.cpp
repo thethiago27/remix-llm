@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "comum/calibraveis.hpp"
+#include "comum/erros.hpp"
 #include "comum/numerico.hpp"
 #include "dsp/filtros.hpp"
 #include "efeitos/efeitos.hpp"
@@ -21,9 +22,9 @@ namespace {
 constexpr double PI = std::numbers::pi;
 constexpr float TETO_ESTAGIO1_DB = -0.6f;
 constexpr float TETO_TRUE_PEAK_DB = -1.0f;
-constexpr double CORRELACAO_ALVO_ABERTURA = 0.55;
 constexpr double CORRELACAO_PISO_SEGURO = 0.35;
 constexpr double MATCH_EQ_LIMITE_DB = 2.5;
+constexpr double MATCH_EQ_LIMITE_TRANSPARENTE_DB = 1.2;
 constexpr double CROSSOVER_GRAVE_HZ = 180.0;
 constexpr double CROSSOVER_AGUDO_HZ = 2800.0;
 constexpr double MONO_MAKER_HZ = 120.0;
@@ -34,19 +35,30 @@ struct BandaMatch {
     double freqBaixaHz;
     double freqAltaHz;
     double q;
-    double alvoHouseDb;  // relativo ao nível médio das 6 bandas
-    double alvoFunkDb;   // relativo ao nível médio das 6 bandas
 };
 
 // 6 bandas logarítmicas de equilíbrio tonal (sub, grave, médio-grave, médios, presença, ar).
 constexpr std::array<BandaMatch, 6> BANDAS_MATCH = {{
-    {60.0,   30.0,   90.0,   0.9,  +2.0, +3.2},
-    {150.0,  90.0,   220.0,  1.0,  +1.2, +1.8},
-    {380.0,  220.0,  600.0,  1.0,  -0.5, -1.0},
-    {1100.0, 600.0,  2000.0, 0.9,  -0.2, -0.4},
-    {3500.0, 2000.0, 6000.0, 0.9,  -0.8, -1.2},
-    {9500.0, 6000.0, 16000.0, 0.8, -1.7, -2.4},
+    {60.0,   30.0,   90.0,    0.9},
+    {150.0,  90.0,   220.0,   1.0},
+    {380.0,  220.0,  600.0,   1.0},
+    {1100.0, 600.0,  2000.0,  0.9},
+    {3500.0, 2000.0, 6000.0,  0.9},
+    {9500.0, 6000.0, 16000.0, 0.8},
 }};
+
+constexpr std::array<double, 6> alvosMatchPorPerfil(PerfilDeMaster perfil) {
+    switch (perfil) {
+    case PerfilDeMaster::house:          return {+2.0, +1.2, -0.5, -0.2, -0.8, -1.7};
+    case PerfilDeMaster::rave:           return {+2.6, +1.0, -1.1, -0.3, -0.4, -1.8};
+    case PerfilDeMaster::brazilianBass:  return {+3.0, +1.6, -1.0, -0.4, -0.9, -2.3};
+    case PerfilDeMaster::pianoHouse:     return {+1.6, +1.0, -0.4, +0.1, -0.6, -1.7};
+    case PerfilDeMaster::funk:           return {+3.2, +1.8, -1.0, -0.4, -1.2, -2.4};
+    case PerfilDeMaster::garage:         return {+2.3, +1.3, -0.7, -0.1, -0.7, -2.1};
+    case PerfilDeMaster::transparente:   return {+1.2, +0.7, -0.3, -0.1, -0.4, -1.1};
+    }
+    return {+2.0, +1.2, -0.5, -0.2, -0.8, -1.7};
+}
 
 double energiaTotal(const Audio &audio, std::int64_t fim) {
     const std::int64_t n = std::min(fim, audio.amostras);
@@ -197,6 +209,84 @@ std::optional<double> medirLufsTrecho(const Audio &audio, std::int64_t fimMusica
 
 }  // namespace
 
+std::string_view nome(PerfilDeMaster perfil) {
+    switch (perfil) {
+    case PerfilDeMaster::house: return "house";
+    case PerfilDeMaster::rave: return "rave";
+    case PerfilDeMaster::brazilianBass: return "brazilian_bass";
+    case PerfilDeMaster::pianoHouse: return "piano_house";
+    case PerfilDeMaster::funk: return "funk";
+    case PerfilDeMaster::garage: return "garage";
+    case PerfilDeMaster::transparente: return "transparente";
+    }
+    return "house";
+}
+
+MasterDoPlano padraoDeMaster(PerfilDeMaster perfil) {
+    switch (perfil) {
+    case PerfilDeMaster::house: return {perfil, 0.50, 0.45};
+    case PerfilDeMaster::rave: return {perfil, 0.70, 0.65};
+    case PerfilDeMaster::brazilianBass: return {perfil, 0.40, 0.65};
+    case PerfilDeMaster::pianoHouse: return {perfil, 0.50, 0.45};
+    case PerfilDeMaster::funk: return {perfil, 0.25, 0.75};
+    case PerfilDeMaster::garage: return {perfil, 0.50, 0.45};
+    case PerfilDeMaster::transparente: return {perfil, 0.0, 0.15};
+    }
+    return {PerfilDeMaster::house, 0.50, 0.45};
+}
+
+MasterDoPlano lerMaster(const nlohmann::json &plano, bool agressivo) {
+    const PerfilDeMaster perfilBase = agressivo ? PerfilDeMaster::funk : PerfilDeMaster::house;
+    const auto campo = plano.is_object() ? plano.find("master") : plano.end();
+    if (!plano.is_object() || campo == plano.end() || campo->is_null()) return padraoDeMaster(perfilBase);
+    if (!campo->is_object()) throw ErroDeEntrada("Plano: master precisa ser um objeto com 'perfil', 'largura' e 'cola'.");
+
+    for (auto it = campo->begin(); it != campo->end(); ++it) {
+        if (it.key() != "perfil" && it.key() != "largura" && it.key() != "cola") {
+            throw ErroDeEntrada("Plano: master só aceita 'perfil', 'largura' e 'cola' (recebi '" + it.key() + "').");
+        }
+    }
+
+    PerfilDeMaster perfil = perfilBase;
+    if (const auto v = campo->find("perfil"); v != campo->end() && !v->is_null()) {
+        if (*v == "house") perfil = PerfilDeMaster::house;
+        else if (*v == "rave") perfil = PerfilDeMaster::rave;
+        else if (*v == "brazilian_bass") perfil = PerfilDeMaster::brazilianBass;
+        else if (*v == "piano_house") perfil = PerfilDeMaster::pianoHouse;
+        else if (*v == "funk") perfil = PerfilDeMaster::funk;
+        else if (*v == "garage") perfil = PerfilDeMaster::garage;
+        else if (*v == "transparente") perfil = PerfilDeMaster::transparente;
+        else throw ErroDeEntrada("Plano: master.perfil aceita house, rave, brazilian_bass, piano_house, funk, garage ou transparente.");
+    }
+
+    MasterDoPlano lida = padraoDeMaster(perfil);
+    auto lerFracao = [&](const char *chave, double &destino) {
+        const auto v = campo->find(chave);
+        if (v == campo->end() || v->is_null()) return;
+        if (!v->is_number() || v->is_boolean() || !std::isfinite(v->get<double>()) || v->get<double>() < 0.0 || v->get<double>() > 1.0) {
+            throw ErroDeEntrada(std::string("Plano: master.") + chave + " precisa ser um número entre 0 e 1.");
+        }
+        destino = v->get<double>();
+    };
+    lerFracao("largura", lida.largura);
+    lerFracao("cola", lida.cola);
+    return lida;
+}
+
+nlohmann::json paraJSON(const RelatorioMasterEstudio &relatorio) {
+    return {
+        {"perfil", relatorio.perfil},
+        {"largura", relatorio.largura},
+        {"cola", relatorio.cola},
+        {"fator_spread", relatorio.fatorSpread},
+        {"correlacao_antes", relatorio.correlacaoAntes},
+        {"correlacao_depois", relatorio.correlacaoDepois},
+        {"ganhos_match_eq_db", relatorio.ganhosMatchEqDb},
+        {"release_estagio2_ms", relatorio.releaseEstagio2Ms},
+        {"reducao_pico_db", relatorio.reducaoPicoDb},
+    };
+}
+
 double correlacaoDeFase(const Audio &audio, std::int64_t fim) {
     if (audio.canais < 2) return 1.0;
     const std::int64_t n = std::min(fim, audio.amostras);
@@ -216,24 +306,64 @@ double correlacaoDeFase(const Audio &audio, std::int64_t fim) {
     return std::clamp(num / denom, -1.0, 1.0);
 }
 
-Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, bool agressivo, int sr,
+double correlacaoDeFaseSegura(const Audio &audio, std::int64_t fim, int sr) {
+    const double corrGlobal = correlacaoDeFase(audio, fim);
+    if (audio.canais < 2) return 1.0;
+    const std::int64_t n = std::min(fim, audio.amostras);
+    const std::int64_t bloco = static_cast<std::int64_t>(sr) * 2;
+    if (bloco <= 0 || n < bloco) return corrGlobal;
+
+    const double eMedia = energiaTotal(audio, n) / (static_cast<double>(n) * static_cast<double>(audio.canais));
+    if (!(eMedia > 1e-18)) return corrGlobal;
+
+    const float *l = audio.canal(0);
+    const float *r = audio.canal(1);
+    std::vector<double> corrs;
+    corrs.reserve(static_cast<std::size_t>(n / bloco) + 1);
+    for (std::int64_t inicio = 0; inicio < n; inicio += bloco) {
+        const std::int64_t fimBloco = std::min(inicio + bloco, n);
+        const std::int64_t tam = fimBloco - inicio;
+        if (tam < sr / 2) continue;
+        double num = 0.0, eL = 0.0, eR = 0.0;
+        for (std::int64_t i = inicio; i < fimBloco; ++i) {
+            const double xl = static_cast<double>(l[i]);
+            const double xr = static_cast<double>(r[i]);
+            num += xl * xr;
+            eL += xl * xl;
+            eR += xr * xr;
+        }
+        const double eBloco = (eL + eR) / (2.0 * static_cast<double>(tam));
+        const double denom = std::sqrt(eL * eR);
+        if (eBloco >= 0.05 * eMedia && denom > 1e-18) {
+            corrs.push_back(std::clamp(num / denom, -1.0, 1.0));
+        }
+    }
+    if (corrs.empty()) return corrGlobal;
+    std::ranges::sort(corrs);
+    const std::size_t idxP10 = static_cast<std::size_t>(std::floor(0.10 * static_cast<double>(corrs.size() - 1)));
+    return std::min(corrGlobal, corrs[idxP10]);
+}
+
+Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, PerfilDeMaster perfil, int sr,
                                std::array<double, 6> *ganhosAplicadosDb) {
     std::array<double, 6> ganhosTotais{};
     if (ganhosAplicadosDb) *ganhosAplicadosDb = ganhosTotais;
     const std::int64_t n = std::min(fim, entrada.amostras);
     if (n <= 64 || energiaTotal(entrada, n) <= 1e-14) return entrada;
 
+    const auto alvos = alvosMatchPorPerfil(perfil);
+    const double limiteDb = (perfil == PerfilDeMaster::transparente) ? MATCH_EQ_LIMITE_TRANSPARENTE_DB : MATCH_EQ_LIMITE_DB;
+
     // 3 passadas suaves de calibração espectral (inspiradas no CMatchEQFX::UpdateCoeffAndCaches).
     Audio atual = entrada;
     constexpr std::array<double, 3> PASSOS = {0.45, 0.35, 0.25};
     for (double passo : PASSOS) {
-        const auto perfil = medirPerfilEspectralDb(atual, n, sr);
+        const auto medido = medirPerfilEspectralDb(atual, n, sr);
         dsp::Sos cadeia;
         cadeia.reserve(BANDAS_MATCH.size());
         for (std::size_t b = 0; b < BANDAS_MATCH.size(); ++b) {
-            const double alvo = agressivo ? BANDAS_MATCH[b].alvoFunkDb : BANDAS_MATCH[b].alvoHouseDb;
-            const double erro = alvo - perfil[b];
-            const double desejadoTotal = std::clamp(ganhosTotais[b] + erro * passo, -MATCH_EQ_LIMITE_DB, MATCH_EQ_LIMITE_DB);
+            const double erro = alvos[b] - medido[b];
+            const double desejadoTotal = std::clamp(ganhosTotais[b] + erro * passo, -limiteDb, limiteDb);
             const double delta = desejadoTotal - ganhosTotais[b];
             ganhosTotais[b] = desejadoTotal;
             if (std::abs(delta) < 0.05) continue;
@@ -253,7 +383,12 @@ Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, bool agre
     return atual;
 }
 
-Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr, double *fatorAplicado,
+Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, bool agressivo, int sr,
+                               std::array<double, 6> *ganhosAplicadosDb) {
+    return aplicarMatchEqAdaptativo(entrada, fim, agressivo ? PerfilDeMaster::funk : PerfilDeMaster::house, sr, ganhosAplicadosDb);
+}
+
+Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, double largura, int sr, double *fatorAplicado,
                                  double *correlacaoAntesOut, double *correlacaoDepoisOut) {
     const std::int64_t n = entrada.amostras;
     const std::int64_t fimAnalise = std::min(fim, n);
@@ -284,7 +419,7 @@ Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr,
     const auto hpSpread = dsp::butter(2, {SPREAD_CORTE_HZ}, "highpass", sr);
     const auto sideAlto = dsp::sosfilt(hpSpread, side.data(), side.size());
 
-    // 4. Calibração iterativa do fator de largura monitorando correlação de fase (inspirado em AutoAdjustSpread/IterateSpreadMacro).
+    // 4. Calibração por busca binária do fator de largura monitorando correlação global e por janela de 2 s.
     auto reconstruir = [&](double fator) -> Audio {
         Audio out(2, n, entrada.taxa);
         float *oL = out.canal(0);
@@ -300,41 +435,70 @@ Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr,
         return out;
     };
 
+    const double larguraClamped = std::clamp(largura, 0.0, 1.0);
+    const double fatorAlvo = 1.0 + 0.30 * larguraClamped;
+
     double fator = 1.0;
     Audio candidato = reconstruir(1.0);
-    double corrAtual = correlacaoDeFase(candidato, fimAnalise);
+    const double corrSeguraBase = correlacaoDeFaseSegura(candidato, fimAnalise, sr);
 
-    if (corrAtual >= CORRELACAO_ALVO_ABERTURA) {
-        // Correlação saudável: tenta abrir suavemente (até 1,16×) recuando se cair abaixo do piso seguro.
-        for (double tentativa : {1.16, 1.12, 1.08, 1.04, 1.0}) {
-            Audio teste = reconstruir(tentativa);
-            const double c = correlacaoDeFase(teste, fimAnalise);
-            if (c >= CORRELACAO_PISO_SEGURO) {
-                fator = tentativa;
-                candidato = std::move(teste);
-                corrAtual = c;
-                break;
+    if (corrSeguraBase >= CORRELACAO_PISO_SEGURO) {
+        if (larguraClamped > 1e-6) {
+            Audio testeAlvo = reconstruir(fatorAlvo);
+            if (correlacaoDeFaseSegura(testeAlvo, fimAnalise, sr) >= CORRELACAO_PISO_SEGURO) {
+                fator = fatorAlvo;
+                candidato = std::move(testeAlvo);
+            } else {
+                double lo = 1.0;
+                double hi = fatorAlvo;
+                for (int it = 0; it < 8; ++it) {
+                    const double meio = 0.5 * (lo + hi);
+                    Audio teste = reconstruir(meio);
+                    if (correlacaoDeFaseSegura(teste, fimAnalise, sr) >= CORRELACAO_PISO_SEGURO) {
+                        lo = meio;
+                        fator = meio;
+                        candidato = std::move(teste);
+                    } else {
+                        hi = meio;
+                    }
+                }
             }
         }
-    } else if (corrAtual < CORRELACAO_PISO_SEGURO) {
-        // Correlação baixa: fecha suavemente o Side alto para proteger mono-compatibilidade.
-        for (double tentativa : {0.85, 0.72, 0.60}) {
-            Audio teste = reconstruir(tentativa);
-            const double c = correlacaoDeFase(teste, fimAnalise);
-            fator = tentativa;
-            candidato = std::move(teste);
-            corrAtual = c;
-            if (c >= CORRELACAO_PISO_SEGURO) break;
+    } else {
+        // Correlação abaixo do piso seguro (global ou em janelas de 2 s): estreita suavemente o Side alto via busca binária.
+        double melhorF = 0.55;
+        Audio melhor = reconstruir(melhorF);
+        if (correlacaoDeFaseSegura(melhor, fimAnalise, sr) >= CORRELACAO_PISO_SEGURO) {
+            double lo = 0.55;
+            double hi = 1.0;
+            for (int it = 0; it < 8; ++it) {
+                const double meio = 0.5 * (lo + hi);
+                Audio teste = reconstruir(meio);
+                if (correlacaoDeFaseSegura(teste, fimAnalise, sr) >= CORRELACAO_PISO_SEGURO) {
+                    lo = meio;
+                    melhorF = meio;
+                    melhor = std::move(teste);
+                } else {
+                    hi = meio;
+                }
+            }
         }
+        fator = melhorF;
+        candidato = std::move(melhor);
     }
 
     compensarRms(candidato, entrada, fimAnalise);
     if (fatorAplicado) *fatorAplicado = fator;
-    if (correlacaoDepoisOut) *correlacaoDepoisOut = corrAtual;
+    if (correlacaoDepoisOut) *correlacaoDepoisOut = correlacaoDeFase(candidato, fimAnalise);
     return candidato;
 }
 
-Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr) {
+Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr, double *fatorAplicado,
+                                 double *correlacaoAntesOut, double *correlacaoDepoisOut) {
+    return aplicarSpreadMidSideSeguro(entrada, fim, 0.50, sr, fatorAplicado, correlacaoAntesOut, correlacaoDepoisOut);
+}
+
+Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr) {
     if (entrada.amostras <= 32 || energiaTotal(entrada, entrada.amostras) <= 1e-14) return entrada;
 
     // 3 bandas Linkwitz-Riley de 4ª ordem (soma em fase plana: Low_ap + Mid + High == AllPass(entrada)).
@@ -359,9 +523,13 @@ Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr) 
     Audio bandaMedia = aplicarSos(midHigh, lp2);
     Audio bandaAguda = aplicarSos(midHigh, hp2);
 
-    efeitos::Compressor compGrave(agressivo ? -13.0f : -15.0f, agressivo ? 2.8f : 2.2f, 25.0f, 110.0f);
-    efeitos::Compressor compMedio(agressivo ? -12.0f : -14.0f, agressivo ? 2.2f : 1.8f, 18.0f, 125.0f);
-    efeitos::Compressor compAgudo(agressivo ? -15.0f : -16.0f, agressivo ? 2.6f : 2.2f, 8.0f, 85.0f);
+    const double c = std::clamp(cola, 0.0, 1.0);
+    const float thr = -11.5f - 4.5f * static_cast<float>(c);  // -11.5 dB (cola=0) .. -16.0 dB (cola=1)
+    const float rat = 1.6f + 1.4f * static_cast<float>(c);    // 1.6:1 (cola=0) .. 3.0:1 (cola=1)
+
+    efeitos::Compressor compGrave(thr - 0.5f, rat, 25.0f, 110.0f);
+    efeitos::Compressor compMedio(thr + 0.5f, std::max(1.4f, rat - 0.3f), 18.0f, 125.0f);
+    efeitos::Compressor compAgudo(thr - 1.0f, std::max(1.5f, rat - 0.1f), 8.0f, 85.0f);
 
     bandaGrave = efeitos::processar_efeito(bandaGrave, compGrave);
     bandaMedia = efeitos::processar_efeito(bandaMedia, compMedio);
@@ -380,21 +548,28 @@ Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr) 
     return saida;
 }
 
-Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, int sr) {
+Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr) {
+    return aplicarCompressorMultibanda(entrada, agressivo ? 0.75 : 0.45, sr);
+}
+
+Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, double cola, bool transparente, int sr) {
     const std::int64_t n = entrada.amostras;
     if (n <= 16 || energiaTotal(entrada, n) <= 1e-14) return entrada;
 
+    const double c = std::clamp(cola, 0.0, 1.0);
+    if (transparente || c <= 1e-6) return entrada;
+
     // Saturação harmônica sutil (inspirada em CAnalogModelingMasteringChainFX / Valve/Punch) com oversampling 4× e anti-aliasing,
     // seguida de CurrentModelLevelCompensation (compensação exata de nível RMS).
-    const double drive = agressivo ? 1.32 : 1.18;
-    const double biasAssimetrico = agressivo ? 0.035 : 0.025;  // 2ª harmônica quente sutil
-    const double mixMolhado = agressivo ? 0.35 : 0.25;
+    const double drive = 1.05 + 0.35 * c;
+    const double biasAssimetrico = 0.015 + 0.025 * c;  // 2ª harmônica quente sutil
+    const double mixMolhado = 0.38 * c;
     const auto aa4x = dsp::butter(4, {0.42 * sr}, "lowpass", static_cast<double>(sr) * 4.0);
 
     Audio saida(entrada.canais, n, entrada.taxa);
     std::vector<double> up(static_cast<std::size_t>(n) * 4);
-    for (std::int32_t c = 0; c < entrada.canais; ++c) {
-        const float *in = entrada.canal(c);
+    for (std::int32_t ch = 0; ch < entrada.canais; ++ch) {
+        const float *in = entrada.canal(ch);
         // Interpolação linear 4× + modelador não-linear suave (tanh assimétrico com remoção de DC do viés)
         const double dcBias = std::tanh(biasAssimetrico);
         for (std::int64_t i = 0; i < n; ++i) {
@@ -409,7 +584,7 @@ Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, 
         }
         // Filtro anti-aliasing antes de decimar 4× de volta para `sr`
         const auto filtrado = dsp::sosfilt(aa4x, up.data(), up.size());
-        float *out = saida.canal(c);
+        float *out = saida.canal(ch);
         for (std::int64_t i = 0; i < n; ++i) {
             const double limpo = static_cast<double>(in[i]);
             const double quente = filtrado[static_cast<std::size_t>(i * 4)];
@@ -421,11 +596,22 @@ Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, 
     return saida;
 }
 
-Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr,
+Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, int sr) {
+    return aplicarCaraterAnalogoComCompensacao(entrada, agressivo ? 0.75 : 0.45, false, sr);
+}
+
+Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, const MasterDoPlano &config, int sr,
                         CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio) {
     const std::int64_t n = mix.amostras;
     const std::int64_t fimValido = std::clamp(fimMusical, std::int64_t{0}, n);
+    const double largura = std::clamp(config.largura, 0.0, 1.0);
+    const double cola = std::clamp(config.cola, 0.0, 1.0);
+    const bool transparente = config.perfil == PerfilDeMaster::transparente;
+
     RelatorioMasterEstudio info;
+    info.perfil = std::string(nome(config.perfil));
+    info.largura = largura;
+    info.cola = cola;
 
     // 1. Passa-alta subsônico (28 Hz, remove DC e energia subsônica que rouba headroom).
     if (n > 16) {
@@ -435,17 +621,17 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, boo
 
     if (const auto lufs0 = medirLufsTrecho(mix, fimValido)) info.lufsEntrada = *lufs0;
 
-    // 2. Match EQ espectral adaptativo em 3 passadas (±2,5 dB/banda).
-    mix = aplicarMatchEqAdaptativo(mix, fimValido, agressivo, sr, &info.ganhosMatchEqDb);
+    // 2. Match EQ espectral adaptativo em 3 passadas (±2,5 dB/banda, ±1,2 dB em transparente).
+    mix = aplicarMatchEqAdaptativo(mix, fimValido, config.perfil, sr, &info.ganhosMatchEqDb);
 
-    // 3. Stereo Spread Mid/Side com mono-maker < 120 Hz e guarda de correlação de fase.
-    mix = aplicarSpreadMidSideSeguro(mix, fimValido, sr, &info.fatorSpread, &info.correlacaoAntes, &info.correlacaoDepois);
+    // 3. Stereo Spread Mid/Side com mono-maker < 120 Hz e busca binária protegida por correlação de fase.
+    mix = aplicarSpreadMidSideSeguro(mix, fimValido, largura, sr, &info.fatorSpread, &info.correlacaoAntes, &info.correlacaoDepois);
 
     // 4. Compressor multibanda de 3 bandas Linkwitz-Riley 4ª ordem.
-    mix = aplicarCompressorMultibanda(mix, agressivo, sr);
+    mix = aplicarCompressorMultibanda(mix, cola, sr);
 
     // 5. Saturação harmônica analógica suave oversampled 4× + compensação de nível RMS.
-    mix = aplicarCaraterAnalogoComCompensacao(mix, agressivo, sr);
+    mix = aplicarCaraterAnalogoComCompensacao(mix, cola, transparente, sr);
 
     // 6. Fade da cauda pós-musical (mesma rampa do master padrão).
     const std::int64_t cauda = n - fimValido;
@@ -470,9 +656,10 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, boo
         Audio aposEstagio1 = efeitos::processar_efeito(ganhoAplicado, estagio1);
         if (preLimFinalOut) *preLimFinalOut = aposEstagio1;
 
-        // Release adaptativo do estágio 2 proporcional à pressão do macro de loudness (65 ms .. 130 ms).
+        // Release adaptativo do estágio 2 proporcional à macro cola (55..95 ms) + pressão do ganho de LUFS (0..40 ms) => 55..135 ms.
         const double pressao = std::clamp((ganhoAplicadoDb + 4.0) / 14.0, 0.0, 1.0);
-        const float releaseMs = static_cast<float>(65.0 + pressao * 65.0);
+        const double releaseBase = 55.0 + 40.0 * cola;
+        const float releaseMs = static_cast<float>(releaseBase + pressao * 40.0);
         if (releaseUsadoOut) *releaseUsadoOut = releaseMs;
 
         efeitos::BrickwallLimiter estagio2(TETO_TRUE_PEAK_DB, releaseMs, 5.0f, true);
@@ -533,11 +720,19 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, boo
     return saida;
 }
 
+Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr,
+                        CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio) {
+    return masterizarEstudio(std::move(mix), fimMusical, lufsAlvo,
+                             padraoDeMaster(agressivo ? PerfilDeMaster::funk : PerfilDeMaster::house), sr,
+                             captura, respeitarReducaoMaxima, relatorio);
+}
+
 void registrar_master_estudio(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_MASTER_ESTUDIO);
     flag.sintomas = {3, 5, 6};
     flag.buses = {"master"};
+    flag.camposDaRaiz = {"master"};
     catalogo.push_back(std::move(flag));
 }
 

@@ -11,18 +11,38 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 #include "comum/audio.hpp"
 #include "render/flags/flags.hpp"
 #include "render/master.hpp"
+#include "terceiros/nlohmann/json.hpp"
 
 namespace remix::flags {
 
 inline constexpr std::string_view F_MASTER_ESTUDIO = "F-MASTER-ESTUDIO";
 
-// Métricas diagnósticas da cadeia de masterização de estúdio (expostas via `rm_diagnostico("master_estudio")`).
+enum class PerfilDeMaster { house, rave, brazilianBass, pianoHouse, funk, garage, transparente };
+std::string_view nome(PerfilDeMaster perfil);
+
+struct MasterDoPlano {
+    PerfilDeMaster perfil = PerfilDeMaster::house;
+    double largura = 0.50;
+    double cola = 0.45;
+};
+
+MasterDoPlano padraoDeMaster(PerfilDeMaster perfil);
+
+// Lê `plano.master` (raiz). Chaves ausentes/nulas herdam o padrão do perfil (e `perfil` ausente/nulo usa `funk` se `agressivo`, senão `house`).
+// Valores inválidos lançam ErroDeEntrada com caminho `"Plano: master..."`.
+MasterDoPlano lerMaster(const nlohmann::json &plano, bool agressivo);
+
+// Métricas diagnósticas da cadeia de masterização de estúdio (expostas via `rm_diagnostico("master_estudio")` e `render.json["master_estudio"]`).
 struct RelatorioMasterEstudio {
+    std::string perfil = "house";
+    double largura = 0.50;
+    double cola = 0.45;
     double lufsEntrada = 0.0;
     double lufsSaida = 0.0;
     double correlacaoAntes = 1.0;
@@ -33,20 +53,38 @@ struct RelatorioMasterEstudio {
     double reducaoPicoDb = 0.0;
 };
 
+// Serializa as 9 chaves diagnósticas de `render.json["master_estudio"]`.
+nlohmann::json paraJSON(const RelatorioMasterEstudio &relatorio);
+
 // Executa a cadeia completa de masterização de estúdio sobre `mix`.
 // Quando `respeitarReducaoMaxima` (F-MASTER-DINAMICO também ligada) é verdadeiro, limita a redução do limiter final
 // a `calibraveis::MASTER_DINAMICO_REDUCAO_MAX_DB`, compondo sem conflito com `F-MASTER-DINAMICO`.
+Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, const MasterDoPlano &config, int sr,
+                        CapturaDoMaster *captura = nullptr, bool respeitarReducaoMaxima = false,
+                        RelatorioMasterEstudio *relatorio = nullptr);
+
 Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr,
                         CapturaDoMaster *captura = nullptr, bool respeitarReducaoMaxima = false,
                         RelatorioMasterEstudio *relatorio = nullptr);
 
 // Funções puras de cada estágio (testáveis isoladamente):
 double correlacaoDeFase(const Audio &audio, std::int64_t fim);
+double correlacaoDeFaseSegura(const Audio &audio, std::int64_t fim, int sr);
+
+Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, double largura, int sr, double *fatorAplicado = nullptr,
+                                 double *correlacaoAntes = nullptr, double *correlacaoDepois = nullptr);
 Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr, double *fatorAplicado = nullptr,
                                  double *correlacaoAntes = nullptr, double *correlacaoDepois = nullptr);
+
+Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, PerfilDeMaster perfil, int sr,
+                               std::array<double, 6> *ganhosAplicadosDb = nullptr);
 Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, bool agressivo, int sr,
                                std::array<double, 6> *ganhosAplicadosDb = nullptr);
+
+Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr);
 Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr);
+
+Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, double cola, bool transparente, int sr);
 Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, int sr);
 
 void registrar_master_estudio(Catalogo &catalogo);

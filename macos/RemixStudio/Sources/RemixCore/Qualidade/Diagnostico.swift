@@ -41,8 +41,10 @@ public struct DiagnosticoDoRender: Sendable, Equatable {
     public let lraLU: Double?
     public let secoes: [Secao]
     public let compassos: [Compasso]
+    public let masterEstudio: RelatorioMasterEstudio?
 
-    public init(metricas: MetricasV2) {
+    public init(metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio? = nil) {
+        self.masterEstudio = masterEstudio
         lufsIntegrado = metricas.numero("lufs_integrado")
         truePeakDBTP = metricas.numero("true_peak_dbtp")
         plrDB = metricas.numero("plr_db")

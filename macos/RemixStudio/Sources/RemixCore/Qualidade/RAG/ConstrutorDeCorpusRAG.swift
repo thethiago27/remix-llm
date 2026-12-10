@@ -77,13 +77,15 @@ public enum ConstrutorDeCorpusRAG {
         for flag in flags.sorted(by: { $0.id < $1.id }) {
             let sintomas = flag.sintomas.map(String.init).joined(separator: ", ")
             let buses = flag.busesAlterados.joined(separator: ", ")
+            let campos = CampoDoFormato2.catalogo.filter { $0.flag == flag.id }
+            let linhaCampos = campos.isEmpty ? "" : "\nCampos do formato 2: " + campos.map { "\($0.nome) (\($0.nivel == .raiz ? "raiz" : "seção"))" }.joined(separator: ", ")
             let corpo = """
                 Flag do motor \(flag.id) (estado: \(flag.estado.rawValue))
                 Sintomas tratados: [\(sintomas)]
                 Buses alterados: \(buses)
-                Altera análise: \(flag.alteraAnalise ? "sim" : "não")
+                Altera análise: \(flag.alteraAnalise ? "sim" : "não")\(linhaCampos)
                 """
-            var tags = [flag.id, "flag", flag.estado.rawValue] + flag.busesAlterados
+            var tags = [flag.id, "flag", flag.estado.rawValue] + flag.busesAlterados + campos.map(\.nome)
             for s in flag.sintomas { tags.append("sintoma_\(s)") }
             trechos.append(TrechoRAG(
                 id: "flag:\(flag.id)",

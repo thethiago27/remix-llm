@@ -148,6 +148,8 @@ public struct ResultadoDoJob: Sendable {
     public var projeto: Projeto?
     /// As métricas v2 do render do job (31.1), as mesmas do `metricas-v2.json` gravado ao lado do `render.json`.
     public var metricasV2: MetricasV2?
+    /// Diagnóstico da `F-MASTER-ESTUDIO` v2 quando a flag está efetiva (lido de `render.json`).
+    public var masterEstudio: RelatorioMasterEstudio?
     /// `prepararAB`: a sessão A/B preparada no armazém.
     public var sessaoAB: UUID?
     /// Com `verificar`: o relatório do verificador do render entregue, o mesmo do `verificador.json` (tarefa 33.7).

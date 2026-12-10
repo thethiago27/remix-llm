@@ -927,8 +927,15 @@ ResultadoDoRender Renderizador::executar() {
         const bool masterEstudio = opcoes_.flags.ligada(flags::F_MASTER_ESTUDIO);
         resultado_.lufsAlvo = funk ? (masterDinamico ? calibraveis::MASTER_DINAMICO_LUFS_FUNK : -8.0) : -10.0;
         CapturaDoMaster captura;  // só com as métricas v2; a saída do master não muda
-        resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
-                                      masterDinamico, masterEstudio);
+        if (masterEstudio) {
+            flags::RelatorioMasterEstudio relMaster;
+            resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
+                                          masterDinamico, true, opcoes_.masterEstudio ? &*opcoes_.masterEstudio : nullptr, &relMaster);
+            resultado_.masterEstudio = std::move(relMaster);
+        } else {
+            resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
+                                          masterDinamico, false);
+        }
 
         etapa_ = "medir o render";
         std::vector<std::pair<std::string, Audio>> todos = std::move(instrumentais);

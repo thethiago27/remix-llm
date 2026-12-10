@@ -13,6 +13,17 @@ struct DiagnosticoView: View {
                 if let d = estudio.diagnostico {
                     Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
                         .font(Tema.numero)
+                    if let m = d.masterEstudio {
+                        Text("Master estúdio (\(m.perfil)): largura \(String(format: "%.2f", m.largura)) · cola \(String(format: "%.2f", m.cola)) · spread \(String(format: "%.2f×", m.fatorSpread)) · correlação \(String(format: "%.2f→%.2f", m.correlacaoAntes, m.correlacaoDepois)) · release \(String(format: "%.0f ms", m.releaseEstagio2Ms)) · pico \(String(format: "%.1f dB", m.reducaoPicoDb))")
+                            .font(Tema.legenda)
+                        if m.ganhosMatchEqDb.count == 6 {
+                            let bandas = ["60 Hz", "150 Hz", "380 Hz", "1.1 kHz", "3.5 kHz", "9.5 kHz"]
+                            let ganhos = zip(bandas, m.ganhosMatchEqDb).map { "\($0): \(String(format: "%+.1f", $1)) dB" }.joined(separator: " · ")
+                            Text("Match EQ: \(ganhos)")
+                                .font(Tema.legenda)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     PorCompassoView(diagnostico: d, picos: estudio.formaDeOnda, duracao: estudio.duracaoDoRemix)
                         .frame(height: 150)
                     legenda

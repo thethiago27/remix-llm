@@ -500,40 +500,51 @@ void registrar_render(Registro &r) {
     };
 
     // F-MASTER-ESTUDIO: cadeia completa de masterização de estúdio (ou estágio isolado) para testes unitários.
-    // {"lufs_alvo"?, "agressivo"?, "respeitar_reducao_maxima"?, "estagio"?: "completo" | "spread" | "match_eq" | "multibanda" | "carater"} + RMAudio
+    // {"lufs_alvo"?, "agressivo"?, "perfil"?, "largura"?, "cola"?, "respeitar_reducao_maxima"?, "estagio"?: "completo" | "spread" | "match_eq" | "multibanda" | "carater"} + RMAudio
     r["master_estudio"] = [](Contexto &c) {
         if (!c.entrada) throw ErroDeEntrada("master_estudio: áudio de entrada ausente.");
         const auto &p = c.parametros;
         const int sr = static_cast<int>(c.entrada->taxa);
         const std::int64_t fim = p.value("fim_musical", c.entrada->amostras);
         const bool agressivo = p.value("agressivo", false);
+        flags::MasterDoPlano config = flags::padraoDeMaster(agressivo ? flags::PerfilDeMaster::funk : flags::PerfilDeMaster::house);
+        if (p.contains("perfil") || p.contains("largura") || p.contains("cola")) {
+            json masterObj = json::object();
+            if (p.contains("perfil")) masterObj["perfil"] = p.at("perfil");
+            if (p.contains("largura")) masterObj["largura"] = p.at("largura");
+            if (p.contains("cola")) masterObj["cola"] = p.at("cola");
+            config = flags::lerMaster(json{{"master", masterObj}}, agressivo);
+        }
         const std::string estagio = p.value("estagio", std::string("completo"));
         if (estagio == "spread") {
             double fator = 1.0, corrAntes = 1.0, corrDepois = 1.0;
-            Audio saida = flags::aplicarSpreadMidSideSeguro(*c.entrada, fim, sr, &fator, &corrAntes, &corrDepois);
+            Audio saida = flags::aplicarSpreadMidSideSeguro(*c.entrada, fim, config.largura, sr, &fator, &corrAntes, &corrDepois);
             c.saida = descreverAudio(saida);
             c.saida["fator_spread"] = fator;
             c.saida["correlacao_antes"] = corrAntes;
             c.saida["correlacao_depois"] = corrDepois;
+            c.saida["correlacao_segura_depois"] = flags::correlacaoDeFaseSegura(saida, std::min(fim, saida.amostras), sr);
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
         }
         if (estagio == "match_eq") {
             std::array<double, 6> ganhos{};
-            Audio saida = flags::aplicarMatchEqAdaptativo(*c.entrada, fim, agressivo, sr, &ganhos);
+            Audio saida = flags::aplicarMatchEqAdaptativo(*c.entrada, fim, config.perfil, sr, &ganhos);
             c.saida = descreverAudio(saida);
+            c.saida["perfil"] = flags::nome(config.perfil);
             c.saida["ganhos_db"] = ganhos;
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
         }
         if (estagio == "multibanda") {
-            Audio saida = flags::aplicarCompressorMultibanda(*c.entrada, agressivo, sr);
+            Audio saida = flags::aplicarCompressorMultibanda(*c.entrada, config.cola, sr);
             c.saida = descreverAudio(saida);
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
         }
         if (estagio == "carater") {
-            Audio saida = flags::aplicarCaraterAnalogoComCompensacao(*c.entrada, agressivo, sr);
+            Audio saida = flags::aplicarCaraterAnalogoComCompensacao(
+                *c.entrada, config.cola, config.perfil == flags::PerfilDeMaster::transparente, sr);
             c.saida = descreverAudio(saida);
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
@@ -541,8 +552,11 @@ void registrar_render(Registro &r) {
         flags::RelatorioMasterEstudio rel;
         const double lufsAlvo = p.value("lufs_alvo", agressivo ? -8.0 : -10.0);
         const bool respeitarMax = p.value("respeitar_reducao_maxima", false);
-        Audio saida = flags::masterizarEstudio(*c.entrada, fim, lufsAlvo, agressivo, sr, nullptr, respeitarMax, &rel);
+        Audio saida = flags::masterizarEstudio(*c.entrada, fim, lufsAlvo, config, sr, nullptr, respeitarMax, &rel);
         c.saida = descreverAudio(saida);
+        c.saida["perfil"] = rel.perfil;
+        c.saida["largura"] = rel.largura;
+        c.saida["cola"] = rel.cola;
         c.saida["lufs_entrada"] = rel.lufsEntrada;
         c.saida["lufs_saida"] = rel.lufsSaida;
         c.saida["correlacao_antes"] = rel.correlacaoAntes;

@@ -28,6 +28,7 @@ struct DiagnosticoTests {
         #expect(build.emendasQuedaDb == -3.0 && build.ataquesAtrasoP90Ms == 12.0 && build.impactoLU == nil)
         #expect(drop.shortTermP50 == nil && drop.limiterReducaoP95Db == nil && drop.emendasQuedaDb == nil)
         #expect(drop.impactoLU == 3.5 && drop.impactoGraveDB == 9.0 && drop.impactoFluxo == 0.12)
+        #expect(d.masterEstudio == nil)
         #expect(d.compassos.count == 5)
         #expect(d.compassos.map(\.smrDb) == [4.0, nil, 1.0, -2.0, 0.5])
         #expect(d.compassos.map(\.choque) == [0.1, nil, 0.0, 0.4, 0.2])
@@ -45,6 +46,28 @@ struct DiagnosticoTests {
         let d = DiagnosticoDoRender(metricas: try MetricasV2(texto: texto))
         #expect(d.secoes.map(\.nome) == ["so_tabela"] && d.secoes[0].lufsIntegrado == -10.0 && d.compassos.isEmpty)
         #expect(d.lufsIntegrado == nil)
+    }
+
+    @Test("RelatorioMasterEstudio lê master_estudio de render.json (nulo quando ausente) e propaga em DiagnosticoDoRender")
+    func relatorioMasterEstudio() throws {
+        let renderSem = try LeitorJSON.ler(#"{"fim_musical":100,"lufs_alvo":-10.0,"marcos":[],"buses":[],"flags_efetivas":[],"avisos":[]}"#)
+        #expect(RelatorioMasterEstudio(renderJSON: renderSem) == nil)
+
+        let renderCom = try LeitorJSON.ler("""
+        {
+          "fim_musical": 100, "lufs_alvo": -10.0, "marcos": [], "buses": [], "flags_efetivas": ["F-MASTER-ESTUDIO"], "avisos": [],
+          "master_estudio": {
+            "perfil": "brazilian_bass", "largura": 0.4, "cola": 0.65, "fator_spread": 1.12,
+            "correlacao_antes": 0.88, "correlacao_depois": 0.84,
+            "ganhos_match_eq_db": [1.5, 0.8, -0.4, -0.1, -0.3, -0.9],
+            "release_estagio2_ms": 95.0, "reducao_pico_db": 1.8
+          }
+        }
+        """)
+        let rel = try #require(RelatorioMasterEstudio(renderJSON: renderCom))
+        #expect(rel.perfil == "brazilian_bass" && rel.largura == 0.4 && rel.cola == 0.65 && rel.ganhosMatchEqDb.count == 6)
+        let diag = DiagnosticoDoRender(metricas: try MetricasV2(texto: Self.texto), masterEstudio: rel)
+        #expect(diag.masterEstudio == rel)
     }
 
     // Achado B4 da revisão do fecho da R5: o painel contra um arquivo real. É o `metricas-v2.json` do render v1 de Hot & Sexy
