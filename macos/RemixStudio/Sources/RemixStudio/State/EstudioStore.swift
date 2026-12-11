@@ -14,6 +14,8 @@ final class EstudioStore {
     let fila: FilaDeJobs
     /// Os pesos do htdemucs (Ajustes ▸ Separação e a separação nativa).
     let pesos: GerenciadorDePesos
+    /// O transporte do Gemini de Ajustes ("Testar chave" e a exclusão das interações guardadas), um só para todas as ações.
+    private let transporteGemini = TransporteInteractions()
     let player = PlayerDoEstudio()
     let motor: MotorNativo
     private let pipeline: Pipeline
@@ -582,7 +584,7 @@ final class EstudioStore {
 
     func testarChaveGemini() async -> String {
         do {
-            try await TransporteInteractions().testarChave(try cofre.chaveGemini())
+            try await transporteGemini.testarChave(try cofre.chaveGemini())
             return "Chave válida: GET /v1beta/models respondeu."
         } catch { return Pipeline.descrever(error) }
     }
@@ -597,7 +599,7 @@ final class EstudioStore {
         var mensagens: [String] = []
         for id in ids {
             var erro: (any Error)?
-            do { try await TransporteInteractions().apagarInteracao(id: id, chave: chave) } catch { erro = error }
+            do { try await transporteGemini.apagarInteracao(id: id, chave: chave) } catch { erro = error }
             let resultado = AjustesDaQualidade.resultadoDaExclusao(id, erro: erro)
             if resultado.sai { ajustesDaQualidade.esquecer(interacao: id) }
             mensagens.append(resultado.mensagem)
@@ -695,18 +697,9 @@ extension EstudioStore {
 
     /// Um `.mlmodelc.zip` já baixado ou convertido (`tools/conversao-coreml/saida`): só com o tamanho e o SHA-256 do descritor.
     func usarArquivoLocal(_ url: URL, para modelo: ModeloOpcional) async -> String? {
-        guard let descritor = modelo.descritor, let gerenciador = modelo.pesos(pasta: pesos.pasta) else {
-            return "O \(modelo.nome) ainda não foi publicado."
-        }
+        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return "O \(modelo.nome) ainda não foi publicado." }
         let erro: String?
-        do {
-            _ = try await gerenciador.usarArquivoLocal(url)
-            erro = nil
-        } catch ErroDosPesos.arquivoLocalRecusado {
-            erro = "O arquivo escolhido não é o \(descritor.arquivo): o tamanho ou o SHA-256 não confere."
-        } catch {
-            erro = Pipeline.descrever(error)
-        }
+        do { _ = try await gerenciador.usarArquivoLocal(url); erro = nil } catch { erro = Pipeline.descrever(error) }
         versaoDosModelos += 1
         return erro
     }

@@ -1105,7 +1105,8 @@ public protocol TransporteGemini: Sendable {
 
 /// POST https://generativelanguage.googleapis.com/v1beta/interactions (padrão, D12)
 public struct TransporteInteractions: TransporteGemini {  // URLSession .ephemeral, timeout de 300 s por requisição
-    public init(sessao: URLSession = .init(configuration: .ephemeral))
+    public static let sessaoPadrao: URLSession                // uma para o processo, sem cache, cookies nem credenciais
+    public init(sessao: URLSession = TransporteInteractions.sessaoPadrao)
 }
 
 /// POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent
@@ -1445,7 +1446,8 @@ public struct PesoDoModelo: Sendable {
     public var url: URL { URL(string: "https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/\(arquivo)")! }
 }
 
-public actor GerenciadorDePesos {
+public actor GerenciadorDePesos {                         // na própria fila serial, fora do pool cooperativo
+    public static let sessaoPadrao: URLSession                // uma para o processo, sem cache, cookies nem credenciais
     public static let htdemucs = PesoDoModelo(
         arquivo: "ggml-model-htdemucs-4s-f16.bin", tamanho: 83_994_361,
         sha256: "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064")

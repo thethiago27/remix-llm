@@ -516,6 +516,24 @@ struct TransporteGeminiTests {
         }
     }
 
+    @Test("uma sessão só para os transportes criados sem sessão: efêmera, sem cache, cookies nem credenciais, e separada da dos pesos")
+    func sessaoCompartilhada() {
+        let padrao = TransporteInteractions.sessaoPadrao
+        #expect(TransporteInteractions().sessao === padrao)
+        #expect(TransporteInteractions().sessao === TransporteInteractions(timeout: 10, maxNovasTentativas: 0).sessao)
+        #expect(padrao !== GerenciadorDePesos.sessaoPadrao)
+        let injetada = URLSession(configuration: .ephemeral)
+        defer { injetada.invalidateAndCancel() }
+        #expect(TransporteInteractions(sessao: injetada).sessao === injetada)
+
+        let configuracao = padrao.configuration
+        #expect(configuracao.urlCache == nil, "sem cache, testarChave nunca recebe a resposta de uma chave anterior")
+        #expect(configuracao.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(configuracao.httpCookieStorage == nil)
+        #expect(!configuracao.httpShouldSetCookies && configuracao.httpCookieAcceptPolicy == .never)
+        #expect(configuracao.urlCredentialStorage == nil)
+    }
+
     @Test("helpers testarChave (GET /v1beta/models) e apagarInteracao (DELETE /v1beta/interactions/{id})")
     func testarChaveEApagarInteracao() async throws {
         let (sessao, host, urlBase) = criarSessaoSimulada()
