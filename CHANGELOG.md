@@ -10,6 +10,26 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **RAG local: índice FTS5 coerente com a tabela e vetores que se repetem**
+  (`BancoVetorialSQLite.swift`, `CodificadorVetorialLocal.swift`, `RAGLocalTests.swift`).
+  - **O FTS5 passa a ser função da tabela `trechos`.** O `trechos_fts` é external content (`content='trechos'`) e declarava a
+    coluna `tags`, mas `trechos` só tinha `tags_json`. A busca funcionava, porque o BM25 só lê o índice, mas `rebuild`,
+    `integrity-check` e qualquer leitura de coluna pelo FTS falhavam (`no such column: T.tags`). Além disso, o índice era
+    preenchido por inserções paralelas que podiam divergir do conteúdo. Agora `trechos` tem a coluna `tags` (o texto que o
+    FTS indexa) e o índice é refeito com `rebuild` dentro da transação da reindexação.
+  - **Schema 2 com migração.** Um `retriever.db` gravado pelo schema 1 (`user_version` 0) tem as tabelas apagadas e recriadas
+    ao abrir, e o serviço reindexa. Só `CREATE IF NOT EXISTS` deixaria as tabelas antigas no lugar. O arquivo é um cache
+    derivado do corpus, então não se perde nada.
+  - **Codificador determinístico.** `CodificadorHibridoLocal` percorria os termos na ordem do `Dictionary` e mandava ao
+    `NLEmbedding` os 32 primeiros dessa ordem. Essa ordem muda entre processos (semente de hash aleatória) e até entre
+    dicionários do mesmo processo. Num documento de mais de 32 termos distintos (todos do corpus real), o mesmo texto dava
+    vetores diferentes a cada vez, e o índice gravado num processo não batia com o recalculado em outro. Agora os termos vão
+    na ordem da primeira aparição, para o hashing e para os 32 do reforço semântico. O nome passou a `hibrido-local-v2-*`,
+    então os índices já gravados são recodificados.
+  - **Testes novos.** Cobrem o `integrity-check` com rank 1 e o `rebuild` sem mudar a busca, a abertura de um arquivo do
+    schema 1 e o determinismo do codificador, em processos filhos (exit tests, cada um com outra semente de hash) e no mesmo
+    processo (em ordem, ao contrário e em paralelo). Os cinco falham sem a correção.
+
 - **Processos do `claude` órfãos no cancelamento e o servidor MCP local sem desligamento**
   (`ExecutorDoClaudeCode.swift`, `ClaudeCode.swift`, `ServidorMCPLocal.swift`).
   - **`ProcessoReal.encerrar()` sem depender da referência.** A escalação para o SIGKILL capturava `[weak self]`: quem

@@ -85,7 +85,9 @@ public struct CodificadorHibridoLocal: CodificadorVetorialRAG {
     public let dimensao: Int
     public let usarNaturalLanguage: Bool
     public var nome: String {
-        usarNaturalLanguage ? "hibrido-local-v1-nl-\(dimensao)d" : "hibrido-local-v1-hash-\(dimensao)d"
+        // v2: os termos em ordem de primeira aparição (o v1 seguia a ordem do Dictionary, que não se repete); o nome novo faz os
+        // índices gravados pelo v1 serem recodificados
+        usarNaturalLanguage ? "hibrido-local-v2-nl-\(dimensao)d" : "hibrido-local-v2-hash-\(dimensao)d"
     }
 
     public init(dimensao: Int = 128, usarNaturalLanguage: Bool = true) {
@@ -99,11 +101,19 @@ public struct CodificadorHibridoLocal: CodificadorVetorialRAG {
         guard !toks.isEmpty else { return vetor }
 
         // 1. Contagem de termos com ponderação sublinear TF (1 + ln(tf)) + feature hashing assinado (FNV-1a 64-bit).
+        // Os termos vão na ordem da primeira aparição, nunca na do Dictionary: essa muda entre processos (semente de hash aleatória) e
+        // até entre dicionários do mesmo processo, e com ela a ordem das somas em float e os 32 termos do reforço semântico. O mesmo
+        // texto tem de dar os mesmos bits sempre: o índice gravado num processo é consultado em outro.
         var contagem: [String: Int] = [:]
         contagem.reserveCapacity(toks.count)
-        for t in toks { contagem[t, default: 0] += 1 }
+        var termosEmOrdem: [String] = []
+        for t in toks {
+            if contagem[t] == nil { termosEmOrdem.append(t) }
+            contagem[t, default: 0] += 1
+        }
 
-        for (termo, freq) in contagem {
+        for termo in termosEmOrdem {
+            let freq = contagem[termo, default: 1]
             let peso = Float(1.0 + log(Double(freq)))
             acumularHash("w:\(termo)", peso: peso * 1.4, em: &vetor)
 
@@ -126,7 +136,7 @@ public struct CodificadorHibridoLocal: CodificadorVetorialRAG {
 
         // 3. Reforço semântico opcional via `NaturalLanguage.NLEmbedding` (projeção aleatória ortogonal fixa para `dimensao`).
         #if canImport(NaturalLanguage)
-        if usarNaturalLanguage, let sem = vetorSemanticoNL(tokens: Array(contagem.keys)) {
+        if usarNaturalLanguage, let sem = vetorSemanticoNL(tokens: termosEmOrdem) {
             let escala: Float = 0.65
             for i in 0..<dimensao {
                 vetor[i] += escala * sem[i]
@@ -158,7 +168,7 @@ public struct CodificadorHibridoLocal: CodificadorVetorialRAG {
         }
         var projetado = [Float](repeating: 0, count: dimensao)
         var encontrados = 0
-        for token in tokens.prefix(32) {
+        for token in tokens.prefix(32) {  // os 32 primeiros termos distintos do documento
             guard let vec = emb.vector(for: token), !vec.isEmpty else { continue }
             encontrados += 1
             // Projeção determinística de dimensão original (tipicamente 300d/512d) para `dimensao` (128d)

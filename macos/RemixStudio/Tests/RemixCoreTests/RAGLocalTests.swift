@@ -1,4 +1,6 @@
 import Foundation
+import NaturalLanguage
+import SQLite3
 import Testing
 @testable import RemixCore
 
@@ -207,5 +209,163 @@ struct RAGLocalTests {
         let req1 = try #require(roteiro.requisicoes.first)
         #expect(req1.instrucaoDeSistema.contains("## Conhecimento recuperado automaticamente (RAG local)"))
         #expect(req1.ferramentas.map(\.nome).contains("buscar_conhecimento"))
+    }
+}
+
+// Integridade do FTS5 (o índice tem de ser função da tabela `trechos`) e determinismo do codificador entre processos.
+
+/// Palavras reais do português, mais de 32 distintas e fora das stopwords: o reforço semântico do codificador olha só 32 tokens,
+/// então é num documento assim que a escolha deles importa.
+private let documentoLongo = """
+    O grave da bateria segura a batida enquanto o baixo desenha a melodia; a guitarra abre a harmonia e o piano marca o ritmo.
+    No refrão, a voz do cantor sobe sobre a orquestra: violino, trompete, flauta, tambor e pandeiro dividem o palco.
+    O teclado preenche o verso, a ponte prepara a festa e a pista responde com energia, calor e brilho até o fim da noite.
+    No estúdio, o microfone, a caixa, o pedal, cada acorde, cada nota e cada escala passam pela mistura antes do volume final.
+    """
+
+/// Os bits do vetor do `documentoLongo` com o NaturalLanguage, como texto: é o que cada processo filho imprime.
+private func bitsDoDocumentoLongo() -> String {
+    CodificadorHibridoLocal(usarNaturalLanguage: true).codificar(documentoLongo).map { String($0.bitPattern, radix: 16) }.joined(separator: ",")
+}
+
+private func bitsDe(_ vetor: [Float]) -> [UInt32] { vetor.map(\.bitPattern) }
+
+/// Roda SQL numa conexão própria ao arquivo (a do serviço continua aberta): o código do SQLite e a mensagem.
+private func executarSQL(_ banco: URL, _ sql: String) -> (codigo: Int32, mensagem: String) {
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(banco.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else { return (SQLITE_CANTOPEN, "não abriu") }
+    defer { sqlite3_close(db) }
+    var erro: UnsafeMutablePointer<CChar>?
+    let rc = sqlite3_exec(db, sql, nil, nil, &erro)
+    let mensagem = erro.map { String(cString: $0) } ?? ""
+    sqlite3_free(erro)
+    return (rc, mensagem)
+}
+
+/// Um inteiro de uma consulta (`SELECT count(*) ...`), ou o erro.
+private func inteiroSQL(_ banco: URL, _ sql: String) -> (codigo: Int32, valor: Int64, mensagem: String) {
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(banco.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { return (SQLITE_CANTOPEN, 0, "não abriu") }
+    defer { sqlite3_close(db) }
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return (sqlite3_errcode(db), 0, String(cString: sqlite3_errmsg(db))) }
+    defer { sqlite3_finalize(stmt) }
+    let rc = sqlite3_step(stmt)
+    guard rc == SQLITE_ROW else { return (rc, 0, String(cString: sqlite3_errmsg(db))) }
+    return (SQLITE_OK, sqlite3_column_int64(stmt, 0), "")
+}
+
+private let integrityCheck = "INSERT INTO trechos_fts(trechos_fts, rank) VALUES('integrity-check', 1);"  // rank 1: confere contra `trechos`
+
+@Suite("RAG On-Device: integridade do FTS5 e determinismo do codificador")
+struct RAGLocalIntegridadeTests {
+    @Test("o FTS5 é função da tabela trechos: integrity-check com rank 1 passa, as colunas leem pelo FTS e rebuild não muda a busca")
+    func integridadeDoFTS5() async throws {
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("remix-rag-fts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let banco = pasta.appendingPathComponent("retriever.db")
+        let rag = try ServicoRAGLocal(bancoURL: banco, codificador: CodificadorHibridoLocal(usarNaturalLanguage: false))
+        _ = try await rag.inicializarDoBundle(flags: try MotorNativo.catalogoDeFlags())
+
+        let consultas = ["808 embolado brigando com o kick no grave", "F-MASTER-ESTUDIO", "exemplo ruim drop grave funk", "L-FRASE-COMPASSOS"]
+        func ranking() async throws -> [[String]] {
+            var saida: [[String]] = []
+            for consulta in consultas {
+                saida.append(try await rag.buscar(consulta, limite: 8).map { "\($0.trecho.id) \($0.pontuacao.bm25Normalizado)" })
+            }
+            return saida
+        }
+        let antes = try await ranking()
+        #expect(antes.allSatisfy { !$0.isEmpty })
+
+        let integro = executarSQL(banco, integrityCheck)
+        #expect(integro.codigo == SQLITE_OK, "integrity-check: \(integro.mensagem)")
+        // ler uma coluna pelo FTS lê a linha da tabela de conteúdo: só funciona se as colunas do FTS existem em `trechos`
+        let colunas = inteiroSQL(banco, "SELECT count(*) FROM trechos_fts WHERE trechos_fts MATCH 'funk' AND length(tags) >= 0;")
+        #expect(colunas.codigo == SQLITE_OK && colunas.valor > 0, "ler as colunas pelo FTS: \(colunas.mensagem)")
+        let reconstruido = executarSQL(banco, "INSERT INTO trechos_fts(trechos_fts) VALUES('rebuild');")
+        #expect(reconstruido.codigo == SQLITE_OK, "rebuild: \(reconstruido.mensagem)")
+        #expect(executarSQL(banco, integrityCheck).codigo == SQLITE_OK)
+        #expect(try await ranking() == antes, "o rebuild mudou a busca: o índice não era o que a tabela trechos descreve")
+    }
+
+    @Test("um retriever.db do schema 1 (FTS com a coluna tags sem par em trechos) é recriado ao abrir: reindexa, passa no integrity-check e busca")
+    func migracaoDoSchema1() async throws {
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("remix-rag-v1-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let banco = pasta.appendingPathComponent("retriever.db")
+        // o schema 1 como o app gravou até aqui, com um trecho e o meta de um índice antigo
+        var db: OpaquePointer?
+        #expect(sqlite3_open_v2(banco.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        let v1 = executarSQL(banco, """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+            CREATE TABLE trechos (rowid INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, tipo TEXT NOT NULL, fonte TEXT NOT NULL,
+                titulo TEXT NOT NULL, ancora TEXT NOT NULL, conteudo TEXT NOT NULL, tags_json TEXT NOT NULL, sha256 TEXT NOT NULL);
+            CREATE TABLE vetores (trecho_rowid INTEGER PRIMARY KEY, vetor BLOB NOT NULL);
+            CREATE VIRTUAL TABLE trechos_fts USING fts5(id UNINDEXED, titulo, conteudo, tags, content='trechos', content_rowid='rowid',
+                tokenize='unicode61 remove_diacritics 2');
+            INSERT INTO trechos (id, tipo, fonte, titulo, ancora, conteudo, tags_json, sha256)
+                VALUES ('antigo', 'skill', 'antiga', 'Trecho antigo', 'a', 'conteúdo antigo', '["velha"]', 'x');
+            INSERT INTO trechos_fts (rowid, id, titulo, conteudo, tags) VALUES (1, 'antigo', 'Trecho antigo', 'conteúdo antigo', 'velha');
+            INSERT INTO vetores (trecho_rowid, vetor) VALUES (1, zeroblob(512));
+            INSERT INTO meta VALUES ('versao_schema', '1'), ('dimensao', '128'), ('hash_corpus', 'antigo'),
+                ('codificador', 'hibrido-local-v1-hash-128d'), ('total_trechos', '1');
+            """)
+        #expect(v1.codigo == SQLITE_OK, "montar o schema 1: \(v1.mensagem)")
+
+        let rag = try ServicoRAGLocal(bancoURL: banco, codificador: CodificadorHibridoLocal(usarNaturalLanguage: false))
+        let stats = try await rag.inicializarDoBundle(flags: try MotorNativo.catalogoDeFlags())
+        #expect(!stats.carregadoDoCache)
+        #expect(stats.totalTrechos > 80)
+        #expect(inteiroSQL(banco, "SELECT count(*) FROM trechos WHERE id = 'antigo';").valor == 0)
+        let integro = executarSQL(banco, integrityCheck)
+        #expect(integro.codigo == SQLITE_OK, "integrity-check depois de abrir o schema 1: \(integro.mensagem)")
+        let flag = try await rag.buscar("F-MASTER-ESTUDIO", limite: 1)
+        #expect(flag.first?.trecho.id == "flag:F-MASTER-ESTUDIO")
+    }
+
+    @Test("o documento longo de teste tem mais de 32 tokens distintos com vetor no NLEmbedding de português (senão os testes de determinismo não provam nada)")
+    func documentoLongoExercitaOReforcoSemantico() throws {
+        let embedding = try #require(NLEmbedding.wordEmbedding(for: .portuguese), "sem o NLEmbedding de português, o reforço semântico fica de fora")
+        var vistos = Set<String>()
+        let distintos = NormalizadorDeTextoRAG.tokens(documentoLongo).filter { vistos.insert($0).inserted }
+        let comVetor = distintos.filter { embedding.vector(for: $0) != nil }
+        #expect(distintos.count > 32 && comVetor.count > 32, "\(distintos.count) distintos, \(comVetor.count) com vetor")
+    }
+
+    @Test("o codificador com NaturalLanguage dá os mesmos bits num documento de mais de 32 tokens em processos diferentes (cada um com outra semente de hash)")
+    func determinismoEntreProcessos() async throws {
+        // o índice gravado em disco por um processo é consultado por outro: os vetores dos documentos têm de ser os mesmos
+        var filhos: [String] = []
+        for _ in 0..<3 {
+            let resultado = try #require(await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                print(bitsDoDocumentoLongo())
+            })
+            filhos.append(String(decoding: resultado.standardOutputContent, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        let aqui = bitsDoDocumentoLongo()
+        #expect(filhos.allSatisfy { $0 == aqui }, "os vetores mudaram entre processos: \(Set(filhos + [aqui]).count) versões em 4 processos")
+    }
+
+    @Test("no mesmo processo, codificar o corpus inteiro em ordem, ao contrário e em paralelo dá os mesmos bits por documento")
+    func determinismoNoMesmoProcesso() async throws {
+        let trechos = ConstrutorDeCorpusRAG.construir(catalogo: try CatalogoDeSkills.carregarDoBundle(), limiares: try Limiares.doBundle(),
+                                                      flags: try MotorNativo.catalogoDeFlags())
+        let textos = trechos.map { "\($0.titulo)\n\($0.tags.joined(separator: " "))\n\($0.conteudo)" } + [documentoLongo]
+        let codificador = CodificadorHibridoLocal(usarNaturalLanguage: true)
+        let emOrdem = textos.map { bitsDe(codificador.codificar($0)) }
+        let aoContrario = Array(textos.reversed().map { bitsDe(codificador.codificar($0)) }.reversed())
+        let emParalelo = await withTaskGroup(of: (Int, [UInt32]).self) { grupo in
+            for (i, texto) in textos.enumerated() { grupo.addTask { (i, bitsDe(codificador.codificar(texto))) } }
+            var saida = [[UInt32]](repeating: [], count: textos.count)
+            for await (i, v) in grupo { saida[i] = v }
+            return saida
+        }
+        #expect(emOrdem == aoContrario)
+        #expect(emOrdem == emParalelo)
+        #expect(emOrdem.allSatisfy { $0.count == 128 })
     }
 }
