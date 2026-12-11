@@ -4,7 +4,7 @@ App nativo para macOS (Apple Silicon) que cria remixes combinando **planejamento
 
 ```text
 música (MP3, WAV, AIFF…)
-   │  separação       htdemucs-cpp (GGML/CPU) · SeparadorCoreML (HTDemucs 4s FP16) · stems prontos
+   │  separação       htdemucs-cpp (GGML/CPU) · SeparadorCoreML (HTDemucs 4s FP16) · SeparadorCoreMLPro (2 estágios, + Mel-Band RoFormer) · DrumSep (bateria em 4 peças) · stems prontos
    ▼
    │  análise         grade, BPM, tom, seções, acordes, voz + detalhes (Viterbi, Smart Tempo, Beat This! CoreML)
    ▼
@@ -13,9 +13,9 @@ música (MP3, WAV, AIFF…)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
-   │  render C++20    perfil único + 22 flags modulares (voz/master de estúdio, groove simbólico, BNNS TCN…)
+   │  render C++20    perfil único + 25 flags modulares (voz/master de estúdio, groove simbólico, BNNS TCN…)
    ▼
-remix.wav · stems do remix · MIDI · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
+remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
 ## Requisitos
@@ -60,7 +60,7 @@ Algumas suítes são habilitadas explicitamente por variável de ambiente:
 
 Todos os pesos são gerenciados por [`GerenciadorDePesos`](macos/RemixStudio/Sources/RemixCore/Audio/GerenciadorDePesos.swift) e [`ModelosOpcionais`](macos/RemixStudio/Sources/RemixCore/Audio/ModelosOpcionais.swift) — conferidos por tamanho exato e SHA-256 antes de irem para `~/Library/Application Support/RemixStudio/Modelos/`. Nenhum modelo opcional é baixado automaticamente; sem o arquivo local, o recurso correspondente degrada com aviso claro no log e no `render.json`.
 
-Os três pacotes CoreML/BNNS estão publicados na release [**`modelos-v1`**](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1) do GitHub Releases deste repositório:
+Os pacotes CoreML/BNNS estão publicados nas releases [**`modelos-v1`**](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1), [`modelos-v2`](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v2) e [`modelos-v3`](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v3) do GitHub Releases deste repositório:
 
 | Recurso | Arquivo | Tamanho | Origem | Pasta extraída | SHA-256 |
 |---|---|---:|---|---|---|
@@ -68,21 +68,35 @@ Os três pacotes CoreML/BNNS estão publicados na release [**`modelos-v1`**](htt
 | Separação CoreML (`SeparadorCoreML`) | [`htdemucs-4s-fp16-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/htdemucs-4s-fp16-v1.mlmodelc.zip) | 110,3 MB | GitHub Releases `modelos-v1` | `htdemucs-4s-fp16-v1.mlmodelc` | `e3c7ec13…06a2` |
 | Grade/downbeat neural (`F-GRADE-NEURAL`) | [`beat-this-small-fp32-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/beat-this-small-fp32-v1.mlmodelc.zip) | 8,0 MB | GitHub Releases `modelos-v1` | `beat-this-small-fp32-v1.mlmodelc` | `c4617932…2cca` |
 | Saturação neural BNNS (`F-SAT-NEURAL`) | [`sat-bnns-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/sat-bnns-v1.mlmodelc.zip) | 426 KB | GitHub Releases `modelos-v1` | `sat-bnns-v1` (`calor`, `fita`, `clube`) | `c0ac3ca4…003d` |
+| Pitch vocal neural (`F-CHOPS-PITCH-NEURAL`) | [`swift-f0-fp32-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/swift-f0-fp32-v1.mlmodelc.zip) | 121 KB | GitHub Releases `modelos-v2` | `swift-f0-fp32-v1.mlmodelc` | `b57b0e4f…023e` |
+| Refino vocal (`SeparadorCoreMLPro`, 2º estágio) | [`melband-roformer-vocals-fp16-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/melband-roformer-vocals-fp16-v1.mlmodelc.zip) | 65,3 MB | GitHub Releases `modelos-v2` | `melband-roformer-vocals-fp16-v1.mlmodelc` | `b8a67d35…1015` |
+| Divisão da bateria em peças (`F-BATERIA-PECAS`) | [`drumsep-4s-fp16-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/drumsep-4s-fp16-v1.mlmodelc.zip) | 185,3 MB | GitHub Releases `modelos-v2` | `drumsep-4s-fp16-v1.mlmodelc` | `efc4fdeb…07a1` |
+| Diretor espacial Atmos | [`espacial-atmos-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v3/espacial-atmos-v1.mlmodelc.zip) | 320 KB | GitHub Releases `modelos-v3` | `espacial-atmos-v1.mlmodelc` | `25ef3ca7…d2fc` |
 
-Os scripts reprodutíveis (em Python/PyTorch/`coremltools`, licença MIT, **fora do build do SwiftPM**) ficam em [`tools/conversao-coreml/`](tools/conversao-coreml/README.md) (conversão do HTDemucs FP16 e do Beat This! FP32 + gerador de fixtures sintéticas) e [`tools/treino-bnns/`](tools/treino-bnns/README.md) (treinamento das TCNs causais de 34.850 parâmetros para o `Accelerate BNNS Graph`).
+Os scripts reprodutíveis (em Python/PyTorch/`coremltools`, licença MIT, **fora do build do SwiftPM**) ficam em [`tools/conversao-coreml/`](tools/conversao-coreml/README.md) (conversão do HTDemucs FP16, do Beat This! FP32, do SwiftF0, do Mel-Band RoFormer e do DrumSep para CoreML + gerador de fixtures sintéticas), [`tools/treino-bnns/`](tools/treino-bnns/README.md) (treinamento das TCNs causais de 34.850 parâmetros para o `Accelerate BNNS Graph`) e [`tools/treino-espacial/`](tools/treino-espacial/README.md) (treinamento do diretor espacial Atmos e exportação para CoreML).
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v6**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v7**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
 
-### Catálogo atual (22 flags)
+### Catálogo atual (25 flags)
 
 | Grupo | Flags | O que fazem |
 |---|---|---|
-| **Grave, dinâmica e masterização** | `F-GRAVE-DUCK`, `F-GRAVE-SAT-MULTIBANDA`, `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL` | Controle de dono do grave (`grave`), saturação multibanda limpa no sub, compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak), limpeza de sub em FX, breques com cauda (`breque`) e saturação TCN causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`) |
-| **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-ESTICAR-OPCOES`, `F-ESTICAR-CONTINUO` | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, swing na voz, limites seguros de transposição em chops e esticamento contínuo/configurável no Rubber Band |
+| **Grave, dinâmica e masterização** | `F-GRAVE-DUCK`, `F-GRAVE-SAT-MULTIBANDA`, `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL` | Controle de dono do grave (`grave`), saturação multibanda limpa no sub, compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak), limpeza de sub em FX, breques com cauda (`breque`) e saturação TCN causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`); a cadeia de master de estúdio lê o campo `master` da raiz do plano |
+| **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-VOZ-MICRO-QUANT`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-CHOPS-PITCH-NEURAL`, `F-ESTICAR-OPCOES`, `F-ESTICAR-CONTINUO` | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, micro-quantização rítmica dos ataques vocais sobre a grade reta (WSOLA em C++20, sem mudar afinação nem formantes), swing na voz, limites seguros de transposição em chops, pitch neural (SwiftF0) na seleção e afinação de sílabas em chops sem erros de oitava, e esticamento contínuo/configurável no Rubber Band |
 | **Análise, tempo e harmonia** | `F-GRADE-LOCAL`, `F-SMART-TEMPO`, `F-GRADE-NEURAL`, `F-BAIXO-ROBUSTO`, `F-TOM-CONFIANCA`, `F-AFINACAO-REFERENCIA`, `F-HARMONIA-VITERBI` | Refinamento local de grade, Smart Tempo (segmentação e estabilização de andamento), grade/downbeat neural *Beat This!* (com precedência sobre `F-GRADE-LOCAL` e `F-SMART-TEMPO`), estimador robusto de baixo, confiança/desempate de tom, compensação de afinação A4 e acordes de meio-compasso por Viterbi (25 estados) |
-| **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO` | Paleta estendida de timbres/instrumentos e motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado |
+| **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO`, `F-BATERIA-PECAS` | Paleta estendida de timbres/instrumentos, motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado — e seleção de peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep) |
+
+## Dolby Atmos (ADM BWF)
+
+O master pode ser exportado em Dolby Atmos ADM BWF (RF64, 48 kHz, 24 bits, 22 canais: bed 7.1.2 + 12 objetos) a partir dos buses do render, em [`Sources/RemixCore/Espacial/`](macos/RemixStudio/Sources/RemixCore/Espacial): features espaciais por batida, diretor que posiciona os objetos — rede CoreML `espacial-atmos-v1` (release `modelos-v3`) ou, sem o modelo instalado, palco determinístico de fallback com aviso — guarda física, cena e exportador em duas passadas por blocos (sem guardar o master inteiro na memória), com medição de loudness e true peak no fold-down e validação do ADM gerado.
+
+Cada exportação grava três arquivos: `atmos_adm.wav` (o ADM BWF, com os chunks `<axml>` e `chna`), `atmos.json` (relatório: modelo usado, métricas espaciais — desmascaramento vocal, desequilíbrio L/R, altura e distância por objeto — e resumo por seção) e `atmos_features.bin` (sidecar com as entradas do diretor e as fronteiras das batidas, para ajuste fino).
+
+O condicionamento espacial vem do campo `espacial` do plano, na raiz (com override por seção, chave a chave; sem ele, o do `kit`). Ele não entra no JSON que vai ao motor: só a exportação Atmos o lê, então o render estéreo não muda.
+
+O diretor é treinado em [`tools/treino-espacial/`](tools/treino-espacial/README.md) (PyTorch, MIT, fora do SwiftPM), que também confere o ADM gerado pelo app contra o palco refeito do sidecar (`adm_ref.py --conferir`). Variáveis de teste: `REMIX_ESPACIAL_MODELO` (roda a conferência do diretor com o modelo real) e `REMIX_ESPACIAL_COPIAR_PARA` (copia o master gerado no teste para a pasta da conferência).
 
 ## Planejador agêntico (v2), MCP local, Skills e RAG on-device
 
@@ -130,6 +144,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 
 - **Gemini**: chave no Keychain (`RemixStudio.Gemini`, com importação de `.env`), modelo padrão (`gemini-4-hydrogen`) e nível de raciocínio.
 - **Separação**: gestão dos pesos do `htdemucs` (baixar, verificar, apagar, apontar arquivo local) e número de threads.
+- **Modelos opcionais**: baixar (com confirmação), verificar, usar arquivo local e apagar os pacotes CoreML/BNNS das releases `modelos-v1`, `modelos-v2` e `modelos-v3`, com o estado de cada um (instalado e verificado, ausente ou corrompido).
 - **Armazenamento**: caminhos, tamanho/limpeza de caches e importação de projetos/stems do antigo pipeline Python.
 - **Qualidade**: transporte e retenção (`store`) do Gemini (com exclusão de interações no servidor), detecção/configuração da CLI do **Claude Code**, orçamento por sessão do planejador v2 e controle opt-in do áudio experimental (`ouvir_previa`).
 
@@ -173,21 +188,23 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 
 - **Base do plano**: padrões de 16 ou 32 passos (`x`, `o`, `.`) para `kick`, `clap`, `hat` e `perc`; `kit` (`house` ou `funk`); `fonte`; `harmonia_original`; `chops`; `swing` (`0` a `0.4`); `sintes` (`supersaw`, `pluck`, `piano`, `orgao`, mais timbres da `F-PALETA-2`); `baixo` (`sintetizado`, `808`, `slap`, por graus ou `seguir_original: true`); e `tom` explícito opcional.
 - **Campos opcionais do Formato 2** (validados na entrada e ativados pela flag correspondente; ignorados com aviso se a flag estiver desligada):
-  - por seção: `grave` (`F-GRAVE-DUCK`), `breque` (`F-BREQUE-COM-CAUDA`), `groove` (`F-GROOVE-SIMBOLICO`);
-  - na raiz: `saturacao` (`F-SAT-NEURAL`).
+  - por seção: `grave` (`F-GRAVE-DUCK`), `breque` (`F-BREQUE-COM-CAUDA`), `groove` (`F-GROOVE-SIMBOLICO`), `bateria_pecas` (`F-BATERIA-PECAS`);
+  - na raiz: `saturacao` (`F-SAT-NEURAL`), `master` (`F-MASTER-ESTUDIO`).
+- **Atmos**: o campo `espacial` (na raiz, sobrescrito por seção) condiciona só a exportação Dolby Atmos; não vai ao motor e não muda o render estéreo (ver [Dolby Atmos](#dolby-atmos-adm-bwf)).
 - **Exemplos válidos em [`exemplos/`](exemplos/)**: [`plano_radio_brazilian_bass.json`](exemplos/plano_radio_brazilian_bass.json), [`plano_nse_piano_house.json`](exemplos/plano_nse_piano_house.json), [`plano_telefone_big_room.json`](exemplos/plano_telefone_big_room.json), [`plano_telefone.json`](exemplos/plano_telefone.json), [`plano_funk.json`](exemplos/plano_funk.json), [`plano_garage.json`](exemplos/plano_garage.json) e [`plano_gerado_pelas_regras.json`](exemplos/plano_gerado_pelas_regras.json).
 
 ## Estrutura do repositório
 
 | Caminho | Papel |
 |---|---|
-| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 22 flags, chops, síntese, efeitos (+ BNNS Graph), métricas v1/v2 e exportação MIDI, via ABI C v6 |
-| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separador CoreML e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, planejadores (Regras, Gemini, Gemini v2, Claude Code), `ServidorMCPLocal`, `FerramentasV2`, 12 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 25 flags, chops, síntese, efeitos (+ BNNS Graph), métricas v1/v2 e exportação MIDI, via ABI C v7 |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Claude Code), `ServidorMCPLocal`, `FerramentasV2`, 12 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
 | `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests`, fixtures versionadas e [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md) |
-| `tools/conversao-coreml/` | pipeline offline (MIT, fora do SwiftPM) para converter HTDemucs FP16 e Beat This! FP32 para CoreML e gerar fixtures sintéticas |
+| `tools/conversao-coreml/` | pipeline offline (MIT, fora do SwiftPM) para converter HTDemucs FP16, Beat This! FP32, SwiftF0, Mel-Band RoFormer e DrumSep para CoreML e gerar fixtures sintéticas |
 | `tools/treino-bnns/` | pipeline offline (MIT, fora do SwiftPM) para treinar e exportar as 3 TCNs causais (`calor`, `fita`, `clube`) para BNNS Graph |
+| `tools/treino-espacial/` | pipeline offline (MIT, fora do SwiftPM) para treinar e exportar o diretor espacial Atmos para CoreML e conferir o ADM do app (`adm_ref.py --conferir`) |
 | `docs/superpowers/specs/` | especificações de evoluções arquiteturais (ex.: [design de 09/12/2026](docs/superpowers/specs/2026-12-09-evolucoes-arquiteturais-design.md)) |
 | `.kiro/specs/app-nativo-macos/` e `.kiro/reports/` | especificação detalhada, tarefas e relatórios técnicos por fase |
 | `PRODUCT.md`, `DESIGN.md` e `site/` | diretrizes de produto/design do app e site estático |
@@ -212,6 +229,5 @@ uv sync
 ## Limitações atuais
 
 - **Compasso 4/4**: a grade e o fraseado estrutural assumem 4/4 com seções em múltiplos de 4 compassos.
-- **Flags em validação auditiva**: a maior parte das 22 flags (incluindo `F-HARMONIA-VITERBI`, `F-GRADE-NEURAL`, `F-SMART-TEMPO`, `F-GROOVE-SIMBOLICO`, `F-VOZ-ESTUDIO`, `F-MASTER-ESTUDIO` e `F-SAT-NEURAL`) está em estado `experimental` aguardando aprovação nas sessões A/B cegas.
-- **UI de modelos opcionais**: `SeparadorCoreML`, `F-GRADE-NEURAL` e `F-SAT-NEURAL` já estão integrados no núcleo, no motor e na release `modelos-v1`, mas o seletor de modelos opcionais nos Ajustes/Fonte ainda está sendo finalizado (hoje os `.mlmodelc.zip` podem ser instalados diretamente em `~/Library/Application Support/RemixStudio/Modelos/`).
+- **Flags em validação auditiva**: a maior parte das 25 flags (incluindo `F-HARMONIA-VITERBI`, `F-GRADE-NEURAL`, `F-SMART-TEMPO`, `F-GROOVE-SIMBOLICO`, `F-VOZ-ESTUDIO`, `F-MASTER-ESTUDIO` e `F-SAT-NEURAL`) está em estado `experimental` aguardando aprovação nas sessões A/B cegas.
 - **Audição por LLM**: o modo `ouvir_previa` é experimental e opt-in (apenas Gemini); todas as decisões de aprovação continuam baseadas em validação estática, lint e métricas objetivas v2.
