@@ -353,7 +353,9 @@ public struct Pipeline: Sendable {
         }
 
         eventos.yield(.etapa("Carregando stems e renderizando áudio...", faixa: .render))
-        let revisaoComLLM = opcoes.revisar && llm != nil
+        // a harmonia fica carregada quando um re-render pode pedir `harmonia_original` que o plano inicial não usa: a revisão do Gemini
+        // clássico e a do v2 (os reparos do verificador só a desligam)
+        let revisaoComLLM = (opcoes.revisar && llm != nil) || v2 != nil
         let bateria = disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
         let harmonia = Self.precisaDaHarmonia(plano, revisaoComLLM: revisaoComLLM) ? try await carregarHarmonia(stems) : nil
         let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
@@ -362,18 +364,19 @@ public struct Pipeline: Sendable {
                                           bateriaPecas: bateriaPecas)
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
         // os detalhes da análise vão ao render e ao MIDI, para as flags que os leem não ficarem de fora (Error Scenario 21): com o v2, os dele;
-        // sem o v2 e com flags, os do cache de detalhes (calculados uma vez por análise). Sem flags, o render não os recebe (Propriedade 27)
+        // sem o v2 e com flags, os do cache de detalhes (calculados uma vez por análise). Sem flags, o render não os recebe (Propriedade 27).
+        // Com o v2, a grade neural e o pitch vocal já entraram nos detalhes dele (`prepararV2`): o agente mede a mesma grade do render final
         var detalhesDoRender = v2?.detalhes
         if v2 == nil, !opcoes.flags.isEmpty {
             eventos.yield(.etapa("Calculando os detalhes da análise para as flags do motor...", faixa: .render))
             detalhesDoRender = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "as flags que os leem ficam de fora",
                                                        eventos)
         }
-        if opcoes.flags.contains("F-GRADE-NEURAL"), let detalhes = detalhesDoRender {  // tarefa 47.8
-            detalhesDoRender = try await comGradeNeural(detalhes, analise: analise, musica: musica, stems: stems, eventos)
+        if v2 == nil, opcoes.flags.contains("F-GRADE-NEURAL"), let detalhes = detalhesDoRender {  // tarefa 47.8
+            detalhesDoRender = try await comGradeNeural(detalhes, analise: analise, musica: musica, stems: stems, faixa: .render, eventos)
         }
         if v2 == nil, opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let detalhes = detalhesDoRender {
-            detalhesDoRender = try await comPitchVocal(detalhes, vocal: vocal, eventos)
+            detalhesDoRender = try await comPitchVocal(detalhes, vocal: vocal, faixa: .render, eventos)
         }
         let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
         let opcoesDeRender = OpcoesDeRender(buses: Self.busesDoRender(opcoes), metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
@@ -417,7 +420,8 @@ public struct Pipeline: Sendable {
 
         // Verificador com reparo (Algoritmo 10, tarefa 33.7): só no render inteiro, porque os portões conferem o remix todo
         var relatorioDoVerificador: RelatorioDoVerificador?
-        // com o v2, o verificador roda sempre (a revisão do v2 parte do relatório dele) e lê os detalhes da análise
+        // com o v2, o verificador roda sempre (a revisão do v2 parte do relatório dele); com ou sem o v2, ele lê os detalhes que o render
+        // recebeu (os mesmos do MIDI): sem eles (sem flags e sem o v2), o portão do atraso da grade não roda
         let verificarRender = opcoes.verificar || v2 != nil
         if verificarRender && !filtro.isEmpty {
             eventos.yield(.log("Verificador desligado no preview parcial: ele confere o render inteiro."))
@@ -428,7 +432,7 @@ public struct Pipeline: Sendable {
             func verificar(_ planoJSON: JSONValor, _ feito: (ResultadoDoRender, RelatorioCritica)) throws -> RelatorioDoVerificador {
                 guard let metricas = feito.0.metricasV2 else { throw ErroDoMotor.interno("O render não trouxe as métricas v2 para o verificador.") }
                 return try verificador.verificar(metricas, master: SinalDoMaster(feito.0.master), plano: try Plano(json: planoJSON), analise: analise,
-                                                 detalhes: v2?.detalhes, limiares: limiares)
+                                                 detalhes: opcoesDeRender.detalhes, limiares: limiares)
             }
             do {
                 let laco = try await LacoDeVerificacao.executar(
@@ -527,7 +531,7 @@ public struct Pipeline: Sendable {
         }
         if opcoes.exportarAtmos {  // tarefa 48.8: o master Dolby Atmos (ADM BWF) dos sub-buses espaciais, depois do remix.wav
             eventos.yield(.log("Exportando o master Dolby Atmos (ADM BWF)..."))
-            let diretor = try await diretorEspacial()
+            let diretor = try await diretorEspacialDoJob(eventos)
             let atmos = try MasterAtmos.exportar(buses: render.buses, plano: plano, diretor: diretor, pasta: pasta)
             for aviso in atmos.avisos { eventos.yield(.log(aviso)) }
             arquivos += [MasterAtmos.nomeDoWAV, MasterAtmos.nomeDoRelatorio, MasterAtmos.nomeDoSidecar]
@@ -735,16 +739,21 @@ public struct Pipeline: Sendable {
         return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCpp, disponiveis: separados.disponiveis())
     }
 
-    /// O preparo do planejador v2 (tarefa 40.5): os detalhes da análise, uma vez por análise e em cache; os stems do render para as prévias e
-    /// a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor recusou), o v2 segue
-    /// sem eles: o lint e o verificador não rodam as regras que os leem.
+    /// O preparo do planejador v2 (tarefa 40.5): os detalhes da análise, uma vez por análise e em cache, com a grade neural e o pitch vocal das
+    /// flags (os mesmos que o render final recebe, para as prévias e a verificação do agente medirem o que vai ser exportado); os stems do render
+    /// para as prévias e a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor
+    /// recusou), o v2 segue sem eles: o lint e o verificador não rodam as regras que os leem.
     private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
         var detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles", eventos)
+        // a mesma ordem do render sem o v2: a grade e depois o pitch vocal
+        if opcoes.flags.contains("F-GRADE-NEURAL"), let lidos = detalhes {
+            detalhes = try await comGradeNeural(lidos, analise: analise, musica: musica, stems: stems, faixa: .planejamento, eventos)
+        }
         if opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let lidos = detalhes {
-            detalhes = try await comPitchVocal(lidos, vocal: vocal, eventos)
+            detalhes = try await comPitchVocal(lidos, vocal: vocal, faixa: .planejamento, eventos)
         }
         let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
         let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
@@ -816,9 +825,23 @@ public struct Pipeline: Sendable {
         }
     }
 
+    /// O diretor espacial do master Atmos (tarefa 48.7), ou nulo. Sem o modelo, ou com o erro de carregá-lo, nulo: o `MasterAtmos` usa o palco
+    /// determinístico, e o erro vai para o log em vez de derrubar o job depois do `remix.wav`; o cancelamento passa adiante.
+    private func diretorEspacialDoJob(_ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (any DiretorEspacial)? {
+        do {
+            return try await diretorEspacial()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Diretor espacial neural indisponível (\(Self.descrever(error))): usando palco Atmos determinístico."))
+            return nil
+        }
+    }
+
     /// Os detalhes do render com a grade neural do modelo instalado (tarefa 47.8), lida do cache ou calculada e guardada. Sem o modelo, ou sem a
-    /// grade, os detalhes seguem como estão e o motor desliga a F-GRADE-NEURAL com o aviso; o cancelamento passa adiante.
-    private func comGradeNeural(_ detalhes: DetalhesDaAnalise, analise: Analise, musica: URL, stems: StemsEncontrados,
+    /// grade, os detalhes seguem como estão e o motor desliga a F-GRADE-NEURAL com o aviso; o cancelamento passa adiante. `faixa` é a etapa do
+    /// job em que ela roda: o planejamento com o v2, o render sem ele.
+    private func comGradeNeural(_ detalhes: DetalhesDaAnalise, analise: Analise, musica: URL, stems: StemsEncontrados, faixa: FaixaDeProgresso,
                                 _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
         func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
         do {
@@ -826,7 +849,7 @@ public struct Pipeline: Sendable {
                 eventos.yield(.log("Modelo de grade neural não instalado: a F-GRADE-NEURAL fica de fora."))
                 return detalhes
             }
-            eventos.yield(.etapa("Calculando a grade neural...", faixa: .render))
+            eventos.yield(.etapa("Calculando a grade neural...", faixa: faixa))
             let (grade, doCache) = try await CacheDaGradeNeural(caches: caches).gradeComCache(
                 motor: motor, mix: musica, vocal: stems.pasta.appendingPathComponent("vocals.wav"), base: caminho(Self.baseDaAnalise(stems.disponiveis)),
                 harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), analise: analise, modelo: modelo)
@@ -846,15 +869,16 @@ public struct Pipeline: Sendable {
     }
 
     /// Os detalhes com o contorno F0 vocal neural (`f0_vocal`), lido do cache ou calculado pelo modelo instalado. Sem o modelo ou com erro
-    /// recuperável, os detalhes seguem sem ele e o motor desliga a `F-CHOPS-PITCH-NEURAL` com aviso; o cancelamento passa adiante.
-    private func comPitchVocal(_ detalhes: DetalhesDaAnalise, vocal: URL,
+    /// recuperável, os detalhes seguem sem ele e o motor desliga a `F-CHOPS-PITCH-NEURAL` com aviso; o cancelamento passa adiante. `faixa` é a
+    /// etapa do job em que ele roda: o planejamento com o v2, o render sem ele.
+    private func comPitchVocal(_ detalhes: DetalhesDaAnalise, vocal: URL, faixa: FaixaDeProgresso,
                                _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
         do {
             guard let modelo = try await modeloDePitchVocal() else {
                 eventos.yield(.log("Modelo de pitch vocal não instalado: a F-CHOPS-PITCH-NEURAL fica de fora."))
                 return detalhes
             }
-            eventos.yield(.etapa("Extraindo o contorno F0 vocal neural...", faixa: .render))
+            eventos.yield(.etapa("Extraindo o contorno F0 vocal neural...", faixa: faixa))
             let (pitch, doCache) = try await CacheDePitchVocal(caches: caches).pitchComCache(motor: motor, vocal: vocal, modelo: modelo)
             guard let pitch else {
                 eventos.yield(.log("O contorno F0 vocal não saiu (vocal vazio): a F-CHOPS-PITCH-NEURAL fica de fora."))

@@ -8,8 +8,9 @@ import Testing
 
 /// Um modelo de mentira: downbeat (logit 4) no quadro de um tempo depois de cada início de compasso da análise e beat em cada tempo; -6 no
 /// resto. Conta as janelas que rodou; a janela `w` começa onde o `AnalisadorDeGrade.iniciosDasJanelas` diz, com os quadros da música
-/// estimados pela duração da análise (um quadro a mais ou a menos só mexe na última janela, dentro da tolerância do alinhamento).
-private final class ModeloQueConheceAAnalise: ModeloDeGrade, @unchecked Sendable {
+/// estimados pela duração da análise (um quadro a mais ou a menos só mexe na última janela, dentro da tolerância do alinhamento). Os testes
+/// da coerência do pipeline (`CoerenciaDoPipelineTests`) também o usam.
+final class ModeloQueConheceAAnalise: ModeloDeGrade, @unchecked Sendable {
     let identificador = "mentira-do-pipeline"
     private let trava = NSLock()
     private var janelas = 0
