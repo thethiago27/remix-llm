@@ -83,6 +83,27 @@ struct ExecutorDoClaudeCodeTests {
         return linhas
     }
 
+    static func pidLendo(_ url: URL) async -> pid_t {
+        for _ in 0..<100 {
+            if let texto = try? String(contentsOf: url, encoding: .utf8),
+               let pid = Int32(texto.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 { return pid }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return 0
+    }
+
+    /// O arquivo de batimento para de crescer (o filho morreu ou parou de rodar).
+    static func batimentoParou(_ url: URL) async -> Bool {
+        func tamanho() -> Int { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0 }
+        let inicio = ContinuousClock.now
+        while inicio.duration(to: .now) < .seconds(4) {
+            let antes = tamanho()
+            try? await Task.sleep(for: .milliseconds(300))
+            if tamanho() == antes { return true }
+        }
+        return false
+    }
+
     @Test("o processo real: o pedido pela entrada padrão (fechada), a pasta, o ambiente, as linhas, a linha longa, o erro e o código")
     func processoReal() async throws {
         let (script, pasta) = try Self.script("""
@@ -134,6 +155,90 @@ struct ExecutorDoClaudeCodeTests {
             let depois = await iterador.next()
             #expect(depois == nil)
         }
+    }
+
+    @Test("encerrar e soltar a referência: quem ignorou o SIGTERM ainda leva SIGKILL depois da carência")
+    func encerrarSemReferencia() async throws {
+        let (script, pasta) = try Self.script("""
+        echo $$ > pid.txt
+        trap '' TERM
+        echo pronto
+        while true; do echo x >> batimento.txt; sleep 0.05; done
+        """)
+        let batimento = pasta.appendingPathComponent("batimento.txt")
+        var pid: pid_t = 0
+        defer {
+            if pid > 0 { kill(pid, SIGKILL) }
+            try? FileManager.default.removeItem(at: pasta)
+        }
+        var p: (any ProcessoDoClaudeCode)? = try ExecutorDoClaudeCodeReal(carencia: .milliseconds(400)).iniciar(
+            ComandoDoClaudeCode(executavel: script, argumentos: [], ambiente: ["PATH": "/usr/bin:/bin"], pasta: pasta, entrada: ""))
+        var iterador: AsyncStream<String>.AsyncIterator? = p!.linhas.makeAsyncIterator()
+        #expect(await iterador!.next() == "pronto")
+        pid = await Self.pidLendo(pasta.appendingPathComponent("pid.txt"))
+        #expect(pid != 0)
+        p?.encerrar()
+        p = nil
+        iterador = nil
+        #expect(await Self.batimentoParou(batimento), "sem a referência, o filho que ignorou o SIGTERM continuou rodando")
+    }
+
+    @Test("o comando curto rápido: devolve a saída e o código na hora, sem esperar o tempo limite")
+    func comandoCurtoRapido() async throws {
+        let (script, pasta) = try Self.script("echo oi\nexit 7\n")
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let inicio = ContinuousClock.now
+        let r = try await ComandoCurto.rodar(script, [], ambiente: ["PATH": "/usr/bin:/bin"], tempoLimite: .seconds(20))
+        #expect(r.codigo == 7 && r.saida == "oi\n")
+        #expect(inicio.duration(to: .now) < .seconds(2))
+    }
+
+    @Test("o comando curto no tempo limite: quem ignora o SIGTERM leva SIGKILL e a leitura não trava")
+    func comandoCurtoLimiteTeimoso() async throws {
+        let (script, pasta) = try Self.script("""
+        echo $$ > "$1"
+        trap '' TERM
+        echo pronto
+        while true; do echo x >> "$1.batimento"; sleep 0.05; done
+        """)
+        let pidURL = pasta.appendingPathComponent("pid")
+        var pid: pid_t = 0
+        defer {
+            if pid > 0 { kill(pid, SIGKILL) }
+            try? FileManager.default.removeItem(at: pasta)
+        }
+        let inicio = ContinuousClock.now
+        let r = try await ComandoCurto.rodar(script, [pidURL.path], ambiente: ["PATH": "/usr/bin:/bin"], tempoLimite: .milliseconds(300))
+        let duracao = inicio.duration(to: .now)
+        pid = await Self.pidLendo(pidURL)
+        #expect(pid != 0)
+        #expect(duracao < .seconds(5), "demorou \(duracao) para matar quem ignorou o SIGTERM")
+        #expect(r.codigo == SIGKILL && r.saida.contains("pronto"))
+        #expect(await Self.batimentoParou(URL(fileURLWithPath: pidURL.path + ".batimento")))
+    }
+
+    @Test("o comando curto cancelado: encerra o filho na hora e sai com CancellationError, sem esperar o tempo limite")
+    func comandoCurtoCancelado() async throws {
+        let (script, pasta) = try Self.script("""
+        echo $$ > "$1"
+        trap '' TERM
+        echo pronto
+        while true; do echo x >> "$1.batimento"; sleep 0.05; done
+        """)
+        let pidURL = pasta.appendingPathComponent("pid")
+        var pid: pid_t = 0
+        defer {
+            if pid > 0 { kill(pid, SIGKILL) }
+            try? FileManager.default.removeItem(at: pasta)
+        }
+        let tarefa = Task { try await ComandoCurto.rodar(script, [pidURL.path], ambiente: ["PATH": "/usr/bin:/bin"], tempoLimite: .seconds(20)) }
+        try await Task.sleep(for: .milliseconds(300))
+        pid = await Self.pidLendo(pidURL)
+        let inicio = ContinuousClock.now
+        tarefa.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await tarefa.value }
+        #expect(inicio.duration(to: .now) < .seconds(5))
+        #expect(await Self.batimentoParou(URL(fileURLWithPath: pidURL.path + ".batimento")), "o filho continuou rodando depois do cancelamento")
     }
 
     @Test("um executável que não existe falha ao iniciar, com o caminho na mensagem")

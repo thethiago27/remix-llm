@@ -82,7 +82,7 @@ final class ProcessoReal: ProcessoDoClaudeCode, @unchecked Sendable {
     private let processo: Process
     private let carencia: Duration
     private let trava = NSLock()
-    private var saiu = false
+    private let saiu: Protegido<Bool>
     private var encerrando = false
     private var ultimasDeErro: [String] = []
     private let codigo: Task<Int32, Never>
@@ -91,6 +91,8 @@ final class ProcessoReal: ProcessoDoClaudeCode, @unchecked Sendable {
 
     init(_ comando: ComandoDoClaudeCode, carencia: Duration) throws {
         self.carencia = carencia
+        let saiu = Protegido(false)
+        self.saiu = saiu
         let processo = Process()
         self.processo = processo
         processo.executableURL = comando.executavel
@@ -111,8 +113,8 @@ final class ProcessoReal: ProcessoDoClaudeCode, @unchecked Sendable {
         let (erroFim, erroFimContinuacao) = AsyncStream.makeStream(of: Void.self)
         self.erroLido = Task { for await _ in erroFim {} }
 
-        processo.terminationHandler = { [weak self] p in
-            self?.trava.withLock { self?.saiu = true }
+        processo.terminationHandler = { [saiu] p in
+            saiu.mudar { $0 = true }
             fimContinuacao.yield(p.terminationStatus)
             fimContinuacao.finish()
         }
@@ -183,16 +185,21 @@ final class ProcessoReal: ProcessoDoClaudeCode, @unchecked Sendable {
 
     func encerrar() {
         let pid: pid_t? = trava.withLock {
-            guard !saiu, !encerrando else { return nil }
+            guard !saiu.mudar({ $0 }), !encerrando else { return nil }
             encerrando = true
             return processo.processIdentifier
         }
-        guard let pid else { return }
+        guard let pid, pid > 0 else { return }
         kill(pid, SIGTERM)
+        // A escalação captura o pid, o sinal de saída e o `processo`, nunca `self`: quem chamou pode
+        // soltar o processo antes da carência, e o filho que ignorou o SIGTERM ainda precisa do SIGKILL.
+        // O `processo` vai junto para o `terminationHandler` poder marcar a saída até a decisão.
         let carencia = self.carencia
-        Task { [weak self] in
+        let saiu = self.saiu
+        let processo = self.processo
+        Task { [saiu, pid, carencia, processo] in
             try? await Task.sleep(for: carencia)
-            guard let self, !self.trava.withLock({ self.saiu }) else { return }
+            guard !saiu.mudar({ $0 }), processo.isRunning else { return }
             kill(pid, SIGKILL)
         }
     }

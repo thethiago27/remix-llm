@@ -243,8 +243,13 @@ public struct PastaDaSessaoDoClaudeCode: Sendable {
 
 /// Um comando curto (`--version`, `auth status`), com tempo limite.
 enum ComandoCurto {
+    /// A carência entre o SIGTERM e o SIGKILL, no tempo limite e no cancelamento: são comandos de
+    /// diagnóstico, então um segundo basta para quem vai sair de verdade.
+    static let carenciaDoEncerramento: Duration = .seconds(1)
+
     static func rodar(_ executavel: URL, _ argumentos: [String], ambiente: [String: String],
                       tempoLimite: Duration = .seconds(20)) async throws -> (codigo: Int32, saida: String) {
+        try Task.checkCancellation()
         let processo = Process()
         processo.executableURL = executavel
         processo.arguments = argumentos
@@ -256,15 +261,36 @@ enum ComandoCurto {
         let fim = AsyncStream<Int32>.makeStream()
         processo.terminationHandler = { fim.continuation.yield($0.terminationStatus); fim.continuation.finish() }
         do { try processo.run() } catch { throw ErroDoClaudeCode.comando("não consegui rodar \(executavel.path): \(error.localizedDescription)") }
+        let pid = processo.processIdentifier
+        let carencia = Self.carenciaDoEncerramento
         let leitura = Task.detached { saida.fileHandleForReading.readDataToEndOfFile() }
+        // O relógio: no tempo limite, SIGTERM e, se o filho ignorar, SIGKILL depois da carência.
         let relogio = Task {
             try? await Task.sleep(for: tempoLimite)
-            if processo.isRunning { processo.terminate() }
+            guard !Task.isCancelled else { return }
+            kill(pid, SIGTERM)
+            try? await Task.sleep(for: carencia)
+            guard !Task.isCancelled, processo.isRunning else { return }
+            kill(pid, SIGKILL)
         }
-        var codigo: Int32 = -1
-        for await c in fim.stream { codigo = c }
-        relogio.cancel()
-        let dados = await leitura.value
-        return (codigo, String(decoding: dados, as: UTF8.self))
+        let resultado = await withTaskCancellationHandler {
+            defer { relogio.cancel() }
+            var codigo: Int32 = -1
+            for await c in fim.stream { codigo = c }
+            let dados = await leitura.value
+            return (codigo, String(decoding: dados, as: UTF8.self))
+        } onCancel: {
+            // O cancelamento encerra o filho na hora, em vez de deixá-lo até o tempo limite: SIGTERM e
+            // SIGKILL depois da carência. A tarefa de escalação guarda o pid e o processo, então o
+            // SIGKILL sai mesmo depois que `rodar` já devolveu o cancelamento.
+            kill(pid, SIGTERM)
+            fim.continuation.finish()
+            Task {
+                try? await Task.sleep(for: carencia)
+                if processo.isRunning { kill(pid, SIGKILL) }
+            }
+        }
+        if Task.isCancelled { throw CancellationError() }
+        return resultado
     }
 }

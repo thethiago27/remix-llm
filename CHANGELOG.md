@@ -10,6 +10,22 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Processos do `claude` órfãos no cancelamento e o servidor MCP local sem desligamento**
+  (`ExecutorDoClaudeCode.swift`, `ClaudeCode.swift`, `ServidorMCPLocal.swift`).
+  - **`ProcessoReal.encerrar()` sem depender da referência.** A escalação para o SIGKILL capturava `[weak self]`: quem
+    chamava podia soltar o processo antes dos 5 s de carência, e o filho que ignorou o SIGTERM nunca levava SIGKILL. Agora a
+    tarefa captura o pid e um sinal de saída com trava (compartilhado com o `terminationHandler`), nunca `self`.
+  - **`ComandoCurto.rodar()` com cancelamento de verdade.** `--version` e `auth status` esperavam o `for await` sem handler de
+    cancelamento: cancelar a tarefa deixava o filho rodando até o tempo limite de 20 s, e nada passava do SIGTERM. Agora há
+    `withTaskCancellationHandler` (SIGTERM na hora, SIGKILL depois de 1 s de carência, `CancellationError` ao sair) e o relógio
+    do tempo limite faz a mesma escalada; ele é cancelado em toda saída.
+  - **`ServidorMCPLocal` se desliga sozinho.** Faltava `deinit` chamando `parar()`, o `iniciar()` cancelado deixava o ouvinte
+    escutando e uma conexão aceita sem enviar nada ficava aberta para sempre. Agora o `deinit` para o servidor, o `iniciar()`
+    cancelado cancela o ouvinte e sai com `CancellationError`, e cada conexão tem tempo limite de leitura
+    (`tempoLimiteDeLeitura`, padrão 5 s), rearmado a cada pedaço recebido e desarmado quando o pedido completa.
+  - Teste: `ExecutorDoClaudeCodeTests` (encerrar sem referência, comando curto rápido, no limite e cancelado) e
+    `ServidorMCPLocalTests` (`deinit` fecha a porta, `iniciar` cancelado, timeout de leitura).
+
 - **Sessões de rede que ficavam vivas, trabalho bloqueante no pool cooperativo e a mensagem do arquivo local recusado**
   (`GerenciadorDePesos.swift`, `TransporteInteractions.swift`, `SessaoEfemera.swift`, `Pipeline.swift`, `EstudioStore.swift`).
   - **Uma `URLSession` por gerenciador e por transporte.** O `GerenciadorDePesos` e o `TransporteInteractions` criavam uma sessão

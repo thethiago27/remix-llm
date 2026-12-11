@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import RemixCore
 
@@ -161,6 +162,57 @@ struct ServidorMCPLocalTests {
         #expect(try LeitorJSON.ler(eco.1)["result"]?["content"]?.lista?.first?["text"] == .texto("ECO:\(grande)"))
         #expect(ferramentas.chamadas == ["eco"], "só o pedido com o token chegou à ferramenta")
         sessao.invalidateAndCancel()
+    }
+
+    @Test("soltar a referência fecha a porta (o deinit chama parar)")
+    func deinitFechaAPorta() async throws {
+        let porta: UInt16
+        do {
+            let servidor = ServidorMCPLocal(ferramentas: FerramentasDeEco())
+            porta = try await servidor.iniciar()
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(porta)/mcp")!, timeoutInterval: 3)
+        r.httpMethod = "POST"
+        let sessao = URLSession(configuration: .ephemeral)
+        defer { sessao.invalidateAndCancel() }
+        await #expect(throws: (any Error).self) { _ = try await sessao.data(for: r) }
+    }
+
+    @Test("cancelar quem espera o iniciar cancela o ouvinte, sai com CancellationError e o servidor pode subir de novo")
+    func iniciarCancelado() async throws {
+        let servidor = ServidorMCPLocal(ferramentas: FerramentasDeEco())
+        let tarefa = Task { try await servidor.iniciar() }
+        tarefa.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await tarefa.value }
+        let porta = try await servidor.iniciar()
+        #expect(porta != 0)
+        servidor.parar()
+    }
+
+    @Test("conexão aceita e muda sem enviar nada é fechada pelo tempo limite de leitura")
+    func timeoutDeLeitura() async throws {
+        let servidor = ServidorMCPLocal(ferramentas: FerramentasDeEco(), tempoLimiteDeLeitura: .milliseconds(300))
+        let porta = try await servidor.iniciar()
+        defer { servidor.parar() }
+        let fechou = Protegido(false)
+        let conexao = NWConnection(to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: porta)!), using: .tcp)
+        conexao.stateUpdateHandler = { estado in
+            switch estado {
+            case .failed, .cancelled: fechou.mudar { $0 = true }
+            default: break
+            }
+        }
+        conexao.start(queue: DispatchQueue(label: "teste.timeout-de-leitura"))
+        conexao.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, completo, erro in
+            if completo || erro != nil { fechou.mudar { $0 = true } }
+        }
+        let inicio = ContinuousClock.now
+        while !fechou.mudar({ $0 }), inicio.duration(to: .now) < .seconds(4) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(fechou.mudar { $0 }, "o servidor manteve a conexão idle aberta")
+        conexao.cancel()
     }
 
     @Test("parar fecha a porta")

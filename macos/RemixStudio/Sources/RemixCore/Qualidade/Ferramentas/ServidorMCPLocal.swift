@@ -4,7 +4,8 @@ import Network
 // Tarefa 45.3 (design do planejador Claude pelo Claude Code, seção 5.2; spike 45.1): o servidor MCP que o `claude` usa para chamar as ferramentas
 // do v2 que rodam no app. MCP por HTTP, só `POST` com resposta `application/json` (sem SSE): um `GET` ou `DELETE` responde 405 e uma notificação
 // responde 202. Escuta só em 127.0.0.1, numa porta livre, e exige `Authorization: Bearer <token>`, com um token novo por sessão. Cada resposta
-// fecha a conexão (`Connection: close`). O processador JSON-RPC fica separado do HTTP, para os testes.
+// fecha a conexão (`Connection: close`). Conexão aceita e muda por `tempoLimiteDeLeitura` é fechada. O processador JSON-RPC fica separado do
+// HTTP, para os testes.
 
 /// Uma ferramenta chamada pelo cliente MCP: o texto do resultado e se é uma recusa, ou "não existe" (nome fora da lista).
 public enum ResultadoDaChamadaMCP: Sendable, Equatable {
@@ -144,15 +145,23 @@ struct PedidoHTTP: Equatable {
 public final class ServidorMCPLocal: @unchecked Sendable {
     public let token: String
     private let processador: ProcessadorMCP
+    /// Silêncio máximo numa conexão aceita antes de fechá-la. O cliente local manda o pedido de uma vez,
+    /// então conexão parada é abandonada, não lenta para sempre.
+    private let tempoLimiteDeLeitura: Duration
     private let fila = DispatchQueue(label: "remix.servidor-mcp")
     private let trava = NSLock()
     private var ouvinte: NWListener?
     private var conexoes: [ObjectIdentifier: NWConnection] = [:]
+    private var temporizadores: [ObjectIdentifier: DispatchWorkItem] = [:]
 
-    public init(ferramentas: any FerramentasDoServidorMCP, token: String = ServidorMCPLocal.novoToken()) {
+    public init(ferramentas: any FerramentasDoServidorMCP, token: String = ServidorMCPLocal.novoToken(),
+                tempoLimiteDeLeitura: Duration = .seconds(5)) {
         self.token = token
         self.processador = ProcessadorMCP(ferramentas: ferramentas)
+        self.tempoLimiteDeLeitura = tempoLimiteDeLeitura
     }
+
+    deinit { parar() }
 
     /// 32 bytes aleatórios em hexadecimal.
     public static func novoToken() -> String {
@@ -160,8 +169,10 @@ public final class ServidorMCPLocal: @unchecked Sendable {
         return (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &gerador)) }.joined()
     }
 
-    /// Sobe em 127.0.0.1 numa porta livre e devolve a porta.
+    /// Sobe em 127.0.0.1 numa porta livre e devolve a porta. Se a tarefa for cancelada enquanto espera,
+    /// o ouvinte é cancelado e a espera sai com `CancellationError`: nada fica escutando por trás.
     public func iniciar() async throws -> UInt16 {
+        try Task.checkCancellation()
         let parametros = NWParameters.tcp
         parametros.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         let ouvinte: NWListener
@@ -185,18 +196,38 @@ public final class ServidorMCPLocal: @unchecked Sendable {
             }
         }
         ouvinte.start(queue: fila)
-        for await r in pronto.stream { return try r.get() }
-        throw ErroDoClaudeCode.servidor("o servidor foi cancelado antes de subir")
+        let resultado = await withTaskCancellationHandler {
+            var resultado: Result<UInt16, ErroDoClaudeCode>?
+            for await r in pronto.stream {
+                resultado = r
+                break
+            }
+            return resultado
+        } onCancel: {
+            ouvinte.cancel()
+        }
+        if Task.isCancelled {
+            ouvinte.cancel()
+            trava.withLock { if self.ouvinte === ouvinte { self.ouvinte = nil } }
+            throw CancellationError()
+        }
+        guard let resultado else {
+            trava.withLock { if self.ouvinte === ouvinte { self.ouvinte = nil } }
+            throw ErroDoClaudeCode.servidor("o servidor foi cancelado antes de subir")
+        }
+        return try resultado.get()
     }
 
     public func parar() {
-        let (o, cs) = trava.withLock { () -> (NWListener?, [NWConnection]) in
-            let atuais = (ouvinte, Array(conexoes.values))
+        let (o, cs, itens) = trava.withLock { () -> (NWListener?, [NWConnection], [DispatchWorkItem]) in
+            let atuais = (ouvinte, Array(conexoes.values), Array(temporizadores.values))
             ouvinte = nil
             conexoes = [:]
+            temporizadores = [:]
             return atuais
         }
         o?.cancel()
+        itens.forEach { $0.cancel() }
         for c in cs { c.cancel() }
     }
 
@@ -209,12 +240,44 @@ public final class ServidorMCPLocal: @unchecked Sendable {
         trava.withLock { conexoes[ObjectIdentifier(conexao)] = conexao }
         conexao.stateUpdateHandler = { [weak self] estado in
             switch estado {
-            case .cancelled, .failed: self?.trava.withLock { _ = self?.conexoes.removeValue(forKey: ObjectIdentifier(conexao)) }
+            case .cancelled, .failed:
+                guard let self else { return }
+                let id = ObjectIdentifier(conexao)
+                self.trava.withLock {
+                    _ = self.conexoes.removeValue(forKey: id)
+                    self.temporizadores.removeValue(forKey: id)?.cancel()
+                }
             default: break
             }
         }
         conexao.start(queue: fila)
+        armarTimeoutDeLeitura(conexao)
         ler(conexao, Data())
+    }
+
+    /// (Re)arma o timeout de leitura da conexão: sem bytes por `tempoLimiteDeLeitura`, ela é cancelada.
+    /// Cada pedaço recebido rearma; o pedido completo desarma (a espera acabou). Roda na `fila`, como as
+    /// leituras, então armar e disparar não se atropelam.
+    private func armarTimeoutDeLeitura(_ conexao: NWConnection) {
+        let id = ObjectIdentifier(conexao)
+        let limite = tempoLimiteDeLeitura
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { conexao.cancel(); return }
+            self.trava.withLock { _ = self.temporizadores.removeValue(forKey: id)?.cancel() }
+            conexao.cancel()
+        }
+        trava.withLock {
+            temporizadores[id]?.cancel()
+            temporizadores[id] = item
+        }
+        let nanossegundos = (limite.components.seconds &* 1_000_000_000) + (limite.components.attoseconds / 1_000_000_000)
+        let espera = DispatchTimeInterval.nanoseconds(Int(max(0, min(nanossegundos, Int64(Int.max)))))
+        fila.asyncAfter(deadline: .now() + espera, execute: item)
+    }
+
+    private func desarmarTimeoutDeLeitura(_ conexao: NWConnection) {
+        let id = ObjectIdentifier(conexao)
+        trava.withLock { temporizadores.removeValue(forKey: id)?.cancel() }
     }
 
     static func ehLoopback(_ host: NWEndpoint.Host) -> Bool {
@@ -233,10 +296,15 @@ public final class ServidorMCPLocal: @unchecked Sendable {
             if let dados { buffer.append(dados) }
             switch PedidoHTTP.ler(buffer) {
             case .incompleto:
-                if completo || erro != nil { conexao.cancel() } else { self.ler(conexao, buffer) }
+                if completo || erro != nil { conexao.cancel() } else {
+                    self.armarTimeoutDeLeitura(conexao)
+                    self.ler(conexao, buffer)
+                }
             case .invalido(let status):
+                self.desarmarTimeoutDeLeitura(conexao)
                 self.enviar(conexao, RespostaHTTPDoMCP(status: status, corpo: nil))
             case .pronto(let pedido):
+                self.desarmarTimeoutDeLeitura(conexao)
                 Task { self.enviar(conexao, await self.tratar(pedido)) }
             }
         }
