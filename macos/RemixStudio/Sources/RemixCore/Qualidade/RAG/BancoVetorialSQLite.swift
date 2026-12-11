@@ -10,7 +10,9 @@ private let SQLITE_TRANSIENT_PTR = unsafeBitCast(-1, to: sqlite3_destructor_type
 /// Armazenamento local híbrido (SQLite3 + FTS5 + vetores Float32 acelerados via `vDSP`).
 /// Isolado dentro de `ServicoRAGLocal` (actor) ou usado em contexto serializado.
 final class BancoVetorialSQLite: @unchecked Sendable {
-    static let versaoSchemaAtual = 1
+    /// 2: `trechos` ganhou a coluna `tags` (o texto que o FTS5 indexa), então o `trechos_fts` (external content) passou a ser função dela.
+    /// No 1, o FTS declarava `tags` e `trechos` só tinha `tags_json`: `rebuild`, `integrity-check` e a leitura de colunas pelo FTS falhavam.
+    static let versaoSchemaAtual = 2
 
     private var db: OpaquePointer?
     private let caminho: String
@@ -118,19 +120,15 @@ final class BancoVetorialSQLite: @unchecked Sendable {
         do {
             try executar("DELETE FROM vetores;")
             try executar("DELETE FROM trechos;")
-            try executar("INSERT INTO trechos_fts(trechos_fts) VALUES('delete-all');")
 
             let insTrecho = try preparar("""
-                INSERT INTO trechos (id, tipo, fonte, titulo, ancora, conteudo, tags_json, sha256)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8);
+                INSERT INTO trechos (id, tipo, fonte, titulo, ancora, conteudo, tags_json, tags, sha256)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9);
                 """)
             defer { sqlite3_finalize(insTrecho) }
 
             let insVetor = try preparar("INSERT INTO vetores (trecho_rowid, vetor) VALUES (?1, ?2);")
             defer { sqlite3_finalize(insVetor) }
-
-            let insFts = try preparar("INSERT INTO trechos_fts (rowid, id, titulo, conteudo, tags) VALUES (?1, ?2, ?3, ?4, ?5);")
-            defer { sqlite3_finalize(insFts) }
 
             for idx in 0..<trechos.count {
                 let t = trechos[idx]
@@ -146,7 +144,8 @@ final class BancoVetorialSQLite: @unchecked Sendable {
                 sqlite3_bind_text(insTrecho, 5, t.ancora, -1, SQLITE_TRANSIENT_PTR)
                 sqlite3_bind_text(insTrecho, 6, t.conteudo, -1, SQLITE_TRANSIENT_PTR)
                 sqlite3_bind_text(insTrecho, 7, tagsJson, -1, SQLITE_TRANSIENT_PTR)
-                sqlite3_bind_text(insTrecho, 8, t.sha256, -1, SQLITE_TRANSIENT_PTR)
+                sqlite3_bind_text(insTrecho, 8, tagsTexto, -1, SQLITE_TRANSIENT_PTR)
+                sqlite3_bind_text(insTrecho, 9, t.sha256, -1, SQLITE_TRANSIENT_PTR)
                 try verificarStepDone(insTrecho, operacao: "INSERT trechos")
 
                 let rowId = sqlite3_last_insert_rowid(db)
@@ -159,16 +158,9 @@ final class BancoVetorialSQLite: @unchecked Sendable {
                     sqlite3_bind_blob(insVetor, 2, raw.baseAddress, Int32(raw.count), SQLITE_TRANSIENT_PTR)
                 }
                 try verificarStepDone(insVetor, operacao: "INSERT vetores")
-
-                sqlite3_reset(insFts)
-                sqlite3_clear_bindings(insFts)
-                sqlite3_bind_int64(insFts, 1, rowId)
-                sqlite3_bind_text(insFts, 2, t.id, -1, SQLITE_TRANSIENT_PTR)
-                sqlite3_bind_text(insFts, 3, t.titulo, -1, SQLITE_TRANSIENT_PTR)
-                sqlite3_bind_text(insFts, 4, t.conteudo, -1, SQLITE_TRANSIENT_PTR)
-                sqlite3_bind_text(insFts, 5, tagsTexto, -1, SQLITE_TRANSIENT_PTR)
-                try verificarStepDone(insFts, operacao: "INSERT trechos_fts")
             }
+            // O índice sai da tabela `trechos` (external content), não de inserções paralelas: índice e conteúdo não têm como divergir.
+            try executar("INSERT INTO trechos_fts(trechos_fts) VALUES('rebuild');")
 
             try gravarMeta("versao_schema", "\(Self.versaoSchemaAtual)")
             try gravarMeta("dimensao", "\(dimensao)")
@@ -264,6 +256,31 @@ final class BancoVetorialSQLite: @unchecked Sendable {
             try executar("PRAGMA journal_mode=WAL;")
             try executar("PRAGMA synchronous=NORMAL;")
         }
+        // O arquivo é um cache derivado do corpus: se ele foi gravado por outro schema (`user_version` diferente; os arquivos do schema 1
+        // têm 0), as tabelas são apagadas e recriadas aqui, e o serviço reindexa por não achar o meta. Só `CREATE IF NOT EXISTS` deixaria
+        // as tabelas antigas no lugar.
+        guard try lerInteiro("PRAGMA user_version;") != Self.versaoSchemaAtual else {
+            try criarTabelas()  // já no schema atual: os CREATE IF NOT EXISTS não mudam nada (e não pedem trava de escrita)
+            return
+        }
+        try executar("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            try executar("""
+                DROP TABLE IF EXISTS trechos_fts;
+                DROP TABLE IF EXISTS vetores;
+                DROP TABLE IF EXISTS trechos;
+                DROP TABLE IF EXISTS meta;
+                """)
+            try criarTabelas()
+            try executar("PRAGMA user_version = \(Self.versaoSchemaAtual);")
+            try executar("COMMIT;")
+        } catch {
+            try? executar("ROLLBACK;")
+            throw error
+        }
+    }
+
+    private func criarTabelas() throws {
         try executar("""
             CREATE TABLE IF NOT EXISTS meta (
                 chave TEXT PRIMARY KEY,
@@ -278,6 +295,7 @@ final class BancoVetorialSQLite: @unchecked Sendable {
                 ancora TEXT NOT NULL,
                 conteudo TEXT NOT NULL,
                 tags_json TEXT NOT NULL,
+                tags TEXT NOT NULL,
                 sha256 TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS vetores (
@@ -294,6 +312,13 @@ final class BancoVetorialSQLite: @unchecked Sendable {
                 tokenize='unicode61 remove_diacritics 2'
             );
             """)
+    }
+
+    private func lerInteiro(_ sql: String) throws -> Int {
+        let stmt = try preparar(sql)
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+        return Int(sqlite3_column_int64(stmt, 0))
     }
 
     private func gravarMeta(_ chave: String, _ valor: String) throws {
