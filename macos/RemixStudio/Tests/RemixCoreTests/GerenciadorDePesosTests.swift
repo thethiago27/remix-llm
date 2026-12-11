@@ -198,8 +198,71 @@ struct GerenciadorDePesosTests {
         try await comRegistro.apagar()
         try Data(repeating: 3, count: 1000).write(to: origem)
         let erro = await #expect(throws: ErroDosPesos.self) { _ = try await gerenciador.usarArquivoLocal(origem) }
-        #expect(erro?.errorDescription == "O arquivo escolhido não é o dos pesos do htdemucs: o SHA-256 não é o fixado nem um dos registrados no VENDOR.md.")
+        #expect(erro == .arquivoLocalRecusado(arquivo: peso.arquivo))
+        #expect(erro?.errorDescription == "O arquivo escolhido não é o modelo-local.bin: o tamanho ou o SHA-256 não confere.")
         #expect(conteudo(de: modelos).isEmpty)
+    }
+
+    @Test("arquivo local recusado: a mensagem do htdemucs cita o VENDOR.md, a de um modelo opcional cita o arquivo dele, e nada é copiado")
+    func arquivoLocalRecusadoPorModelo() async throws {
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let origem = pasta.appendingPathComponent("outro.bin")
+        try Data(repeating: 3, count: 1000).write(to: origem)
+        let modelos = pasta.appendingPathComponent("Modelos")
+
+        let htdemucs = GerenciadorDePesos(pasta: modelos, sessao: sessaoSimulada())
+        let doHtdemucs = await #expect(throws: ErroDosPesos.self) { _ = try await htdemucs.usarArquivoLocal(origem) }
+        #expect(doHtdemucs == .arquivoLocalRecusado(arquivo: "ggml-model-htdemucs-4s-f16.bin"))
+        #expect(doHtdemucs?.errorDescription
+                == "O arquivo escolhido não é o dos pesos do htdemucs: o SHA-256 não é o fixado nem um dos registrados no VENDOR.md.")
+
+        let separacao = try #require(ModelosOpcionais.separacao.pesos(pasta: modelos))
+        let doOpcional = await #expect(throws: ErroDosPesos.self) { _ = try await separacao.usarArquivoLocal(origem) }
+        #expect(doOpcional == .arquivoLocalRecusado(arquivo: "htdemucs-4s-fp16-v1.mlmodelc.zip"))
+        #expect(doOpcional?.errorDescription == "O arquivo escolhido não é o htdemucs-4s-fp16-v1.mlmodelc.zip: o tamanho ou o SHA-256 não confere.")
+        #expect(conteudo(de: pasta) == ["outro.bin"], "nada copiado, nem a pasta Modelos criada")
+    }
+
+    @Test("uma sessão só para todos os gerenciadores, sem cache, cookies nem credenciais; Ajustes ▸ Modelos a usa; a injetada vale")
+    func sessaoCompartilhada() {
+        let padrao = GerenciadorDePesos.sessaoPadrao
+        let pasta = FileManager.default.temporaryDirectory
+        #expect(GerenciadorDePesos(pasta: pasta).sessao === padrao)
+        #expect(GerenciadorDePesos(pasta: pasta).sessao === GerenciadorDePesos(peso: pesoDeTeste("sessao", bytes: 10).peso, pasta: pasta).sessao)
+        let gerenciadores = ModelosOpcionais.catalogo.compactMap { $0.pesos(pasta: pasta) }
+        #expect(gerenciadores.count == ModelosOpcionais.catalogo.count)
+        #expect(gerenciadores.allSatisfy { $0.sessao === padrao })
+        let injetada = sessaoSimulada()
+        defer { injetada.invalidateAndCancel() }
+        #expect(GerenciadorDePesos(pasta: pasta, sessao: injetada).sessao === injetada)
+
+        let configuracao = padrao.configuration
+        #expect(configuracao.urlCache == nil)
+        #expect(configuracao.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(configuracao.httpCookieStorage == nil)
+        #expect(!configuracao.httpShouldSetCookies && configuracao.httpCookieAcceptPolicy == .never)
+        #expect(configuracao.urlCredentialStorage == nil)
+    }
+
+    @Test("o gerenciador roda na própria fila serial, e não no pool cooperativo; conferir e baixar continuam funcionando nela")
+    func filaPropria() async throws {
+        let (peso, dados, host) = pesoDeTeste("fila")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: dados))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let gerenciador = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        #expect(await gerenciador.rotuloDaFilaEmUso() == "RemixStudio.pesos.modelo-fila.bin")
+        // vários ao mesmo tempo, cada um na sua fila
+        let rotulos = await withTaskGroup(of: String.self) { grupo in
+            for i in 0..<4 {
+                grupo.addTask { await GerenciadorDePesos(peso: pesoDeTeste("fila-\(i)", bytes: 10).peso, pasta: pasta).rotuloDaFilaEmUso() }
+            }
+            return await grupo.reduce(into: Set<String>()) { $0.insert($1) }
+        }
+        #expect(rotulos == Set((0..<4).map { "RemixStudio.pesos.modelo-fila-\($0).bin" }))
+        _ = try await gerenciador.baixar()
+        #expect(await gerenciador.situacao() == .verificado)
     }
 
     @Test("os hashes aceitos no código são os da tabela \"Hashes aceitos\" do Vendor/VENDOR.md")
@@ -230,6 +293,11 @@ struct GerenciadorDePesosTests {
         #expect(url.lastPathComponent == "ggml-model-htdemucs-4s-f16.bin")
         #expect(await gerenciador.situacao() == .verificado)
     }
+}
+
+extension GerenciadorDePesos {
+    /// O rótulo da fila de despacho em que o código isolado do gerenciador roda.
+    fileprivate func rotuloDaFilaEmUso() -> String { String(cString: __dispatch_queue_get_label(nil)) }
 }
 
 private final class CaixaDeProgressoDosPesos: @unchecked Sendable {
@@ -381,6 +449,22 @@ struct GerenciadorDeModelosCompiladosTests {
         let ruim = GerenciadorDePesos(peso: pesoRuim, pasta: pastaRuim, sessao: sessaoSimulada())
         await #expect(throws: ErroDosPesos.gravacao("ruim.mlmodelc.zip não traz a pasta grade-sintetica.mlmodelc")) { _ = try await ruim.garantir() }
         #expect(conteudo(de: pastaRuim) == ["ruim.mlmodelc.zip"], "\(conteudo(de: pastaRuim))")
+    }
+
+    @Test("um .mlmodelc.zip conferido que o ditto não abre (não é um zip): erro de gravação, e só o zip fica")
+    func zipQueODittoRecusa() async throws {
+        let bytes = Data("isto não é um zip".utf8)
+        let host = "modelos-quebrado-\(UUID().uuidString.lowercased()).teste"
+        let peso = PesoDoModelo(arquivo: "quebrado.mlmodelc.zip", tamanho: Int64(bytes.count),
+                                sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
+                                base: URL(string: "https://\(host)/m/")!, pastaDoModelo: "quebrado.mlmodelc")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let pesos = GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada())
+        await #expect(throws: ErroDosPesos.gravacao("quebrado.mlmodelc.zip não traz a pasta quebrado.mlmodelc")) { _ = try await pesos.garantir() }
+        #expect(conteudo(de: pasta) == ["quebrado.mlmodelc.zip"], "\(conteudo(de: pasta))")
+        #expect(await pesos.situacao() == .verificado, "o zip conferido fica")
     }
 
     @Test("o modelo de pitch vocal (Frente 2): o zip instala o .mlmodelc, abre no CoreML com identificador versionado e sem descritor devolve nil")

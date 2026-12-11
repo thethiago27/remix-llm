@@ -47,7 +47,8 @@ public enum ErroDosPesos: Error, Sendable, Equatable, LocalizedError {
     case semConexao
     case download(status: Int)
     case falhaDeRede(String)
-    case arquivoLocalRecusado
+    /// `arquivo`: o arquivo que o gerenciador esperava (`PesoDoModelo.arquivo`). Só o do htdemucs tem a tabela do VENDOR.md.
+    case arquivoLocalRecusado(arquivo: String)
     case gravacao(String)
 
     public var errorDescription: String? {
@@ -56,14 +57,22 @@ public enum ErroDosPesos: Error, Sendable, Equatable, LocalizedError {
         case .semConexao: "Sem conexão para baixar os pesos. Use stems prontos ou tente de novo."
         case .download(let status): "Não foi possível baixar os pesos (HTTP \(status)). Use stems prontos ou tente de novo."
         case .falhaDeRede(let motivo): "Não foi possível baixar os pesos (\(motivo)). Use stems prontos ou tente de novo."
-        case .arquivoLocalRecusado:
+        case .arquivoLocalRecusado(let arquivo) where arquivo == GerenciadorDePesos.htdemucs.arquivo:
             "O arquivo escolhido não é o dos pesos do htdemucs: o SHA-256 não é o fixado nem um dos registrados no VENDOR.md."
+        case .arquivoLocalRecusado(let arquivo):
+            "O arquivo escolhido não é o \(arquivo): o tamanho ou o SHA-256 não confere."
         case .gravacao(let motivo): "Não foi possível gravar os pesos: \(motivo)."
         }
     }
 }
 
+/// Roda na própria fila serial, e não no pool cooperativo do Swift Concurrency. Conferir o SHA-256 lê o arquivo inteiro (até 185 MB),
+/// e o arquivo local é copiado e o `.mlmodelc.zip` é extraído pelo `ditto`, tudo de forma síncrona: no pool cooperativo, cada conferência
+/// prenderia uma das poucas threads dele. Como os métodos continuam síncronos, nenhuma outra chamada ao gerenciador entra no meio.
 public actor GerenciadorDePesos {
+    /// A sessão dos downloads de todos os gerenciadores. Ajustes ▸ Modelos e o `Pipeline` criam um gerenciador a cada conferência, e
+    /// uma sessão nova em cada um ficava viva até o fim do processo. Esta nunca é invalidada.
+    public static let sessaoPadrao = URLSession.efemeraSemEstado()
     public static let htdemucs = PesoDoModelo(
         arquivo: "ggml-model-htdemucs-4s-f16.bin", tamanho: 83_994_361,
         sha256: "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064")
@@ -79,15 +88,20 @@ public actor GerenciadorDePesos {
 
     public nonisolated let peso: PesoDoModelo
     public nonisolated let pasta: URL
-    private let sessao: URLSession
+    nonisolated let sessao: URLSession
     private let aceitos: Set<HashRegistrado>
+    nonisolated let fila: DispatchSerialQueue
 
-    /// `registrados`: os hashes do VENDOR.md quando o peso é o htdemucs; nos testes, os que o teste quiser.
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { fila.asUnownedSerialExecutor() }
+
+    /// `registrados`: os hashes do VENDOR.md quando o peso é o htdemucs; nos testes, os que o teste quiser. `sessao`: a compartilhada,
+    /// salvo nos testes (download simulado ou rede desligada).
     public init(peso: PesoDoModelo = GerenciadorDePesos.htdemucs, pasta: URL = GerenciadorDePesos.pastaPadrao,
-                sessao: URLSession = URLSession(configuration: .ephemeral), registrados: [HashRegistrado]? = nil) {
+                sessao: URLSession = GerenciadorDePesos.sessaoPadrao, registrados: [HashRegistrado]? = nil) {
         self.peso = peso
         self.pasta = pasta
         self.sessao = sessao
+        self.fila = DispatchSerialQueue(label: "RemixStudio.pesos.\(peso.arquivo)")
         let extras = registrados ?? (peso == Self.htdemucs ? Self.registradosNoVendor : [])
         self.aceitos = Set(extras + [HashRegistrado(tamanho: peso.tamanho, sha256: peso.sha256)])
     }
@@ -140,7 +154,7 @@ public actor GerenciadorDePesos {
 
     /// Ajustes ▸ Separação ▸ "Usar um arquivo local…": aceita só o hash fixado ou um registrado; copia (clone no APFS) e confere a cópia.
     public func usarArquivoLocal(_ origem: URL) throws -> URL {
-        guard confere(origem) else { throw ErroDosPesos.arquivoLocalRecusado }
+        guard confere(origem) else { throw ErroDosPesos.arquivoLocalRecusado(arquivo: peso.arquivo) }
         try criarPasta()
         let temporario = pasta.appendingPathComponent(".\(peso.arquivo).\(UUID().uuidString).copiando")
         defer { try? FileManager.default.removeItem(at: temporario) }
@@ -168,8 +182,12 @@ public actor GerenciadorDePesos {
         ditto.arguments = ["-x", "-k", caminho.path, temporaria.path]
         ditto.standardOutput = FileHandle.nullDevice
         ditto.standardError = FileHandle.nullDevice
+        // O fim chega pelo terminationHandler (numa thread do Foundation), e a espera prende só a fila deste gerenciador. O
+        // `waitUntilExit()` girava o run loop da thread. Esta função continua síncrona: a espera não pode ir para uma função async.
+        let fim = DispatchSemaphore(value: 0)
+        ditto.terminationHandler = { _ in fim.signal() }
         do { try ditto.run() } catch { throw ErroDosPesos.gravacao("não extraiu \(peso.arquivo) (\(error.localizedDescription))") }
-        ditto.waitUntilExit()
+        fim.wait()
         let extraida = temporaria.appendingPathComponent(nome, isDirectory: true)
         var pastaDeVerdade: ObjCBool = false
         guard ditto.terminationStatus == 0, FileManager.default.fileExists(atPath: extraida.path, isDirectory: &pastaDeVerdade), pastaDeVerdade.boolValue else {

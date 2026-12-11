@@ -39,8 +39,8 @@ import Foundation
 //    - https://aistudio.google.com/docs/thought-signatures
 //
 // 5. Política de privacidade e exclusão (Reqs 24, 53.1–53.3): apenas HTTPS para `generativelanguage.googleapis.com`
-//    (sem Vertex AI), `URLSession` efêmera, timeout de 300 s, chave apenas no cabeçalho `x-goog-api-key`, `store=false`
-//    por padrão e exclusão via `DELETE /v1beta/interactions/{id}`.
+//    (sem Vertex AI), `URLSession` efêmera (uma só para o processo, sem cache, cookies nem credenciais), timeout de 300 s, chave
+//    apenas no cabeçalho `x-goog-api-key`, `store=false` por padrão e exclusão via `DELETE /v1beta/interactions/{id}`.
 
 public struct TransporteInteractions: TransporteGemini {
     public typealias Espera = @Sendable (Duration) async throws -> Void
@@ -50,6 +50,10 @@ public struct TransporteInteractions: TransporteGemini {
     public static let timeoutPadrao: TimeInterval = 300
     public static let atrasosPadraoSegundos: [Double] = [1.0, 2.0, 4.0]
     public static let statusComNovaTentativa: Set<Int> = [429, 500, 503, 504]
+    /// A sessão de todos os transportes criados sem `sessao`. Os planejadores e Ajustes criam um transporte por job ou por ação, e uma
+    /// sessão nova em cada um ficava viva até o fim do processo. Esta nunca é invalidada. Sem cache, `testarChave` não pode receber o
+    /// `GET /v1beta/models` de uma chave anterior.
+    public static let sessaoPadrao = URLSession.efemeraSemEstado()
 
     public let tipo: TipoDeTransporte = .interactions
     public let sessao: URLSession
@@ -60,7 +64,7 @@ public struct TransporteInteractions: TransporteGemini {
     private let aoRegistrarLog: RegistradorDeLog?
 
     public init(
-        sessao: URLSession = URLSession(configuration: .ephemeral),
+        sessao: URLSession = TransporteInteractions.sessaoPadrao,
         urlBase: URL = TransporteInteractions.urlBasePadrao,
         timeout: TimeInterval = TransporteInteractions.timeoutPadrao,
         maxNovasTentativas: Int = 3,

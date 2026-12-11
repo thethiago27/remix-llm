@@ -153,7 +153,7 @@ public struct Pipeline: Sendable {
                                         executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
         }
         // os modelos opcionais ficam na pasta dos pesos do estúdio, a mesma em que Ajustes ▸ Modelos os instala
-        let pastaDosModelos = (pesos ?? GerenciadorDePesos()).pasta
+        let pastaDosModelos = pesos?.pasta ?? GerenciadorDePesos.pastaPadrao
         self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada(pasta: pastaDosModelos) }
         self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada(pasta: pastaDosModelos) }
         self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada(pasta: pastaDosModelos) }
