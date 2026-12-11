@@ -749,6 +749,9 @@ ResultadoDoRender Renderizador::executar() {
         // original e da harmonia. Opções: o mapa do R2 (esticadosComFlags_). Contínuo: a passada por região (esticarContinuo_). Em ambos, os
         // cortes da voz não entram no resultado_ (passagem com a flag), e os chops seguem no R3 do compasso a compasso.
         Audio vocalComFlags, bateriaOriginalComFlags, harmoniaComFlags;
+        // os começos dos trechos da voz desta passada, para os ganhos por seção (F-VOZ-POR-SECAO) dela: saem do áudio esticado (as pausas), então
+        // podem não ser os da primeira passada; guardam-se só eles, não os trechos
+        std::vector<flags::InicioDeTrecho> iniciosComFlags;
         if (esticarFlag) {
             etapa_ = "esticar os compassos (com a flag)";
             if (esticarOpcoes) {
@@ -789,7 +792,10 @@ ResultadoDoRender Renderizador::executar() {
                 inicioWf += secao.compassos;
                 ++secaoWf;
             }
-            for (const auto &t : resolverSobreposicoes(std::move(trechosComFlags), compasso)) somar(vocalComFlags, t.posicao, t.audio);
+            for (const auto &t : resolverSobreposicoes(std::move(trechosComFlags), compasso)) {
+                somar(vocalComFlags, t.posicao, t.audio);
+                iniciosComFlags.push_back({t.inicioSom, t.secao});
+            }
             esticarComFlags_ = false;
             esticarContinuo_ = false;
             registrarCortes_ = true;
@@ -1024,18 +1030,32 @@ ResultadoDoRender Renderizador::executar() {
                                      calibraveis::VOZ_QUANT_FORCA);
         }
         // tarefa 48.1: a cauda molhada da voz, acompanhada com os mesmos valores já calculados para a voz (o ganho, os ganhos por seção, o
-        // swing e a cadeia de estúdio ligada); o seco é o resíduo, no fim
+        // swing e a cadeia de estúdio ligada); o seco é o resíduo, no fim.
+        // F-ESTICAR-OPCOES/CONTINUO: a voz desta passada só dá os ganhos (o único e os por seção, contra a música sem a flag); a que vai à
+        // saída, e a cauda dela, são as da segunda passada, com a mesma cadeia de tratamento, os mesmos ganhos e o mesmo swing
         Audio caudaVocal;
-        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial ? &caudaVocal : nullptr);
+        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial && !esticarFlag ? &caudaVocal : nullptr);
         const double ganhoDaVoz = ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0);
+        // F-VOZ-POR-SECAO (34.8): um ganho por seção, contra a música sem a flag, que vale do começo de cada trecho de voz até o seguinte
+        std::vector<double> ganhosDaVoz;
+        std::vector<flags::InicioDeTrecho> inicios;
         if (vozPorSecao) {
-            // F-VOZ-POR-SECAO (34.8): um ganho por seção, contra a música sem a flag, que vale do começo de cada trecho de voz até o seguinte
             const double alvo = funk ? calibraveis::VOZ_POR_SECAO_ALVO_FUNK_LU : calibraveis::VOZ_POR_SECAO_ALVO_HOUSE_LU;
-            std::vector<flags::InicioDeTrecho> inicios;
             for (const auto &t : resultado_.sobreposicoes.back()) inicios.push_back({t.inicioSom, t.secao});
-            const std::vector<double> ganhos = flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz);
-            if (espacial) flags::aplicarGanhosPorTrecho(caudaVocal, inicios, ganhos, SR_MIX);
-            flags::aplicarGanhosPorTrecho(vocal, std::move(inicios), ganhos, SR_MIX);
+            ganhosDaVoz = flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz);
+        }
+        if (esticarFlag) {
+            if (vozMicroQuant) {
+                flags::microQuantizarVoz(vocalComFlags, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
+                                         calibraveis::VOZ_QUANT_FORCA);
+            }
+            vocal = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX, espacial ? &caudaVocal : nullptr);
+            vocalComFlags = Audio();
+            if (vozPorSecao) inicios = std::move(iniciosComFlags);  // os trechos da voz que sai
+        }
+        if (vozPorSecao) {
+            if (espacial) flags::aplicarGanhosPorTrecho(caudaVocal, inicios, ganhosDaVoz, SR_MIX);
+            flags::aplicarGanhosPorTrecho(vocal, std::move(inicios), ganhosDaVoz, SR_MIX);
         } else {
             multiplicarPorEscalar(vocal, static_cast<float>(ganhoDaVoz));
             if (espacial) multiplicarPorEscalar(caudaVocal, static_cast<float>(ganhoDaVoz));
@@ -1044,21 +1064,6 @@ ResultadoDoRender Renderizador::executar() {
         if (swingVocal) {
             flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
             if (espacial) flags::aplicarSwingNaVoz(caudaVocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
-        }
-        // F-ESTICAR-OPCOES/CONTINUO: a voz esticada com a flag usa a mesma cadeia de tratamento e o mesmo ganho único da voz sem a flag
-        if (esticarFlag) {
-            if (vozMicroQuant) {
-                flags::microQuantizarVoz(vocalComFlags, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
-                                         calibraveis::VOZ_QUANT_FORCA);
-            }
-            Audio caudaComFlags;
-            Audio vozComFlags = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX, espacial ? &caudaComFlags : nullptr);
-            multiplicarPorEscalar(vozComFlags, static_cast<float>(ganhoDaVoz));
-            vocal = std::move(vozComFlags);
-            if (espacial) {
-                multiplicarPorEscalar(caudaComFlags, static_cast<float>(ganhoDaVoz));
-                caudaVocal = std::move(caudaComFlags);
-            }
         }
         // F-VOZ-ESTUDIO: cadeia vocal de estúdio (HPF 95 Hz, EQ dinâmico de lama, de-esser split-band e presença/ar) só no bus vocal
         if (opcoes_.flags.ligada(flags::F_VOZ_ESTUDIO)) {
