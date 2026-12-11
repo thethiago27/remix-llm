@@ -155,7 +155,7 @@ extension MotorNativo {
     public func renderizar(analise: Analise, plano: Plano, stems: StemsDoRender, opcoes: OpcoesDeRender = OpcoesDeRender(),
                            progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> ResultadoDoRender {
         let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
-        let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
+        let planoJSON = EscritorJSON.escrever(plano.paraDictDoMotor(), indentacao: nil)  // sem o `espacial` (48.2)
         var opcoesObjeto = ObjetoJSON([("taxa", .inteiro(44100)), ("buses", .lista(opcoes.buses.map { .texto($0) })),
                                        ("metricas", opcoes.valorDasMetricas)])
         if let limite = opcoes.limiteDeMemoriaMB { opcoesObjeto["limite_de_memoria_mb"] = .inteiro(Int64(limite)) }
@@ -197,7 +197,7 @@ extension MotorNativo {
     public func exportarMIDI(analise: Analise, plano: Plano, destino: URL, flags: Set<FlagDoMotor.ID> = [],
                              detalhes: DetalhesDaAnalise? = nil) async throws {
         let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
-        let planoJSON = EscritorJSON.escrever(plano.paraDict(), indentacao: nil)
+        let planoJSON = EscritorJSON.escrever(plano.paraDictDoMotor(), indentacao: nil)  // sem o `espacial` (48.2)
         var opcoes = ObjetoJSON()
         if !flags.isEmpty { opcoes["flags"] = .lista(flags.sorted().map { .texto($0) }) }
         if let detalhes { opcoes["detalhes"] = .objeto(detalhes.objeto) }

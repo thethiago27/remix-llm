@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "chops/chops.hpp"
@@ -33,6 +34,13 @@
 namespace remix {
 
 inline constexpr std::int64_t PASSOS_DO_RENDER = 16;
+
+// Os sub-buses espaciais do master Atmos (tarefa 48.1): só existem quando algum deles é pedido em `OpcoesDoRender::buses`. Não entram nas
+// métricas nem em `nomesDosBuses`, e os buses de sempre ficam bit a bit iguais com ou sem eles. `bateria_aereos` e `vocal_ambiencia` são
+// acompanhados; `bateria_chao` e `vocal_seco` são o resíduo (o bus de sempre menos o acompanhado), então cada par soma o bus de sempre.
+inline constexpr std::array<std::string_view, 8> SUB_BUSES_ESPACIAIS = {
+    "bateria_chao", "bateria_aereos", "baixo_espacial", "harmonia_espacial", "sintes_espacial", "chops_espacial", "vocal_seco", "vocal_ambiencia",
+};
 
 struct Marco {
     std::string nome;

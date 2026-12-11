@@ -6133,6 +6133,431 @@
         "meta": "os bytes iguais"
       },
       "versionado": true
+    },
+    "espacial-atmos/casos.json": {
+      "sha256": "fb780a462c61c25c4ca958719a8603781871a7a03fd5ec886556976f7d515f89",
+      "bytes": 5714,
+      "origem": "as receitas dos sinais e as seções dos casos: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "as receitas",
+        "meta": "as receitas"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/cantos/fronteiras.npy": {
+      "sha256": "1a951d1cde29dd7c576d96c0207d3cad2b738cf5c77d28fc985d0cbfe6bb2111",
+      "bytes": 176,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        6
+      ]
+    },
+    "espacial-atmos/cantos/entrada_slots.npy": {
+      "sha256": "8bbfbe0895d3055e7ffed6efde8a665a461216c45d6f494835125a636f63d429",
+      "bytes": 4448,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "as 24 features de cada slot e batida",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        9,
+        5,
+        24
+      ]
+    },
+    "espacial-atmos/cantos/condicao.npy": {
+      "sha256": "4ef77bf7981e40acc2b32b32b5a892a04e686ff818649c27e2a2b6ea7d681240",
+      "bytes": 208,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        5,
+        4
+      ]
+    },
+    "espacial-atmos/cantos/energia_db.npy": {
+      "sha256": "28d649c2f6fa60fcda1820317602b82df7da2ad46e7b18dd4d5177b48ad9544b",
+      "bytes": 488,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "o dB de energia de cada slot e batida",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        9,
+        5
+      ]
+    },
+    "espacial-atmos/cantos/fallback_saida.npy": {
+      "sha256": "9fa915f8a4bfe561ba91f4ed1255edd33b69c83c1ef094b8fc11320ecf83d6d4",
+      "bytes": 728,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "o DiretorEspacialFallback sobre as entradas do Python, [6, T, 5]",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        6,
+        5,
+        5
+      ]
+    },
+    "espacial-atmos/cantos/objetos_guardados.npy": {
+      "sha256": "4c753eefdfed0875176f47b1506daab43174b3df8b831151a10ea4c503d50ac8",
+      "bytes": 2048,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "a GuardaFisicaEspacial sobre o fallback, [12, T, 4] (x, y, z, size)",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        5,
+        4
+      ]
+    },
+    "espacial-atmos/cantos/provocacao.npy": {
+      "sha256": "6474726d92336a4d84e507a87c206fb14c4bd5ecf8e9a6de688401e75d5425a4",
+      "bytes": 2048,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "a entrada da guarda",
+        "meta": "a entrada"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        5,
+        4
+      ]
+    },
+    "espacial-atmos/cantos/provocacao_guardada.npy": {
+      "sha256": "3283ee5e31cbd7593c677dca0ff7e2f4800834b8c390e7750a6ccb1d979d77b1",
+      "bytes": 2048,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "a GuardaFisicaEspacial sobre provocacao.npy, [12, T, 4]",
+        "meta": 1e-12
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        5,
+        4
+      ]
+    },
+    "espacial-atmos/grade/fronteiras.npy": {
+      "sha256": "e1d9d48f59111c61c10dfaa348ed6365ee2cb9b8e20d821c3900b30238ab7f28",
+      "bytes": 168,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<i8",
+      "forma": [
+        5
+      ]
+    },
+    "espacial-atmos/grade/entrada_slots.npy": {
+      "sha256": "4a48ec9fd0afd2b2c41b35c01437e30d8144be42dedf897b43b5813d042475be",
+      "bytes": 3584,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "as 24 features de cada slot e batida",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        9,
+        4,
+        24
+      ]
+    },
+    "espacial-atmos/grade/condicao.npy": {
+      "sha256": "244187cea4ba4769f3de3c5d03587f33eb0c8ad51c799dd9e6601f087091bc13",
+      "bytes": 192,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "exato",
+        "comparacao": "igualdade exata",
+        "meta": 0
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        4,
+        4
+      ]
+    },
+    "espacial-atmos/grade/energia_db.npy": {
+      "sha256": "c0e003dfaec553360381275060a9c397233544f4ae57e4cc11c6bd6bf5e4ab9e",
+      "bytes": 416,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "o dB de energia de cada slot e batida",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        9,
+        4
+      ]
+    },
+    "espacial-atmos/grade/fallback_saida.npy": {
+      "sha256": "8ce4304aa931a9ed93352f4bafceafa6ac59ac1f26da6aebc6f99f7894821a6a",
+      "bytes": 608,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "o DiretorEspacialFallback sobre as entradas do Python, [6, T, 5]",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        6,
+        4,
+        5
+      ]
+    },
+    "espacial-atmos/grade/objetos_guardados.npy": {
+      "sha256": "c4a689be16fe32bb6ce73ee1240e82c00943ef11fc475b194f22703cfadd2ac3",
+      "bytes": 1664,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "a GuardaFisicaEspacial sobre o fallback, [12, T, 4] (x, y, z, size)",
+        "meta": 1e-06
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        4,
+        4
+      ]
+    },
+    "espacial-atmos/grade/provocacao.npy": {
+      "sha256": "31463cdac1ba1e32aebd75cf58e1f2e1bcc6b504fcf5e8af1c64c7e8757a5e95",
+      "bytes": 1664,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "a entrada da guarda",
+        "meta": "a entrada"
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        4,
+        4
+      ]
+    },
+    "espacial-atmos/grade/provocacao_guardada.npy": {
+      "sha256": "31fac3e78b5ace768c11435d5e525529c7fda6d12c4974ebe53ed4ec5becbe03",
+      "bytes": 1664,
+      "origem": "contrato_espacial.py (torch.fft, float64) sobre as receitas de casos.json: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "a GuardaFisicaEspacial sobre provocacao.npy, [12, T, 4]",
+        "meta": 1e-12
+      },
+      "versionado": true,
+      "dtype": "<f8",
+      "forma": [
+        12,
+        4,
+        4
+      ]
+    },
+    "espacial-atmos/coreml/espacial-sintetico.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "4079836ace3d6b912d476971a1c19502e304daaf59de95bb64fd143d265f162b",
+      "bytes": 243,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; o teste confere a saída dele contra saida.npy",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/coreml/espacial-sintetico.mlmodelc/coremldata.bin": {
+      "sha256": "0e548a058e3042125a75c0b744a18c4adba3415d7964c7e72d5f6e5c2ac5a916",
+      "bytes": 586,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; o teste confere a saída dele contra saida.npy",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/coreml/espacial-sintetico.mlmodelc/metadata.json": {
+      "sha256": "32314983977cc2152873d624e1fdf0d64903c6c9a1acee24452029aa62aa4505",
+      "bytes": 3099,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; o teste confere a saída dele contra saida.npy",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/coreml/espacial-sintetico.mlmodelc/model.mil": {
+      "sha256": "fa47542bf24feb946bfdcca85dc607829670415d31d27788c3a7770f5879d97c",
+      "bytes": 47756,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; o teste confere a saída dele contra saida.npy",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/coreml/espacial-sintetico.mlmodelc/weights/weight.bin": {
+      "sha256": "c9d90ebb0afcf2d6c436ebe1467a7e629a1cc2b11a031ec65effcbf5b043b381",
+      "bytes": 29760,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; o teste confere a saída dele contra saida.npy",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "espacial-atmos/coreml/entrada_slots.npy": {
+      "sha256": "34bc5b5286a9955821fd0aebbebc73f5f0ae6cf7a112d467cf799fd393936e5a",
+      "bytes": 32096,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "a entrada",
+        "meta": "a entrada"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        9,
+        37,
+        24
+      ]
+    },
+    "espacial-atmos/coreml/condicao.npy": {
+      "sha256": "ecbae624ab346eac33d143f1d054b7354f92bfc6f77d5ebdb3cf34bb74989fc3",
+      "bytes": 720,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "a entrada",
+        "meta": "a entrada"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        37,
+        4
+      ]
+    },
+    "espacial-atmos/coreml/mascara.npy": {
+      "sha256": "ec0fe4833a4186ef873ed3ac3cc9b3152882328fd0cfab901cbf9a74cca4a690",
+      "bytes": 276,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "a entrada",
+        "meta": "a entrada"
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        37
+      ]
+    },
+    "espacial-atmos/coreml/saida.npy": {
+      "sha256": "4c1605631b0de74b360250bfecad2c8cd71c2bfd588c1183db7a3029f8d12c2e",
+      "bytes": 4568,
+      "origem": "CrossStemSpatialTransformer(largura=16), torch.manual_seed(4807), sem treino, por exportar.para_mlmodelc: tools/treino-espacial/gerar_fixtures.py (tarefa 48.5)",
+      "grupo": "espacial_atmos",
+      "tolerancia": {
+        "tipo": "absoluto",
+        "comparacao": "a saída do CoreML contra a do PyTorch",
+        "meta": 0.0001
+      },
+      "versionado": true,
+      "dtype": "<f4",
+      "forma": [
+        1,
+        6,
+        37,
+        5
+      ]
     }
   }
 }

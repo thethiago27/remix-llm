@@ -1,0 +1,293 @@
+{
+  "receita": "Cada canal é Float32(Σ componentes em float64), amostra i de 0 a n−1. seno [f, a]: a·sin(2π·f·i/44100). dc [a]: a. ruido [s, a]: a·(2·((x_{i+1} >> 11)·2^−53) − 1), com x_0 = s e x_{k+1} = x_k·6364136223846793005 + 1442695040888963407 mod 2^64. janela [de, ate]: o componente só vale em de ≤ i < ate. Um canal vazio é silêncio; um bus com um canal só é mono (L == R).",
+  "casos": {
+    "cantos": {
+      "fronteiras": [
+        0,
+        4096,
+        5596,
+        9000,
+        13000,
+        20000
+      ],
+      "secoes": [
+        [
+          2,
+          "intro",
+          [
+            0.3,
+            0.4,
+            0.5
+          ]
+        ],
+        [
+          3,
+          "drop",
+          [
+            0.9,
+            0.8,
+            0.7
+          ]
+        ]
+      ],
+      "kit_denso": true,
+      "buses": {
+        "bateria_chao": {
+          "n": 15000,
+          "canais": [
+            [
+              {
+                "seno": [
+                  220,
+                  0.4
+                ]
+              },
+              {
+                "ruido": [
+                  11,
+                  0.3
+                ]
+              }
+            ],
+            [
+              {
+                "seno": [
+                  330,
+                  0.4
+                ]
+              },
+              {
+                "ruido": [
+                  12,
+                  0.3
+                ]
+              }
+            ]
+          ]
+        },
+        "vocal_seco": {
+          "n": 15000,
+          "canais": [
+            [
+              {
+                "seno": [
+                  440,
+                  0.5
+                ]
+              },
+              {
+                "ruido": [
+                  13,
+                  0.05
+                ]
+              }
+            ]
+          ]
+        },
+        "bateria_aereos": {
+          "n": 15000,
+          "canais": [
+            [
+              {
+                "ruido": [
+                  14,
+                  0.6
+                ]
+              }
+            ],
+            []
+          ]
+        },
+        "harmonia_espacial": {
+          "n": 15000,
+          "canais": [
+            [
+              {
+                "seno": [
+                  1000,
+                  0.4
+                ]
+              }
+            ],
+            [
+              {
+                "seno": [
+                  1000,
+                  -0.4
+                ]
+              }
+            ]
+          ]
+        },
+        "sintes_espacial": {
+          "n": 15000,
+          "canais": [
+            [],
+            []
+          ]
+        },
+        "chops_espacial": {
+          "n": 15000,
+          "canais": [
+            [
+              {
+                "ruido": [
+                  15,
+                  0.8
+                ],
+                "janela": [
+                  2500,
+                  3000
+                ]
+              }
+            ],
+            [
+              {
+                "ruido": [
+                  16,
+                  0.8
+                ],
+                "janela": [
+                  2500,
+                  3000
+                ]
+              }
+            ]
+          ]
+        },
+        "fx": {
+          "n": 9000,
+          "canais": [
+            [
+              {
+                "dc": [
+                  0.2
+                ]
+              },
+              {
+                "ruido": [
+                  17,
+                  0.1
+                ]
+              }
+            ],
+            [
+              {
+                "dc": [
+                  0.2
+                ]
+              },
+              {
+                "ruido": [
+                  18,
+                  0.1
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "grade": {
+      "grade": {
+        "bpm": 127.3,
+        "compassos": 1
+      },
+      "secoes": [
+        [
+          4,
+          "build",
+          [
+            0.72,
+            0.55,
+            0.65
+          ]
+        ]
+      ],
+      "kit_denso": false,
+      "buses": {
+        "harmonia_espacial": {
+          "n": 85000,
+          "canais": [
+            [
+              {
+                "seno": [
+                  523.25,
+                  0.3
+                ]
+              },
+              {
+                "seno": [
+                  659.25,
+                  0.2
+                ]
+              }
+            ],
+            [
+              {
+                "seno": [
+                  523.25,
+                  0.25
+                ]
+              },
+              {
+                "seno": [
+                  784.0,
+                  0.2
+                ]
+              }
+            ]
+          ]
+        },
+        "vocal_seco": {
+          "n": 85000,
+          "canais": [
+            [
+              {
+                "seno": [
+                  220,
+                  0.3
+                ]
+              },
+              {
+                "ruido": [
+                  21,
+                  0.02
+                ]
+              }
+            ]
+          ]
+        },
+        "fx": {
+          "n": 85000,
+          "canais": [
+            [
+              {
+                "ruido": [
+                  22,
+                  0.2
+                ],
+                "janela": [
+                  0,
+                  30000
+                ]
+              }
+            ],
+            [
+              {
+                "ruido": [
+                  23,
+                  0.2
+                ],
+                "janela": [
+                  0,
+                  30000
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

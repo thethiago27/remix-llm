@@ -161,6 +161,16 @@ def main():
     pacote = args.saida / f"{NOME}.mlmodelc.zip"
     pacote.unlink(missing_ok=True)
     subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(destino), str(pacote)], check=True)
+    # O par entrada/saída do PyTorch para o teste opcional do Swift com o modelo de verdade (REMIX_ESPACIAL_MODELO, em
+    # DiretorEspacialCoreMLTests): a mesma conta da fixture de largura 16, agora com os bytes publicados.
+    referencia = args.saida / "referencia-swift"
+    referencia.mkdir(parents=True, exist_ok=True)
+    entrada, condicao, mascara = entradas_de_conferencia(333, 0, 4808)
+    with torch.no_grad():
+        saida = modelo(torch.from_numpy(entrada), torch.from_numpy(condicao), torch.from_numpy(mascara)).numpy()
+    for nome, matriz in (("entrada_slots", entrada), ("condicao", condicao), ("mascara", mascara), ("saida", saida)):
+        np.save(referencia / f"{nome}.npy", matriz.astype("<f4"), allow_pickle=False)
+    print(f"referência do Swift em {referencia} (T = 333)")
     print(f"{pacote.name}: {pacote.stat().st_size} bytes, SHA-256 {sha256(pacote)}")
     print(f'descritor: PesoDoModelo(arquivo: "{pacote.name}", tamanho: {pacote.stat().st_size}, sha256: "{sha256(pacote)}", '
           f'base: <a release modelos-v3>, pastaDoModelo: "{NOME}.mlmodelc")')

@@ -122,6 +122,20 @@ bool ultimaPausa(const std::vector<bool> &quieto, std::int64_t de, std::int64_t 
 
 Audio estereoZerado(std::int64_t n) { return Audio(2, n, SR_MIX); }
 
+// Os sub-buses espaciais (tarefa 48.1): o corte da banda de cima da bateria original sem as peças, e o passa-alta final dos aéreos, que
+// impede qualquer sub de subir ao teto, faça o que fizer a pegada, a saturação ou o modelo com a soma.
+constexpr double CORTE_DOS_AEREOS_ORIGINAIS_HZ = 250.0;
+constexpr double CORTE_FINAL_DOS_AEREOS_HZ = 120.0;
+
+// bus - outro, amostra a amostra (o resíduo de um sub-bus espacial).
+void subtrairBus(Audio &bus, const Audio &outro) {
+    for (std::int32_t c = 0; c < std::min(bus.canais, outro.canais); ++c) {
+        float *d = bus.canal(c);
+        const float *o = outro.canal(c);
+        for (std::int64_t i = 0; i < std::min(bus.amostras, outro.amostras); ++i) d[i] -= o[i];
+    }
+}
+
 // bateria + bateria original · 0,9, a soma do bus "bateria" do render.
 Audio somarABateriaOriginal(Audio bateria, const Audio &original) {
     for (std::int32_t c = 0; c < 2; ++c) {
@@ -354,6 +368,11 @@ void Renderizador::colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio,
         trecho = filtroPassaAltaDeQuartaOrdem(trecho, 140.0, SR_MIX);  // limpa o sub-grave para evitar choque de fase com o kick novo
     }
     somar(bus, grade_.amostra(inicio), trecho);
+    // tarefa 48.1: sem as peças, os aéreos da bateria original são a banda de cima, por um passa-alta de fase zero (o complemento, por
+    // subtração, é o passa-baixa de fase zero correspondente)
+    if (aereosOriginais_ && trecho.amostras >= 16) {
+        somar(*aereosOriginais_, grade_.amostra(inicio), filtroPassaAltaDeQuartaOrdem(trecho, CORTE_DOS_AEREOS_ORIGINAIS_HZ, SR_MIX));
+    }
 }
 
 void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus) {
@@ -373,6 +392,7 @@ void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::B
             trecho = filtroPassaAltaDeQuartaOrdem(trecho, 140.0, SR_MIX);
         }
         somar(bus, pos, trecho);
+        if (aereosOriginais_ && (p == 2 || p == 3)) somar(*aereosOriginais_, pos, trecho);  // tarefa 48.1: os toms e os pratos
     }
 }
 
@@ -624,9 +644,14 @@ ResultadoDoRender Renderizador::executar() {
         }
         const bool outraMusica =
             graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags || satGrave || bateriaPecasAtivo;
+        // tarefa 48.1: os sub-buses espaciais só existem quando algum é pedido; são 10 buses vivos a mais (os 2 aéreos acompanhados, a cauda
+        // da voz, as 6 cópias de instrumento e o seco)
+        const bool espacial = std::ranges::any_of(SUB_BUSES_ESPACIAIS, [&](std::string_view nome) {
+            return std::ranges::find(opcoes_.buses, nome) != opcoes_.buses.end();
+        });
         conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsComFlagsAtivos ? 1 : 0) +
                                (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) + (satGrave ? 1 : 0) +
-                               (bateriaPecasAtivo && !esticarFlag ? 1 : 0));
+                               (bateriaPecasAtivo && !esticarFlag ? 1 : 0) + (espacial ? 10 : 0));
 
         etapa_ = "esticar os compassos";
         ContextoDeEsticamento ctxEsticamento;
@@ -651,6 +676,16 @@ ResultadoDoRender Renderizador::executar() {
             baixo808NotasComFlags = estereoZerado(n);
         }
         std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
+        // tarefa 48.1: os aéreos acompanhados. A bateria original que vai à saída é a da segunda passada quando o esticamento com a flag ou as
+        // peças montam outra; senão, a desta passada.
+        const bool bateriaOriginalDaSegundaPassada = esticarFlag || bateriaPecasAtivo;
+        Audio aereosProgramados, aereosOriginais;
+        if (espacial) {
+            aereosProgramados = estereoZerado(n);
+            aereosOriginais = estereoZerado(n);
+            aereosProgramados_ = &aereosProgramados;
+            if (!bateriaOriginalDaSegundaPassada) aereosOriginais_ = &aereosOriginais;
+        }
         std::vector<std::int64_t> kicks;
         std::vector<std::vector<std::int64_t>> kicksPorSecao;  // os mesmos kicks, por seção, para a F-GRAVE-DUCK (tarefa 34.1)
         std::vector<TrechoDeVocal> trechosVocal;
@@ -704,6 +739,8 @@ ResultadoDoRender Renderizador::executar() {
             ++indiceDaSecao;
             informar(0.4 + 0.3 * inicio / plano_.totalCompassos(), "Renderizando " + secao.nome);
         }
+        aereosProgramados_ = nullptr;
+        aereosOriginais_ = nullptr;
 
         etapa_ = "mixar";
         const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
@@ -726,6 +763,7 @@ ResultadoDoRender Renderizador::executar() {
             }
             esticarContinuo_ = esticarContinuo;
             registrarCortes_ = false;
+            if (espacial) aereosOriginais_ = &aereosOriginais;  // tarefa 48.1: esta é a bateria original que vai à saída
             vocalComFlags = estereoZerado(n);
             bateriaOriginalComFlags = estereoZerado(n);
             harmoniaComFlags = estereoZerado(n);
@@ -755,8 +793,10 @@ ResultadoDoRender Renderizador::executar() {
             esticarComFlags_ = false;
             esticarContinuo_ = false;
             registrarCortes_ = true;
+            aereosOriginais_ = nullptr;
         } else if (bateriaPecasAtivo) {
             bateriaOriginalComFlags = estereoZerado(n);
+            if (espacial) aereosOriginais_ = &aereosOriginais;  // tarefa 48.1: esta é a bateria original que vai à saída
             int inicioPecas = 0;
             for (std::size_t sIdx = 0; sIdx < plano_.secoes.size(); ++sIdx) {
                 verificarCancelamento();
@@ -768,6 +808,7 @@ ResultadoDoRender Renderizador::executar() {
                 }
                 inicioPecas += secao.compassos;
             }
+            aereosOriginais_ = nullptr;
         }
 
         resultado_.sobreposicoes.push_back(resolverSobreposicoes(std::move(trechosVocal), compasso));
@@ -941,13 +982,38 @@ ResultadoDoRender Renderizador::executar() {
         semSub = Audio();
         verificarCancelamento();
 
+        // tarefa 48.1: os sub-buses espaciais de instrumento, cópias dos buses que saem antes dos efeitos de seção. Os aéreos são o hat e o perc
+        // programados (com a pegada do funk) e a parte de cima da bateria original, sem nada abaixo de 120 Hz; o chão é a bateria menos eles.
+        std::vector<std::pair<std::string, Audio>> espaciais;
+        if (espacial) {
+            etapa_ = "montar os sub-buses espaciais";
+            for (const auto &par : instrumentais) {
+                if (par.first == "bateria") {
+                    Audio aereos = funk ? pegadaDaBateriaDeFunk(aereosProgramados) : std::move(aereosProgramados);
+                    aereos = somarABateriaOriginal(std::move(aereos), aereosOriginais);
+                    aereos = filtroPassaAltaDeQuartaOrdem(aereos, CORTE_FINAL_DOS_AEREOS_HZ, SR_MIX);
+                    Audio chao = par.second;
+                    subtrairBus(chao, aereos);
+                    espaciais.emplace_back("bateria_chao", std::move(chao));
+                    espaciais.emplace_back("bateria_aereos", std::move(aereos));
+                } else {
+                    espaciais.emplace_back(par.first + "_espacial", par.second);
+                }
+            }
+            verificarCancelamento();
+        }
+        aereosProgramados = Audio();
+        aereosOriginais = Audio();
+        std::vector<Audio *> copiasEspaciais;
+        for (auto &par : espaciais) copiasEspaciais.push_back(&par.second);
+
         etapa_ = "aplicar os efeitos";
         std::vector<Audio *> busesPausa;
         for (auto &par : instrumentais) busesPausa.push_back(&par.second);
         std::vector<Audio *> outrasMusicas;
         if (outraMusica) outrasMusicas.push_back(&musicaComFlags);
         aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas,
-                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0, brequeComCauda ? &breques : nullptr);
+                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0, brequeComCauda ? &breques : nullptr, copiasEspaciais);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }
@@ -957,33 +1023,46 @@ ResultadoDoRender Renderizador::executar() {
             flags::microQuantizarVoz(vocal, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
                                      calibraveis::VOZ_QUANT_FORCA);
         }
-        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX);
+        // tarefa 48.1: a cauda molhada da voz, acompanhada com os mesmos valores já calculados para a voz (o ganho, os ganhos por seção, o
+        // swing e a cadeia de estúdio ligada); o seco é o resíduo, no fim
+        Audio caudaVocal;
+        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial ? &caudaVocal : nullptr);
         const double ganhoDaVoz = ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0);
         if (vozPorSecao) {
             // F-VOZ-POR-SECAO (34.8): um ganho por seção, contra a música sem a flag, que vale do começo de cada trecho de voz até o seguinte
             const double alvo = funk ? calibraveis::VOZ_POR_SECAO_ALVO_FUNK_LU : calibraveis::VOZ_POR_SECAO_ALVO_HOUSE_LU;
             std::vector<flags::InicioDeTrecho> inicios;
             for (const auto &t : resultado_.sobreposicoes.back()) inicios.push_back({t.inicioSom, t.secao});
-            flags::aplicarGanhosPorTrecho(vocal, std::move(inicios), flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz),
-                                          SR_MIX);
+            const std::vector<double> ganhos = flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz);
+            if (espacial) flags::aplicarGanhosPorTrecho(caudaVocal, inicios, ganhos, SR_MIX);
+            flags::aplicarGanhosPorTrecho(vocal, std::move(inicios), ganhos, SR_MIX);
         } else {
             multiplicarPorEscalar(vocal, static_cast<float>(ganhoDaVoz));
+            if (espacial) multiplicarPorEscalar(caudaVocal, static_cast<float>(ganhoDaVoz));
         }
         // F-SWING-VOCAL (tarefa 36.7): o atraso das semicolcheias da voz vem depois do ganho, só no bus vocal (que soma no master)
-        if (swingVocal) flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
+        if (swingVocal) {
+            flags::aplicarSwingNaVoz(vocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
+            if (espacial) flags::aplicarSwingNaVoz(caudaVocal, grade_, plano_.totalCompassos(), calibraveis::SWING_VOCAL_FRACAO);
+        }
         // F-ESTICAR-OPCOES/CONTINUO: a voz esticada com a flag usa a mesma cadeia de tratamento e o mesmo ganho único da voz sem a flag
         if (esticarFlag) {
             if (vozMicroQuant) {
                 flags::microQuantizarVoz(vocalComFlags, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
                                          calibraveis::VOZ_QUANT_FORCA);
             }
-            Audio vozComFlags = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX);
+            Audio caudaComFlags;
+            Audio vozComFlags = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX, espacial ? &caudaComFlags : nullptr);
             multiplicarPorEscalar(vozComFlags, static_cast<float>(ganhoDaVoz));
             vocal = std::move(vozComFlags);
+            if (espacial) {
+                multiplicarPorEscalar(caudaComFlags, static_cast<float>(ganhoDaVoz));
+                caudaVocal = std::move(caudaComFlags);
+            }
         }
         // F-VOZ-ESTUDIO: cadeia vocal de estúdio (HPF 95 Hz, EQ dinâmico de lama, de-esser split-band e presença/ar) só no bus vocal
         if (opcoes_.flags.ligada(flags::F_VOZ_ESTUDIO)) {
-            vocal = flags::processarVozEstudio(vocal, SR_MIX);
+            vocal = flags::processarVozEstudio(vocal, SR_MIX, nullptr, espacial ? &caudaVocal : nullptr);
         }
         Audio mix = vocal;  // vocal_mix + musica + fx, nessa ordem
         somarBus(mix, outraMusica ? musicaComFlags : musica);
@@ -1048,6 +1127,21 @@ ResultadoDoRender Renderizador::executar() {
             for (const auto &par : todos) entradaV2.buses.emplace_back(par.first, &par.second);
             resultado_.metricasV2 = v2::medirRender(entradaV2, contexto_.cancelamento).dump();
             captura = CapturaDoMaster();
+        }
+        // tarefa 48.1: o seco é a voz que sai menos a cauda acompanhada; os sub-buses espaciais só vão ao resultado se pedidos, fora das
+        // métricas e de `nomesDosBuses`
+        if (espacial) {
+            const auto voz = std::ranges::find_if(todos, [](const auto &par) { return par.first == "vocal"; });
+            if (voz != todos.end() && caudaVocal.amostras == voz->second.amostras && caudaVocal.canais == voz->second.canais) {
+                Audio seco = voz->second;
+                subtrairBus(seco, caudaVocal);
+                espaciais.emplace_back("vocal_seco", std::move(seco));
+                espaciais.emplace_back("vocal_ambiencia", std::move(caudaVocal));
+            }
+            for (auto &par : espaciais) {
+                if (std::ranges::find(opcoes_.buses, par.first) != opcoes_.buses.end()) resultado_.buses.emplace(par.first, std::move(par.second));
+            }
+            espaciais.clear();
         }
         for (auto &par : todos) {
             resultado_.nomesDosBuses.push_back(par.first);

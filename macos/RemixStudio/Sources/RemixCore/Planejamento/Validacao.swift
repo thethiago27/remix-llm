@@ -118,6 +118,8 @@ private struct Validador {
             guard let valor = plano[campo.nome], valor != .nulo else { continue }
             for mensagem in campo.validar(valor, plano, "") { erro(mensagem) }
         }
+        // o condicionamento espacial do master Atmos (48.2): campo nativo, sem flag; nulo é como ausente
+        for mensagem in Self.errosDoEspacial(plano["espacial"]) { erro(mensagem) }
 
         guard case .lista(let secoes)? = plano["secoes"], !secoes.isEmpty else {
             erro("O plano precisa de uma lista 'secoes' não vazia.")
@@ -291,6 +293,7 @@ private struct Validador {
             guard let valor = s[campo.nome], valor != .nulo else { continue }
             for mensagem in campo.validar(valor, s, prefixo) { erro(mensagem) }
         }
+        for mensagem in Self.errosDoEspacial(s["espacial"]) { erro("\(prefixo): \(mensagem)") }
         let temBateriaPecas = (s["bateria_pecas"] ?? .nulo) != .nulo
         if temBateriaPecas {
             if fonte == nil {
@@ -350,6 +353,24 @@ private struct Validador {
         if !(volume.ehNumeroFinitoPython && Self.dentro(volume, faixa.minimo, faixa.maximo)) {
             erro("\(prefixo): '\(nome)' deve ser um número entre \(reprPython(faixa.minimo)) e \(reprPython(faixa.maximo)).")
         }
+    }
+
+    /// `espacial` (48.2), na raiz ou numa seção: um objeto só com `abertura`, `movimento` e `altura`, cada um número de 0 a 1 (nulo é como
+    /// ausente, e o objeto vazio vale). As mensagens não têm o prefixo da seção.
+    static func errosDoEspacial(_ valor: JSONValor?) -> [String] {
+        guard let valor, valor != .nulo else { return [] }
+        guard case .objeto(let espacial) = valor else { return ["espacial deve ser um objeto com 'abertura', 'movimento' e 'altura'."] }
+        var erros: [String] = []
+        let desconhecidas = espacial.chaves.filter { !EspacialDoPlano.chaves.contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("espacial só aceita 'abertura', 'movimento' e 'altura' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        for chave in EspacialDoPlano.chaves {
+            if let numero = espacial[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && dentro(numero, 0, 1)) {
+                erros.append("espacial.\(chave) deve ser um número entre 0 e 1.")
+            }
+        }
+        return erros
     }
 
     // MARK: Predicados com a semântica do Python

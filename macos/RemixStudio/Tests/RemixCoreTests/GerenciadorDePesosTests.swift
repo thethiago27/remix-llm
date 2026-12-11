@@ -328,6 +328,20 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(conteudo(de: pastaVazia).isEmpty)
     }
 
+    @Test("o diretor espacial (tarefa 48.7): só depois de baixado e conferido abre no CoreML, com o identificador do descritor")
+    func diretorEspacialInstalado() async throws {
+        let modelo = Referencias.versionada("espacial-atmos/coreml/espacial-sintetico.mlmodelc")
+        let (peso, bytes, host) = try zipDe(modelo, nome: "espacial", pastaDoModelo: "espacial-sintetico.mlmodelc")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        #expect(try await ModelosOpcionais.diretorEspacialInstalado(descritor: peso, pasta: pasta) == nil)  // nunca baixa
+        #expect(CentralDePesosSimulada.compartilhada.pedidos(host) == 0)
+        _ = try await GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        let diretor = try #require(try await ModelosOpcionais.diretorEspacialInstalado(descritor: peso, pasta: pasta))
+        #expect(diretor.identificador == "espacial-atmos-v1-" + peso.sha256.prefix(12))
+    }
+
     @Test("o zip baixado e conferido é extraído: a pasta do modelo abre no CoreML; um zip sem a pasta esperada não deixa nada além do zip; apagar tira os dois")
     func zip() async throws {
         let modelo = Referencias.versionada("grade-neural/grade-sintetica.mlmodelc")

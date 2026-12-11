@@ -103,6 +103,9 @@ public struct SecaoDoPlano: Sendable, Hashable {
     public var sintes: [Sinte] = []
     /// Os campos do formato 2 da seção (`CampoDoFormato2.catalogo`), como vieram no JSON, para chegarem ao motor e voltarem ao disco.
     public var camposDoFormato2 = ObjetoJSON()
+    /// O condicionamento espacial da seção para o master Atmos (tarefa 48.2): sobrescreve, chave a chave, o da raiz. Só a exportação Atmos o lê;
+    /// o JSON que vai ao motor não o leva.
+    public var espacial: EspacialDoPlano?
     public init(nome: String, compassos: Int) {
         self.nome = nome
         self.compassos = compassos
@@ -119,6 +122,9 @@ public struct Plano: Sendable, Hashable {
     public var swing = 0.0
     /// Os campos do formato 2 da raiz do plano (`CampoDoFormato2.catalogo` com o nível raiz), como vieram no JSON (47.9).
     public var camposDaRaiz = ObjetoJSON()
+    /// O condicionamento espacial do master Atmos (tarefa 48.2): sem ele, o do `kit`. Só a exportação Atmos o lê; o JSON que vai ao motor não o
+    /// leva, então o render estéreo não muda.
+    public var espacial: EspacialDoPlano?
 
     public init(bpm: Double, secoes: [SecaoDoPlano]) {
         self.bpm = bpm
@@ -167,6 +173,7 @@ extension Plano {
             self.tom = Tonalidade(tonica: tonica, modo: modo)
         }
         swing = try Leitura.numero(dados["swing"], padrao: 0, "Plano: 'swing'")
+        if let e = dados["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "Plano: 'espacial'") }
         for campo in campos where campo.nivel == .raiz {
             if let valor = dados[campo.nome], valor != .nulo { camposDaRaiz[campo.nome] = valor }
         }
@@ -244,6 +251,7 @@ extension SecaoDoPlano {
                 sintes.append(sinte)
             }
         }
+        if let e = s["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "\(rotulo): 'espacial'") }
     }
 }
 
@@ -293,8 +301,14 @@ enum Leitura {
 
 extension Plano {
     /// O JSON de `Plano.para_dict()`: todos os campos, na ordem do `dataclass`. Com algum campo do formato 2, ele vai depois dos campos de
-    /// sempre da seção, e o plano ganha `"formato": 2` na frente (Requisito 37.2); sem nenhum, o JSON é o de sempre.
-    public func paraDict() -> JSONValor {
+    /// sempre da seção, e o plano ganha `"formato": 2` na frente (Requisito 37.2); sem nenhum, o JSON é o de sempre. O `espacial` (48.2), quando
+    /// há, vem antes dos campos do formato 2, na seção e na raiz, e não pede o `"formato": 2`.
+    public func paraDict() -> JSONValor { paraDict(comEspacial: true) }
+
+    /// O JSON que vai ao motor: o de `paraDict()` sem o `espacial` (48.2), que só a exportação Atmos lê.
+    func paraDictDoMotor() -> JSONValor { paraDict(comEspacial: false) }
+
+    private func paraDict(comEspacial: Bool) -> JSONValor {
         func inteiros(_ x: [Int]) -> JSONValor { .lista(x.map { .inteiro(Int64($0)) }) }
         let secoesJSON: [JSONValor] = secoes.map { s in
             let baixoJSON = JSONValor.objeto(ObjetoJSON([
@@ -318,6 +332,7 @@ extension Plano {
                 ("fx", .lista(s.fx.map { .texto($0.rawValue) })), ("perc", .texto(s.perc)), ("harmonia_original", .booleano(s.harmoniaOriginal)),
                 ("chops", chopsJSON), ("sintes", sintesJSON),
             ]
+            if comEspacial, let e = s.espacial { pares.append(("espacial", e.paraDict())) }
             for par in s.camposDoFormato2.pares { pares.append((par.chave, par.valor)) }
             return .objeto(ObjetoJSON(pares))
         }
@@ -328,6 +343,7 @@ extension Plano {
             ("bpm", .real(bpm)), ("transpor_semitons", .inteiro(Int64(transporSemitons))), ("secoes", .lista(secoesJSON)),
             ("justificativa", .texto(justificativa)), ("kit", .texto(kit.rawValue)), ("tom", tomJSON), ("swing", .real(swing)),
         ]
+        if comEspacial, let e = espacial { pares.append(("espacial", e.paraDict())) }
         for par in camposDaRaiz.pares { pares.append((par.chave, par.valor)) }
         return .objeto(ObjetoJSON(pares))
     }

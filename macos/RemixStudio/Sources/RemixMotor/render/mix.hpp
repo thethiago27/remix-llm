@@ -54,17 +54,24 @@ Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr); 
 // eco e do reverb (F-FX-SEM-SUB, tarefa 34.10); a saída de sempre não muda.
 Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado = nullptr);
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr);
+// Só a parte da bateria da pegada do funk, a mesma de pegadaDeFunk: para os aéreos acompanhados dos sub-buses espaciais (tarefa 48.1).
+Audio pegadaDaBateriaDeFunk(const Audio &bateria);
 // Só a parte do 808 da pegada do funk, a mesma de pegadaDeFunk: para o 808 com as notas das flags harmônicas (tarefa 36.11).
 Audio pegadaDo808DeFunk(const Audio &baixo808, int sr);
-Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr);
+// Com `cauda` (tarefa 48.1, os sub-buses espaciais), também devolve nela só a parte molhada da saída: os reverbs sem o seco (o seco vezes o
+// `ganho_seco()` de cada reverb, pela máscara do `reverb_no_vocal`) e o eco pontuado da paleta 2. A saída de sempre não muda.
+Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda = nullptr);
 
 // `_aplicar_efeitos`: varreduras de filtro, impacto, sirene, riser e a pausa antes do drop. `busesPausa` são os buses de instrumentos
 // (já misturados) que também silenciam na pausa. `outrasMusicas` recebem as mesmas varreduras e a mesma pausa de `musica`, cada uma com um
 // filtro novo: é a música com as flags do grave, ao lado da música sem elas, que dá os ganhos da voz e dos efeitos (tarefa 34.1).
 // `crossoverDaSireneEDoRiser` > 0 tira da sirene e do riser o que fica abaixo dele (F-FX-SEM-SUB, tarefa 34.10).
 // `breques` (F-BREQUE-COM-CAUDA, tarefa 34.12), um por seção, troca a pausa antes do drop pelo breque do campo ou da pausa, com a cauda.
+// `copiasEspaciais` (tarefa 48.1) são os sub-buses espaciais de instrumento: recebem o mesmo que a música (as varreduras, cada uma com um
+// filtro novo, a parada de fita, a pausa e o silêncio em todo breque), mas nunca dão a cauda do breque, que sai da última das músicas.
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
                            int sr, const std::vector<Audio *> &outrasMusicas = {}, double crossoverDaSireneEDoRiser = 0.0,
-                           const std::vector<std::optional<flags::BrequeDoRender>> *breques = nullptr);
+                           const std::vector<std::optional<flags::BrequeDoRender>> *breques = nullptr,
+                           const std::vector<Audio *> &copiasEspaciais = {});
 
 }  // namespace remix

@@ -66,8 +66,10 @@ pasta `saida/` fica fora do git.
    tools/treino-bnns/.venv/bin/python -I tools/treino-espacial/treinar.py --minutos 12
    ```
 
-   Na primeira vez o treino gera as músicas (768 de treino e 64 de validação, uns 0,5 s cada em paralelo) em `saida/dados/`. Ele usa o MPS
-   quando há e grava `saida/pontos/espacial-atmos-v1.pt` e `saida/avaliacao.json`.
+   Na primeira vez o treino gera as músicas (768 de treino e 64 de validação) em `saida/dados/`, com cache por quantidade e semente. A
+   geração esbarra na banda de memória, não na CPU: num Apple Silicon de 16 GB, sai cerca de 0,7 s por música com 4 processos, e 10
+   processos não rendem mais. Cada processo usa uma thread de BLAS e FFT; sem esse limite, os workers disputavam threads, e 4.224 músicas
+   passavam de uma hora. O treino usa o MPS quando há e grava `saida/pontos/espacial-atmos-v1.pt` e `saida/avaliacao.json`.
 
    A avaliação compara o modelo e o palco determinístico depois da guarda, em músicas que o treino não viu:
 
@@ -79,15 +81,20 @@ pasta `saida/` fica fora do git.
    Com `--adm-ref <pasta>` (repetível), o treino lê renders do app em que o palco foi editado no Logic. Uma em cada quatro iterações usa um
    lote desses renders e soma o `L_sup`.
 
-   Um ensaio de 4 minutos em 10/12/2026 (384 músicas, 32 de validação, `--peso balance=30`, hoje o padrão, num Apple Silicon com MPS):
+   O `espacial-atmos-v1` publicado em `modelos-v3` saiu de `treinar.py --minutos 60 --musicas 2048 --validacao 128`, em 10/12/2026, num
+   Apple Silicon com MPS (32.811 passos). Para comparar, um ensaio de 4 minutos com 384 músicas e 32 de validação:
 
-   | | Modelo | Palco determinístico |
-   |---|---|---|
-   | Desmascaramento vocal médio | 0,9673 | 0,9645 |
-   | Desequilíbrio L/R médio | 0,0087 | 0,0122 |
+   | | v1 (60 min) | Ensaio (4 min) | Palco determinístico |
+   |---|---|---|---|
+   | Desmascaramento vocal médio | 0,9776 | 0,9673 | 0,9649 |
+   | Desequilíbrio L/R médio | 0,0054 | 0,0087 | 0,0123 |
 
-   A resposta aos três controles foi a esperada em 100% das músicas. Exportado, o zip deu 318.283 bytes. O treino de verdade, mais longo e
-   com mais músicas, é a parada 48.6.
+   Nos dois, a resposta aos três controles foi a esperada em 100% das músicas. A perda total parou de cair perto dos 40 minutos (0,242).
+   O zip do v1 tem 319.811 bytes, e o CoreML reproduz o PyTorch a até 5,3e-6.
+
+   Para conferir no Swift o zip publicado, ponha o zip e a `referencia-swift/` que o `exportar.py --ponto` grava numa pasta e rode
+   `REMIX_ESPACIAL_MODELO=<pasta> swift test --filter DiretorEspacialCoreMLTests`. O teste instala o zip pelo descritor de
+   `ModelosOpcionais` e compara a saída com a do PyTorch.
 
 3. Para exportar, conferir e empacotar, rode:
 

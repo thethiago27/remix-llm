@@ -218,6 +218,62 @@ struct PipelineTests {
         }
     }
 
+    @Test("48.8: os buses pedidos ao motor: nada sem stems nem Atmos, os 7 padrão com os stems, os 9 slots espaciais com o Atmos, e os dois juntos sem repetir o fx, com os padrão primeiro")
+    func busesDoRender() {
+        var opcoes = OpcoesDoJob()
+        opcoes.exportarStems = false
+        opcoes.exportarAtmos = false
+        #expect(Pipeline.busesDoRender(opcoes).isEmpty)
+        opcoes.exportarStems = true
+        #expect(Pipeline.busesDoRender(opcoes) == Pipeline.buses)
+        opcoes.exportarAtmos = true
+        let ambos = Pipeline.busesDoRender(opcoes)
+        #expect(Set(ambos) == Set(Pipeline.buses).union(ContratoEspacial.slots) && ambos.count == Set(ambos).count, "\(ambos)")
+        #expect(Array(ambos.prefix(Pipeline.buses.count)) == Pipeline.buses)
+        opcoes.exportarStems = false
+        #expect(Pipeline.busesDoRender(opcoes) == ContratoEspacial.slots)
+    }
+
+    @Test("48.8: com o Atmos e os stems, o render grava o atmos_adm.wav válido, o atmos.json e o sidecar (o palco determinístico, com o aviso, sem o modelo instalado na pasta dos modelos do pipeline), os stems só com os 7 buses padrão, e o remix.wav igual byte a byte ao do render sem o Atmos")
+    func masterAtmosNoRender() async throws {
+        let bancada = try Bancada()
+        defer { bancada.apagar() }
+        let pipeline = bancada.pipeline()
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+        var opcoes = regras("house")
+        opcoes.exportarMIDI = false
+        let semAtmos = try #require(try await executar(pipeline, .completo, projeto.id, opcoes).render)
+        #expect(!semAtmos.arquivos.contains(MasterAtmos.nomeDoWAV))
+        opcoes.exportarAtmos = true
+        opcoes.exportarStems = true
+        let eventos = Eventos()
+        let comAtmos = try #require(try await executar(pipeline, .renderizar, projeto.id, opcoes, eventos: eventos).render)
+        let pastaSem = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(semAtmos.pasta, isDirectory: true)
+        let pastaCom = bancada.repositorio.pasta(de: projeto.id).appendingPathComponent(comAtmos.pasta, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: pastaSem); try? FileManager.default.removeItem(at: pastaCom) }
+        #expect(Set([MasterAtmos.nomeDoWAV, MasterAtmos.nomeDoRelatorio, MasterAtmos.nomeDoSidecar]).isSubset(of: Set(comAtmos.arquivos)))
+        // os stems são só dos buses padrão que tocam (o house das regras não tem chops nem sintes), nenhum sub-bus espacial
+        let stems = Set(comAtmos.arquivos.filter { $0.hasPrefix("stems/") })
+        #expect(!stems.isEmpty && stems.isSubset(of: Set(Pipeline.buses.map { "stems/\($0).wav" })), "\(stems)")
+        #expect(eventos.logs.contains(MasterAtmos.avisoDoFallback))
+        // o master não muda com os sub-buses espaciais pedidos
+        let remixSem = try Data(contentsOf: pastaSem.appendingPathComponent("remix.wav"))
+        #expect(remixSem == (try Data(contentsOf: pastaCom.appendingPathComponent("remix.wav"))))
+        // o atmos.json do fallback e o ADM BWF no validador estrito
+        guard case .objeto(let json) = try LeitorJSON.ler(String(contentsOf: pastaCom.appendingPathComponent(MasterAtmos.nomeDoRelatorio), encoding: .utf8)) else {
+            Issue.record("atmos.json sem objeto")
+            return
+        }
+        #expect(json["modelo"] == .texto(DiretorEspacialFallback().identificador))
+        let v = try ValidadorADMBWF.validar(pastaCom.appendingPathComponent(MasterAtmos.nomeDoWAV), ganhoLimitado: (json["limitado_por"] ?? .nulo) != .nulo)
+        #expect(v.ok, "\(v.problemas)")
+        // as opções vão para o projeto.json, e o projeto antigo (sem a chave) abre com o Atmos desligado
+        var salvas = opcoes.paraProjeto
+        #expect(salvas.exportarAtmos == true && OpcoesDoJob(salvas).exportarAtmos)
+        salvas.exportarAtmos = nil
+        #expect(!OpcoesDoJob(salvas).exportarAtmos)
+    }
+
     @Test("33.7: com verificar, o portão suave reprovado é reparado em até 2 rodadas; cada rodada aceita reduz a dívida e vira a versão \"reparo\" com as edições, e o render sai com o verificador.json")
     func verificacaoComReparo() async throws {
         let bancada = try Bancada()

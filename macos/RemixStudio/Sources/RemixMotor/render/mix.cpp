@@ -189,11 +189,15 @@ Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubN
 }
 
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr) {
+    return {pegadaDaBateriaDeFunk(bateria), pegadaDo808DeFunk(baixo808, sr)};
+}
+
+Audio pegadaDaBateriaDeFunk(const Audio &bateria) {
     CadeiaOffline b;
     b.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
     b.adicionar(std::make_unique<efeitos::Distorcao>(9.0f));
     b.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
-    return {processarCadeia(b, bateria), pegadaDo808DeFunk(baixo808, sr)};
+    return processarCadeia(b, bateria);
 }
 
 Audio pegadaDo808DeFunk(const Audio &baixo808, int sr) {
@@ -205,13 +209,15 @@ Audio pegadaDo808DeFunk(const Audio &baixo808, int sr) {
     return processarCadeia(s, baixo808);
 }
 
-Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr) {
+Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda) {
     CadeiaOffline pre;
     pre.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
     pre.adicionar(std::make_unique<efeitos::Compressor>(-20.0f, 3.0f, 5.0f, 120.0f));
     const Audio seco = processarCadeia(pre, vocal);
     const float molhado = plano.kit == Kit::funk ? 0.04f : 0.12f;  // funk é seco
     efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
+    // o ganho do seco é constante desde a amostra 0 (o suavizador começa no alvo), então a parte molhada é a saída menos o seco vezes ele
+    const float secoDoLeve = levePlugin.ganho_seco();
     Audio leve = efeitos::processar_efeito(seco, levePlugin);
     // paleta 2 (F-PALETA-2, tarefa 46.8b): o eco pontuado do último tempo de cada seção com eco_no_vocal, por cima da voz tratada; sem o efeito,
     // a voz sai como sempre
@@ -227,9 +233,25 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
         return voz;
     };
     const bool temReverb = std::ranges::any_of(plano.secoes, [](const SecaoDoPlano &s) { return contem(s.fx, Efeito::reverbNoVocal); });
-    if (!temReverb) return comEco(std::move(leve));
+    // a cauda (tarefa 48.1) é a saída inteira, com o eco, menos o seco vezes o ganho dele em cada amostra: exata, faça o eco o que fizer
+    const auto tirarOSeco = [&](const Audio &saida, const auto &ganhoDoSeco) {
+        *cauda = saida;
+        for (std::int32_t c = 0; c < cauda->canais; ++c) {
+            float *w = cauda->canal(c);
+            const float *x = seco.canal(c);
+            for (std::int64_t i = 0; i < std::min(cauda->amostras, seco.amostras); ++i) {
+                w[i] = static_cast<float>(static_cast<double>(w[i]) - static_cast<double>(x[i]) * ganhoDoSeco(i));
+            }
+        }
+    };
+    if (!temReverb) {
+        Audio saida = comEco(std::move(leve));
+        if (cauda) tirarOSeco(saida, [&](std::int64_t) { return static_cast<double>(secoDoLeve); });
+        return saida;
+    }
 
     efeitos::Reverb distantePlugin(0.9f, 0.4f, 0.35f, 0.7f);
+    const float secoDoDistante = distantePlugin.ganho_seco();
     const Audio distante = efeitos::processar_efeito(seco, distantePlugin);
 
     const std::int64_t n = vocal.amostras;
@@ -263,14 +285,24 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
             l[i] = l[i] * (1.0f - m) + d[i] * m;
         }
     }
-    return comEco(std::move(leve));
+    Audio saida = comEco(std::move(leve));
+    if (cauda) {
+        tirarOSeco(saida, [&](std::int64_t i) {
+            const double m = static_cast<double>(suave[static_cast<std::size_t>(i)]);
+            return static_cast<double>(secoDoLeve) * (1.0 - m) + static_cast<double>(secoDoDistante) * m;
+        });
+    }
+    return saida;
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
                            int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser,
-                           const std::vector<std::optional<flags::BrequeDoRender>> *breques) {
+                           const std::vector<std::optional<flags::BrequeDoRender>> *breques, const std::vector<Audio *> &copiasEspaciais) {
     std::vector<Audio *> musicas = {&musica};
     musicas.insert(musicas.end(), outrasMusicas.begin(), outrasMusicas.end());
+    // as cópias espaciais recebem o que a música recebe; ficam numa lista à parte porque a cauda do breque sai de `musicas.back()`
+    std::vector<Audio *> comoMusica = musicas;
+    comoMusica.insert(comoMusica.end(), copiasEspaciais.begin(), copiasEspaciais.end());
     int inicio = 0;
     const int ultima = static_cast<int>(plano.secoes.size()) - 1;
     const auto rampaBorda = static_cast<std::int64_t>(0.015 * sr);
@@ -282,13 +314,13 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
         const std::int64_t fimFiltro = idx == ultima ? musica.amostras : b;
         const std::int64_t crossfade = idx == ultima ? 0 : rampaBorda;
         if (contem(secao.fx, Efeito::filtroAbrindo)) {
-            for (Audio *alvo : musicas) {
+            for (Audio *alvo : comoMusica) {
                 efeitos::LadderFilter filtro(efeitos::ModoLadder::LPF24, 250.0f, 0.15f);
                 varrerNaSecao(*alvo, a, fimFiltro, filtro, 250.0f, 18000.0f, b - a, crossfade);
             }
         }
         if (contem(secao.fx, Efeito::filtroFechando)) {
-            for (Audio *alvo : musicas) {
+            for (Audio *alvo : comoMusica) {
                 efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF24, 30.0f, 0.12f);
                 varrerNaSecao(*alvo, a, fimFiltro, filtro, 30.0f, 1100.0f, b - a, crossfade);
             }
@@ -328,7 +360,7 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
         if (contem(secao.fx, Efeito::pratoReverso)) flags::pratoReverso(fx, a, b, grade.amostra(inicio + 1) - a, idx, crossoverDaSireneEDoRiser, sr);
         if (contem(secao.fx, Efeito::paradaDeFita)) {
             const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
-            for (Audio *alvo : musicas) flags::paradaDeFita(*alvo, ultimoTempo, b, sr);
+            for (Audio *alvo : comoMusica) flags::paradaDeFita(*alvo, ultimoTempo, b, sr);
             flags::paradaDeFita(fx, ultimoTempo, b, sr);
             for (Audio *bus : busesPausa) flags::paradaDeFita(*bus, ultimoTempo, b, sr);
         }
@@ -340,7 +372,7 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
                 const std::int64_t corte = grade.amostra(inicio + secao.compassos - breque->tempos * 0.25);
                 const std::int64_t tempo = (grade.amostra(inicio + 1) - a) / 4;
                 const Audio cauda = breque->cauda ? flags::caudaDoBreque(*musicas.back(), corte, b, tempo, sr) : Audio();
-                for (Audio *alvo : musicas) silenciar(*alvo, corte, b, sr);
+                for (Audio *alvo : comoMusica) silenciar(*alvo, corte, b, sr);
                 silenciar(fx, corte, b, sr);
                 if (breque->daPausa) {
                     for (Audio *bus : busesPausa) silenciar(*bus, corte, b, sr);
@@ -350,7 +382,7 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
         } else if (contem(secao.fx, Efeito::pausaAntesDoDrop)) {
             // breque: a base para e a voz segue (a anacruse da próxima frase puxa o drop)
             const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
-            for (Audio *alvo : musicas) silenciar(*alvo, ultimoTempo, b, sr);
+            for (Audio *alvo : comoMusica) silenciar(*alvo, ultimoTempo, b, sr);
             silenciar(fx, ultimoTempo, b, sr);
             for (Audio *bus : busesPausa) silenciar(*bus, ultimoTempo, b, sr);
         }

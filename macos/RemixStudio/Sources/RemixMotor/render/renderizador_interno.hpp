@@ -86,6 +86,11 @@ private:
     bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem (F-ESTICAR-OPCOES)
     bool esticarContinuo_ = false;   // `compassosPorOrigem` estica a região contínua numa passada só (F-ESTICAR-CONTINUO)
     bool registrarCortes_ = true;    // os cortes da voz só entram no resultado_ na passada sem a flag
+    // Os aéreos acompanhados dos sub-buses espaciais (tarefa 48.1): com eles, o hat e o perc programados também somam em
+    // `aereosProgramados_`, e os toms e os pratos das peças (ou a banda de cima da bateria original) em `aereosOriginais_`, só na passada da
+    // bateria original que vai à saída. Nulos, nada muda.
+    Audio *aereosProgramados_ = nullptr;
+    Audio *aereosOriginais_ = nullptr;
     // F-BAIXO-ROBUSTO (tarefa 36.11): a análise com as notas do baixo corrigidas, que a segunda programação do baixo lê
     std::optional<Analise> analiseDoBaixoComFlags_;
     std::unique_ptr<CacheDeCompassos> cachePropria_;

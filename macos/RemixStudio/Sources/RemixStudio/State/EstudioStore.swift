@@ -500,6 +500,18 @@ final class EstudioStore {
         do { try Data(textoDoPlano.utf8).write(to: destino, options: .atomic) } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
     }
 
+    func exportarAtmos() {
+        guard let origem = pastaDoRender?.appendingPathComponent(MasterAtmos.nomeDoWAV), FileManager.default.fileExists(atPath: origem.path) else {
+            mensagem = "Este render não tem o master Dolby Atmos: ligue “Exportar Dolby Atmos (ADM BWF)” na Saída e renderize de novo."
+            return
+        }
+        guard let destino = escolherDestino(nome: MasterAtmos.nomeDoWAV, tipo: .wav) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
+            try FileManager.default.copyItem(at: origem, to: destino)
+        } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
+    }
+
     func exportarStemsDoRemix() {
         guard let pasta = pastaDoRender?.appendingPathComponent("stems", isDirectory: true), FileManager.default.fileExists(atPath: pasta.path) else {
             mensagem = "Este render não tem stems: ligue “Exportar stems” na Saída e renderize de novo."

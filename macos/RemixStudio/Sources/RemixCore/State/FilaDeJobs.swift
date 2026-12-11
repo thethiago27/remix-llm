@@ -62,6 +62,8 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var revisar = false
     public var exportarMIDI = true
     public var exportarStems = false
+    /// O master Dolby Atmos (ADM BWF) depois do `remix.wav` (tarefa 48.8): pede ao motor os 8 sub-buses espaciais e o `fx`.
+    public var exportarAtmos = false
     public var recalcularAnalise = false
     public var separador: TipoDeSeparador = .demucsNativo
     /// "Separar de novo": ignora os stems dos caches e separa com o htdemucs nativo.

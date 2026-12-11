@@ -13,6 +13,7 @@ Licença MIT.
 """
 
 import math
+import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -248,11 +249,30 @@ def _uma(argumentos):
     return entrada, condicao, energia.astype(np.float32)
 
 
-def gerar(quantas, semente=0, batidas_maximas=128, processos=None):
-    """`quantas` músicas, em paralelo: uma lista de (entrada [9, T, 24], condicao [T, 4], energia_db [9, T])."""
+def gerar(quantas, semente=0, batidas_maximas=128, processos=4):
+    """`quantas` músicas, em paralelo: uma lista de (entrada [9, T, 24], condicao [T, 4], energia_db [9, T]).
+
+    4 processos por padrão: a geração esbarra na banda de memória (o áudio longo em float64), e num Apple Silicon de 16 GB 4 workers
+    renderam o mesmo que 10 (0,72 contra 0,70 s por música; 1,0 com um só), com um quarto da RAM.
+    """
     trabalhos = [(semente * 1_000_003 + i, batidas_maximas) for i in range(quantas)]
-    with ProcessPoolExecutor(max_workers=processos) as executor:
-        return list(executor.map(_uma, trabalhos, chunksize=2))
+    # Uma thread de BLAS e FFT por processo: sem isso, cada worker abre as suas, e a máquina passa o tempo trocando de thread (em
+    # 10/12/2026, 10 workers davam load 50, 20% de CPU cada e mais de uma hora para 4.224 músicas; com uma thread, 1,3 s por música
+    # em cada núcleo). Só os workers herdam o ambiente, criados dentro do `with`; o do processo do treino volta como estava.
+    antes = {nome: os.environ.get(nome) for nome in _LIMITES_DE_THREADS}
+    os.environ.update({nome: "1" for nome in _LIMITES_DE_THREADS})
+    try:
+        with ProcessPoolExecutor(max_workers=processos) as executor:
+            return list(executor.map(_uma, trabalhos, chunksize=2))
+    finally:
+        for nome, valor in antes.items():
+            if valor is None:
+                os.environ.pop(nome, None)
+            else:
+                os.environ[nome] = valor
+
+
+_LIMITES_DE_THREADS = ("VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
 
 def gravar(caminho, musicas):

@@ -116,6 +116,7 @@ struct EstudioTests {
         opcoes.revisar = true
         opcoes.exportarMIDI = false
         opcoes.exportarStems = true
+        opcoes.exportarAtmos = true
         opcoes.recalcularAnalise = true
         opcoes.separador = .stemsProntos
         #expect(OpcoesDoJob(opcoes.paraProjeto) == opcoes)
@@ -123,6 +124,14 @@ struct EstudioTests {
         padrao.modelo = nil
         padrao.nivel = nil
         #expect(padrao == OpcoesDoJob())
+        // o Atmos (48.8): gravado só quando ligado, para os projeto.json antigos continuarem iguais; sem a chave, desligado
+        let codificador = JSONEncoder()
+        codificador.outputFormatting = .sortedKeys
+        let desligado = String(decoding: try! codificador.encode(OpcoesDoJob().paraProjeto), as: UTF8.self)
+        #expect(!desligado.contains("exportar_atmos"))
+        #expect(String(decoding: try! codificador.encode(opcoes.paraProjeto), as: UTF8.self).contains("\"exportar_atmos\":true"))
+        let antigo = try! JSONDecoder().decode(OpcoesDoProjeto.self, from: Data(desligado.utf8))
+        #expect(antigo.exportarAtmos == nil && !OpcoesDoJob(antigo).exportarAtmos)
     }
 
     @Test("o relatorio.json e o render.json gravados voltam como a crítica e os marcos que as telas mostram")

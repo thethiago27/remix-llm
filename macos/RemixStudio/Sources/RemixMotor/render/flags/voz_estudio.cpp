@@ -82,7 +82,7 @@ std::vector<double> envelopeSuave(const std::vector<double> &sinal, double ataqu
 
 }  // namespace
 
-Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *relatorio) {
+Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *relatorio, Audio *acompanhante) {
     RelatorioVozEstudio info;
     if (relatorio) *relatorio = info;
     const std::int64_t n = entrada.amostras;
@@ -177,11 +177,35 @@ Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *rel
     // 4. Compensação exata de energia RMS para preservar o balanço com o instrumental e com F-VOZ-POR-SECAO.
     const double eAtual = energiaAudio(saida);
     const double eRef = energiaAudio(entrada);
+    float gCompensacao = 1.0f;
     if (eAtual > 1e-18 && eRef > 1e-18) {
         const float g = static_cast<float>(std::clamp(std::sqrt(eRef / eAtual), 0.35, 3.0));
+        gCompensacao = g;
         for (std::int32_t c = 0; c < saida.canais; ++c) {
             float *p = saida.canal(c);
             for (std::int64_t i = 0; i < n; ++i) p[i] *= g;
+        }
+    }
+
+    // O acompanhante (tarefa 48.1): a mesma cadeia, com os ganhos por amostra e o `g` da voz inteira, sem o limiter (o que ele tira fica no
+    // resíduo, que é a voz menos o acompanhante)
+    if (acompanhante && acompanhante->canais == entrada.canais && acompanhante->amostras == n) {
+        for (std::int32_t c = 0; c < acompanhante->canais; ++c) {
+            float *p = acompanhante->canal(c);
+            std::vector<double> x(static_cast<std::size_t>(n));
+            for (std::int64_t i = 0; i < n; ++i) x[static_cast<std::size_t>(i)] = static_cast<double>(p[i]);
+            const auto ch = dsp::sosfilt(sosHpf, x.data(), x.size());
+            const auto bandaLama = dsp::sosfilt(sosLama, ch.data(), ch.size());
+            const auto bandaSib = dsp::sosfilt(sosSib, ch.data(), ch.size());
+            std::vector<double> tratado(static_cast<std::size_t>(n));
+            for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i) {
+                tratado[i] = ch[i] - (1.0 - ganhoLama[i]) * bandaLama[i] - (1.0 - ganhoSib[i]) * bandaSib[i];
+            }
+            tratado = dsp::sosfilt(sosPresencaAr, tratado.data(), tratado.size());
+            for (std::int64_t i = 0; i < n; ++i) {
+                const double v = tratado[static_cast<std::size_t>(i)];
+                p[i] = std::isfinite(v) ? static_cast<float>(v) * gCompensacao : 0.0f;
+            }
         }
     }
 

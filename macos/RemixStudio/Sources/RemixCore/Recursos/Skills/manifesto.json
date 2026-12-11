@@ -1,5 +1,5 @@
 {
-  "versao_bundle": "0.1.0",
+  "versao_bundle": "0.2.0",
   "skills": [
     {
       "nome": "efeitos-e-transicoes",
@@ -123,15 +123,15 @@
     },
     {
       "nome": "loudness-e-dinamica",
-      "versao": "0.1.0",
+      "versao": "0.2.0",
       "arquivos": {
-        "SKILL.md": "29af40d74a80631f6cbf1aefebc592410f569703849ed36a1306d65db9d4147c",
+        "SKILL.md": "9fa5529aa29282caf31a3de131d93ba8bb89ae9b2d42472bc184f91b4b5c462a",
         "exemplos/leitura-da-previa.json": "66b3614f24b4fece366c81b803c7427ab17efc2df43427f85bf82e415119d3cc",
         "exemplos/ruim-build-mais-alto.json": "80fe134d8e9d47622da17ccb2ef789bb7d71afc57a8132698653cd138e18fb97",
         "references/evidencias.md": "81a8d82eaf041af35fcf261bcb38fe21e5a89f1266a580f96715e54fbb1e87f5"
       },
       "tokens_estimados": {
-        "corpo": 639,
+        "corpo": 1037,
         "exemplos/leitura-da-previa.json": 239,
         "exemplos/ruim-build-mais-alto.json": 261,
         "references/evidencias.md": 377

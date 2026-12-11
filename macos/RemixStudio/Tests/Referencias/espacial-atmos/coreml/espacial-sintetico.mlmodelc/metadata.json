@@ -1,0 +1,107 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "shortDescription" : "espacial-sintetico (fixture): o diretor espacial do master Dolby Atmos do RemixStudio (tarefa 48)",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32)",
+        "shortDescription" : "",
+        "shape" : "[]",
+        "name" : "saida",
+        "type" : "MultiArray"
+      }
+    ],
+    "storagePrecision" : "Float32",
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 9,
+    "mlProgramOperationTypeHistogram" : {
+      "Ios18.expandDims" : 7,
+      "Ios18.softmax" : 2,
+      "Ios18.mul" : 18,
+      "Ios18.matmul" : 4,
+      "Ios18.realDiv" : 1,
+      "Ios18.sigmoid" : 5,
+      "Split" : 3,
+      "Select" : 1,
+      "Tile" : 1,
+      "Ios18.add" : 10,
+      "Ios18.layerNorm" : 7,
+      "Ios18.reshape" : 13,
+      "Shape" : 1,
+      "Ios18.linear" : 14,
+      "Ios18.conv" : 8,
+      "Ios18.gelu" : 3,
+      "Ios18.tanh" : 2,
+      "Ios18.transpose" : 16,
+      "Stack" : 1,
+      "Ios18.sliceByIndex" : 6
+    },
+    "computePrecision" : "Mixed (Float32, Int32)",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "15.0",
+      "tvOS" : "18.0",
+      "visionOS" : "2.0",
+      "watchOS" : "11.0",
+      "iOS" : "18.0",
+      "macCatalyst" : "18.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "inputSchema" : [
+      {
+        "dataType" : "Float32",
+        "hasShapeFlexibility" : "1",
+        "isOptional" : "0",
+        "shapeFlexibility" : "1 × 9 × 1...1024 × 24",
+        "shapeRange" : "[[1, 1], [9, 9], [1, 1024], [24, 24]]",
+        "formattedType" : "MultiArray (Float32 1 × 9 × 64 × 24)",
+        "type" : "MultiArray",
+        "shape" : "[1, 9, 64, 24]",
+        "name" : "entrada_slots",
+        "shortDescription" : ""
+      },
+      {
+        "dataType" : "Float32",
+        "hasShapeFlexibility" : "1",
+        "isOptional" : "0",
+        "shapeFlexibility" : "1 × 1...1024 × 4",
+        "shapeRange" : "[[1, 1], [1, 1024], [4, 4]]",
+        "formattedType" : "MultiArray (Float32 1 × 64 × 4)",
+        "type" : "MultiArray",
+        "shape" : "[1, 64, 4]",
+        "name" : "condicao",
+        "shortDescription" : ""
+      },
+      {
+        "dataType" : "Float32",
+        "hasShapeFlexibility" : "1",
+        "isOptional" : "0",
+        "shapeFlexibility" : "1 × 1...1024",
+        "shapeRange" : "[[1, 1], [1, 1024]]",
+        "formattedType" : "MultiArray (Float32 1 × 64)",
+        "type" : "MultiArray",
+        "shape" : "[1, 64]",
+        "name" : "mascara",
+        "shortDescription" : ""
+      }
+    ],
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-10",
+      "com.github.apple.coremltools.source" : "torch==2.7.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "generatedClassName" : "espacial_sintetico",
+    "method" : "predict"
+  }
+]

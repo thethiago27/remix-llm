@@ -321,6 +321,19 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-BATERIA-PECAS (e Drum Splitter instalado): seleciona peças isoladas da bateria original da seção 'fonte' (kick, snare, toms, cymbals) sem trazer o resto da bateria. Funciona mesmo com bateria_original: false (ex.: [\"snare\", \"cymbals\"] sem o kick original).",
     ]
 
+    /// `espacial` (48.2), na raiz e na seção: campo nativo, sem flag, que só a exportação Dolby Atmos lê.
+    static func espacial(naSecao: Bool) -> JSONValor {
+        let numero: JSONValor = ["type": "number", "minimum": 0, "maximum": 1]
+        let onde = naSecao
+            ? "Opcional, na seção: sobrescreve só as chaves presentes do espacial da raiz nesta seção (por exemplo, o drop mais aberto e alto)."
+            : "Opcional: o palco do master Dolby Atmos (ADM BWF), lido só quando a exportação Atmos está ligada; não muda o remix estéreo nem os stems. Sem ele, segue o kit (funk: abertura 0.55, movimento 0.40, altura 0.50; house: 0.72, 0.55, 0.65)."
+        return [
+            "type": "object", "additionalProperties": false,
+            "properties": ["abertura": numero, "movimento": numero, "altura": numero],
+            "description": .texto(onde + " abertura (0 a 1): quanto os objetos abrem para os lados e para trás; movimento (0 a 1): quanto as trajetórias andam batida a batida; altura (0 a 1): quanto o brilho (pratos, ambiência da voz, efeitos) sobe ao teto."),
+        ]
+    }
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -328,6 +341,8 @@ public enum SchemaDoFormato2 {
         }
         let ligados = Set(CampoDoFormato2.catalogo.filter { flags.contains($0.flag) }.map(\.nome))
         let secao = ["properties", "secoes", "items", "properties"]
+        schema = schema.atualizando(["properties"]) { $0.comChave("espacial", espacial(naSecao: false)) }
+        schema = schema.atualizando(secao) { $0.comChave("espacial", espacial(naSecao: true)) }
         if ligados.contains("grave") { schema = schema.atualizando(secao) { $0.comChave("grave", grave) } }
         if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
         if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }

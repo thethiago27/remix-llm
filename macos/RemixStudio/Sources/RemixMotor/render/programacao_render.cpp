@@ -77,6 +77,7 @@ std::vector<std::int64_t> Renderizador::programarBateria(const SecaoDoPlano &sec
                 if (nome == 1 && virada) ganho *= 0.3 + 0.7 * static_cast<double>(i) / (PASSOS_POR_COMPASSO - 1);  // rufar crescendo
                 const std::int64_t posicao = grade_.passo(inicio + k, static_cast<int>(i));
                 somar(bus, posicao, *sons[nome], ganho);
+                if (aereosProgramados_ && (nome == 2 || nome == 3)) somar(*aereosProgramados_, posicao, *sons[nome], ganho);  // hat e perc
                 if (nome == 0) kicks.push_back(posicao);
             }
         }
@@ -106,6 +107,7 @@ std::vector<std::int64_t> Renderizador::programarBateriaComGroove(const SecaoDoP
             const std::int64_t posicao =
                 std::max<std::int64_t>(0, grade_.passo(inicio + k, golpe.passo) + std::llround(golpe.atrasoS * SR_MIX));
             somar(bus, posicao, *sons[peca], ganho);
+            if (aereosProgramados_ && (peca == 2 || peca == 3)) somar(*aereosProgramados_, posicao, *sons[peca], ganho);  // hat e perc
             if (peca == 0) kicks.push_back(posicao);
         }
         if (temEfeito(secao, Efeito::roloDeCaixa)) roloDeCaixa(k, secao.compassos, inicio, bus);

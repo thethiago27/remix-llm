@@ -19,11 +19,11 @@ Conferência feita em 03/12/2026 (R14), a partir das Seções 3, 4 e 5 e da matr
 
 | Situação | Quantas |
 |---|---|
-| conferida | 31 |
+| conferida | 32 |
 | só resumo | 0 |
 | só preprint | 6 |
 | a conferir | 74 |
-| total | 111 |
+| total | 112 |
 
 Correções do material que a conferência achou (detalhe em cada entrada): o "F(1,55, 1,47)" de Solberg & Dibben está assim no artigo, e é o artigo que erra (F36); o Tech 3342 não diz que o LRA é inválido abaixo de 1 minuto (F82); a URL do Gebhardt et al. no material abre outro artigo, e o título do DAFx-15 é outro (F87); os números lidos em figuras pelo material (por exemplo, "≈ 780 transições em 32 batidas" e "−9 dB na banda Low") não estão no texto das fontes (F10, F14); a primeira autora do EDM-CUE é Giulia Argüello (F15); o estudo de 2025 de Turrell et al. não compara drops curtos e longos, então "sustentar o drop por 8 a 16 compassos" é inferência do material (F38).
 
@@ -687,6 +687,13 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Data: 2026-12-03
 - Usada em: fluxo-do-produtor
 - Observações: é a especificação do formato, que o catálogo confere (Propriedade 31).
+
+**F112.** O design do master Dolby Atmos de 10/12/2026: `docs/superpowers/specs/2026-12-10-dolby-atmos-espacial-neural-design.md` (Seções 5.2 a 5.4 e 6 e Apêndice A) e o código que o implementa, em `Sources/RemixCore/Espacial/`.
+- Situação: conferida
+- Conferido: lido em 10/12/2026: o campo `espacial` (`abertura`, `movimento` e `altura`, de 0 a 1, na raiz e por seção, a seção sobrescrevendo só as chaves que traz) só vale com o Atmos ligado e não muda o `remix.wav` nem os stems; os padrões do kit (funk 0,55, 0,40 e 0,50; os demais 0,72, 0,55 e 0,65); o que cada controle move (a abertura abre o spread dos pares e os recua, o movimento move o centro lateral, a altura sobe o z, e o fx e os sintes sobem no build); o master normalizado a −18 LUFS no fold-down 5.1, com teto de −1 dBTP e boost de até +6 dB; a voz protegida no cone frontal; e as métricas do `atmos.json`.
+- Data: 2026-12-10
+- Usada em: loudness-e-dinamica
+- Observações: descreve o app, não a percepção; as regras que dependem do ouvido ficam `a validar` até o A/B da tarefa 48.10.
 
 ## Pesquisa própria: funk de baile (tarefa 38.7)
 

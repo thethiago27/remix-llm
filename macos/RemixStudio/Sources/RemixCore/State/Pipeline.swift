@@ -73,9 +73,17 @@ public struct Pipeline: Sendable {
     public typealias FornecedorDoRefinadorVocalCoreML = @Sendable () async throws -> URL?
     /// O `.mlmodelc` do Drum Splitter (DrumSep) em CoreML (Frente 3B), quando instalado.
     public typealias FornecedorDoDivisorDeBateriaCoreML = @Sendable () async throws -> URL?
+    /// O diretor espacial do master Atmos instalado (tarefa 48.7), ou nulo: aí o `MasterAtmos` usa o palco determinístico, com o aviso.
+    public typealias FornecedorDoDiretorEspacial = @Sendable () async throws -> (any DiretorEspacial)?
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
+
+    /// Os buses que o render pede ao motor: os 7 padrão com os stems, e os 9 slots espaciais (os 8 sub-buses e o `fx`) com o Atmos.
+    static func busesDoRender(_ opcoes: OpcoesDoJob) -> [String] {
+        let padrao = opcoes.exportarStems ? buses : []
+        return padrao + (opcoes.exportarAtmos ? ContratoEspacial.slots.filter { !padrao.contains($0) } : [])
+    }
     static let samplesDoKit = ["kick", "clap", "hat", "perc"]
 
     public let motor: MotorNativo
@@ -107,6 +115,8 @@ public struct Pipeline: Sendable {
     let refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML
     /// O modelo Drum Splitter (DrumSep) em CoreML (Frente 3B), quando instalado; os testes passam um sintético.
     let divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML
+    /// O diretor espacial em CoreML do master Atmos (tarefa 48.7), quando instalado na pasta dos modelos; os testes passam um sintético.
+    let diretorEspacial: FornecedorDoDiretorEspacial
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
@@ -116,7 +126,8 @@ public struct Pipeline: Sendable {
                 pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
                 modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil,
                 refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML? = nil,
-                divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML? = nil) {
+                divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML? = nil,
+                diretorEspacial: FornecedorDoDiretorEspacial? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -149,6 +160,7 @@ public struct Pipeline: Sendable {
         self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado(pasta: pastaDosModelos) }
         self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaDosModelos) }
         self.divisorDeBateriaCoreML = divisorDeBateriaCoreML ?? { try await ModelosOpcionais.drumSplitterInstalado(pasta: pastaDosModelos) }
+        self.diretorEspacial = diretorEspacial ?? { try await ModelosOpcionais.diretorEspacialInstalado(pasta: pastaDosModelos) }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
@@ -364,7 +376,7 @@ public struct Pipeline: Sendable {
             detalhesDoRender = try await comPitchVocal(detalhes, vocal: vocal, eventos)
         }
         let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
-        let opcoesDeRender = OpcoesDeRender(buses: opcoes.exportarStems ? Self.buses : [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
+        let opcoesDeRender = OpcoesDeRender(buses: Self.busesDoRender(opcoes), metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
                                             flags: opcoes.flags, detalhes: detalhesDoRender, pesosDeSaturacao: saturacao)
         func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (ResultadoDoRender, RelatorioCritica) {
             let render: ResultadoDoRender
@@ -507,10 +519,18 @@ public struct Pipeline: Sendable {
         }
         if opcoes.exportarStems, !render.buses.isEmpty {
             try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))
-            for (nome, bus) in render.buses.sorted(by: { $0.key < $1.key }) {
+            // só os 7 buses padrão: os sub-buses espaciais do Atmos não são stems
+            for (nome, bus) in render.buses.sorted(by: { $0.key < $1.key }) where Self.buses.contains(nome) {
                 try await motor.gravarWAV(bus, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 24)
                 arquivos.append("stems/\(nome).wav")
             }
+        }
+        if opcoes.exportarAtmos {  // tarefa 48.8: o master Dolby Atmos (ADM BWF) dos sub-buses espaciais, depois do remix.wav
+            eventos.yield(.log("Exportando o master Dolby Atmos (ADM BWF)..."))
+            let diretor = try await diretorEspacial()
+            let atmos = try MasterAtmos.exportar(buses: render.buses, plano: plano, diretor: diretor, pasta: pasta)
+            for aviso in atmos.avisos { eventos.yield(.log(aviso)) }
+            arquivos += [MasterAtmos.nomeDoWAV, MasterAtmos.nomeDoRelatorio, MasterAtmos.nomeDoSidecar]
         }
         try gravarTexto(EscritorJSON.escrever(dados, indentacao: 2), em: pasta.appendingPathComponent("plano.json"))
         try gravarTexto(EscritorJSON.escrever(relatorio.paraDict(), indentacao: 2), em: pasta.appendingPathComponent("relatorio.json"))

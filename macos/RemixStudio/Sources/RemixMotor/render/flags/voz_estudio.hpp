@@ -22,7 +22,10 @@ struct RelatorioVozEstudio {
     double reducaoMediaLamaDb = 0.0;
 };
 
-Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *relatorio = nullptr);
+// Com `acompanhante` (tarefa 48.1, a cauda molhada dos sub-buses espaciais), aplica nele a mesma cadeia com os controles calculados sobre
+// `entrada` (o passa-alta, os ganhos de lama e de sibilância por amostra, presença/ar e o ganho da compensação de RMS), sem o limiter de
+// proteção. Precisa ter os mesmos canais e amostras de `entrada`; a saída de sempre não muda.
+Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *relatorio = nullptr, Audio *acompanhante = nullptr);
 void registrar_voz_estudio(Catalogo &catalogo);
 
 }  // namespace remix::flags

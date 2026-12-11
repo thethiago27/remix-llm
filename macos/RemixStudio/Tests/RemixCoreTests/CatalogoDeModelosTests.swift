@@ -5,16 +5,17 @@ import Testing
 // Ajustes ▸ Modelos e o seletor da Fonte: a lista dos modelos opcionais, o que cada separador exige e as flags que dependem de um modelo.
 
 @Suite struct CatalogoDeModelosTests {
-    @Test("o catálogo traz os seis modelos publicados, com os identificadores e descritores de ModelosOpcionais")
+    @Test("o catálogo traz os sete modelos publicados, com os identificadores e descritores de ModelosOpcionais")
     func catalogoCompleto() {
         let catalogo = ModelosOpcionais.catalogo
         #expect(catalogo.map(\.id) == [
             ModelosOpcionais.identificadorDaSeparacao, ModelosOpcionais.identificadorDoRefinoVocal, ModelosOpcionais.identificadorDoDrumSplitter,
             ModelosOpcionais.identificadorDaGrade, ModelosOpcionais.identificadorDoPitchVocal, ModelosOpcionais.identificadorDaSaturacao,
+            ModelosOpcionais.identificadorDoDiretorEspacial,
         ])
         #expect(catalogo.map(\.descritor) == [
             ModelosOpcionais.separacaoCoreML, ModelosOpcionais.refinoVocal, ModelosOpcionais.drumSplitter,
-            ModelosOpcionais.gradeNeural, ModelosOpcionais.pitchVocal, ModelosOpcionais.saturacaoNeural,
+            ModelosOpcionais.gradeNeural, ModelosOpcionais.pitchVocal, ModelosOpcionais.saturacaoNeural, ModelosOpcionais.diretorEspacial,
         ])
         #expect(catalogo.allSatisfy { $0.descritor != nil && !$0.nome.isEmpty && !$0.usadoPor.isEmpty })
         #expect(Set(catalogo.map(\.id)).count == catalogo.count)

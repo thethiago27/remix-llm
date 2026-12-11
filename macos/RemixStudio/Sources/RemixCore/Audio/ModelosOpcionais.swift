@@ -10,6 +10,8 @@ public enum ModelosOpcionais {
     public static let baseDoGitHubReleases = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/")!
     /// Base dos `.mlmodelc.zip` publicados na release `modelos-v2` do repositório.
     public static let baseDoGitHubReleasesV2 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/")!
+    /// Base dos `.mlmodelc.zip` publicados na release `modelos-v3` do repositório.
+    public static let baseDoGitHubReleasesV3 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v3/")!
 
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.
     public static let identificadorDaGrade = "beat-this-small-fp32-v1"
@@ -136,5 +138,29 @@ public enum ModelosOpcionais {
         let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
         guard await pesos.situacao() == .verificado else { return nil }
         return try await pesos.garantir()
+    }
+
+    /// O diretor espacial do master Dolby Atmos (tarefa 48), treinado em tools/treino-espacial.
+    public static let identificadorDoDiretorEspacial = "espacial-atmos-v1"
+    /// O `espacial-atmos-v1` em CoreML (`DiretorEspacialCoreML`), publicado em `modelos-v3` em 10/12/2026 (2.048 músicas sintéticas, 60 min;
+    /// em 128 de validação, desmascaramento vocal 0,9776 contra 0,9649 do palco determinístico e desequilíbrio L/R 0,0054 contra 0,0123).
+    /// Sem ele instalado, o master Atmos usa o palco determinístico, com o aviso.
+    public static let diretorEspacial: PesoDoModelo? = PesoDoModelo(
+        arquivo: "espacial-atmos-v1.mlmodelc.zip",
+        tamanho: 319_811,
+        sha256: "25ef3ca72d5011c3885d24bf0376612c12c6c3692dd2c9cf8a907aa0e2e3d2fc",
+        base: baseDoGitHubReleasesV3,
+        pastaDoModelo: "espacial-atmos-v1.mlmodelc"
+    )
+
+    /// O diretor espacial instalado e conferido, pronto para rodar. Nulo sem o descritor publicado, sem o arquivo ou com ele corrompido:
+    /// nunca baixa (o download só sai dos Ajustes, com a confirmação do usuário).
+    public static func diretorEspacialInstalado(descritor: PesoDoModelo? = ModelosOpcionais.diretorEspacial,
+                                                pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> (any DiretorEspacial)? {
+        guard let descritor else { return nil }
+        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
+        guard await pesos.situacao() == .verificado else { return nil }
+        let modelo = try await pesos.garantir()
+        return try DiretorEspacialCoreML(compilado: modelo, identificador: identificadorDoDiretorEspacial + "-" + descritor.sha256.prefix(12))
     }
 }

@@ -52,9 +52,12 @@ extension ModelosOpcionais {
     public static let saturacao = ModeloOpcional(
         id: identificadorDaSaturacao, nome: "Saturação neural (BNNS: calor, fita e clube)",
         usadoPor: "F-SAT-NEURAL", flag: "F-SAT-NEURAL", descritor: saturacaoNeural)
+    public static let espacial = ModeloOpcional(
+        id: identificadorDoDiretorEspacial, nome: "Diretor espacial Atmos (CoreML)",
+        usadoPor: "Saída ▸ Exportar Dolby Atmos (ADM BWF)", descritor: diretorEspacial)
 
-    /// A lista de Ajustes ▸ Modelos: primeiro os da separação, depois os das flags.
-    public static let catalogo: [ModeloOpcional] = [separacao, refino, bateria, grade, pitch, saturacao]
+    /// A lista de Ajustes ▸ Modelos: primeiro os da separação, depois os das flags, e por fim o do master Atmos.
+    public static let catalogo: [ModeloOpcional] = [separacao, refino, bateria, grade, pitch, saturacao, espacial]
 
     /// Os modelos sem os quais o separador recusa o job (`separacaoCoreMLIndisponivel` e `refinoVocalCoreMLIndisponivel`).
     public static func necessarios(para separador: TipoDeSeparador) -> [ModeloOpcional] {

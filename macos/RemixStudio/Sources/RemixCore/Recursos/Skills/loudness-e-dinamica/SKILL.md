@@ -1,10 +1,10 @@
 ---
 name: loudness-e-dinamica
-description: Como ler as métricas de loudness da prévia e do verificador (Momentary, Short-term, LRA, true peak, redução do limiter) e como fazer contraste de energia entre seções sem empurrar volume. Use ao ler uma prévia, quando o drop não sobe sobre o build, ou quando o verificador reprovar V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO ou V-TRUE-PEAK.
+description: Como ler as métricas de loudness da prévia e do verificador (Momentary, Short-term, LRA, true peak, redução do limiter) e como fazer contraste de energia entre seções sem empurrar volume. Use ao ler uma prévia, quando o drop não sobe sobre o build, quando o verificador reprovar V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO ou V-TRUE-PEAK, ou ao ajustar o palco do master Dolby Atmos (o espacial do plano).
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-10"
   sintomas: "arranjo-sem-tensao voz-escondida"
   ferramentas: "previa_secoes verificar_plano"
 ---
@@ -16,6 +16,7 @@ metadata:
 - Ao ler as métricas de `previa_secoes` e de `verificar_plano`.
 - Quando o drop não sobe sobre o build, ou o build soa mais alto que o drop.
 - Quando o verificador reprovar `V-BUILD-MAIS-ALTO`, `V-IMPACTO-DO-DROP`, `V-PICO` ou `V-TRUE-PEAK`.
+- Ao ajustar `plano.espacial` ou `secoes[].espacial` de um render com o master Dolby Atmos (Saída ▸ Exportar Dolby Atmos).
 
 ## O que fazer
 
@@ -38,10 +39,20 @@ metadata:
 
 - Não julgue a dinâmica pelo LRA de um trecho curto de prévia: em programas curtos, ou com silêncio na borda, o LRA sai enganosamente alto [formalizado · direta · F82]
 
+### Palco do Dolby Atmos (`espacial`)
+
+- Use o `espacial` só para o palco do `atmos_adm.wav`: `abertura`, `movimento` e `altura` vão de `0` a `1`, na raiz ou por seção (a seção sobrescreve só as chaves que traz), e não mudam o `remix.wav`, os stems nem o loudness do estéreo [manual · direta · F112]
+- Sem motivo no pedido, deixe o padrão do kit: o funk sai mais direto e firme, os demais mais envolventes [manual · direta · F112]
+- O papel da seção já dá a forma do palco: o verso contido, o drop amplo, o intro, o breque e o outro mais fundos, e o fx e os sintes subindo no build [manual · direta · F112]
+- Os controles escalam essa forma: a `abertura` alarga os pares e os recua, o `movimento` balança o centro lateral, e a `altura` sobe o palco em z, a subida do build junto [manual · direta · F112]
+- Para o drop envolver mais, suba `abertura` e `movimento` só na seção do drop [manual · a validar · F112]
+
 ## O que evitar
 
 - Build mais alto que o drop: nos planos de 27/11, o drop ficou de 1,0 a 1,4 LU abaixo do fim do build em 2 de 3 transições [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
 - Julgar um respiro de um tempo pelo Short-term, que mistura o respiro com o que vem antes e depois [formalizado · direta · F81]
+- Baixar a `abertura` para abrir espaço para a voz: a guarda já tira os objetos do cone frontal dela em qualquer valor, e uma abertura menor junta os pares no centro, perto dela [manual · direta · F112]
+- Usar o `espacial` para ganhar loudness: o master Atmos é normalizado no fold-down `5.1`, com teto de true peak, e os controles só mudam posições [manual · direta · F112]
 
 ## Exemplos
 
@@ -53,7 +64,8 @@ metadata:
 
 - `previa_secoes`: por seção, `lufs_integrado`, `lufs_short_term` (p50) e `limiter_reducao_db` (p95); no drop, `impacto` com `delta_momentary_lu`.
 - `verificar_plano`: `V-BUILD-MAIS-ALTO` e `V-IMPACTO-DO-DROP` (suaves), `V-PICO` e `V-TRUE-PEAK` (duros, com `L-TETO-DBFS`, `L-PICO-FOLGA-DB` e `L-TRUE-PEAK-MARGEM-DB`).
+- `atmos.json` do render com o Atmos: `desmascaramento_vocal_medio` (a voz livre dos objetos que soam como ela), `desequilibrio_lr_medio`, `resumo_por_secao` e `limitado_por`.
 
 ## Fontes
 
-F14, F36, F37, F56, F79, F80, F81, F82, F101
+F14, F36, F37, F56, F79, F80, F81, F82, F101, F112

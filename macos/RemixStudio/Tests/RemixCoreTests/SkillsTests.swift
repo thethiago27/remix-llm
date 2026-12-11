@@ -15,8 +15,8 @@ struct SkillsTests {
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "tempo-e-groove", "tensao-e-drop",
                             "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.1.0: mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
-    static let retratoDoResumo = (versao: "0.1.0", sha256: "c4c37364fbac29b24e3bd257519e0f52b2a3c0d9164d58a06a878149866ee61e")
+    /// Retrato do bundle 0.2.0 (0.1.0 mais o palco do Atmos em loudness-e-dinamica, 48.8): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
+    static let retratoDoResumo = (versao: "0.2.0", sha256: "07a76a4519b4463be9e93931d318ecc67cdcc285744ad7757a121a4071459a52")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
         "efeitos-e-transicoes": ("0.1.0", "93de79d11f1ef0a42dba66dc58b4b0cca62e07e80aef4799e7cc1c8dcbc67c50"),
         "espaco-da-voz": ("0.1.0", "9c8ba4d1e0237a9bcf6ea08e47cfdc705371bf32257242033fe279ef3b80dd61"),
@@ -26,7 +26,7 @@ struct SkillsTests {
         "grave-808-e-kick": ("0.1.0", "9822e091b36be530e6e6edb99311848cfe9d96373ccfa0b8403c8df3d01cae69"),
         "harmonia-e-afinacao": ("0.1.0", "f4aecc4590b41fbe3f282250915251ee96b1d81ff786a830255637b06bd81894"),
         "house-e-vertentes": ("0.1.0", "a7a31de13cf05a51836a2acfe77ae88def971b549ab6ea5d647db83ca122c4c0"),
-        "loudness-e-dinamica": ("0.1.0", "079cb46210653fe343d64ac382b622aac1417938657ce74ad1dca61236e4f582"),
+        "loudness-e-dinamica": ("0.2.0", "8ad67c1cf8050430a76a9c977b19b6728405ba302e01f78f64e337ee711ece4f"),
         "tempo-e-groove": ("0.1.0", "4adb3a7165d2d2aa1fc02b014c713d6dcf085af8d42af4b641966dd721761e66"),
         "tensao-e-drop": ("0.1.0", "478decb856aa3d5ae690fc85141c40183aea0f4609bebc712c41adff61528a10"),
         "voz-esticada-e-artefatos": ("0.1.0", "f13db275cd0becb0f0b93ad0618a340b727bef864852d99eb4b582e91fd6cbdc"),

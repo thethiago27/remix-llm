@@ -77,6 +77,7 @@ extension OpcoesDoJob {
         revisar = salvas.revisar
         exportarMIDI = salvas.exportarMidi
         exportarStems = salvas.exportarStems
+        exportarAtmos = salvas.exportarAtmos ?? false
         recalcularAnalise = salvas.recalcularAnalise
         separador = TipoDeSeparador(salvo: salvas.separador)
         flags = Set(salvas.flags ?? [])
@@ -85,7 +86,7 @@ extension OpcoesDoJob {
     public var paraProjeto: OpcoesDoProjeto {
         OpcoesDoProjeto(planejador: planejador.rawValue, modelo: modelo, nivel: nivel?.rawValue, estilo: estilo, bpmAlvo: Int(bpmAlvo.rounded()),
                         pedido: pedido, promptExtra: promptExtra, secoes: secoes, revisar: revisar, exportarMidi: exportarMIDI,
-                        exportarStems: exportarStems, recalcularAnalise: recalcularAnalise,
+                        exportarStems: exportarStems, exportarAtmos: exportarAtmos ? true : nil, recalcularAnalise: recalcularAnalise,
                         separador: separador.salvo,
                         flags: flags.sorted())
     }

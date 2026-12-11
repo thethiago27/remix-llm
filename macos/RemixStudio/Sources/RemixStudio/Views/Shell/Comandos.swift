@@ -38,6 +38,7 @@ struct MenuDeExportacao: View {
         Button("MIDI…") { estudio.exportarMIDI() }
         Button("Plano JSON…") { estudio.exportarPlano() }
         Button("Stems do remix…") { estudio.exportarStemsDoRemix() }
+        Button("Dolby Atmos (ADM BWF)…") { estudio.exportarAtmos() }
     }
 }
 

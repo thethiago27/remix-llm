@@ -74,6 +74,9 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
     public var revisar: Bool
     public var exportarMidi: Bool
     public var exportarStems: Bool
+    /// O master Dolby Atmos (ADM BWF) no render (tarefa 48.8); `nil` nos projetos de antes, e gravado só quando ligado, para os
+    /// `projeto.json` antigos continuarem iguais byte a byte.
+    public var exportarAtmos: Bool?
     public var recalcularAnalise: Bool
     public var separador: String
     /// As flags do motor escolhidas (tarefa 33.2); `nil` nos projetos de antes da Q2, que abrem sem flags. O "perfil" que a R8 gravava aqui
@@ -92,6 +95,7 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         revisar: Bool = false,
         exportarMidi: Bool = true,
         exportarStems: Bool = false,
+        exportarAtmos: Bool? = nil,
         recalcularAnalise: Bool = false,
         separador: String = "htdemucs-cpp",
         flags: [String]? = nil
@@ -107,6 +111,7 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         self.revisar = revisar
         self.exportarMidi = exportarMidi
         self.exportarStems = exportarStems
+        self.exportarAtmos = exportarAtmos
         self.recalcularAnalise = recalcularAnalise
         self.separador = separador
         self.flags = flags
@@ -124,6 +129,7 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         case revisar
         case exportarMidi = "exportar_midi"
         case exportarStems = "exportar_stems"
+        case exportarAtmos = "exportar_atmos"
         case recalcularAnalise = "recalcular_analise"
         case separador
         case flags
