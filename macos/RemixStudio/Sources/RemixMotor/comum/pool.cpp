@@ -69,6 +69,13 @@ void PoolDeThreads::executar(std::size_t n, const std::function<void(std::size_t
             }
         }
     }
+    {
+        // O lote terminou (todos contaram em concluidas): soltar a referência do pool antes de voltar, para lote_ não guardar o ponteiro
+        // para `tarefa`, que é de quem chamou e morre ao sair de executar. Higiene: um worker atrasado que pegasse esse lote veria
+        // proximo >= total e sairia sem tocar em `tarefa`. Se outra chamada já pôs o lote dela em lote_, ele fica.
+        std::lock_guard<std::mutex> trava(mutex_);
+        if (lote_ == lote) lote_.reset();
+    }
     if (primeiro) std::rethrow_exception(primeiro);
 }
 

@@ -143,6 +143,18 @@ struct SaturacaoNeuralTests {
         // um bus mudo fica mudo
         let mudo = try saturar(modelo("fita"), drive: 0.6, bus: true, x.map { $0.map { _ in 0 } })
         #expect(mudo.allSatisfy { $0.allSatisfy { $0 == 0 } })
+        // uma cauda denormal de reverb/biquad (zeros e uma amostra subnormal por canal: RMS ~7e-44) fica intocada e finita. Sem o piso
+        // de silêncio, o ganho de entrada estourava para +inf em float e 0 * inf virava NaN em cada zero, que o TCN propagava até o
+        // portão V-NAO-FINITO
+        #expect(Float(1e-41).isSubnormal)
+        var cauda = x.map { $0.map { _ in Float(0) } }
+        for c in cauda.indices { cauda[c][1000] = Float(1e-41) }
+        let caudaSaturada = try saturar(modelo("fita"), drive: 0.6, bus: true, cauda)
+        #expect(caudaSaturada.allSatisfy { $0.allSatisfy { $0.isFinite } }, "a cauda denormal virou NaN")
+        #expect(caudaSaturada == cauda)
+        // um sinal normal abaixo do piso (RMS 1e-20, -400 dBFS) também fica como está
+        let sussurro = x.map { $0.map { _ in Float(1e-20) } }
+        #expect(try saturar(modelo("fita"), drive: 0.6, bus: true, sussurro) == sussurro)
     }
 
     @Test("um modelo sem a interface audio e drive -> saida, ou que não compila, não abre, com o motivo")

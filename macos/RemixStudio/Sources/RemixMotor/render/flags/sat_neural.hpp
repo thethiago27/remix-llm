@@ -57,7 +57,7 @@ std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, con
 void darPrecedenciaASaturacaoNeural(FlagsDoRender &flags, const Plano &plano, const SaturacaoDoPlano &saturacao);
 
 // Satura o bus no lugar: a entrada do modelo no NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS, cada canal pelo modelo e o bus de volta ao RMS de antes.
-// Um bus mudo fica como está.
+// Um bus mudo (ou abaixo do piso de silêncio de RMS 1e-9, como uma cauda denormal) fica como está.
 void saturarBus(Audio &bus, const SaturacaoNeural &saturacao);
 
 void registrar_sat_neural(Catalogo &catalogo);

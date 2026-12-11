@@ -34,20 +34,32 @@ from contrato_espacial import NOMES_DOS_OBJETOS, N_PARES, SLOT_DA_VOZ, ler_sidec
 FOLGA = 5e-4
 
 
-def _chunks(dados):
-    """Os chunks de um RIFF, RF64 ou BW64 (o tamanho do `data` maior que 4 GB vem do `ds64`)."""
-    marca = dados[:4]
-    if marca not in (b"RIFF", b"RF64", b"BW64") or dados[8:12] != b"WAVE":
+def _chunks(arquivo):
+    """Os chunks de um RIFF, RF64 ou BW64 lidos em fluxo (o tamanho do `data` maior que 4 GB vem do `ds64`).
+
+    O `data` nunca entra na memória: é pulado com seek, então um ADM de ~1 GB custa só os cabeçalhos e o `<axml>` (~100 KB),
+    venha ele antes ou depois do `data`. Os demais chunks são devolvidos com o conteúdo."""
+    cabeca = arquivo.read(12)
+    if len(cabeca) < 12 or cabeca[:4] not in (b"RIFF", b"RF64", b"BW64") or cabeca[8:12] != b"WAVE":
         raise ValueError("não é um WAV/RF64")
-    k, tamanho_do_data = 12, None
-    while k + 8 <= len(dados):
-        nome, tamanho = dados[k:k + 4], struct.unpack_from("<I", dados, k + 4)[0]
-        if nome == b"ds64":
-            tamanho_do_data = struct.unpack_from("<Q", dados, k + 8 + 8)[0]
+    tamanho_do_data = None
+    while True:
+        cab = arquivo.read(8)
+        if len(cab) < 8:
+            return
+        nome, tamanho = cab[:4], struct.unpack("<I", cab[4:])[0]
         if nome == b"data" and tamanho == 0xFFFFFFFF and tamanho_do_data is not None:
             tamanho = tamanho_do_data
-        yield nome, dados[k + 8:k + 8 + tamanho]
-        k += 8 + tamanho + (tamanho & 1)
+        if nome == b"data":
+            arquivo.seek(tamanho + (tamanho & 1), 1)  # SEEK_CUR: o áudio não é lido
+            yield nome, b""
+            continue
+        conteudo = arquivo.read(tamanho)
+        if tamanho & 1:
+            arquivo.seek(1, 1)  # o byte de padding dos chunks ímpares
+        if nome == b"ds64" and len(conteudo) >= 16:
+            tamanho_do_data = struct.unpack_from("<Q", conteudo, 8)[0]
+        yield nome, conteudo
 
 
 def _sem_namespace(elemento):
@@ -74,8 +86,8 @@ def _tempo(texto):
 
 def ler_axml(caminho):
     """O `<axml>` de um ADM BWF: para cada `audioObjectName`, a lista de blocos (início, duração, posição [x, y, z, size], interpolação)."""
-    dados = Path(caminho).read_bytes()
-    texto = next((c for n, c in _chunks(dados) if n == b"axml"), None)
+    with open(caminho, "rb") as arquivo:  # em fluxo: o `data` de ~1 GB é pulado com seek, sem entrar na memória
+        texto = next((c for n, c in _chunks(arquivo) if n == b"axml"), None)
     if texto is None:
         raise ValueError(f"{caminho} sem chunk axml")
     raiz = _sem_namespace(ET.fromstring(texto.rstrip(b"\x00")))

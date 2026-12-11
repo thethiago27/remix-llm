@@ -110,6 +110,33 @@ struct PoolTests {
         }
     }
 
+    @Test("chamadas concorrentes a executar no mesmo pool: cada chamada soma o seu lote, sem corromper o lote da outra")
+    func chamadasConcorrentes() throws {
+        let esperado = Double((0..<200).reduce(Int64(0)) { $0 + Int64($1 * $1 + 1) })
+        for _ in 0..<20 {
+            let r = try diagnosticar("pool_executar", #"{"threads": 4, "tarefas": 200, "chamadas": 4}"#)
+            #expect(valores(r, "somas") == [Double](repeating: esperado, count: 4), "\(r)")
+            #expect(r["excecao"] == nil)
+        }
+        // com falha em todas: cada chamada relança a sua exceção de menor índice, sem travar nem misturar lotes
+        let r = try diagnosticar("pool_executar", #"{"threads": 4, "tarefas": 100, "falhas": [30, 10], "chamadas": 3}"#)
+        #expect(r["excecao"] as? String == "falha na tarefa 10")
+        #expect(valores(r, "somas").count == 3)
+    }
+
+    @Test("executar de dentro de uma tarefa do próprio pool não trava: cada lote aninhado sai inteiro, também com chamadores concorrentes")
+    func chamadasAninhadas() throws {
+        let esperado = Double((0..<64).reduce(Int64(0)) { $0 + Int64($1 * $1 + 1) })
+        for threads in [1, 2, 4, 8] {
+            let r = try diagnosticar("pool_executar", #"{"threads": \#(threads), "tarefas": 64, "aninhar": true}"#)
+            #expect(Int64(inteiro(r["soma"])) == Int64(esperado), "threads = \(threads): \(r)")
+            #expect(r["excecao"] == nil, "threads = \(threads)")
+        }
+        let r = try diagnosticar("pool_executar", #"{"threads": 4, "tarefas": 64, "aninhar": true, "chamadas": 3}"#)
+        #expect(valores(r, "somas") == [Double](repeating: esperado, count: 3), "\(r)")
+        #expect(r["excecao"] == nil)
+    }
+
     @Test("o pool serve lotes seguidos sem estado vazado entre eles")
     func lotesSeguidos() throws {
         for _ in 0..<50 {

@@ -1,8 +1,10 @@
+#include <cmath>
+
 #include "ponte/tipos.hpp"
 
 extern "C" RMAudio *rm_audio_criar(int32_t canais, int64_t amostras, double taxa) noexcept {
     try {
-        if (canais < 1 || amostras < 0 || !(taxa > 0)) return nullptr;
+        if (canais < 1 || amostras < 0 || !std::isfinite(taxa) || taxa <= 0) return nullptr;  // isfinite barra NaN e +inf, que taxa > 0 aceitaria
         return new RMAudio(canais, amostras, taxa);  // zerado
     } catch (...) {
         return nullptr;  // std::bad_alloc
