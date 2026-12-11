@@ -24,9 +24,9 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
         case .memoria(let mensagem):
             "\(mensagem) Use o preview parcial (Saída ▸ Preview parcial) ou desligue “Exportar stems”."
         case .separacaoCoreMLIndisponivel:
-            "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp)."
+            "O HTDemucs em CoreML não está instalado. Baixe-o em Ajustes ▸ Modelos ou use a separação nativa (htdemucs-cpp)."
         case .refinoVocalCoreMLIndisponivel:
-            "O Mel-Band RoFormer em CoreML não está instalado. Use o separador htdemucs-coreml ou o nativo (htdemucs-cpp)."
+            "O Mel-Band RoFormer em CoreML não está instalado. Baixe-o em Ajustes ▸ Modelos ou use o separador htdemucs-coreml ou o nativo (htdemucs-cpp)."
         }
     }
 }
@@ -141,12 +141,14 @@ public struct Pipeline: Sendable {
             return PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
                                         executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
         }
-        self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada() }
-        self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada() }
-        self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada() }
-        self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado() }
-        self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado() }
-        self.divisorDeBateriaCoreML = divisorDeBateriaCoreML ?? { try await ModelosOpcionais.drumSplitterInstalado() }
+        // os modelos opcionais ficam na pasta dos pesos do estúdio, a mesma em que Ajustes ▸ Modelos os instala
+        let pastaDosModelos = (pesos ?? GerenciadorDePesos()).pasta
+        self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada(pasta: pastaDosModelos) }
+        self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada(pasta: pastaDosModelos) }
+        self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada(pasta: pastaDosModelos) }
+        self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado(pasta: pastaDosModelos) }
+        self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaDosModelos) }
+        self.divisorDeBateriaCoreML = divisorDeBateriaCoreML ?? { try await ModelosOpcionais.drumSplitterInstalado(pasta: pastaDosModelos) }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())

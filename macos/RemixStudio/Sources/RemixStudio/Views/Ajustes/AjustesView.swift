@@ -3,13 +3,15 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads), Armazenamento
+/// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads), Modelos (os opcionais em
+/// CoreML e BNNS: HTDemucs, Mel-Band RoFormer, DrumSep, Beat This!, SwiftF0 e saturação neural), Armazenamento
 /// (pastas, caches e importação do Python) e Qualidade (o motor de perfil único, o store, o orçamento do v2 e o áudio experimental).
 struct AjustesView: View {
     var body: some View {
         TabView {
             AjustesGeminiView().tabItem { Label("Gemini", systemImage: "sparkles") }
             AjustesSeparacaoView().tabItem { Label("Separação", systemImage: "waveform.path") }
+            AjustesModelosView().tabItem { Label("Modelos", systemImage: "cpu") }
             AjustesArmazenamentoView().tabItem { Label("Armazenamento", systemImage: "internaldrive") }
             AjustesQualidadeView().tabItem { Label("Qualidade", systemImage: "slider.horizontal.3") }
         }

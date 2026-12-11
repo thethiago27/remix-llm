@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+@testable import RemixCore
+
+// Ajustes ▸ Modelos e o seletor da Fonte: a lista dos modelos opcionais, o que cada separador exige e as flags que dependem de um modelo.
+
+@Suite struct CatalogoDeModelosTests {
+    @Test("o catálogo traz os seis modelos publicados, com os identificadores e descritores de ModelosOpcionais")
+    func catalogoCompleto() {
+        let catalogo = ModelosOpcionais.catalogo
+        #expect(catalogo.map(\.id) == [
+            ModelosOpcionais.identificadorDaSeparacao, ModelosOpcionais.identificadorDoRefinoVocal, ModelosOpcionais.identificadorDoDrumSplitter,
+            ModelosOpcionais.identificadorDaGrade, ModelosOpcionais.identificadorDoPitchVocal, ModelosOpcionais.identificadorDaSaturacao,
+        ])
+        #expect(catalogo.map(\.descritor) == [
+            ModelosOpcionais.separacaoCoreML, ModelosOpcionais.refinoVocal, ModelosOpcionais.drumSplitter,
+            ModelosOpcionais.gradeNeural, ModelosOpcionais.pitchVocal, ModelosOpcionais.saturacaoNeural,
+        ])
+        #expect(catalogo.allSatisfy { $0.descritor != nil && !$0.nome.isEmpty && !$0.usadoPor.isEmpty })
+        #expect(Set(catalogo.map(\.id)).count == catalogo.count)
+    }
+
+    @Test("a pergunta do download é a de cada modelo: nome, tamanho e GitHub Releases, nunca a do htdemucs")
+    func perguntaDoDownload() throws {
+        let pergunta = try #require(ModelosOpcionais.bateria.perguntaDoDownload)
+        #expect(pergunta.hasPrefix("Baixar o DrumSep 4 peças (CoreML), "))
+        #expect(pergunta.hasSuffix(", do GitHub Releases?"))
+        #expect(pergunta != GerenciadorDePesos.perguntaDoDownload)
+        let semDescritor = ModeloOpcional(id: "x", nome: "X", usadoPor: "nada", descritor: nil)
+        #expect(semDescritor.perguntaDoDownload == nil)
+        #expect(semDescritor.pesos() == nil)
+    }
+
+    @Test("o gerenciador de cada modelo fica na pasta pedida, com o descritor do modelo")
+    func gerenciadorNaPasta() throws {
+        let pasta = URL(fileURLWithPath: "/tmp/modelos-\(UUID().uuidString)", isDirectory: true)
+        let pesos = try #require(ModelosOpcionais.refino.pesos(pasta: pasta))
+        #expect(pesos.pasta == pasta)
+        #expect(pesos.peso == ModelosOpcionais.refinoVocal)
+        #expect(pesos.caminhoDoModelo.lastPathComponent == "melband-roformer-vocals-fp16-v1.mlmodelc")
+    }
+
+    @Test("o separador em CoreML exige o HTDemucs; o de 2 estágios, também o RoFormer; o nativo e os stems prontos, nenhum")
+    func necessariosPorSeparador() {
+        #expect(ModelosOpcionais.necessarios(para: .demucsNativo).isEmpty)
+        #expect(ModelosOpcionais.necessarios(para: .stemsProntos).isEmpty)
+        #expect(ModelosOpcionais.necessarios(para: .demucsCoreML).map(\.id) == [ModelosOpcionais.identificadorDaSeparacao])
+        #expect(ModelosOpcionais.necessarios(para: .demucsCoreMLPro).map(\.id)
+                == [ModelosOpcionais.identificadorDaSeparacao, ModelosOpcionais.identificadorDoRefinoVocal])
+    }
+
+    @Test("o seletor da Fonte mostra os quatro separadores, uma vez cada, com rótulos distintos")
+    func seletorDaFonte() {
+        #expect(Set(TipoDeSeparador.ordemNaTela) == Set(TipoDeSeparador.allCases))
+        #expect(TipoDeSeparador.ordemNaTela.count == TipoDeSeparador.allCases.count)
+        #expect(Set(TipoDeSeparador.allCases.map(\.rotulo)).count == TipoDeSeparador.allCases.count)
+    }
+
+    @Test("as flags que dependem de um modelo existem no catálogo do motor")
+    func flagsNoCatalogoDoMotor() throws {
+        let doMotor = Set(try MotorNativo.catalogoDeFlags().map(\.id))
+        let flags = ModelosOpcionais.catalogo.compactMap(\.flag)
+        #expect(flags == ["F-BATERIA-PECAS", "F-GRADE-NEURAL", "F-CHOPS-PITCH-NEURAL", "F-SAT-NEURAL"])
+        for flag in flags { #expect(doMotor.contains(flag), "\(flag) fora do catálogo do motor") }
+    }
+}

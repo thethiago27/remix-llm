@@ -57,6 +57,8 @@ final class EstudioStore {
     /// O `claude` instalado, lido em Ajustes ▸ Qualidade ▸ Claude Code; `nil` até a primeira leitura.
     private(set) var situacaoDoClaude: SituacaoDoClaudeCode?
     private(set) var verificandoOClaude = false
+    /// Muda a cada download, arquivo local ou remoção em Ajustes ▸ Modelos, para a Fonte reler o que falta ao separador escolhido.
+    private(set) var versaoDosModelos = 0
 
     struct PedidoDeJob: Equatable {
         let acao: AcaoDoJob
@@ -651,5 +653,57 @@ extension EstudioStore {
 
     func apagarPesos() async -> String? {
         do { try await pesos.apagar(); return nil } catch { return Pipeline.descrever(error) }
+    }
+
+    // MARK: Modelos opcionais (Ajustes ▸ Modelos)
+
+    /// A situação do modelo na pasta dos pesos do estúdio, a mesma em que o `Pipeline` o procura; nula sem descritor publicado.
+    func situacao(de modelo: ModeloOpcional) async -> SituacaoDoPeso? {
+        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return nil }
+        return await gerenciador.situacao()
+    }
+
+    /// Os modelos que o separador exige e que não estão verificados (ausentes, corrompidos ou não publicados).
+    func modelosFaltando(para separador: TipoDeSeparador) async -> [ModeloOpcional] {
+        var faltando: [ModeloOpcional] = []
+        for modelo in ModelosOpcionais.necessarios(para: separador) {
+            if await situacao(de: modelo) != .verificado { faltando.append(modelo) }
+        }
+        return faltando
+    }
+
+    /// Baixa do GitHub Releases, confere (tamanho e SHA-256) e extrai o `.mlmodelc`; devolve a mensagem de erro, ou nil.
+    func baixar(_ modelo: ModeloOpcional, progresso: @escaping @Sendable (Double) -> Void) async -> String? {
+        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return "O \(modelo.nome) ainda não foi publicado." }
+        let erro: String?
+        do { _ = try await gerenciador.baixar(progresso: progresso); erro = nil } catch { erro = Pipeline.descrever(error) }
+        versaoDosModelos += 1
+        return erro
+    }
+
+    /// Um `.mlmodelc.zip` já baixado ou convertido (`tools/conversao-coreml/saida`): só com o tamanho e o SHA-256 do descritor.
+    func usarArquivoLocal(_ url: URL, para modelo: ModeloOpcional) async -> String? {
+        guard let descritor = modelo.descritor, let gerenciador = modelo.pesos(pasta: pesos.pasta) else {
+            return "O \(modelo.nome) ainda não foi publicado."
+        }
+        let erro: String?
+        do {
+            _ = try await gerenciador.usarArquivoLocal(url)
+            erro = nil
+        } catch ErroDosPesos.arquivoLocalRecusado {
+            erro = "O arquivo escolhido não é o \(descritor.arquivo): o tamanho ou o SHA-256 não confere."
+        } catch {
+            erro = Pipeline.descrever(error)
+        }
+        versaoDosModelos += 1
+        return erro
+    }
+
+    func apagar(_ modelo: ModeloOpcional) async -> String? {
+        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return nil }
+        let erro: String?
+        do { try await gerenciador.apagar(); erro = nil } catch { erro = Pipeline.descrever(error) }
+        versaoDosModelos += 1
+        return erro
     }
 }

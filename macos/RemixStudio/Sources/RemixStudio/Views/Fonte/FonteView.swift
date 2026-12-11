@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// Fonte: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, kit de bateria, separação e "Recalcular análise".
 struct FonteView: View {
     @Environment(EstudioStore.self) private var estudio
+    /// Os modelos que o separador escolhido exige e que não estão instalados (Ajustes ▸ Modelos).
+    @State private var faltando: [ModeloOpcional] = []
 
     var body: some View {
         @Bindable var estudio = estudio
@@ -38,10 +40,17 @@ struct FonteView: View {
                                                           : $0.samples.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
                 .font(Tema.legenda).foregroundStyle(.secondary)
             Picker("Separação", selection: $estudio.opcoes.separador) {
-                Text("Demucs htdemucs (nativo)").tag(TipoDeSeparador.demucsNativo)
-                Text("Stems prontos").tag(TipoDeSeparador.stemsProntos)
+                ForEach(TipoDeSeparador.ordemNaTela, id: \.self) { Text($0.rotulo).tag($0) }
             }
-            if estudio.opcoes.separador == .demucsNativo {
+            if !faltando.isEmpty {
+                HStack {
+                    Label("Falta instalar: \(faltando.map(\.nome).joined(separator: " e ")).", systemImage: "exclamationmark.triangle.fill")
+                        .font(Tema.legenda).foregroundStyle(.orange)
+                    Spacer()
+                    SettingsLink { Text("Ajustes ▸ Modelos…") }
+                }
+            }
+            if estudio.opcoes.separador != .stemsProntos {
                 HStack {
                     Text("Usa os stems do cache quando já existem (separados antes ou importados do Python).")
                         .font(Tema.legenda).foregroundStyle(.secondary)
@@ -52,6 +61,15 @@ struct FonteView: View {
             }
             Toggle("Recalcular análise", isOn: $estudio.opcoes.recalcularAnalise)
         }
+        .task(id: ChaveDosModelos(separador: estudio.opcoes.separador, versao: estudio.versaoDosModelos)) {
+            faltando = await estudio.modelosFaltando(para: estudio.opcoes.separador)
+        }
+    }
+
+    /// Relê o que falta quando muda o separador ou quando Ajustes ▸ Modelos baixa ou apaga algum.
+    private struct ChaveDosModelos: Equatable {
+        let separador: TipoDeSeparador
+        let versao: Int
     }
 
     private func escolher(tipos: [UTType], pastas: Bool, varios: Bool = false, _ acao: @escaping ([URL]) async -> Void) {

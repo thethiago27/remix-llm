@@ -348,7 +348,7 @@ struct SeparadorCoreMLNoPipelineTests {
         let semModelo = await #expect(throws: ErroDoPipeline.separacaoCoreMLIndisponivel) {
             try await executar(pipeline(nil), .separar, projeto.id, opcoes)
         }
-        #expect(semModelo?.errorDescription == "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp).")
+        #expect(semModelo?.errorDescription == "O HTDemucs em CoreML não está instalado. Baixe-o em Ajustes ▸ Modelos ou use a separação nativa (htdemucs-cpp).")
 
         let registro = Registro()
         let comModelo = pipeline(Referencias.versionada("separacao-coreml/separacao-fp16.mlmodelc"))
