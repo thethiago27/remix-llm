@@ -1,7 +1,9 @@
 // Pool de threads (std::jthread) com junção em ordem fixa: `executar(n, f)` roda f(0..n-1) e só volta quando todas terminaram.
 // Cada tarefa escreve num destino próprio, então o resultado não depende do número de threads nem da ordem de agendamento.
 // Se alguma tarefa lançar, as ainda não iniciadas são puladas e a exceção da tarefa de MENOR índice é relançada (determinístico).
-// Uma chamada de cada vez: `executar` não é reentrante nem pode ser chamado de dentro de uma tarefa.
+// Qualquer thread pode chamar `executar`, inclusive ao mesmo tempo que outra ou de dentro de uma tarefa do próprio pool: cada chamada
+// tem o seu lote e quem chama consome esse lote até o fim, enquanto os workers passam para o lote mais novo. Não há trava entre chamadas
+// (uma trava faria a chamada aninhada esperar para sempre a tarefa que a fez).
 #pragma once
 
 #include <atomic>

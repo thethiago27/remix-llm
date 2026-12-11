@@ -101,8 +101,12 @@ void saturarBus(Audio &bus, const SaturacaoNeural &saturacao) {
         for (int64_t i = 0; i < bus.amostras; ++i) soma += static_cast<double>(x[i]) * x[i];
     }
     const double total = static_cast<double>(bus.canais) * static_cast<double>(bus.amostras);
-    if (total <= 0.0 || soma <= 0.0) return;
+    if (total <= 0.0 || soma <= 0.0 || !std::isfinite(soma)) return;
     const double rms = std::sqrt(soma / total);
+    // Piso de silêncio: uma cauda denormal de reverb/biquad (RMS abaixo de ~3.7e-40) faria a entrada estourar para +inf ao virar float
+    // e 0 * inf virar NaN em cada amostra zerada, que o TCN propagaria até o portão V-NAO-FINITO. Abaixo do piso (-180 dBFS), o bus fica
+    // como está.
+    if (rms < 1e-9) return;
     const auto entrada = static_cast<float>(std::pow(10.0, NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS / 20.0) / rms);
     double somaDepois = 0.0;
     for (int32_t c = 0; c < bus.canais; ++c) {

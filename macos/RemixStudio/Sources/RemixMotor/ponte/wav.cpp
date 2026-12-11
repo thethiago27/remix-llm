@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
@@ -20,6 +21,10 @@
 namespace {
 
 constexpr std::int64_t FRAMES_POR_BLOCO = 1 << 15;
+
+// Sequência dos temporários de gravação: com o pid ela é única entre processos e, com o contador, entre threads do mesmo
+// processo escrevendo no mesmo destino (só o pid colidia e as duas escritas se misturavam no mesmo arquivo).
+std::atomic<std::uint64_t> sequencia_dos_temporarios{0};
 
 void escrever_u16(std::vector<std::uint8_t> &v, std::uint16_t x) {
     v.push_back(static_cast<std::uint8_t>(x & 0xFF));
@@ -37,6 +42,17 @@ struct Arquivo {
     }
 };
 
+// Apaga o temporário em toda saída que não seja o rename bem-sucedido: falha de escrita, de fflush ou de rename, e também uma exceção no
+// meio (std::bad_alloc ao montar um bloco). Declarado antes do Arquivo, morre depois dele: o arquivo já está fechado quando é apagado.
+// O nome é único (pid + sequência), então nunca apaga o temporário de outra gravação.
+struct TemporarioDeGravacao {
+    std::filesystem::path caminho;
+    bool entregue = false;
+    ~TemporarioDeGravacao() {
+        if (!entregue) std::remove(caminho.c_str());
+    }
+};
+
 }  // namespace
 
 extern "C" RMStatus rm_audio_gravar_wav(const RMAudio *audio, const char *caminho, int32_t bits, RMTexto **erro) noexcept {
@@ -51,7 +67,10 @@ extern "C" RMStatus rm_audio_gravar_wav(const RMAudio *audio, const char *caminh
         if (bytes_de_dados > 0xFFFFFFFFull - 60) throw remix::ErroDeArquivo("Não foi possível gravar '" + destino.filename().string() + "': o áudio passa de 4 GB.");
 
         auto falha = [&](const std::string &motivo) { return remix::ErroDeArquivo("Não foi possível gravar '" + destino.filename().string() + "': " + motivo + "."); };
-        const auto temporario = destino.parent_path() / ("." + destino.filename().string() + ".tmp-" + std::to_string(::getpid()));
+        const auto temporario = destino.parent_path() /
+            ("." + destino.filename().string() + ".tmp-" + std::to_string(::getpid()) + "-" +
+             std::to_string(sequencia_dos_temporarios.fetch_add(1, std::memory_order_relaxed)));
+        TemporarioDeGravacao guarda{temporario};
         {
             Arquivo arq;
             arq.f = std::fopen(temporario.c_str(), "wb");
@@ -100,27 +119,13 @@ extern "C" RMStatus rm_audio_gravar_wav(const RMAudio *audio, const char *caminh
                         }
                     }
                 }
-                if (std::fwrite(bloco.data(), 1, bloco.size(), arq.f) != bloco.size()) {
-                    const std::string motivo = std::strerror(errno);
-                    std::fclose(arq.f);
-                    arq.f = nullptr;
-                    std::remove(temporario.c_str());
-                    throw falha(motivo);
-                }
+                if (std::fwrite(bloco.data(), 1, bloco.size(), arq.f) != bloco.size()) throw falha(std::strerror(errno));
             }
-            if (std::fflush(arq.f) != 0) {
-                const std::string motivo = std::strerror(errno);
-                std::fclose(arq.f);
-                arq.f = nullptr;
-                std::remove(temporario.c_str());
-                throw falha(motivo);
-            }
+            if (std::fflush(arq.f) != 0) throw falha(std::strerror(errno));
         }
         std::error_code ec;
         std::filesystem::rename(temporario, destino, ec);
-        if (ec) {
-            std::remove(temporario.c_str());
-            throw falha(ec.message());
-        }
+        if (ec) throw falha(ec.message());
+        guarda.entregue = true;
     });
 }

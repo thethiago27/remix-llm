@@ -27,10 +27,23 @@ int main(int argc, char **argv) {
         return 1;
     }
     std::ifstream entrada(argv[3], std::ios::binary | std::ios::ate);
-    const auto bytes = static_cast<std::size_t>(entrada.tellg());
+    if (!entrada.is_open()) {
+        std::fprintf(stderr, "a entrada não abriu: %s\n", argv[3]);
+        return 1;
+    }
+    const auto posicao = entrada.tellg();
+    if (posicao < 0) {  // sem isto, o -1 de um tellg falho virava SIZE_MAX e vector explodia em std::bad_alloc
+        std::fprintf(stderr, "não foi possível medir a entrada: %s\n", argv[3]);
+        return 1;
+    }
+    const auto bytes = static_cast<std::size_t>(posicao);
     std::vector<float> canal(bytes / sizeof(float));
     entrada.seekg(0);
     entrada.read(reinterpret_cast<char *>(canal.data()), static_cast<std::streamsize>(canal.size() * sizeof(float)));
+    if (entrada.gcount() != static_cast<std::streamsize>(canal.size() * sizeof(float))) {
+        std::fprintf(stderr, "a entrada encurtou na leitura: %s\n", argv[3]);
+        return 1;
+    }
     modelo->processar(canal.data(), static_cast<std::int64_t>(canal.size()), std::strtof(argv[2], nullptr));
     const auto fim = std::chrono::steady_clock::now();
     const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };

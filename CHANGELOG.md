@@ -10,6 +10,37 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Ardilhas de borda do motor e das ferramentas de treino**
+  (`render/flags/sat_neural.cpp`, `comum/pool.cpp`, `ponte/wav.cpp`, `ponte/audio.cpp`, `tools/treino-espacial/adm_ref.py`,
+  `tools/treino-bnns/verificar_bnns.cpp`).
+  - **Saturação neural com piso de silêncio.** `saturarBus` só guardava `soma <= 0`: uma cauda denormal de reverb/biquad
+    (RMS abaixo de ~3.7e-40) fazia o ganho de entrada estourar para +inf em float e `0 * inf` virar NaN em cada amostra
+    zerada, que o TCN propagava até o portão V-NAO-FINITO. Abaixo de RMS 1e-9 (-180 dBFS), ou com soma não finita, o bus fica
+    como está. O teste usa zeros com uma amostra subnormal por canal, que dava NaN sem o piso.
+  - **Pool solta o lote terminado e o contrato de chamada ficou escrito.** `lote_` guardava, depois de `executar` voltar, o
+    ponteiro para a `tarefa` de quem chamou. Nenhum worker o seguia (um worker atrasado vê `proximo >= total` e sai), mas o
+    lote agora é solto antes de voltar. Chamadas concorrentes e aninhadas a `executar` já eram corretas: cada chamada consome
+    o próprio lote até o fim, e o ThreadSanitizer não acusa corrida nelas. Por isso não entrou trava entre chamadas, que faria
+    a chamada aninhada esperar para sempre. O cabeçalho dizia que só uma chamada por vez era permitida e agora descreve isso. A
+    primitiva de diagnóstico `pool_executar` ganhou `chamadas` e `aninhar`, e os testes fixam os dois casos.
+  - **WAV: temporário sem vazamento nem colisão.** A falha ao escrever o cabeçalho deixava o arquivo temporário para trás
+    (as falhas seguintes já o apagavam, uma a uma), e o nome do temporário era só o pid: duas threads gravando no mesmo destino
+    escreviam no mesmo temporário. O nome agora leva pid + contador atômico, e uma guarda apaga o temporário em toda saída que
+    não seja o rename bem-sucedido, inclusive uma exceção no meio da escrita. E `rm_audio_criar` passou a exigir taxa finita
+    (`std::isfinite`), porque `!(taxa > 0)` aceitava +infinito.
+  - **Ferramentas de treino sem carregar o WAV inteiro.** `adm_ref.ler_axml` lia o ADM de ~1 GB inteiro para achar o chunk
+    `<axml>`; agora lê em fluxo e pula o `data` com `seek` (num BW64 de 1 GB, o pico de memória caiu de ~740 MiB para ~17 MiB,
+    com o mesmo resultado no ADM que o app exporta). E `verificar_bnns` não conferia abertura nem o sinal do `tellg()`: numa
+    entrada ausente, o -1 virava `SIZE_MAX` e o processo morria em `std::bad_alloc`. Agora ele sai com mensagem e código 1,
+    também quando a leitura volta mais curta que o tamanho medido.
+
+- **README raiz sincronizado com o código.** O `README.md` dizia ABI v6 e 22 flags; agora diz ABI v7 e 25 flags (com
+  `F-VOZ-MICRO-QUANT`, `F-CHOPS-PITCH-NEURAL` e `F-BATERIA-PECAS` no catálogo), lista os pacotes das releases
+  `modelos-v2` e `modelos-v3` ao lado dos da `modelos-v1`, ganhou a seção do master Dolby Atmos (ADM BWF:
+  `atmos_adm.wav`, `atmos.json`, `atmos_features.bin`, campo `espacial`, `tools/treino-espacial/`) e os campos
+  `master` e `bateria_pecas` do Formato 2. Saiu a limitação já vencida do seletor de modelos opcionais nos Ajustes,
+  que a aba Modelos já entrega.
+
 - **Processos do `claude` órfãos no cancelamento e o servidor MCP local sem desligamento**
   (`ExecutorDoClaudeCode.swift`, `ClaudeCode.swift`, `ServidorMCPLocal.swift`).
   - **`ProcessoReal.encerrar()` sem depender da referência.** A escalação para o SIGKILL capturava `[weak self]`: quem

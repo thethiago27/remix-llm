@@ -1,4 +1,5 @@
 // Primitivas do módulo comum/ (porta do NumPy) e do pool/progresso, para os testes de fidelidade.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -71,26 +72,56 @@ void registrar_comum(Registro &r) {
         c.saida["valores"] = saida;
     };
     // Pool: tarefa i escreve i*i + 1 na posição i; a soma na ordem dos índices não depende do número de threads.
-    // {"threads", "tarefas", "falhas": [índices que lançam]} -> {"soma", "excecao": mensagem da tarefa de menor índice que falhou}
+    // {"threads", "tarefas", "falhas": [índices que lançam], "chamadas"?: quantas threads chamam executar ao mesmo tempo (padrão 1),
+    //  "aninhar"?: cada tarefa chama executar no mesmo pool com 8 tarefas e lança se a soma delas sair errada}
+    //   -> {"soma", "somas": uma por chamada, "excecao": mensagem da tarefa de menor índice que falhou, "threads"}
     r["pool_executar"] = [](Contexto &c) {
         PoolDeThreads pool(static_cast<std::size_t>(c.parametros.at("threads").get<int>()));
         const auto n = c.parametros.at("tarefas").get<std::size_t>();
-        std::vector<std::int64_t> destino(n, 0);
+        const auto chamadas = static_cast<std::size_t>(std::max(c.parametros.value("chamadas", 1), 1));
         std::vector<bool> falha(n, false);
         for (const auto &i : c.parametros.value("falhas", json::array())) falha.at(i.get<std::size_t>()) = true;
-        std::atomic<std::size_t> executadas{0};
-        try {
-            pool.executar(n, [&](std::size_t i) {
-                if (falha[i]) throw std::runtime_error("falha na tarefa " + std::to_string(i));
-                destino[i] = static_cast<std::int64_t>(i * i + 1);
-                ++executadas;
-            });
-        } catch (const std::exception &e) {
-            c.saida["excecao"] = e.what();
+        const bool aninhar = c.parametros.value("aninhar", false);
+        std::vector<std::int64_t> somasPorChamada(chamadas, 0);
+        std::vector<std::string> excecoesPorChamada(chamadas);
+        auto rodar = [&](std::size_t qual) {
+            std::vector<std::int64_t> destino(n, 0);  // um destino por chamada: threads distintas nunca escrevem no mesmo vetor
+            std::string excecao;
+            try {
+                pool.executar(n, [&](std::size_t i) {
+                    if (falha[i]) throw std::runtime_error("falha na tarefa " + std::to_string(i));
+                    if (aninhar) {
+                        std::vector<std::int64_t> interno(8, 0);
+                        pool.executar(interno.size(), [&](std::size_t j) { interno[j] = static_cast<std::int64_t>(j * j + 1); });
+                        std::int64_t somaInterna = 0;
+                        for (const auto v : interno) somaInterna += v;
+                        if (somaInterna != 148) throw std::runtime_error("lote aninhado errado na tarefa " + std::to_string(i));  // Σ j²+1, j < 8
+                    }
+                    destino[i] = static_cast<std::int64_t>(i * i + 1);
+                });
+            } catch (const std::exception &e) {
+                excecao = e.what();
+            }
+            std::int64_t total = 0;
+            for (const auto v : destino) total += v;  // ordem fixa
+            somasPorChamada[qual] = total;
+            excecoesPorChamada[qual] = excecao;
+        };
+        if (chamadas <= 1) {
+            rodar(0);
+        } else {
+            std::vector<std::jthread> threads;
+            for (std::size_t q = 0; q < chamadas; ++q) threads.emplace_back([&, q] { rodar(q); });
+            threads.clear();  // junta todas antes de ler os resultados
         }
-        std::int64_t total = 0;
-        for (const auto v : destino) total += v;  // ordem fixa
-        c.saida["soma"] = total;
+        c.saida["soma"] = somasPorChamada.at(0);
+        c.saida["somas"] = somasPorChamada;
+        for (const auto &e : excecoesPorChamada) {
+            if (!e.empty()) {
+                c.saida["excecao"] = e;
+                break;  // a da primeira chamada que falhou
+            }
+        }
         c.saida["threads"] = pool.threads();
     };
     // PCG64 do NumPy: {"semente", "n", "metodo": "standard_normal"|"random", "formato": "json"|"bytes"}. Em "bytes", devolve os doubles
