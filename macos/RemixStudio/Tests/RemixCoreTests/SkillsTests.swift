@@ -15,8 +15,8 @@ struct SkillsTests {
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "punk-rock", "tempo-e-groove", "tensao-e-drop",
                             "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.3.0 (inclusão e atualização da skill punk-rock): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
-    static let retratoDoResumo = (versao: "0.3.0", sha256: "b175b7ca98c3dcf62057562ad43e97d529728363954c372ca0bb951c8cee3b43")
+    /// Retrato do bundle 0.3.0 (0.2.0 mais a skill punk-rock, da F-PALETA-2): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
+    static let retratoDoResumo = (versao: "0.3.0", sha256: "0a536f9975782c915b2314999b52882c630b4fbeb0c8265a287759fe56615958")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
         "efeitos-e-transicoes": ("0.1.0", "93de79d11f1ef0a42dba66dc58b4b0cca62e07e80aef4799e7cc1c8dcbc67c50"),
         "espaco-da-voz": ("0.1.0", "9c8ba4d1e0237a9bcf6ea08e47cfdc705371bf32257242033fe279ef3b80dd61"),
@@ -27,7 +27,7 @@ struct SkillsTests {
         "harmonia-e-afinacao": ("0.1.0", "f4aecc4590b41fbe3f282250915251ee96b1d81ff786a830255637b06bd81894"),
         "house-e-vertentes": ("0.1.0", "a7a31de13cf05a51836a2acfe77ae88def971b549ab6ea5d647db83ca122c4c0"),
         "loudness-e-dinamica": ("0.2.0", "8ad67c1cf8050430a76a9c977b19b6728405ba302e01f78f64e337ee711ece4f"),
-        "punk-rock": ("0.2.0", "0563219cb0d80db1c68b9f78cb751ed44bd0395880e2ab07b98e3cc8ce82528c"),
+        "punk-rock": ("0.1.0", "84a81a8a6f83e3c98357129418f8b106e6f82b146b2f5f56b36bd6eafc0685b3"),
         "tempo-e-groove": ("0.1.0", "4adb3a7165d2d2aa1fc02b014c713d6dcf085af8d42af4b641966dd721761e66"),
         "tensao-e-drop": ("0.1.0", "478decb856aa3d5ae690fc85141c40183aea0f4609bebc712c41adff61528a10"),
         "voz-esticada-e-artefatos": ("0.1.0", "f13db275cd0becb0f0b93ad0618a340b727bef864852d99eb4b582e91fd6cbdc"),

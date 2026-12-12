@@ -18,7 +18,6 @@
     "perc": "x...............................",
     "baixo": {
       "padrao": "x.x.x.x.x.x.x.x.",
-      "graus": [1],
       "timbre": "baixo_eletrico",
       "seguir_original": true,
       "volume": 0.75
@@ -28,7 +27,6 @@
         "instrumento": "guitarra",
         "papel": "acordes",
         "padrao": "x.x.x.x.x.x.x.x.",
-        "graus": [1],
         "voicing": "5",
         "seguir_original": true,
         "volume": 0.65

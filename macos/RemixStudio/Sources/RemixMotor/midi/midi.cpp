@@ -223,11 +223,12 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             }
         }
 
-        // Baixo. Na mesma faixa MIDI, um evento de programa por mudança de timbre entre seções preserva planos mistos.
+        // Baixo. O programa da primeira seção com baixo vai no tick 0, como no Python (um plano sem o baixo elétrico dá os bytes de sempre);
+        // depois, um evento de programa no começo de cada seção que troca de timbre, na mesma faixa.
         if (!secao.baixo.padrao.empty()) {
-            const int programa = secao.baixo.timbre == TimbreDoBaixo::baixoEletrico ? 33 : 38;  // pick bass ou Synth Bass 2
+            const int programa = secao.baixo.timbre == TimbreDoBaixo::baixoEletrico ? 34 : 38;  // Electric Bass (pick) ou Synth Bass 1
             if (programa != programaAtualDoBaixo) {
-                programasDoBaixo.push_back({tSecao, programa});
+                programasDoBaixo.push_back({programasDoBaixo.empty() ? 0 : tSecao, programa});
                 programaAtualDoBaixo = programa;
             }
             std::vector<int> midis;

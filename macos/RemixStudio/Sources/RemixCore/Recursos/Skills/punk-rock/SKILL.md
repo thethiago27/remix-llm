@@ -1,9 +1,9 @@
 ---
 name: punk-rock
-description: Roteiro heurístico para remixes com energia punk rock e pop-punk, com guitarra elétrica sintética, kit rock, baixo de palheta e a opção de preservar a bateria original. Use quando o pedido citar punk, pop-punk ou guitarras distorcidas.
+description: Roteiro heurístico para remixes com energia punk rock e pop-punk, com guitarra elétrica sintética, kit rock e baixo de palheta (só com F-PALETA-2) e a opção de preservar a bateria original. Use quando o pedido citar punk, pop-punk ou guitarras distorcidas.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
+  versao: "0.1.0"
   revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao grave-embolado"
   ferramentas: "inspecionar_analise lint_musical previa_secoes"
@@ -23,6 +23,7 @@ metadata:
 - Com `F-PALETA-2`, use `guitarra` em uma camada de acordes; o timbre é uma síntese saturada e determinística, não uma gravação real de amplificador [heurística · F103]
 - Prefira acordes de quinta (`voicing: "5"`) e palhetadas repetidas em colcheias ou semínimas; deixe a análise da música determinar as notas [heurística · F103]
 - Reduza o volume da guitarra se ela encobrir a voz ou o ataque da bateria; ouça uma prévia antes de engrossar o arranjo [heurística · F103]
+- Se a original já tem guitarras e o stem de harmonia está em `stems_disponiveis`, prefira `harmonia_original: true`, que traz a guitarra gravada; a `guitarra` sintética só entra por cima se não embolar com ela [heurística · F103]
 
 ### Arranjo e ritmo
 
@@ -35,7 +36,7 @@ metadata:
 ## O que evitar
 
 - Usar a guitarra em toda seção sem verificar se a voz continua inteligível [heurística · F103]
-- Descrever a síntese como uma guitarra gravada ou afirmar que o app já oferece bateria rock dedicada [heurística · F103]
+- Descrever a guitarra, o baixo elétrico ou o kit rock como instrumentos gravados: são sínteses aproximadas [heurística · F103]
 - Inventar uma afinação, tonalidade ou progressão sem consultar a análise e os stems disponíveis [heurística · F103]
 
 ## Exemplos

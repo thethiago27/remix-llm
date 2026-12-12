@@ -139,14 +139,14 @@
     },
     {
       "nome": "punk-rock",
-      "versao": "0.2.0",
+      "versao": "0.1.0",
       "arquivos": {
-        "SKILL.md": "b7c6bb42d49c122c6461ed3721762e5d27173b6aa5be19d90cf465082b6c1a38",
-        "exemplos/bom-power-chords.json": "76fe2a609a1b74c06d389198f81731ae16fbaaee8d59827f06baa5e8397fd460"
+        "SKILL.md": "ec49ffde5d8536179424da6f7df43ef4023cc2ee04fed0ba92d7024cd00341ba",
+        "exemplos/bom-power-chords.json": "c30d68e42d04d2b36b01d6ad983b85500a2ad3dfafce301a4645a17fc6ef404f"
       },
       "tokens_estimados": {
-        "corpo": 590,
-        "exemplos/bom-power-chords.json": 267
+        "corpo": 650,
+        "exemplos/bom-power-chords.json": 256
       }
     },
     {
