@@ -359,14 +359,18 @@ public enum SchemaDoFormato2 {
     /// Sem a flag, o schema não os lista (D23).
     static func comAPaleta2(_ schema: JSONValor, secao: [String]) -> JSONValor {
         var schema = schema
+        schema = schema.atualizando(["properties", "kit"]) {
+            $0.comChave("enum", .textos(LimitesDoPlano.kits + LimitesDoPlano.kitsDaPaleta2))
+                .comChave("description", "Só com F-PALETA-2: rock (kick, caixa, chimbal e prato sintéticos de rock).")
+        }
         schema = schema.atualizando(secao + ["sintes", "items", "properties", "instrumento"]) {
             $0.comChave("enum", .textos(LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2))
-                .comChave("description", "Só com a flag F-PALETA-2: pad (cama de serras lenta, house e garage), stab (acorde curto de house e rave), lead (serra monofônica com glide, big room e brazilian bass), acid (linha 303 monofônica; o 'x' é o acento), sino (FM de sino ou marimba, melodias de brazilian bass).")
+                .comChave("description", "Só com a flag F-PALETA-2: pad (cama de serras lenta, house e garage), stab (acorde curto de house e rave), lead (serra monofônica com glide, big room e brazilian bass), acid (linha 303 monofônica; o 'x' é o acento), sino (FM de sino ou marimba, melodias de brazilian bass), guitarra (serras saturadas com ataque curto, power chords sintéticos).")
         }
         schema = schema.atualizando(secao + ["baixo", "properties", "timbre"]) {
             let antes: String = if case .objeto(let o) = $0, case .texto(let t)? = o["description"] { t + " " } else { "" }
             return $0.comChave("enum", .textos(LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2))
-                .comChave("description", .texto(antes + "Só com a flag F-PALETA-2: reese (duas serras desafinadas, UK garage)."))
+                .comChave("description", .texto(antes + "Só com a flag F-PALETA-2: reese (duas serras desafinadas, UK garage), baixo_eletrico (baixo de palheta sintético para punk/rock)."))
         }
         schema = schema.atualizando(secao + ["fx"]) {
             $0.comChave("items", ["type": "string", "enum": .textos(LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2)])

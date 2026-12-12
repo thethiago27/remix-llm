@@ -1,0 +1,36 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo de referência da skill punk-rock; usar apenas com F-PALETA-2",
+  "por_que": [
+    "a guitarra sintética aparece no refrão em uma camada de acordes",
+    "voicing de quinta mantém a harmonia enxuta",
+    "kit rock sintético com caixa nos tempos fortes e crash de frase; baixo elétrico segue a fundamental original"
+  ],
+  "cabecalho": {"bpm": 120, "kit": "rock", "swing": 0},
+  "secao": {
+    "nome": "refrao",
+    "compassos": 8,
+    "fonte": "S2",
+    "vocal": "normal",
+    "kick": "x.......x.......",
+    "clap": "....x.......x...",
+    "hat": "x.x.x.x.x.x.x.x.",
+    "perc": "x...............................",
+    "baixo": {
+      "padrao": "x.x.x.x.x.x.x.x.",
+      "timbre": "baixo_eletrico",
+      "seguir_original": true,
+      "volume": 0.75
+    },
+    "sintes": [
+      {
+        "instrumento": "guitarra",
+        "papel": "acordes",
+        "padrao": "x.x.x.x.x.x.x.x.",
+        "voicing": "5",
+        "seguir_original": true,
+        "volume": 0.65
+      }
+    ]
+  }
+}

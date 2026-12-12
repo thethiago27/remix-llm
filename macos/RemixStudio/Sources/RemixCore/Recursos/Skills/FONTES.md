@@ -356,7 +356,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. 1 (resumo): 248 padrões de bateria de 8 compassos, 665 participantes e 8.329 avaliações; a síncope (R² = 0,010) e a densidade de eventos (R² = 0,011) se associam pouco ao groove, e o gosto pelo estilo com a familiaridade (R² = 0,152) pesa mais; a saliência do pulso não teve efeito; p. 22: os modelos quadráticos não se ajustam melhor que os lineares; a categoria D2B1P4 (bumbo nos quatro tempos, backbeat e semicolcheias), comum no disco e na música eletrônica de pista, teve groove alto sem ser considerada ritmicamente interessante (Figura 6).
 - Data: 2026-12-03
-- Usada em: house-e-vertentes, tempo-e-groove
+- Usada em: house-e-vertentes, punk-rock, tempo-e-groove
 
 **F53.** Senn, O.; Rose, D.; Bechtold, T.; et al. (2019). Preliminaries to a Psychological Model of Musical Groove. Frontiers in Psychology 10:1228. https://doi.org/10.3389/fpsyg.2019.01228
 - Situação: a conferir
@@ -678,7 +678,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: lido em 03/12/2026: as receitas de estilo (brazilian bass e slap house, piano e disco house, big room e future rave, funk brasileiro), as faixas de BPM das receitas, a faixa de BPM do remix (0,8 a 1,25 do original, melhor entre 0,9 e 1,12) e a lista de efeitos.
 - Data: 2026-12-03
-- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, tempo-e-groove, voz-esticada-e-artefatos
+- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, punk-rock, tempo-e-groove, voz-esticada-e-artefatos
 - Observações: as receitas não citam fonte; servem de ponto de partida, sempre como `heurística`.
 
 **F104.** Agent Skills: Specification. https://agentskills.io/specification
