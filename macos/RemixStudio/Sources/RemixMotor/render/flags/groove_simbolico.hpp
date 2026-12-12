@@ -2,7 +2,7 @@
 // (sintoma 5). Com a flag, a bateria e o baixo de cada compasso saem das funções puras deste arquivo, que o render e a exportação MIDI chamam
 // igual:
 //
-// - fills de frase, só com as peças que o kit já tem: no house, a caixa do rolo, o clap e o hat; no funk, o perc e o clap, sem nada no grave.
+// - fills de frase, só com as peças que o kit já tem: no house, caixa do rolo/clap/hat; no funk, perc/clap; no rock, só a caixa do kit.
 //   Nunca no último compasso de uma seção que já termina com virada, rolo de caixa, pausa, breque ou parada de fita;
 // - variação: na segunda metade das seções de 8 compassos ou mais, hats fantasmas em semicolcheias vazias;
 // - acentos e micro-timing: o peso métrico de cada passo e um desvio de até 6 ms, só no hat e no perc. O kick e o clap nunca saem da grade;

@@ -6,17 +6,17 @@ import Testing
 // Tarefa 38.3, Propriedade 31 (Requisitos 38.1, 38.4 e 38.5): para toda skill do bundle, o frontmatter segue a especificação Agent Skills e o
 // nome é o do diretório; o corpo e as referências cabem no orçamento; as referências ficam a um nível do SKILL.md; o hash de cada arquivo bate
 // com o manifesto da versão; toda marca de evidência cita uma fonte de FONTES.md ou um limiar de limiares.json; toda regra validado ou
-// formalizado cita fonte conferida; e o resumo do catálogo tem os mesmos bytes para a mesma versão do bundle. Roda sobre o bundle real (as 12
-// skills das tarefas 38.4 a 38.8) e sobre skills de teste geradas.
+// formalizado cita fonte conferida; e o resumo do catálogo tem os mesmos bytes para a mesma versão do bundle. Roda sobre o bundle real (as 13
+// skills das tarefas 38.4 a 38.8 e a skill punk-rock) e sobre skills de teste geradas.
 
 @Suite("Propriedade 31: catálogo de skills íntegro (tarefa 38.3)")
 struct SkillsTests {
     static let esperadas = ["efeitos-e-transicoes", "espaco-da-voz", "fluxo-do-produtor", "forma-e-fraseado", "funk-de-baile", "grave-808-e-kick",
-                            "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "tempo-e-groove", "tensao-e-drop",
+                            "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "punk-rock", "tempo-e-groove", "tensao-e-drop",
                             "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.2.0 (0.1.0 mais o palco do Atmos em loudness-e-dinamica, 48.8): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
-    static let retratoDoResumo = (versao: "0.2.0", sha256: "07a76a4519b4463be9e93931d318ecc67cdcc285744ad7757a121a4071459a52")
+    /// Retrato do bundle 0.3.0 (0.2.0 mais a skill punk-rock, da F-PALETA-2): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
+    static let retratoDoResumo = (versao: "0.3.0", sha256: "0a536f9975782c915b2314999b52882c630b4fbeb0c8265a287759fe56615958")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
         "efeitos-e-transicoes": ("0.1.0", "93de79d11f1ef0a42dba66dc58b4b0cca62e07e80aef4799e7cc1c8dcbc67c50"),
         "espaco-da-voz": ("0.1.0", "9c8ba4d1e0237a9bcf6ea08e47cfdc705371bf32257242033fe279ef3b80dd61"),
@@ -27,6 +27,7 @@ struct SkillsTests {
         "harmonia-e-afinacao": ("0.1.0", "f4aecc4590b41fbe3f282250915251ee96b1d81ff786a830255637b06bd81894"),
         "house-e-vertentes": ("0.1.0", "a7a31de13cf05a51836a2acfe77ae88def971b549ab6ea5d647db83ca122c4c0"),
         "loudness-e-dinamica": ("0.2.0", "8ad67c1cf8050430a76a9c977b19b6728405ba302e01f78f64e337ee711ece4f"),
+        "punk-rock": ("0.1.0", "84a81a8a6f83e3c98357129418f8b106e6f82b146b2f5f56b36bd6eafc0685b3"),
         "tempo-e-groove": ("0.1.0", "4adb3a7165d2d2aa1fc02b014c713d6dcf085af8d42af4b641966dd721761e66"),
         "tensao-e-drop": ("0.1.0", "478decb856aa3d5ae690fc85141c40183aea0f4609bebc712c41adff61528a10"),
         "voz-esticada-e-artefatos": ("0.1.0", "f13db275cd0becb0f0b93ad0618a340b727bef864852d99eb4b582e91fd6cbdc"),
@@ -34,7 +35,7 @@ struct SkillsTests {
 
     // MARK: o bundle real
 
-    @Test("no bundle real, as 12 skills entram no catálogo, com o nome do diretório, a descrição, o orçamento e as referências a um nível")
+    @Test("no bundle real, as 13 skills entram no catálogo, com o nome do diretório, a descrição, o orçamento e as referências a um nível")
     func bundleReal() throws {
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
         #expect(catalogo.foraDoCatalogo.isEmpty, "\(catalogo.foraDoCatalogo.map(\.mensagem))")

@@ -35,6 +35,7 @@ void conferirPaleta2(const Plano &plano, const FlagsDoRender &flags) {
         conferirConflitosDaPaleta2(plano);
         return;
     }
+    if (daPaleta2(plano.kit)) throw ErroDeEntrada("Plano: kit '" + std::string(nome(plano.kit)) + "' só vale com a flag " + std::string(F_PALETA_2) + ".");
     const std::string semFlag = " só vale com a flag " + std::string(F_PALETA_2) + ".";
     for (std::size_t i = 0; i < plano.secoes.size(); ++i) {
         const auto &secao = plano.secoes[i];

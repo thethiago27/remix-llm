@@ -178,7 +178,7 @@ struct InterfaceV2Tests {
         #expect(catalogo.fontes.values.allSatisfy { !$0.referencia.isEmpty && textoDasFontes.contains("**\($0.id).** \($0.referencia)\n") })
 
         let fichas = catalogo.fichas
-        #expect(fichas.map(\.id) == catalogo.skills.map(\.id) && fichas.count == 12)
+        #expect(fichas.map(\.id) == catalogo.skills.map(\.id) && fichas.count == 13)
         var total = 0
         for ficha in fichas {
             let skill = ficha.skill

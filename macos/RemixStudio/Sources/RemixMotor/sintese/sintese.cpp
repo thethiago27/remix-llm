@@ -194,10 +194,64 @@ Audio tambor_funk(double sr) {
     return normalizar(som);
 }
 
+// ---- kit rock ----
+
+Audio kick_rock(double sr) {
+    const auto t = tempo(inteiro(0.30 * sr), sr);
+    Vetor f(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) f[i] = 48 + 95 * std::exp(-t[i] / 0.026);
+    const auto seno = seno_da_fase(f, sr);
+    const auto clique = passa_alta(normais(31, t.size()), 2, 2600, sr);
+    Vetor som(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const double corpo = seno[i] * std::exp(-t[i] / 0.11);
+        const double ataque = clique[i] * std::exp(-t[i] / 0.0018) * 0.32;
+        som[i] = std::tanh(2.4 * (corpo + ataque)) * std::exp(-t[i] / 0.18);
+    }
+    rampa_final(som, inteiro(0.008 * sr));
+    return normalizar(som);
+}
+
+Audio snare_rock(double sr) {
+    const auto t = tempo(inteiro(0.24 * sr), sr);
+    auto ruido = passa_banda(normais(32, t.size()), 450, 9000, sr);
+    Vetor f(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) f[i] = 190 - 35 * std::exp(-t[i] / 0.012);
+    const auto corpo = seno_da_fase(f, sr);
+    Vetor som(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const double envelopeRuido = std::exp(-t[i] / 0.045);
+        const double envelopeCorpo = std::exp(-t[i] / 0.075);
+        som[i] = std::tanh(2.3 * (0.72 * ruido[i] * envelopeRuido + 0.65 * corpo[i] * envelopeCorpo));
+    }
+    rampa_final(som, inteiro(0.01 * sr));
+    return normalizar(som);
+}
+
+Audio hat_rock(double sr) {
+    const auto t = tempo(inteiro(0.075 * sr), sr);
+    auto ruido = passa_alta(normais(33, t.size()), 4, 6800, sr);
+    for (std::size_t i = 0; i < t.size(); ++i) ruido[i] *= std::exp(-t[i] / 0.014);
+    auto a = normalizar(ruido);
+    escalar(a, 0.62f);
+    return a;
+}
+
+Audio crash_rock(double sr) {
+    const auto t = tempo(inteiro(0.55 * sr), sr);
+    auto ruido = passa_alta(normais(34, t.size()), 2, 4200, sr);
+    for (std::size_t i = 0; i < t.size(); ++i) ruido[i] *= std::exp(-t[i] / 0.23);
+    rampa_final(ruido, inteiro(0.025 * sr));
+    auto a = normalizar(ruido);
+    escalar(a, 0.58f);
+    return a;
+}
+
 }  // namespace
 
 KitDeBateria kit_sintetizado(const std::string &estilo, double sr) {
     if (estilo == "funk") return {kick_funk(sr), tapa_funk(sr), hat_funk(sr), tambor_funk(sr)};
+    if (estilo == "rock") return {kick_rock(sr), snare_rock(sr), hat_rock(sr), crash_rock(sr)};
     return {kick_house(sr), clap_house(sr), hat_house(sr), tambor_house(sr)};
 }
 

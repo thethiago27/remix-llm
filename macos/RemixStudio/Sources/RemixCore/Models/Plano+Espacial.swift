@@ -61,6 +61,7 @@ public struct EspacialResolvido: Sendable, Hashable {
         switch kit {
         case .funk: EspacialResolvido(abertura: 0.55, movimento: 0.40, altura: 0.50)
         case .house: EspacialResolvido(abertura: 0.72, movimento: 0.55, altura: 0.65)
+        case .rock: EspacialResolvido(abertura: 0.68, movimento: 0.45, altura: 0.58)
         }
     }
 }

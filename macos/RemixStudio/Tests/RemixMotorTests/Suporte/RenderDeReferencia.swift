@@ -136,7 +136,7 @@ extension MusicaSinteticaDeRender {
         }
         var plano = Plano(bpm: s.escolher([90.0, 118.0, 124.0, 130.0, 174.0]), secoes: secoes)
         plano.transporSemitons = s.inteiro(-5...5)
-        plano.kit = s.escolher(Kit.allCases)
+        plano.kit = s.escolher(Kit.paleta1)
         plano.swing = s.escolher([0.0, 0.1, 0.5])
         return plano
     }

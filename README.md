@@ -9,7 +9,7 @@ música (MP3, WAV, AIFF…)
    │  análise         grade, BPM, tom, seções, acordes, voz + detalhes (Viterbi, Smart Tempo, Beat This! CoreML)
    ▼
    │  planejamento    Gemini v2 (Interactions API) · Claude Code (MCP local) · Gemini clássico · Regras (6 estilos)
-   │                  ↳ 12 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
+   │                  ↳ 13 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
@@ -86,7 +86,7 @@ O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/Rem
 | **Grave, dinâmica e masterização** | `F-GRAVE-DUCK`, `F-GRAVE-SAT-MULTIBANDA`, `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL` | Controle de dono do grave (`grave`), saturação multibanda limpa no sub, compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak), limpeza de sub em FX, breques com cauda (`breque`) e saturação TCN causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`); a cadeia de master de estúdio lê o campo `master` da raiz do plano |
 | **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-VOZ-MICRO-QUANT`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-CHOPS-PITCH-NEURAL`, `F-ESTICAR-OPCOES`, `F-ESTICAR-CONTINUO` | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, micro-quantização rítmica dos ataques vocais sobre a grade reta (WSOLA em C++20, sem mudar afinação nem formantes), swing na voz, limites seguros de transposição em chops, pitch neural (SwiftF0) na seleção e afinação de sílabas em chops sem erros de oitava, e esticamento contínuo/configurável no Rubber Band |
 | **Análise, tempo e harmonia** | `F-GRADE-LOCAL`, `F-SMART-TEMPO`, `F-GRADE-NEURAL`, `F-BAIXO-ROBUSTO`, `F-TOM-CONFIANCA`, `F-AFINACAO-REFERENCIA`, `F-HARMONIA-VITERBI` | Refinamento local de grade, Smart Tempo (segmentação e estabilização de andamento), grade/downbeat neural *Beat This!* (com precedência sobre `F-GRADE-LOCAL` e `F-SMART-TEMPO`), estimador robusto de baixo, confiança/desempate de tom, compensação de afinação A4 e acordes de meio-compasso por Viterbi (25 estados) |
-| **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO`, `F-BATERIA-PECAS` | Paleta estendida de timbres/instrumentos, motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado — e seleção de peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep) |
+| **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO`, `F-BATERIA-PECAS` | Paleta estendida de timbres/instrumentos (inclui `guitarra` sintética, `baixo_eletrico` e o kit `rock` com kick, caixa, chimbal e crash; não substituem gravações reais), motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado — e seleção de peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep) |
 
 ## Dolby Atmos (ADM BWF)
 
@@ -113,7 +113,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 | Ferramenta | Papel |
 |---|---|
 | `obter_schema_plano` | devolve o schema JSON do Formato 2 adaptado às flags ativas |
-| `carregar_skill` | carrega uma das 12 skills musicais (ou referência específica) com rastreio por SHA-256 |
+| `carregar_skill` | carrega uma das 13 skills musicais (ou referência específica) com rastreio por SHA-256 |
 | `buscar_conhecimento` | busca híbrida local (vetorial `vDSP` + FTS5 BM25, offline) em skills, evidências, exemplos, limiares e flags sem gastar orçamento de `carregar_skill` |
 | `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
 | `lint_musical` | aponta conflitos musicais e estruturais no plano antes do render |
@@ -124,7 +124,7 @@ O `RemixCore` suporta 5 modos de planejamento (`TipoDePlanejador`):
 
 ### Skills e RAG híbrido on-device
 
-- **12 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
+- **13 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`, `punk-rock`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
 - **RAG on-device ativo no pipeline** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e banco persistente em `~/Library/Caches/RemixStudio/rag/conhecimento.sqlite` (reindexado só quando mudam o SHA-256 do corpus, o codificador ou o schema do banco; um arquivo de schema antigo é recriado ao abrir). No início de cada sessão (`claude-code` e `gemini-v2`), o `Pipeline` injeta automaticamente os trechos mais relevantes para o pedido, análise, flags e portões do verificador no prompt do agente, além de expor a ferramenta `buscar_conhecimento` sob demanda (incluindo via `ServidorMCPLocal`).
 
 ## Qualidade, Diagnóstico e Teste A/B
@@ -198,7 +198,7 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 | Caminho | Papel |
 |---|---|
 | `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 25 flags, chops, síntese, efeitos (+ BNNS Graph), métricas v1/v2 e exportação MIDI, via ABI C v7 |
-| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Claude Code), `ServidorMCPLocal`, `FerramentasV2`, 12 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Claude Code), `ServidorMCPLocal`, `FerramentasV2`, 13 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
 | `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests`, fixtures versionadas e [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md) |

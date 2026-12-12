@@ -23,6 +23,7 @@ public enum LimitesDoPlano {
     public static let papeis = ["acordes", "arpejo", "melodia"]
     public static let voicings = ["triade", "5", "7"]
     public static let kits = ["house", "funk"]
+    public static let kitsDaPaleta2 = ["rock"]
     public static let faixaDoVolume = (minimo: 0.2, maximo: 1.5)
     /// Além disso o vocal esticado soa artificial.
     public static let razaoDoBPM = (minimo: 0.8, maximo: 1.25)
@@ -34,10 +35,13 @@ public enum LimitesDoPlano {
     /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos de cada enum, que só valem com a flag (D23). As listas de cima ficam como estão,
     /// e as mensagens de sempre também; com a flag, a validação, o schema e a partitura somam estas a elas.
     public static let flagDaPaleta2: FlagDoMotor.ID = "F-PALETA-2"
-    public static let instrumentosDaPaleta2 = ["pad", "stab", "lead", "acid", "sino"]
-    public static let timbresDoBaixoDaPaleta2 = ["reese"]
+    public static let instrumentosDaPaleta2 = ["pad", "stab", "lead", "acid", "sino", "guitarra"]
+    public static let timbresDoBaixoDaPaleta2 = ["reese", "baixo_eletrico"]
     public static let efeitosDaPaleta2 = ["downlifter", "prato_reverso", "parada_de_fita", "eco_no_vocal", "gate_ritmico"]
 
+    public static func kitsDisponiveis(flags: Set<FlagDoMotor.ID>) -> [String] {
+        flags.contains(flagDaPaleta2) ? kits + kitsDaPaleta2 : kits
+    }
     public static func instrumentos(flags: Set<FlagDoMotor.ID>) -> [String] {
         flags.contains(flagDaPaleta2) ? instrumentos + instrumentosDaPaleta2 : instrumentos
     }
@@ -100,7 +104,12 @@ private struct Validador {
         validarBPM(plano["bpm"])
 
         let kit = plano["kit"] ?? .texto("house")
-        if !Self.pertence(kit, LimitesDoPlano.kits) { erro("kit deve ser um de \(LimitesDoPlano.kits.joined(separator: ", ")).") }
+        if let valor = semAFlag(kit, LimitesDoPlano.kitsDaPaleta2) {
+            erro("kit '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).")
+        } else {
+            let kits = paleta2 ? LimitesDoPlano.kits + LimitesDoPlano.kitsDaPaleta2 : LimitesDoPlano.kits
+            if !Self.pertence(kit, kits) { erro("kit deve ser um de \(kits.joined(separator: ", ")).") }
+        }
         if let tom = plano["tom"], tom != .nulo {
             var valido = false
             if case .objeto(let t) = tom, classeDaNota(t["tonica"]) != nil, Self.pertence(t["modo"], ["maior", "menor"]) { valido = true }

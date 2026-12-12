@@ -5,7 +5,7 @@
 namespace remix::diagnostico {
 
 void registrar_sintese(Registro &r) {
-    // {"estilo": "house"|"funk", "som": "kick"|"clap"|"hat"|"perc"} -> áudio mono float32
+    // {"estilo": "house"|"funk"|"rock", "som": "kick"|"clap"|"hat"|"perc"} -> áudio mono float32
     r["sintese_kit"] = [](Contexto &c) {
         const auto kit = sintese::kit_sintetizado(c.parametros.at("estilo").get<std::string>());
         const auto som = c.parametros.at("som").get<std::string>();
@@ -20,6 +20,10 @@ void registrar_sintese(Registro &r) {
     r["sintese_baixo"] = [](Contexto &c) {  // {"midi", "n", "desvio_semitons"?}
         c.audio_saida = std::make_unique<Audio>(sintese::nota_de_baixo(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
                                                                        sintese::SR, c.parametros.value("desvio_semitons", 0.0)));
+    };
+    r["sintese_baixo_eletrico"] = [](Contexto &c) {
+        c.audio_saida = std::make_unique<Audio>(sintese::nota_baixo_eletrico(c.parametros.at("midi").get<int>(), c.parametros.at("n").get<std::int64_t>(),
+                                                                             sintese::SR, c.parametros.value("desvio_semitons", 0.0)));
     };
     r["sintese_sirene"] = [](Contexto &c) {  // {"n", "tempo_s"}
         c.audio_saida = std::make_unique<Audio>(sintese::sirene(c.parametros.at("n").get<std::int64_t>(), c.parametros.at("tempo_s").get<double>()));
@@ -47,7 +51,7 @@ void registrar_instrumentos(Registro &r) {
     r["sintese_impacto"] = [](Contexto &c) {  // {"n"} -> áudio estéreo float32
         c.audio_saida = std::make_unique<Audio>(sintese::impacto(c.parametros.at("n").get<std::int64_t>()));
     };
-    // Paleta 2 (F-PALETA-2, tarefa 46.8): {"instrumento": "pad"|"stab"|"lead"|"acid"|"sino", "notas", "n", "anterior"?, "acento"?} -> estéreo
+    // Paleta 2 (F-PALETA-2): {"instrumento": "pad"|"stab"|"lead"|"acid"|"sino"|"guitarra", "notas", "n", "anterior"?, "acento"?} -> estéreo
     r["sintese_tocar_paleta_2"] = [](Contexto &c) {
         c.audio_saida = std::make_unique<Audio>(sintese::tocar_paleta_2(
             c.parametros.at("instrumento").get<std::string>(), c.parametros.at("notas").get<std::vector<double>>(),

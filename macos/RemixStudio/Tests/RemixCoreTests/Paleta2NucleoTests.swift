@@ -35,6 +35,12 @@ private func comTimbre(_ timbre: String, naSecao secao: Int = 3) -> JSONValor {
 
 private func comFx(_ fx: [String], naSecao secao: Int = 2) -> JSONValor { mudando(secao) { $0["fx"] = .textos(fx) } }
 
+private func comKit(_ nome: String) -> JSONValor {
+    guard case .objeto(var raiz) = PlanosDeLint.base else { return .nulo }
+    raiz["kit"] = .texto(nome)
+    return .objeto(raiz)
+}
+
 @Suite("Paleta 2 no núcleo (46.8c)")
 struct Paleta2NucleoTests {
     let analise: Analise
@@ -48,22 +54,26 @@ struct Paleta2NucleoTests {
     @Test("as listas: a paleta 2 no fim de cada enum do Swift, nas mesmas ordens das listas da validação; as listas de sempre não mudam")
     func listas() {
         #expect(Instrumento.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.instrumentosDaPaleta2)
+        #expect(Kit.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.kitsDaPaleta2)
         #expect(TimbreDoBaixo.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.timbresDoBaixoDaPaleta2)
         #expect(Efeito.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.efeitosDaPaleta2)
         #expect(LimitesDoPlano.instrumentos == ["supersaw", "pluck", "piano", "orgao"] && LimitesDoPlano.timbresDoBaixo == ["sintetizado", "808", "slap"])
+        #expect(LimitesDoPlano.kits == ["house", "funk"] && LimitesDoPlano.kitsDisponiveis(flags: []) == LimitesDoPlano.kits
+               && LimitesDoPlano.kitsDisponiveis(flags: comAPaleta) == ["house", "funk", "rock"])
         #expect(LimitesDoPlano.efeitos.count == 9 && !LimitesDoPlano.efeitos.contains("downlifter"))
         #expect(LimitesDoPlano.instrumentos(flags: []) == LimitesDoPlano.instrumentos)
         #expect(LimitesDoPlano.instrumentos(flags: comAPaleta) == LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2)
     }
 
     @Test("sem a flag, cada valor da paleta 2 é recusado com a mensagem que diz a flag; com ela, o plano valida",
-          arguments: LimitesDoPlano.instrumentosDaPaleta2.map { ("instrumento", $0) } + [("timbre", "reese")]
-              + LimitesDoPlano.efeitosDaPaleta2.map { ("fx", $0) })
+          arguments: LimitesDoPlano.instrumentosDaPaleta2.map { ("instrumento", $0) } + LimitesDoPlano.kitsDaPaleta2.map { ("kit", $0) }
+              + LimitesDoPlano.timbresDoBaixoDaPaleta2.map { ("timbre", $0) } + LimitesDoPlano.efeitosDaPaleta2.map { ("fx", $0) })
     func recusaSemAFlag(campo: String, valor: String) throws {
-        let dados = campo == "instrumento" ? comSinte(valor) : campo == "timbre" ? comTimbre(valor) : comFx(["riser", valor])
+        let dados = campo == "instrumento" ? comSinte(valor) : campo == "kit" ? comKit(valor) : campo == "timbre" ? comTimbre(valor) : comFx(["riser", valor])
         #expect(erros(PlanosDeLint.base).isEmpty)
         let semFlag = erros(dados)
         let esperado = campo == "instrumento" ? "instrumento '\(valor)' só vale com a flag F-PALETA-2."
+            : campo == "kit" ? "kit '\(valor)' só vale com a flag F-PALETA-2."
             : campo == "timbre" ? "baixo.timbre '\(valor)' só vale com a flag F-PALETA-2." : "fx '\(valor)' só vale com a flag F-PALETA-2."
         #expect(semFlag.count == 1 && semFlag[0].hasSuffix(esperado), "\(semFlag)")
         #expect(erros(dados, flags: comAPaleta).isEmpty, "\(erros(dados, flags: comAPaleta))")
@@ -75,8 +85,9 @@ struct Paleta2NucleoTests {
         let violino = erros(comSinte("violino"))
         #expect(violino.count == 1 && violino[0].hasSuffix("instrumento deve ser um de supersaw, pluck, piano, orgao."), "\(violino)")
         let comFlag = erros(comSinte("violino"), flags: comAPaleta)
-        #expect(comFlag.count == 1 && comFlag[0].hasSuffix("instrumento deve ser um de supersaw, pluck, piano, orgao, pad, stab, lead, acid, sino."),
+        #expect(comFlag.count == 1 && comFlag[0].hasSuffix("instrumento deve ser um de supersaw, pluck, piano, orgao, pad, stab, lead, acid, sino, guitarra."),
                 "\(comFlag)")
+        #expect(erros(comKit("violino"), flags: comAPaleta).first?.hasSuffix("kit deve ser um de house, funk, rock.") == true)
         let fx = erros(comFx(["riser", "eco"]))
         #expect(fx.count == 1 && fx[0].hasSuffix("fx deve ser uma lista com itens de filtro_abrindo, filtro_fechando, riser, virada, pausa_antes_do_drop, reverb_no_vocal, sirene, rolo_de_caixa, impacto."),
                 "\(fx)")
@@ -118,24 +129,26 @@ struct Paleta2NucleoTests {
     func schema() throws {
         let secao = ["properties", "secoes", "items", "properties"]
         let instrumento = secao + ["sintes", "items", "properties", "instrumento"], timbre = secao + ["baixo", "properties", "timbre"]
-        let fx = secao + ["fx"]
+        let kit = ["properties", "kit"], fx = secao + ["fx"]
         func valor(_ schema: JSONValor, _ caminho: [String]) -> JSONValor? {
             caminho.reduce(Optional(schema)) { atual, chave in if case .objeto(let o)? = atual { o[chave] } else { nil } }
         }
         let sem = SchemaDoFormato2.para(analise, stems: nil, flags: []), com = SchemaDoFormato2.para(analise, stems: nil, flags: comAPaleta)
         #expect(valor(sem, instrumento + ["enum"]) == .textos(LimitesDoPlano.instrumentos))
+        #expect(valor(sem, kit + ["enum"]) == .textos(LimitesDoPlano.kits))
         #expect(valor(sem, timbre + ["enum"]) == .textos(LimitesDoPlano.timbresDoBaixo))
         #expect(valor(sem, fx + ["items", "enum"]) == .textos(LimitesDoPlano.efeitos))
         #expect(valor(com, instrumento + ["enum"]) == .textos(LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2))
+        #expect(valor(com, kit + ["enum"]) == .textos(LimitesDoPlano.kits + LimitesDoPlano.kitsDaPaleta2))
         #expect(valor(com, timbre + ["enum"]) == .textos(LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2))
         #expect(valor(com, fx + ["items", "enum"]) == .textos(LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2))
-        for caminho in [instrumento, timbre, fx] {
+        for caminho in [instrumento, kit, timbre, fx] {
             if case .texto(let d)? = valor(com, caminho + ["description"]) { #expect(d.contains("F-PALETA-2")) } else { Issue.record("\(caminho): sem descrição") }
         }
         #expect(valor(sem, timbre + ["description"]).map { if case .texto(let d) = $0 { !d.contains("F-PALETA-2") } else { false } } == true)
-        // fora dos três nós, o schema com a flag é o de sem ela
+        // fora dos quatro nós alterados pela flag, o schema com a flag é o de sem ela
         func semOsNos(_ s: JSONValor) -> JSONValor {
-            [instrumento, timbre, fx].reduce(s) { atual, caminho in atual.atualizando(caminho) { _ in .nulo } }
+            [instrumento, kit, timbre, fx].reduce(s) { atual, caminho in atual.atualizando(caminho) { _ in .nulo } }
         }
         #expect(semOsNos(com) == semOsNos(sem))
         #expect(SchemaDoFormato2.para(analise, stems: nil, flags: ["F-GRAVE-DUCK"]) != sem, "a flag do grave continua mudando o schema")

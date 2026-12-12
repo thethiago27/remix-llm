@@ -133,9 +133,9 @@ struct GrooveSimbolicoTests {
         }
     }
 
-    @Test("os fills: no house, a caixa do rolo nos compassos 4, 8, 12 e 16 (um tempo; dois nos de 8), o hat fora do caminho; no funk, o perc e nunca a caixa")
+    @Test("os fills: no house, a caixa do rolo nos compassos 4, 8, 12 e 16 (um tempo; dois nos de 8), o hat fora do caminho; no funk, o perc e nunca a caixa; no rock, só a caixa do kit")
     func fillsPorKit() throws {
-        for kit in [Kit.house, .funk] {
+        for kit in [Kit.house, .funk, .rock] {
             let p = plano([secao()], kit: kit)
             for k in 0..<16 {
                 let todos = try golpes(p, compasso: k)
@@ -148,6 +148,14 @@ struct GrooveSimbolicoTests {
                 if kit == .house {
                     #expect(caixas.isEmpty == (inicio == 16), "\(kit) compasso \(numeroDoCompasso): \(caixas)")
                     #expect(caixas.allSatisfy { $0.passo >= inicio && $0.atraso == 0 && $0.ganho > 0 && $0.ganho <= 1 })
+                } else if kit == .rock {
+                    // a virada é a caixa do kit (a peça clap) fora do backbeat do padrão; o crash (perc) do padrão fica, e o fill não soma nenhum
+                    #expect(caixas.isEmpty, "o rock não usa a caixa do rolo")
+                    let clapsDoFill = todos.filter { $0.peca == .clap && $0.passo >= inicio && $0.passo != 12 }
+                    #expect(clapsDoFill.isEmpty == (inicio == 16), "compasso \(numeroDoCompasso): \(clapsDoFill)")
+                    #expect(clapsDoFill.allSatisfy { $0.atraso == 0 && $0.ganho > 0 && $0.ganho <= 1 })
+                    let percsNoFill = todos.filter { $0.peca == .perc && $0.passo >= inicio }.map(\.passo)
+                    #expect(percsNoFill == (inicio == 8 ? [11] : []), "compasso \(numeroDoCompasso): \(percsNoFill)")
                 } else {
                     #expect(caixas.isEmpty, "o funk não usa a caixa")
                     let percsDoFill = todos.filter { $0.peca == .perc && $0.passo >= inicio }

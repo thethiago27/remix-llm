@@ -31,6 +31,8 @@ TratamentoDeSinte tratamentoDe(Instrumento instrumento) {
         case Instrumento::lead: return {0.6, 0.4, 0.6, 0.18, 0.2};
         case Instrumento::acid: return {0.6, 0.35, 0.3, 0.08, 0.15};
         case Instrumento::sino: return {0.7, 0.3, 0.6, 0.2, 0.25};
+        // Guitarra de ataque rápido: pouca sala e sem delay para preservar as palhetadas.
+        case Instrumento::guitarra: return {0.62, 0.25, 0.18, 0.04, 0.0};
     }
     throw ErroDeEntrada("render: instrumento desconhecido.");
 }
@@ -167,10 +169,11 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
         }
         const std::int64_t duracao = static_cast<std::int64_t>(
             static_cast<double>(std::min(b - a, grade_.amostra(inicio + k + 1) - grade_.amostra(inicio + k))) * 0.97);
-        Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808    ? sintese::nota_808(midi, duracao, SR_MIX, seco, desvio)
-                     : secao.baixo.timbre == TimbreDoBaixo::slap  ? sintese::nota_slap(midi, duracao, SR_MIX, desvio)
-                     : secao.baixo.timbre == TimbreDoBaixo::reese ? sintese::nota_reese(midi, duracao, SR_MIX, desvio)  // paleta 2
-                                                                  : sintese::nota_de_baixo(midi, duracao, SR_MIX, desvio);
+        Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808           ? sintese::nota_808(midi, duracao, SR_MIX, seco, desvio)
+                     : secao.baixo.timbre == TimbreDoBaixo::slap         ? sintese::nota_slap(midi, duracao, SR_MIX, desvio)
+                     : secao.baixo.timbre == TimbreDoBaixo::reese        ? sintese::nota_reese(midi, duracao, SR_MIX, desvio)
+                     : secao.baixo.timbre == TimbreDoBaixo::baixoEletrico ? sintese::nota_baixo_eletrico(midi, duracao, SR_MIX, desvio)
+                                                                         : sintese::nota_de_baixo(midi, duracao, SR_MIX, desvio);
         somar(bus, a, nota, velocidadeDoSimbolo(simbolo) * secao.baixo.volume);
     }
 }

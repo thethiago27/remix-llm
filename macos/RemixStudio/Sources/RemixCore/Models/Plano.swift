@@ -1,6 +1,10 @@
 import Foundation
 
-public enum Kit: String, Sendable, Hashable, CaseIterable { case house, funk }
+public enum Kit: String, Sendable, Hashable, CaseIterable {
+    case house, funk, rock
+    public static let paleta1: [Kit] = [.house, .funk]
+    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
+}
 public enum ModoVocal: String, Sendable, Hashable, CaseIterable { case normal, loop, stutter, nenhum }
 public enum Efeito: String, Sendable, Hashable, CaseIterable {
     case filtroAbrindo = "filtro_abrindo", filtroFechando = "filtro_fechando", riser, virada
@@ -16,13 +20,13 @@ public enum Efeito: String, Sendable, Hashable, CaseIterable {
 /// a paleta de sempre usa `paleta1`, nunca `allCases`.
 public enum TimbreDoBaixo: String, Sendable, Hashable, CaseIterable {
     case sintetizado, b808 = "808", slap
-    case reese
+    case reese, baixoEletrico = "baixo_eletrico"
     public static let paleta1: [TimbreDoBaixo] = [.sintetizado, .b808, .slap]
     public var daPaleta2: Bool { !Self.paleta1.contains(self) }
 }
 public enum Instrumento: String, Sendable, Hashable, CaseIterable {
     case supersaw, pluck, piano, orgao
-    case pad, stab, lead, acid, sino
+    case pad, stab, lead, acid, sino, guitarra
     public static let paleta1: [Instrumento] = [.supersaw, .pluck, .piano, .orgao]
     public var daPaleta2: Bool { !Self.paleta1.contains(self) }
 }
