@@ -1,10 +1,10 @@
 ---
 name: tensao-e-drop
-description: Como montar build, respiro e drop num remix de pista para o drop bater. Use ao planejar ou revisar builds, breques e drops, ou quando o lint ou o verificador apontar drop fraco, build repetido, efeitos empilhados ou build mais alto que o drop.
+description: Como montar build, respiro e drop num remix de pista para o drop bater, com um efeito de tensão dominante por build. Use ao planejar ou revisar builds, breques e drops, quando o lint apontar L-EMPILHAMENTO, L-BUILDS-IGUAIS ou L-ROLO-E-BREQUE, ou quando o verificador reprovar V-IMPACTO-DO-DROP ou V-BUILD-MAIS-ALTO. Para ler a métrica e corrigir o nível, use loudness-e-dinamica; para o que cada efeito faz, efeitos-e-transicoes.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao drop-fraco"
   ferramentas: "previa_secoes lint_musical verificar_plano"
 ---
@@ -22,6 +22,7 @@ metadata:
 ### Build, respiro e drop
 
 - Faça o build crescer até o fim e termine com um respiro curto antes do drop: `pausa_antes_do_drop` ou `breque` [heurística · a validar · F35, F40]
+- O respiro pode ser o campo `breque` do formato dois em vez de `pausa_antes_do_drop` nos fx; tempos, cauda e quando não juntar os dois estão em efeitos-e-transicoes [manual · direta · F113]
 - No build, tire o `kick` ou deixe só caixa, palmas e chimbal marcando os tempos; guarde o kick e o grave para o drop [heurística · a validar · F35, F40]
 - Traga de volta no drop, de uma vez, o kick e o grave: na rotina de breakdown, build e drop, o drop é a seção de maior resposta do corpo [validado · a validar · F36, F37]
 - No drop, mude o timbre de uma vez (o grave e as camadas novas entram juntos), não só o volume: a força do drop acompanha a mudança do espectro, não a energia média [validado · a validar · F36, F37]
@@ -63,4 +64,4 @@ metadata:
 
 ## Fontes
 
-F35, F36, F37, F38, F40, F101, F102
+F35, F36, F37, F38, F40, F101, F102, F113

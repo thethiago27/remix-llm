@@ -19,11 +19,11 @@ Conferência feita em 03/12/2026 (R14), a partir das Seções 3, 4 e 5 e da matr
 
 | Situação | Quantas |
 |---|---|
-| conferida | 32 |
+| conferida | 33 |
 | só resumo | 0 |
 | só preprint | 6 |
 | a conferir | 74 |
-| total | 112 |
+| total | 113 |
 
 Correções do material que a conferência achou (detalhe em cada entrada): o "F(1,55, 1,47)" de Solberg & Dibben está assim no artigo, e é o artigo que erra (F36); o Tech 3342 não diz que o LRA é inválido abaixo de 1 minuto (F82); a URL do Gebhardt et al. no material abre outro artigo, e o título do DAFx-15 é outro (F87); os números lidos em figuras pelo material (por exemplo, "≈ 780 transições em 32 batidas" e "−9 dB na banda Low") não estão no texto das fontes (F10, F14); a primeira autora do EDM-CUE é Giulia Argüello (F15); o estudo de 2025 de Turrell et al. não compara drops curtos e longos, então "sustentar o drop por 8 a 16 compassos" é inferência do material (F38).
 
@@ -694,6 +694,13 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Data: 2026-12-10
 - Usada em: loudness-e-dinamica
 - Observações: descreve o app, não a percepção; as regras que dependem do ouvido ficam `a validar` até o A/B da tarefa 48.10.
+
+**F113.** O schema do plano formato 2 do app: `CampoDoFormato2` em `Sources/RemixCore/Planejamento/Validacao.swift` e `SchemaDoFormato2` em `Sources/RemixCore/Qualidade/Ferramentas/Locais.swift` (campos `breque`, `groove`, `saturacao`, `master`, `grave` e `bateria_pecas`, cada um só com a flag que o honra, e os valores da paleta 2 com `F-PALETA-2`).
+- Situação: conferida
+- Conferido: lido em 11/12/2026: `breque` com `tempos` 1, 2 ou 4 e `cauda` booleana, incompatível com `pausa_antes_do_drop` e `parada_de_fita` na mesma seção; `groove` com `variacao`, `fills`, `humanizar` e `transicoes_baixo` e os padrões do motor; `saturacao` na raiz com `perfil`, `drive` e `buses`, sem mudar o nível do bus; `master` na raiz com `perfil`, `largura` e `cola`; `grave` com `dono` e `ducking` só com dono definido; `bateria_pecas` com as peças isoladas da bateria original; e os efeitos, instrumentos e timbre da paleta 2.
+- Data: 2026-12-11
+- Usada em: fluxo-do-produtor, forma-e-fraseado, tensao-e-drop, efeitos-e-transicoes, grave-808-e-kick, espaco-da-voz, harmonia-e-afinacao, tempo-e-groove, loudness-e-dinamica, funk-de-baile, house-e-vertentes, voz-esticada-e-artefatos
+- Observações: descreve o formato do app, não o gosto; as regras de uso ficam `a validar` até o A/B conferir, e as de existência e valores são `manual`.
 
 ## Pesquisa própria: funk de baile (tarefa 38.7)
 

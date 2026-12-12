@@ -1,10 +1,10 @@
 ---
 name: loudness-e-dinamica
-description: Como ler as métricas de loudness da prévia e do verificador (Momentary, Short-term, LRA, true peak, redução do limiter) e como fazer contraste de energia entre seções sem empurrar volume. Use ao ler uma prévia, quando o drop não sobe sobre o build, quando o verificador reprovar V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO ou V-TRUE-PEAK, ou ao ajustar o palco do master Dolby Atmos (o espacial do plano).
+description: Como ler as métricas de loudness da prévia e do verificador (Momentary, Short-term, LRA, true peak, redução do limiter) e como fazer contraste de energia entre seções sem empurrar volume. Use ao ler uma prévia, quando o drop não sobe sobre o build, quando o verificador reprovar V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO ou V-TRUE-PEAK, e ao ajustar o palco do master Dolby Atmos (o espacial do plano) e o master e a saturacao da raiz do plano. Não cobre montar o build; isso é tensao-e-drop.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-10"
+  versao: "0.3.0"
+  revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao voz-escondida"
   ferramentas: "previa_secoes verificar_plano"
 ---
@@ -47,6 +47,13 @@ metadata:
 - Os controles escalam essa forma: a `abertura` alarga os pares e os recua, o `movimento` balança o centro lateral, e a `altura` sobe o palco em z, a subida do build junto [manual · direta · F112]
 - Para o drop envolver mais, suba `abertura` e `movimento` só na seção do drop [manual · a validar · F112]
 
+### Master e saturação da raiz
+
+- Com `F-MASTER-ESTUDIO` ligada neste job, `master` na raiz ajusta o plano inteiro por `perfil` (`house`, `rave`, `brazilian_bass`, `piano_house`, `funk`, `garage`, `transparente`), `largura` de `0` a `1` e `cola` de `0` a `1`; sem o campo, o perfil segue o kit [manual · direta · F113]
+- Não use `master` para fazer o drop subir sobre o build; isso se faz nas seções, e o master só muda cor e largura do plano inteiro [manual · a validar · F113]
+- Com `F-SAT-NEURAL` ligada neste job, `saturacao` na raiz escolhe `perfil` (`calor`, `fita` ou `clube`), `drive` de `0` a `1` e `buses` (`bateria`, `baixo`, `master`) sem repetir bus; sem o campo, o padrão é `fita`, `0,35`, bateria e master [manual · direta · F113]
+- Saturação muda a cor do bus, não o nível dele; não conte com `saturacao` para corrigir build mais alto que o drop nem pico no teto [manual · direta · F113]
+
 ## O que evitar
 
 - Build mais alto que o drop: nos planos de 27/11, o drop ficou de 1,0 a 1,4 LU abaixo do fim do build em 2 de 3 transições [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
@@ -58,6 +65,7 @@ metadata:
 
 - `exemplos/leitura-da-previa.json`: as métricas de uma prévia de build e drop e o que cada número diz.
 - `exemplos/ruim-build-mais-alto.json`: o `build_1` de "Hot & Sexy" de 27/11, com quatro efeitos e o drop abaixo dele.
+- `exemplos/master-e-saturacao.json`: a raiz com `master` e `saturacao` preenchidos e o que cada chave muda.
 - `references/evidencias.md`: as normas de loudness e o que elas definem.
 
 ## Como conferir
@@ -68,4 +76,4 @@ metadata:
 
 ## Fontes
 
-F14, F36, F37, F56, F79, F80, F81, F82, F101, F112
+F14, F36, F37, F56, F79, F80, F81, F82, F101, F112, F113

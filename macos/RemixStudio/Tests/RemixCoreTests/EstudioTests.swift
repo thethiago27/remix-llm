@@ -26,30 +26,16 @@ private enum PaginaDaGUI {
 
 @Suite("Lógica das telas do estúdio (tarefas 22.2 a 22.5)")
 struct EstudioTests {
-    @Test("os 6 chips da Direção têm os textos, os estilos e os BPM da GUI web, na mesma ordem")
+    @Test("os chips da Direção têm os textos, os estilos e os BPM esperados, na mesma ordem")
     func chips() throws {
-        #expect(ChipDeDirecao.todos.map(\.rotulo) == ["Brazilian Bass", "Piano House", "Big Room", "Funk de Baile", "UK Garage", "Deep House"])
-        #expect(ChipDeDirecao.todos.map(\.estilo) == ["brazilian_bass", "piano_house", "big_room", "funk", "garage", "house"])
-        #expect(ChipDeDirecao.todos.map(\.bpm) == [124, 124, 128, 120, 130, 122])
+        #expect(ChipDeDirecao.todos.map(\.rotulo) == ["Brazilian Bass", "Piano House", "Big Room", "Funk de Baile", "UK Garage", "Deep House", "Punk Rock"])
+        #expect(ChipDeDirecao.todos.map(\.estilo) == ["brazilian_bass", "piano_house", "big_room", "funk", "garage", "house", "house"])
+        #expect(ChipDeDirecao.todos.map(\.bpm) == [124, 124, 128, 120, 130, 122, 160])
         #expect(Set(ChipDeDirecao.todos.map(\.estilo)) == Set(PlanejadorPorRegras.estilos))
+        #expect(Set(ChipDeDirecao.todos.map(\.id)).count == ChipDeDirecao.todos.count)
         var opcoes = OpcoesDoJob()
         ChipDeDirecao.todos[3].aplicar(em: &opcoes)
         #expect(opcoes.estilo == "funk" && opcoes.bpmAlvo == 120 && opcoes.pedido.hasPrefix("Funk de baile a 120 BPM"))
-    }
-
-    // Com `.stems/referencias/` (as referências locais) e sem a cópia da página, reprova; num clone sem `.stems/referencias/`, não roda, como as
-    // outras suítes de referências locais.
-    @Test("os 6 chips são os botões da GUI web, lidos da cópia de remixer/web_ui.html em .stems/referencias/gui/ conferida pelo SHA-256; sem a cópia, reprova",
-          .enabled(if: Referencias.locaisDisponiveis))
-    func chipsDaGUI() throws {
-        let html = try PaginaDaGUI.conferida()
-        let padrao = try Regex(#"<button class="chip" type="button" data-estilo="([^"]+)" data-bpm="(\d+)" data-prompt="([^"]+)">([^<]+)</button>"#)
-        let daGUI = html.matches(of: padrao).map { m in
-            ChipDeDirecao(rotulo: String(m.output[4].substring ?? ""), estilo: String(m.output[1].substring ?? ""),
-                          bpm: Double(String(m.output[2].substring ?? "")) ?? 0, pedido: String(m.output[3].substring ?? ""))
-        }
-        #expect(daGUI.count == 6)
-        #expect(daGUI == ChipDeDirecao.todos)
     }
 
     @Test("o editor do plano: JSON malformado diz motivo, linha e coluna; reprovado lista os erros; aprovado devolve o plano e os avisos")

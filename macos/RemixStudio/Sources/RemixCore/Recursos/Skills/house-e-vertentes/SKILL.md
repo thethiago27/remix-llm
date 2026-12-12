@@ -1,10 +1,10 @@
 ---
 name: house-e-vertentes
-description: As receitas de house do plano revistas com fontes próprias, com a base comum do house, brazilian bass e slap house, piano house, big room e garage, com o que cada fonte confirma e o que segue como heurística. Use quando o pedido citar house ou uma dessas vertentes, ou quando o plano tiver kit house.
+description: As receitas de house do plano revistas com fontes próprias, com a base comum do house, brazilian bass e slap house, piano house, big room e garage, os instrumentos e o timbre da paleta 2, e o que cada fonte confirma e o que segue como heurística. Use quando o pedido citar house ou uma dessas vertentes, quando o plano tiver kit house ou quando o schema listar instrumento ou timbre da paleta 2.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao"
   ferramentas: "inspecionar_analise lint_musical previa_secoes"
 ---
@@ -44,6 +44,11 @@ metadata:
 - Use `swing` entre 0,15 e 0,25 no garage e `chops` de voz como gancho [heurística · F103, F108 · calibrável: L-GARAGE-SWING-MIN, L-GARAGE-SWING-MAX]
 - O guia aberto monta o garage a 127 BPM; fique perto disso se a original deixar [heurística · F108 · calibrável: L-GARAGE-BPM]
 
+### Instrumentos e timbre da paleta 2
+
+- Com `F-PALETA-2` ligada neste job, `stab` é o acorde curto de house e rave, `pad` é a cama lenta de serras, `lead` é a serra monofônica com glide do big room e do brazilian bass, `acid` é a linha monofônica acentuada no `x` e `sino` é o FM de melodia do brazilian bass [manual · direta · F113]
+- O timbre `reese` do baixo, duas serras desafinadas, é o grave do UK garage; fora do garage, o slap e o sintetizado continuam a receita das vertentes acima [manual · direta · F113]
+
 ## O que evitar
 
 - Tratar as receitas do `PROMPT_SISTEMA` como fato: as faixas de BPM e os timbres de cada vertente não têm fonte conferida, só o que as linhas acima citam [heurística · F103]
@@ -65,4 +70,4 @@ metadata:
 
 ## Fontes
 
-F40, F52, F103, F108, F109, F110
+F40, F52, F103, F108, F109, F110, F113

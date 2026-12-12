@@ -1,10 +1,10 @@
 ---
 name: espaco-da-voz
-description: Como deixar a voz acima das camadas na faixa de presença, com harmonia_original como cama e quando tirá-la, os sintes, chops e efeitos que disputam com a voz, e a voz que nunca fica sozinha. Use quando a voz some no drop, quando o lint apontar L-HARMONIA-EM-TUDO ou quando o verificador reprovar V-SMR-DA-VOZ.
+description: Como deixar a voz acima das camadas na faixa de presença, com harmonia_original como cama e quando tirá-la, os sintes, chops e efeitos que disputam com a voz, e a voz que nunca fica sozinha. Use quando a voz some no drop, quando o lint apontar L-HARMONIA-EM-TUDO ou quando o verificador reprovar V-SMR-DA-VOZ. Não cobre choque de tom entre camadas e voz; isso é harmonia-e-afinacao.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "voz-escondida artefatos"
   ferramentas: "previa_secoes verificar_plano"
 ---
@@ -37,6 +37,7 @@ metadata:
 ### Sintes e efeitos que disputam
 
 - Use `reverb_no_vocal` só no break ou numa passagem curta; nos drops, a voz fica seca e na frente [heurística · F103]
+- `eco_no_vocal` (paleta dois) só repete o último tempo da voz; não use como cama dela no drop inteiro [manual · direta · F113]
 - Sempre que houver voz, ponha alguma base por baixo; a voz sozinha só num break curto com `reverb_no_vocal` [heurística · F103]
 
 ## O que evitar
@@ -58,4 +59,4 @@ metadata:
 
 ## Fontes
 
-F22, F59, F83, F84, F101, F102, F103
+F22, F59, F83, F84, F101, F102, F103, F113

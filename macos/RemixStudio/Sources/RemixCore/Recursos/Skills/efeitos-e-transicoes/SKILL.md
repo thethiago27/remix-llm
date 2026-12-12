@@ -1,10 +1,10 @@
 ---
 name: efeitos-e-transicoes
-description: O que cada efeito do plano faz no áudio (filtros, riser, virada, rolo de caixa, impacto, pausa, reverb, sirene), quando cortar seco e quando deixar cauda, e por que rolos, loops e stutters dividem em potências de dois. Use ao escolher a lista fx de cada seção, ao decidir entre pausa e breque, ou quando o lint apontar efeitos empilhados.
+description: O que cada efeito do plano faz no áudio (filtros, riser, virada, rolo de caixa, impacto, pausa, reverb, sirene e os da paleta 2), quando cortar seco e quando deixar cauda com o campo breque, e por que rolos, loops e stutters dividem em potências de dois. Use ao escolher a lista fx de cada seção, ao decidir entre pausa, breque e parada_de_fita, ou quando o lint apontar efeitos empilhados.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao"
   ferramentas: "lint_musical previa_secoes"
 ---
@@ -32,6 +32,8 @@ metadata:
 ### Corte contra cauda
 
 - Para o drop bater, corte seco antes dele: `pausa_antes_do_drop`, ou `breque` com `cauda` falsa; um eco ou reverb que segue depois do corte só serve de respiro suave, com `breque` e `cauda` verdadeira [manual · a validar · F1]
+- Com `F-BREQUE-COM-CAUDA` ligada neste job, o campo `breque` usa `tempos` `1`, `2` ou `4` e `cauda` verdadeira para respiro com eco ou reverb depois do corte, e `cauda` falsa para corte seco; sem o campo, `tempos` vale `1` e `cauda` vale verdadeira [manual · direta · F113]
+- Não junte `breque` com `pausa_antes_do_drop` na mesma seção; use um só respiro, e o equivalente da pausa no campo é `tempos` `1` com `cauda` falsa [manual · direta · F113]
 
 ### Divisões em potências de dois
 
@@ -40,6 +42,13 @@ metadata:
 ### Efeitos sem grave
 
 - Deixe o grave fora dos efeitos de cauda: eco e reverb no grave embolam o kick e o baixo [manual · a validar · F5]
+
+### Efeitos da paleta 2
+
+- Estes efeitos só existem com `F-PALETA-2` ligada neste job; sem a flag o schema não os lista e o motor não os honra [manual · direta · F113]
+- Use `downlifter` (ruído descendo) na saída do drop e `prato_reverso` (prato ao contrário) logo antes do drop que vem [manual · direta · F113]
+- Use `parada_de_fita` como tape stop no último tempo; não junte com `breque` nem com `pausa_antes_do_drop` na mesma seção [manual · direta · F113]
+- `eco_no_vocal` repete só o último tempo da voz; `gate_ritmico` corta harmonia e sintes em semicolcheias, sem cortar a voz [manual · direta · F113]
 
 ## O que evitar
 
@@ -50,6 +59,7 @@ metadata:
 
 - `exemplos/ruim-drop-cheio-de-fx.json`: o `drop_3` de "Hot & Sexy" de 27/11, com três efeitos no começo do drop.
 - `exemplos/bom-corte-seco.json`: um build que corta seco com `breque` sem cauda e um drop só com o kick e o grave voltando.
+- `exemplos/bom-breque-com-cauda.json`: o respiro como campo `breque` com cauda e, logo depois, o corte seco equivalente sem cauda.
 
 ## Como conferir
 
@@ -58,4 +68,4 @@ metadata:
 
 ## Fontes
 
-F1, F2, F3, F5, F101, F102, F103
+F1, F2, F3, F5, F101, F102, F103, F113

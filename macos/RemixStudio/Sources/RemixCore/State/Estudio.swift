@@ -8,7 +8,7 @@ public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
     public let estilo: String
     public let bpm: Double
     public let pedido: String
-    public var id: String { estilo }
+    public var id: String { rotulo }
 
     public init(rotulo: String, estilo: String, bpm: Double, pedido: String) {
         self.rotulo = rotulo
@@ -36,6 +36,8 @@ public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
                       pedido: "UK garage 2-step a 130 BPM com swing 0.2, sub 808 seguindo o baixo da original e gancho novo de vocal chops na pentatônica"),
         ChipDeDirecao(rotulo: "Deep House", estilo: "house", bpm: 122,
                       pedido: "Deep house melódico a 122 BPM com acordes em voicing 7, break longo com reverb no vocal e apenas um drop bem construído"),
+        ChipDeDirecao(rotulo: "Punk Rock", estilo: "house", bpm: 160,
+                      pedido: "Punk rock / pop-punk a 160 BPM com power chords, caixa nos tempos 2 e 4, refrão energético e dinâmica crescente até o último refrão"),
     ]
 }
 

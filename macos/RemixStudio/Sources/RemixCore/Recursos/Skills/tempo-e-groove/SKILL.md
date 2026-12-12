@@ -1,10 +1,10 @@
 ---
 name: tempo-e-groove
-description: Como lidar com a trava da grade, o swing contra a voz reta, o tamborzão e o house sobre o fraseado pop e o primeiro tempo do compasso. Use ao escolher fontes e swing, quando a análise mostrar a grade sem trava, quando o lint apontar L-SWING-VOZ-RETA ou L-FONTE-SEM-TRAVA ou quando o verificador reprovar V-ATRASO-DA-GRADE.
+description: Como lidar com a trava da grade, o swing contra a voz reta, o tamborzão e o house sobre o fraseado pop, o primeiro tempo do compasso e o campo groove da seção. Use ao escolher fontes e swing, ao preencher groove, quando a análise mostrar a grade sem trava, quando o lint apontar L-SWING-VOZ-RETA ou L-FONTE-SEM-TRAVA ou quando o verificador reprovar V-ATRASO-DA-GRADE.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "voz-fora-do-tempo"
   ferramentas: "inspecionar_analise previa_secoes verificar_plano"
 ---
@@ -26,6 +26,13 @@ metadata:
 ### Swing contra voz reta
 
 - Com a voz cantando reta (`vocal` "normal"), mantenha o `swing` em até 0,1; acima disso, as partes novas balançam e a voz não [heurística · F101, F103 · calibrável: L-SWING-MAX]
+
+### Groove simbólico do formato dois
+
+- Com `F-GROOVE-SIMBOLICO` ligada neste job, `groove` ajusta a seção por `variacao`, `fills`, `humanizar` e `transicoes_baixo`; sem o campo, o motor já usa `0,5`, `frase`, `0,35` e verdadeira [manual · direta · F113]
+- `variacao` sobe hats fantasmas na segunda metade e a nota de aproximação do baixo; `fills` põe viradas no fim das frases e aceita `nenhum`, `sutil` ou `frase` [manual · direta · F113]
+- `humanizar` mexe em acentos e micro-timing de hat e perc em até `6` ms; não humaniza a voz, então confira o swing contra a voz reta antes de subir o valor [manual · direta · F113]
+- `transicoes_baixo` falsa tira a nota de aproximação antes de cada troca de nota do baixo; use só quando a troca direta é o desenho que você quer [manual · a validar · F113]
 
 ### Groove sem complicar
 
@@ -51,6 +58,7 @@ metadata:
 
 - `exemplos/ruim-swing-voz-reta.json`: o cabeçalho e um drop de "Hot & Sexy" de 27/11, com swing acima do limite e voz normal.
 - `exemplos/bom-swing-leve.json`: o mesmo drop com swing leve e o kick na cabeça do compasso.
+- `exemplos/bom-groove-simbolico.json`: o mesmo drop com `groove` na seção, fills de frase e variação moderada.
 - `references/evidencias.md`: os estudos de groove e de desconforto de tempo, com as ressalvas.
 
 ## Como conferir
@@ -61,4 +69,4 @@ metadata:
 
 ## Fontes
 
-F40, F51, F52, F86, F101, F102, F103, F105
+F40, F51, F52, F86, F101, F102, F103, F105, F113

@@ -1,10 +1,10 @@
 ---
 name: harmonia-e-afinacao
-description: Como lidar com o tom e a margem do tom, quando corrigir o campo tom, acordes e voicing, o choque por compasso e os graus dos chops nas notas que a voz canta. Use ao escrever tom, graus, chops e sintes, quando a análise mostrar o tom empatado, quando o lint apontar L-TOM-SEM-MARGEM ou quando o verificador reprovar V-CHOQUE.
+description: Como lidar com o tom e a margem do tom, quando corrigir o campo tom, acordes e voicing, o choque por compasso e os graus dos chops nas notas que a voz canta. Use ao escrever tom, graus, chops e sintes, quando a análise mostrar o tom empatado, quando o lint apontar L-TOM-SEM-MARGEM ou quando o verificador reprovar V-CHOQUE. Não cobre a voz enterrada pelas camadas; isso é espaco-da-voz.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "choque-harmonico"
   ferramentas: "inspecionar_analise previa_secoes verificar_plano"
 ---
@@ -35,6 +35,7 @@ metadata:
 
 - Use `voicing: "5"` quando a terça for duvidosa e `voicing: "7"` só nas vertentes de house com piano ou órgão [heurística · F103]
 - Deixe `seguir_original` nos acordes e arpejos: eles seguem os acordes detectados na fonte, e a nota errada sai do plano [heurística · F103]
+- Instrumentos da paleta dois com papel acordes ou arpejo seguem os acordes detectados na fonte como os demais sintes; o de papel melodia segue os graus do tom [manual · direta · F113]
 
 ### Chops nas notas da voz
 
@@ -63,4 +64,4 @@ metadata:
 
 ## Fontes
 
-F87, F101, F102, F103
+F87, F101, F102, F103, F113

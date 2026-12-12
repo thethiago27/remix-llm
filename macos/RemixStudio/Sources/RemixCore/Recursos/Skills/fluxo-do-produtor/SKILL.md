@@ -1,10 +1,10 @@
 ---
 name: fluxo-do-produtor
-description: Como trabalhar no plano do remix com as ferramentas do v2, na ordem certa (ler a análise, esboçar, passar o lint, pedir prévia, registrar, verificar) e quando parar. Vai inteira na instrução de sistema; releia quando não souber o próximo passo ou quando uma ferramenta recusar a chamada.
+description: Como trabalhar no plano do remix com as ferramentas do v2, na ordem certa (ler a análise, esboçar, passar o lint, pedir prévia, registrar, verificar) e quando parar. Vai inteira na instrução de sistema, então não carregue esta skill com carregar_skill; releia quando não souber o próximo passo ou quando uma ferramenta recusar a chamada.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "todos"
   ferramentas: "obter_schema_plano carregar_skill inspecionar_analise lint_musical previa_secoes registrar_plano verificar_plano"
 ---
@@ -24,6 +24,8 @@ metadata:
 - Esboce o plano inteiro e passe `lint_musical` antes de pedir prévia; corrija primeiro os achados `forte` [heurística · F23]
 - Peça `previa_secoes` só do trecho que decide: o fim de um build com o começo do drop, ou a seção que o lint apontou [heurística · F23]
 - Registre com `registrar_plano` e rode `verificar_plano` no plano registrado; só `registrar_plano` muda o plano [heurística · F23]
+- Use campo novo do formato `2` (`breque`, `grave`, `groove`, `bateria_pecas`, `saturacao`, `master`, `espacial`) só quando o pedido lista a flag dele neste job e o `obter_schema_plano` o expõe; sem a flag, o motor ignora o campo com aviso e o plano não muda [manual · direta · F113]
+- Não invente campo para flag de motor (`F-SWING-VOCAL`, `F-VOZ-MICRO-QUANT`, `F-VOZ-POR-SECAO`); flag é comportamento do motor neste job, não chave do plano. Carregue a skill do campo que o schema expôs (`groove` em tempo-e-groove, `master` e `saturacao` em loudness-e-dinamica, `bateria_pecas` em grave-808-e-kick, `breque` em efeitos-e-transicoes) [manual · direta · F113]
 - Quando o verificador reprovar um portão suave, mude só as seções que ele cita e registre de novo [heurística · F23]
 - Pare quando o plano registrado passar no verificador, quando dois registros seguidos derem os mesmos achados ou quando o orçamento acabar [heurística · F23]
 
@@ -45,4 +47,4 @@ metadata:
 
 ## Fontes
 
-F23, F101, F103, F104
+F23, F101, F103, F104, F113

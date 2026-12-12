@@ -1,10 +1,10 @@
 ---
 name: forma-e-fraseado
-description: Como dividir o remix em seções que fecham frases de 8, 16 e 32 compassos, sustentar o drop e escolher e alternar as fontes da voz (refrão, verso). Use ao montar a sequência de seções, ou quando o lint apontar L-FRASE-8, L-DROP-CURTO ou L-FONTE-REPETIDA.
+description: Como dividir o remix em seções que fecham frases de 8, 16 e 32 compassos, sustentar o drop e escolher e alternar as fontes da voz (refrão, verso). Use ao montar a sequência de seções, ao escolher compassos e fonte, ou quando o lint apontar L-FRASE-8, L-DROP-CURTO ou L-FONTE-REPETIDA. Não cobre o efeito dominante do build (tensao-e-drop) nem o nível das seções (loudness-e-dinamica).
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "arranjo-sem-tensao"
   ferramentas: "inspecionar_analise lint_musical"
 ---
@@ -23,6 +23,7 @@ metadata:
 
 - Dê a cada seção que não é breque um comprimento em múltiplos de 8 compassos: 8, 16 ou 32; na música de pista, as seções e as transições se agrupam assim [validado · a validar · F10, F14, F15 · calibrável: L-FRASE-COMPASSOS]
 - Um breque pode ter `compassos: 4`; a seção que vem depois dele começa na cabeça de uma frase [heurística · a validar · F3]
+- O lint trata seção com breque no nome como pausa da frase, fora dos múltiplos de 8 compassos; o campo `breque` do formato dois, com tempos e cauda, é assunto de efeitos-e-transicoes [heurística · F101, F113 · calibrável: L-FRASE-COMPASSOS]
 
 ### Drop sustentado
 
@@ -60,4 +61,4 @@ metadata:
 
 ## Fontes
 
-F3, F10, F14, F15, F35, F38, F101, F102, F103
+F3, F10, F14, F15, F35, F38, F101, F102, F103, F113

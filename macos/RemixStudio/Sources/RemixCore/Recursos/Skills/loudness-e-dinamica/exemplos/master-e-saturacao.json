@@ -1,0 +1,10 @@
+{
+  "tipo": "bom",
+  "origem": "raiz do plano com master e saturacao do formato dois preenchidos (F113)",
+  "o_que_mudou": [
+    "master: perfil house com largura e cola moderadas, para o plano inteiro; o contraste entre build e drop continua nas seções",
+    "saturacao: perfil fita na bateria e no master; muda a cor dos buses, não o nível deles"
+  ],
+  "master": {"perfil": "house", "largura": 0.5, "cola": 0.4},
+  "saturacao": {"perfil": "fita", "drive": 0.35, "buses": ["bateria", "master"]}
+}

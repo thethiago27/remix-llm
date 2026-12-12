@@ -1,10 +1,10 @@
 ---
 name: funk-de-baile
-description: Receita do funk de baile no plano, revista com fontes próprias, com o BPM do funk clássico e do funk 150, o tamborzão no kick e no perc, o 808 sem atropelar o kick, o breque, a sirene e a voz do MC. Use quando o pedido for funk, baile funk ou funk 150, ou quando o plano tiver kit funk.
+description: Receita do funk de baile no plano, revista com fontes próprias, com o BPM do funk clássico e do funk 150, o tamborzão no kick e no perc, o 808 sem atropelar o kick, o breque, a sirene e a voz do MC. Use quando o pedido for funk, baile funk ou funk 150, ou quando o plano tiver kit funk. Não é o house; BPM e grave do house estão em house-e-vertentes.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "voz-fora-do-tempo grave-embolado arranjo-sem-tensao"
   ferramentas: "inspecionar_analise lint_musical previa_secoes registrar_plano verificar_plano"
 ---
@@ -44,6 +44,7 @@ metadata:
 
 - Deixe a voz do MC na frente e seca; não a deixe sozinha e não a estique além da faixa de esticamento [heurística · F86, F106 · calibrável: L-ESTICAMENTO-MAX]
 - No funk 150 dos bailes, as vozes ficavam mais agudas porque o DJ acelerava a música; o app estica sem mudar a altura, então subir para 150 BPM não muda o tom da voz [heurística · F106 · calibrável: L-FUNK-150-BPM]
+- O campo `groove` do formato dois pode preencher o tamborzão com fills na virada; o desenho do tamborzão continua seu, em `kick` e `perc`, e o campo é assunto de tempo-e-groove [manual · direta · F113]
 
 ## O que evitar
 
@@ -65,4 +66,4 @@ metadata:
 
 ## Fontes
 
-F86, F101, F102, F103, F105, F106
+F86, F101, F102, F103, F105, F106, F113

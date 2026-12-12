@@ -1,10 +1,10 @@
 ---
 name: grave-808-e-kick
-description: Como dividir o grave entre o kick e o baixo (808, sintetizado ou slap), com o dono do grave em cada seção, os padrões do kick e do 808, o volume e quando seguir o baixo original ou usar graus. Use ao escrever kick e baixo, ou quando o lint apontar L-KICK-808 ou L-808-CONFIANCA ou o verificador reprovar V-GRAVE-SOMADO.
+description: Como dividir o grave entre o kick e o baixo (808, sintetizado ou slap), com o dono do grave em cada seção, os padrões do kick e do 808, o volume, quando seguir o baixo original ou usar graus, e as peças da bateria original em bateria_pecas. Use ao escrever kick e baixo, ao escolher bateria_pecas, ou quando o lint apontar L-KICK-808 ou L-808-CONFIANCA ou o verificador reprovar V-GRAVE-SOMADO.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "grave-embolado choque-harmonico"
   ferramentas: "inspecionar_analise previa_secoes verificar_plano"
 ---
@@ -23,6 +23,7 @@ metadata:
 
 - Em cada seção, dê o grave a um dono só: o kick ou o baixo (`808`, `sintetizado` ou `slap`); com o campo `grave`, diga quem é em `grave.dono` [heurística · F101 · calibrável: L-GRAVE-SOMA-MENOS-808-MAX-DB]
 - O campo `grave` só vale com a flag `F-GRAVE-DUCK` ligada; sem ela, o motor avisa e ignora o campo, então escreva também padrões que não se atropelem [heurística · F101]
+- Se usar `grave.ducking`, use só com `grave.dono` em `kick`, `808` ou `baixo`; com dono compartilhado, a validação recusa o campo [manual · direta · F113]
 
 ### Padrões do kick e do 808
 
@@ -42,6 +43,11 @@ metadata:
 
 - No break, tire o grave (sem `808` e sem `kick`) e traga-o de volta no drop: o drop é a seção de mais energia e o break uma das de menos [heurística · a validar · F14, F40]
 
+### Peças da bateria original
+
+- Com `F-BATERIA-PECAS` ligada e os sub-stems de bateria disponíveis, `bateria_pecas` escolhe só as peças da bateria original da fonte (`kick`, `snare`, `toms`, `cymbals`) que soam na seção, mesmo com `bateria_original` falsa [manual · direta · F113]
+- Use `bateria_pecas` para trazer o `snare` e os pratos sem o kick original, ou para tirar o kick da fonte quando o kick do plano é o dono do grave [manual · a validar · F113]
+
 ## O que evitar
 
 - O `808` no mesmo padrão do kick sem dono do grave: em "Guess", isso acontece em 5 seções, e kick e `808` soam juntos em 24% das janelas de 10 ms [heurística · F101, F102 · calibrável: L-GRAVE-SOMA-MENOS-808-MAX-DB]
@@ -51,6 +57,7 @@ metadata:
 
 - `exemplos/ruim-guess-drop.json`: o `drop_1` de "Guess" de 27/11, com o `808` copiando o kick a 1,45.
 - `exemplos/bom-dono-do-grave.json`: o mesmo drop com o kick como dono do grave e o `808` nos espaços.
+- `exemplos/bom-bateria-pecas.json`: o mesmo drop com `snare` e pratos da fonte, sem o kick original.
 
 ## Como conferir
 
@@ -60,4 +67,4 @@ metadata:
 
 ## Fontes
 
-F14, F40, F101, F102, F103
+F14, F40, F101, F102, F103, F113

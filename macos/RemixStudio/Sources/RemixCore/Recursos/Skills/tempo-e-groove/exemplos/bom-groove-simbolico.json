@@ -1,0 +1,13 @@
+{
+  "tipo": "bom",
+  "origem": "drop com o campo groove do formato dois preenchido (F113)",
+  "o_que_mudou": [
+    "drop_1: groove com variacao moderada, fills de frase nas viradas e humanizar no padrão do motor",
+    "a voz normal continua reta; o groove mexe em hat, perc e baixo, então o swing fica leve"
+  ],
+  "secoes": [
+    {"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "harmonia_original": false,
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.",
+     "groove": {"variacao": 0.6, "fills": "frase", "humanizar": 0.35, "transicoes_baixo": true}, "fx": []}
+  ]
+}

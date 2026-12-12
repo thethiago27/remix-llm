@@ -1,10 +1,10 @@
 ---
 name: voz-esticada-e-artefatos
-description: Como escolher o BPM do remix pela razão de esticamento da voz, quando transpor, como usar stutter, loop e chops sem picotar a voz e onde a separação de fontes aparece. Use ao escolher bpm e transpor_semitons, ao usar vocal stutter ou loop e chops, quando o lint apontar L-ESTICAMENTO ou quando o verificador reprovar V-EMENDAS.
+description: Como escolher o BPM do remix pela razão de esticamento da voz, quando transpor, como usar stutter, loop e chops sem picotar a voz e onde a separação de fontes aparece. Use ao escolher bpm e transpor_semitons, ao usar vocal stutter ou loop e chops, quando o lint apontar L-ESTICAMENTO ou quando o verificador reprovar V-EMENDAS. Não cobre trava da grade nem swing; isso é tempo-e-groove.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-03"
+  versao: "0.2.0"
+  revisado_em: "2026-12-11"
   sintomas: "artefatos"
   ferramentas: "inspecionar_analise previa_secoes verificar_plano"
 ---
@@ -32,6 +32,7 @@ metadata:
 ### Stutter, loop e chops
 
 - Use `vocal` "stutter" e "loop" só em build ou breque, com `loop_compassos` de `1`, `2` ou `4`: cortes alinhados à batida e em potências de dois emendam melhor [heurística · a validar · F69]
+- `gate_ritmico` (paleta dois) corta harmonia e sintes, não a voz; ele não protege sílaba picotada, então mantenha stutter e loop fora do drop como acima [manual · direta · F113]
 
 ### Onde a separação aparece
 
@@ -56,4 +57,4 @@ metadata:
 
 ## Fontes
 
-F17, F22, F69, F86, F101, F103
+F17, F22, F69, F86, F101, F103, F113

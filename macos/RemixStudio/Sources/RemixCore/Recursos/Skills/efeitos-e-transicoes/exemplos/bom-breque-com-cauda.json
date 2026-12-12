@@ -1,0 +1,15 @@
+{
+  "tipo": "bom",
+  "origem": "respiro antes do drop como campo breque do formato dois (F113)",
+  "o_que_mudou": [
+    "build_1: filtro_fechando domina e o respiro é breque com tempos 2 e cauda, sem pausa_antes_do_drop junto",
+    "o corte seco equivalente é tempos 1 com cauda falsa; com cauda, o eco do build some sob o kick e o grave do drop"
+  ],
+  "secoes": [
+    {"nome": "build_1", "compassos": 8, "fonte": "S3", "vocal": "stutter", "harmonia_original": false,
+     "kick": "", "clap": "....x.......x...", "hat": "..x...x...x...x.",
+     "fx": ["filtro_fechando"], "breque": {"tempos": 2, "cauda": true}},
+    {"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "harmonia_original": false,
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.", "fx": []}
+  ]
+}
