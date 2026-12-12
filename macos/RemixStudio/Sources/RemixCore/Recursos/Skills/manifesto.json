@@ -1,5 +1,5 @@
 {
-  "versao_bundle": "0.2.0",
+  "versao_bundle": "0.3.0",
   "skills": [
     {
       "nome": "efeitos-e-transicoes",
@@ -135,6 +135,18 @@
         "exemplos/leitura-da-previa.json": 239,
         "exemplos/ruim-build-mais-alto.json": 261,
         "references/evidencias.md": 377
+      }
+    },
+    {
+      "nome": "punk-rock",
+      "versao": "0.2.0",
+      "arquivos": {
+        "SKILL.md": "b7c6bb42d49c122c6461ed3721762e5d27173b6aa5be19d90cf465082b6c1a38",
+        "exemplos/bom-power-chords.json": "76fe2a609a1b74c06d389198f81731ae16fbaaee8d59827f06baa5e8397fd460"
+      },
+      "tokens_estimados": {
+        "corpo": 590,
+        "exemplos/bom-power-chords.json": 267
       }
     },
     {

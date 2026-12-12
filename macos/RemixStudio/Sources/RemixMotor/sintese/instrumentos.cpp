@@ -477,6 +477,21 @@ Estereo sino(double midi, std::int64_t n, double sr, int /*indice*/) {
     return saida;
 }
 
+// Guitarra elétrica sintética: duas serras ligeiramente desafinadas, ataque curto de palheta e saturação firme.
+// Não pretende substituir uma gravação/amostra real; dá ao plano uma textura rítmica de power chord reproduzível.
+Estereo guitarra(double midi, std::int64_t n, double sr, int indice) {
+    const double fundamental = hz(midi);
+    const auto esquerda = serra(fundamental * std::pow(2.0, -5.0 / 1200), n, sr, 0.13 * indice);
+    const auto direita = serra(fundamental * std::pow(2.0, 5.0 / 1200), n, sr, 0.37 + 0.13 * indice);
+    const auto env = envelope(n, sr, 0.003, 0.16, 0.52, 0.035);
+    Estereo saida{Vetor(tamanho(n)), Vetor(tamanho(n))};
+    for (std::size_t i = 0; i < env.size(); ++i) {
+        saida[0][i] = std::tanh(2.2 * (0.65 * esquerda[i] + 0.35 * direita[i])) * env[i] * 0.62;
+        saida[1][i] = std::tanh(2.2 * (0.35 * esquerda[i] + 0.65 * direita[i])) * env[i] * 0.62;
+    }
+    return saida;
+}
+
 using GeradorPoli = Estereo (*)(double midi, std::int64_t n, double sr, int indice);
 
 }  // namespace
@@ -484,10 +499,11 @@ using GeradorPoli = Estereo (*)(double midi, std::int64_t n, double sr, int indi
 Audio tocar_paleta_2(const std::string &instrumento, const std::vector<double> &notas, std::int64_t n, double sr, double anterior, bool acento) {
     GeradorPoli poli = nullptr;
     if (instrumento == "pad") poli = pad;
+    else if (instrumento == "guitarra") poli = guitarra;
     else if (instrumento == "stab") poli = stab;
     else if (instrumento == "sino") poli = sino;
     else if (instrumento != "lead" && instrumento != "acid") {
-        throw ErroDeEntrada("tocar_paleta_2: instrumento '" + instrumento + "' desconhecido (use pad, stab, lead, acid ou sino).");
+        throw ErroDeEntrada("tocar_paleta_2: instrumento '" + instrumento + "' desconhecido (use pad, stab, lead, acid, sino ou guitarra).");
     }
     if (notas.empty() || n <= 0) return Audio(2, std::max<std::int64_t>(n, 0), sr);
     Estereo saida{Vetor(tamanho(n), 0.0), Vetor(tamanho(n), 0.0)};
@@ -523,6 +539,23 @@ Audio nota_reese(int midi, std::int64_t n, double sr, double desvioSemitons) {
     const auto passado = filtrado(som, 900.0, sr);
     Audio a(1, n, sr);
     for (std::size_t i = 0; i < passado.size(); ++i) a.canal(0)[i] = static_cast<float>(std::tanh(1.4 * passado[i] * env[i]) * 0.8);
+    return a;
+}
+
+Audio nota_baixo_eletrico(int midi, std::int64_t n, double sr, double desvioSemitons) {
+    if (n <= 0) return Audio(1, 0, sr);
+    const auto t = tempo(n, sr);
+    const double f0 = hz(static_cast<double>(midi) + desvioSemitons);
+    Vetor frequencia(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) frequencia[i] = f0 * (1.0 + 0.012 * std::exp(-t[i] / 0.009));
+    const auto fase = soma_acumulada(frequencia);
+    const auto env = envelope(n, sr, 0.002, 0.12, 0.68, 0.018);
+    Audio a(1, n, sr);
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const double p = 2 * PI * fase[i] / sr;
+        const double corda = std::sin(p) + 0.32 * std::sin(2 * p) + 0.12 * std::sin(3 * p);
+        a.canal(0)[i] = static_cast<float>(std::tanh(1.8 * corda) * env[i] * 0.78);
+    }
     return a;
 }
 

@@ -88,9 +88,13 @@ Bytes montarFaixaDeEventos(const std::string &nome, std::vector<EventoMidi> even
     return faixa;
 }
 
-Bytes montarFaixaDeNotas(const std::string &nome, int canal, int programa, const std::vector<NotaMidi> &notas) {
+Bytes montarFaixaDeNotas(const std::string &nome, int canal, int programa, const std::vector<NotaMidi> &notas,
+                         const std::vector<std::pair<std::int64_t, int>> &mudancasDePrograma = {}) {
     std::vector<EventoMidi> eventos;
     if (programa >= 0) eventos.push_back({0, 0, {static_cast<std::uint8_t>(0xC0 | (canal & 0x0F)), static_cast<std::uint8_t>(programa & 0x7F)}});
+    for (const auto &[tick, valor] : mudancasDePrograma) {
+        eventos.push_back({tick, 0, {static_cast<std::uint8_t>(0xC0 | (canal & 0x0F)), static_cast<std::uint8_t>(valor & 0x7F)}});
+    }
     // Note Off (prioridade 1) vem antes de Note On (prioridade 2) no mesmo tick para evitar sobreposição
     for (const auto &n : notas) {
         const auto nota = static_cast<std::uint8_t>(std::max(0, std::min(127, n.nota)));
@@ -136,6 +140,7 @@ int programaDoInstrumento(std::string_view nome) {
     if (nome == "lead") return 81;  // Lead 2 (sawtooth), como o supersaw
     if (nome == "acid") return 38;  // Synth Bass 1, o do baixo
     if (nome == "sino") return 14;  // Tubular Bells
+    if (nome == "guitarra") return 30;  // Distortion Guitar
     return 80;  // pluck e o padrão do Python
 }
 
@@ -153,8 +158,11 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
 
     std::vector<EventoMidi> meta = {{0, 0, metaTempo(plano.bpm)}, {0, 1, {0xFF, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08}}};  // compasso 4/4
     std::vector<NotaMidi> bateria, baixo, chops;
+    std::vector<std::pair<std::int64_t, int>> programasDoBaixo;
+    int programaAtualDoBaixo = -1;
     std::map<std::string, std::vector<NotaMidi>> sintes;  // por nome, como o `sorted` do Python
-    constexpr int NOTAS_BATERIA[4] = {36, 39, 42, 64};  // kick, clap, hat, perc
+    const std::array<int, 4> NOTAS_BATERIA = plano.kit == Kit::rock ? std::array<int, 4>{36, 38, 42, 49}
+                                                                      : std::array<int, 4>{36, 39, 42, 64};  // rock: kick, snare, hat, crash
     constexpr int NOTA_CAIXA_ROLO = 38;
 
     // F-GROOVE-SIMBOLICO (tarefa 47.1): o micro-timing em ticks, no andamento do plano
@@ -215,8 +223,13 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             }
         }
 
-        // Baixo
+        // Baixo. Na mesma faixa MIDI, um evento de programa por mudança de timbre entre seções preserva planos mistos.
         if (!secao.baixo.padrao.empty()) {
+            const int programa = secao.baixo.timbre == TimbreDoBaixo::baixoEletrico ? 33 : 38;  // pick bass ou Synth Bass 2
+            if (programa != programaAtualDoBaixo) {
+                programasDoBaixo.push_back({tSecao, programa});
+                programaAtualDoBaixo = programa;
+            }
             std::vector<int> midis;
             for (int k = 0; k < secao.compassos; ++k) {
                 midis.push_back(resolverNotaBaixo(analise, tom, secao, fonte, k, plano.transporSemitons, escalaDasFlags, meioCompasso));
@@ -310,7 +323,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
 
     std::vector<Bytes> faixas = {montarFaixaDeEventos("Estrutura", std::move(meta))};
     if (!bateria.empty()) faixas.push_back(montarFaixaDeNotas("Bateria", 9, -1, bateria));
-    if (!baixo.empty()) faixas.push_back(montarFaixaDeNotas("Baixo", 0, 38, baixo));
+    if (!baixo.empty()) faixas.push_back(montarFaixaDeNotas("Baixo", 0, -1, baixo, programasDoBaixo));
     int indice = 1;
     for (const auto &[instrumento, notas] : sintes) {
         if (!notas.empty()) {

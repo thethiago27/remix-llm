@@ -68,8 +68,7 @@ struct GolpeDeFill {
     double ganho;
 };
 
-// Os fills de um tempo (passos 12 a 15) e de dois tempos (8 a 15), por kit. No house, a caixa do rolo e o clap fantasma, e o hat sincopado;
-// no funk, o perc e o clap fantasma, sem nada no grave. Os ganhos crescem para o tempo 1 seguinte.
+// Os fills por kit: house usa caixa/clap/hat; funk usa perc/clap; rock rufa a caixa e pode marcar a virada com crash. Os ganhos crescem para o tempo 1.
 std::vector<GolpeDeFill> fillDoKit(Kit kit, bool longo, int escolha) {
     using P = PecaDoGroove;
     std::vector<GolpeDeFill> fill;
@@ -95,7 +94,7 @@ std::vector<GolpeDeFill> fillDoKit(Kit kit, bool longo, int escolha) {
             fill.push_back({15, P::hat, 'x', 1.0});
             crescendo(P::caixa, {14, 15}, 0.7, 0.9);
         }
-    } else {
+    } else if (kit == Kit::funk) {
         if (longo) {
             if (escolha == 0) crescendo(P::perc, {8, 10, 11, 12, 13, 14, 15}, 0.4, 0.9);
             else {
@@ -110,6 +109,17 @@ std::vector<GolpeDeFill> fillDoKit(Kit kit, bool longo, int escolha) {
         } else {
             fill.push_back({13, P::clap, 'o', 1.0});
             crescendo(P::perc, {14, 15}, 0.7, 0.9);
+        }
+    } else {
+        // No rock, uma pequena virada de caixa e um crash no tempo 1; evita transformar o crash em uma linha de tom-tom.
+        if (longo) crescendo(P::clap, {8, 10, 12, 14}, 0.35, 0.85);
+        else if (escolha == 0) crescendo(P::clap, {12, 13, 14, 15}, 0.5, 0.9);
+        else if (escolha == 1) {
+            crescendo(P::clap, {12, 14, 15}, 0.5, 0.9);
+            fill.push_back({15, P::perc, 'x', 0.9});
+        } else {
+            fill.push_back({13, P::clap, 'o', 1.0});
+            fill.push_back({15, P::perc, 'x', 0.85});
         }
     }
     return fill;

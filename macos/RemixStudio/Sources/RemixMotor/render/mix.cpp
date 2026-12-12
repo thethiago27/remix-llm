@@ -214,7 +214,7 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
     pre.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
     pre.adicionar(std::make_unique<efeitos::Compressor>(-20.0f, 3.0f, 5.0f, 120.0f));
     const Audio seco = processarCadeia(pre, vocal);
-    const float molhado = plano.kit == Kit::funk ? 0.04f : 0.12f;  // funk é seco
+    const float molhado = plano.kit == Kit::funk ? 0.04f : plano.kit == Kit::rock ? 0.07f : 0.12f;  // funk e rock mais secos
     efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
     // o ganho do seco é constante desde a amostra 0 (o suavizador começa no alvo), então a parte molhada é a saída menos o seco vezes ele
     const float secoDoLeve = levePlugin.ganho_seco();

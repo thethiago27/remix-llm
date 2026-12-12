@@ -33,9 +33,9 @@ Audio caixa_de_rolo(double sr = SR, double pitch_semitons = 0.0);
 // impacto(n, sr): sub que despenca de 90 para 35 Hz mais o prato de ruído aberto no estéreo. n <= 0 dá áudio estéreo vazio.
 Audio impacto(std::int64_t n, double sr = SR);
 
-// Paleta 2 (F-PALETA-2, tarefa 46.8): instrumentos novos do motor, sem referência no Python, determinísticos (as fases sorteadas usam o PCG64
-// com sementes fixas). O timbre é aprovado pelo ouvido, no A/B da 46.9. A ordem é a do fim do enum Instrumento.
-inline constexpr std::array<std::string_view, 5> INSTRUMENTOS_DA_PALETA_2 = {"pad", "stab", "lead", "acid", "sino"};
+// Paleta 2 (F-PALETA-2): instrumentos novos do motor, sem referência no Python, determinísticos (as fases são fixas). A guitarra é uma síntese
+// saturada aproximada, não uma amostra real. A ordem acompanha o fim do enum Instrumento.
+inline constexpr std::array<std::string_view, 6> INSTRUMENTOS_DA_PALETA_2 = {"pad", "stab", "lead", "acid", "sino", "guitarra"};
 
 // tocar_paleta_2(instrumento, notas, n, sr, anterior, acento): como `tocar`, para a paleta 2. O pad, o stab e o sino somam as notas e dividem
 // por max(1, √notas), como `tocar`; o lead e o acid são monofônicos e tocam só a nota mais aguda. `anterior` é a nota (MIDI) do toque anterior
@@ -47,5 +47,7 @@ Audio tocar_paleta_2(const std::string &instrumento, const std::vector<double> &
 // nota_reese(midi, n, sr, desvioSemitons): o baixo reese do UK garage (paleta 2), duas serras desafinadas e um seno na fundamental,
 // filtrados e saturados; mono, como os outros baixos. n <= 0 dá áudio vazio.
 Audio nota_reese(int midi, std::int64_t n, double sr = SR, double desvioSemitons = 0.0);
+// nota_baixo_eletrico: baixo elétrico sintético de palheta, com transiente curto, fundamental firme e harmônicos saturados.
+Audio nota_baixo_eletrico(int midi, std::int64_t n, double sr = SR, double desvioSemitons = 0.0);
 
 }  // namespace remix::sintese

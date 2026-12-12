@@ -278,6 +278,7 @@ std::optional<QualidadeDoAcorde> lerQualidade(std::string_view s) {
 std::optional<Kit> lerKit(std::string_view s) {
     if (s == "house") return Kit::house;
     if (s == "funk") return Kit::funk;
+    if (s == "rock") return Kit::rock;
     return std::nullopt;
 }
 
@@ -313,6 +314,7 @@ std::optional<TimbreDoBaixo> lerTimbreDoBaixo(std::string_view s) {
     if (s == "808") return TimbreDoBaixo::b808;
     if (s == "slap") return TimbreDoBaixo::slap;
     if (s == "reese") return TimbreDoBaixo::reese;  // paleta 2 (F-PALETA-2)
+    if (s == "baixo_eletrico") return TimbreDoBaixo::baixoEletrico;
     return std::nullopt;
 }
 
@@ -327,6 +329,7 @@ std::optional<Instrumento> lerInstrumento(std::string_view s) {
     if (s == "lead") return Instrumento::lead;
     if (s == "acid") return Instrumento::acid;
     if (s == "sino") return Instrumento::sino;
+    if (s == "guitarra") return Instrumento::guitarra;
     return std::nullopt;
 }
 
@@ -510,6 +513,7 @@ std::string_view nome(Kit k) {
     switch (k) {
         case Kit::house: return "house";
         case Kit::funk: return "funk";
+        case Kit::rock: return "rock";
     }
 }
 
@@ -547,6 +551,7 @@ std::string_view nome(TimbreDoBaixo t) {
         case TimbreDoBaixo::b808: return "808";
         case TimbreDoBaixo::slap: return "slap";
         case TimbreDoBaixo::reese: return "reese";
+        case TimbreDoBaixo::baixoEletrico: return "baixo_eletrico";
     }
 }
 
@@ -561,6 +566,7 @@ std::string_view nome(Instrumento i) {
         case Instrumento::lead: return "lead";
         case Instrumento::acid: return "acid";
         case Instrumento::sino: return "sino";
+        case Instrumento::guitarra: return "guitarra";
     }
 }
 

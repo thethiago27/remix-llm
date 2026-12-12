@@ -1,9 +1,9 @@
 // F-PALETA-2 (tarefa 46.8, design de 08/12/2026, seção 5.3): a segunda paleta de instrumentos e efeitos do motor. A flag não muda nenhum render
-// por si: ela só deixa o plano usar os valores novos, no fim dos enums (ponte/dominio.hpp): os sintes `pad`, `stab`, `lead`, `acid` e `sino` e o
-// baixo `reese` (sintese/instrumentos.hpp, 46.8a) e os efeitos de seção `downlifter`, `prato_reverso`, `parada_de_fita`, `eco_no_vocal` e
+// por si: ela só deixa o plano usar os valores novos, no fim dos enums (ponte/dominio.hpp): o kit `rock`, os sintes `pad`, `stab`, `lead`, `acid`,
+// `sino` e `guitarra`, os baixos `reese` e `baixo_eletrico` (sintese/instrumentos.hpp) e os efeitos de seção `downlifter`, `prato_reverso`, `parada_de_fita`, `eco_no_vocal` e
 // `gate_ritmico` (aqui, 46.8b). Um plano sem esses valores sai igual, bit a bit, com e sem a flag. Sem a flag, um plano que os usa é
 // ErroDeEntrada (D23: um valor novo num enum que já existe só vale com a flag), no render e no MIDI. O sintoma é o 5, o arranjo repetitivo.
-// Buses, onde os valores novos agem: `sintes` e `baixo` (os sintes, o reese e o gate), `harmonia` (o gate), `fx` (o downlifter e o prato
+// Buses, onde os valores novos agem: `bateria` (kit rock e efeitos), `sintes` e `baixo` (sintes, baixos e gate), `harmonia` (o gate), `fx` (o downlifter e o prato
 // reverso), `vocal` (o eco), `bateria` e `chops` (a parada de fita para a base inteira, como a pausa_antes_do_drop), `midi` (os programas novos
 // e o lead e o acid monofônicos) e o master.
 #pragma once

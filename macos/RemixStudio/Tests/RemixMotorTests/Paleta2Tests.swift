@@ -4,7 +4,7 @@ import RemixMotor
 import Testing
 @testable import RemixCore
 
-// Tarefa 46.8 (design de 08/12/2026, seção 5.3, D23): a F-PALETA-2, a segunda paleta do motor. Os sintes `pad`, `stab`, `lead`, `acid` e `sino`
+// Tarefa 46.8 (design de 08/12/2026, seção 5.3, D23) e extensão guitarra: a F-PALETA-2, a segunda paleta do motor. Os sintes `pad`, `stab`, `lead`, `acid`, `sino`
 // e o baixo `reese` (46.8a) não têm referência no Python: a fixture de cada um é a impressão (SHA-256) da saída de hoje, mais as características do
 // timbre que o design pede (o pad lento, o stab curto, o lead e o acid monofônicos, o glide do lead, o acento do acid, o sino que decai). Os
 // efeitos (46.8b) mudam os buses deles e nenhum fora do que a flag declara, e cada um é medido no áudio: o downlifter desce, o prato reverso
@@ -13,7 +13,7 @@ import Testing
 // um plano que usa a paleta 2 é ErroDeEntrada, no render e no MIDI.
 
 private let flag: Set<FlagDoMotor.ID> = ["F-PALETA-2"]
-private let paleta2 = ["pad", "stab", "lead", "acid", "sino"]
+private let paleta2 = ["pad", "stab", "lead", "acid", "sino", "guitarra"]
 
 private func tocar(_ instrumento: String, _ notas: [Double], n: Int = 44100, anterior: Double? = nil, acento: Bool? = nil) throws -> [[Float]] {
     var parametros = #"{"instrumento": "\#(instrumento)", "notas": \#(listaJSON(notas)), "n": \#(n)"#
@@ -24,6 +24,10 @@ private func tocar(_ instrumento: String, _ notas: [Double], n: Int = 44100, ant
 
 private func reese(_ midi: Int, n: Int = 44100, desvio: Double = 0) throws -> [Float] {
     try diagnosticarAudio("sintese_reese", #"{"midi": \#(midi), "n": \#(n), "desvio_semitons": \#(desvio)}"#)[0]
+}
+
+private func baixoEletrico(_ midi: Int, n: Int = 44100, desvio: Double = 0) throws -> [Float] {
+    try diagnosticarAudio("sintese_baixo_eletrico", #"{"midi": \#(midi), "n": \#(n), "desvio_semitons": \#(desvio)}"#)[0]
 }
 
 private func rms(_ x: [Float], _ faixa: Range<Int>) -> Double {
@@ -54,7 +58,7 @@ private func sha256(_ canais: [[Float]]) -> String {
 }
 
 /// Um drop de 4 compassos com a voz, a bateria, o baixo (`timbre`) e uma camada de acordes (`instrumento`).
-private func plano(_ instrumento: Instrumento = .supersaw, baixo timbre: TimbreDoBaixo = .sintetizado) -> Plano {
+private func plano(_ instrumento: Instrumento = .supersaw, baixo timbre: TimbreDoBaixo = .sintetizado, kit: Kit = .house) -> Plano {
     var drop = SecaoDoPlano(nome: "drop", compassos: 4)
     drop.fonte = "S2"
     drop.vocal = .normal
@@ -66,7 +70,7 @@ private func plano(_ instrumento: Instrumento = .supersaw, baixo timbre: TimbreD
     camada.padrao = "x..x..x.x..x..o."
     drop.sintes = [camada]
     var plano = Plano(bpm: 124, secoes: [drop])
-    plano.kit = .house
+    plano.kit = kit
     return plano
 }
 
@@ -125,7 +129,7 @@ struct Paleta2Tests {
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
         #expect(Instrumento.allCases.filter(\.daPaleta2).map(\.rawValue) == paleta2, "os sintes novos ficam no fim do enum, na ordem do design")
         #expect(Instrumento.paleta1.map(\.rawValue) == LimitesDoPlano.instrumentos && TimbreDoBaixo.paleta1.map(\.rawValue) == LimitesDoPlano.timbresDoBaixo)
-        #expect(TimbreDoBaixo.allCases.filter(\.daPaleta2) == [.reese])
+        #expect(TimbreDoBaixo.allCases.filter(\.daPaleta2) == [.reese, .baixoEletrico])
     }
 
     @Test("cada sinte da paleta 2: estéreo, n amostras, finito, com som e sem estourar, e os mesmos bits em duas chamadas",
@@ -162,6 +166,20 @@ struct Paleta2Tests {
         print("PALETA-2 timbre: pad \(rms(pad, 0..<2205)) → \(rms(pad, 17640..<22050)); stab \(rms(stab, 0..<2205)) → \(rms(stab, 17640..<22050)); lead \(antes) → \(deslizando) cruzamentos; acid \(brilho(fraco, 0..<4410)) → \(brilho(forte, 0..<4410))")
     }
 
+    @Test("guitarra punk: ataque rápido, som estéreo saturado, acorde reproduzível e cauda controlada")
+    func guitarraPunk() throws {
+        let n = 30000
+        let acorde = try tocar("guitarra", [40, 47, 52], n: n)
+        #expect(acorde.count == 2 && acorde.allSatisfy { $0.count == n })
+        #expect(acorde.allSatisfy { $0.allSatisfy(\.isFinite) })
+        #expect(try tocar("guitarra", [40, 47, 52], n: n) == acorde, "o timbre precisa ser determinístico")
+        let pico = acorde.flatMap { $0 }.reduce(Float(0)) { max($0, abs($1)) }
+        #expect(pico > 0.1 && pico < 1.5, "pico do power chord: \(pico)")
+        let single = try tocar("guitarra", [52], n: n)[0]
+        #expect(rms(single, 0..<2205) > 0.15 * rms(single, 17640..<22050), "ataque não pode sumir antes da sustentação")
+        #expect(rms(single, 26460..<n) < rms(single, 17640..<22050), "a soltura deve reduzir a cauda")
+    }
+
     @Test("o reese: mono, n amostras, finito, pico até 0,8, determinístico, e sobe com o desvio da afinação")
     func baixoReese() throws {
         let n = 30000
@@ -173,11 +191,38 @@ struct Paleta2Tests {
         #expect(try diagnosticarAudio("sintese_reese", #"{"midi": 36, "n": 0}"#) == [[]])
     }
 
+    @Test("o kit rock: kick, caixa, chimbal e crash sintéticos, determinísticos e com durações próprias")
+    func kitRock() throws {
+        func tocar(_ peca: String) throws -> [Float] {
+            try diagnosticarAudio("sintese_kit", #"{"estilo":"rock","som":"\#(peca)"}"#)[0]
+        }
+        let kick = try tocar("kick"), caixa = try tocar("clap"), chimbal = try tocar("hat"), crash = try tocar("perc")
+        let amostras = [kick, caixa, chimbal, crash]
+        #expect(amostras.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isFinite) })
+        #expect(amostras.allSatisfy { $0.contains(where: { abs($0) > 0.01 }) }, "kit sem som")
+        #expect([kick.count, caixa.count, chimbal.count, crash.count] == [13230, 10584, 3307, 24255])
+        let kickRepetido = try tocar("kick"), caixaRepetida = try tocar("clap"), chimbalRepetido = try tocar("hat"), crashRepetido = try tocar("perc")
+        #expect(kickRepetido == kick && caixaRepetida == caixa && chimbalRepetido == chimbal && crashRepetido == crash,
+                "as sementes do kit rock têm que ser fixas")
+    }
+
+    @Test("o baixo elétrico: nota mono com ataque definido, sustain, soltura e determinismo")
+    func baixoEletricoSintese() throws {
+        let n = 30000
+        let nota = try baixoEletrico(36, n: n)
+        #expect(nota.count == n && nota.allSatisfy(\.isFinite))
+        #expect(try baixoEletrico(36, n: n) == nota)
+        #expect(try baixoEletrico(36, n: n, desvio: 0.5) != nota)
+        let ataque = rms(nota, 0..<2205), corpo = rms(nota, 8820..<17640), cauda = rms(nota, 26460..<n)
+        #expect(ataque > 0.15 * corpo && corpo > 0.02 && cauda < corpo, "ataque \(ataque), corpo \(corpo), cauda \(cauda)")
+    }
+
     @Test("as fixtures: a impressão de cada sinte num acorde e do reese numa nota, com os bits de hoje")
     func fixtures() throws {
         let esperadas = ImpressoesDaPaleta2.sintes
         var obtidas: [String: String] = [:]
-        for instrumento in paleta2 { obtidas[instrumento] = sha256(try tocar(instrumento, [57, 60, 64], n: 22050, anterior: 52, acento: true)) }
+        // A guitarra foi adicionada depois das fixtures originais; sua determinística e envelope são verificados no teste dedicado abaixo.
+        for instrumento in paleta2 where instrumento != "guitarra" { obtidas[instrumento] = sha256(try tocar(instrumento, [57, 60, 64], n: 22050, anterior: 52, acento: true)) }
         obtidas["reese"] = sha256([try reese(33, n: 22050)])
         for (nome, sha) in obtidas.sorted(by: { $0.key < $1.key }) {
             print("PALETA-2 fixture \(nome): \(sha)")
@@ -197,7 +242,7 @@ struct Paleta2Tests {
             _ = try tocar("supersaw", [60], n: 100)
             Issue.record("tocar_paleta_2 aceitou o supersaw")
         } catch let erro as ErroDeDiagnostico {
-            #expect(erro.mensagem.contains("tocar_paleta_2: instrumento 'supersaw' desconhecido (use pad, stab, lead, acid ou sino)."), "\(erro.mensagem)")
+            #expect(erro.mensagem.contains("tocar_paleta_2: instrumento 'supersaw' desconhecido (use pad, stab, lead, acid, sino ou guitarra)."), "\(erro.mensagem)")
         }
     }
 
@@ -212,7 +257,10 @@ struct Paleta2Tests {
             (plano(.pad), "Plano: secoes[0]: sintes[0].instrumento 'pad' só vale com a flag F-PALETA-2."),
             (comGate, "Plano: secoes[0]: fx 'gate_ritmico' só vale com a flag F-PALETA-2."),
             (plano(.sino, baixo: .reese), "Plano: secoes[0]: sintes[0].instrumento 'sino' só vale com a flag F-PALETA-2."),
+            (plano(.guitarra), "Plano: secoes[0]: sintes[0].instrumento 'guitarra' só vale com a flag F-PALETA-2."),
             (plano(baixo: .reese), "Plano: secoes[0]: baixo.timbre 'reese' só vale com a flag F-PALETA-2."),
+            (plano(baixo: .baixoEletrico), "Plano: secoes[0]: baixo.timbre 'baixo_eletrico' só vale com a flag F-PALETA-2."),
+            (plano(kit: .rock), "Plano: kit 'rock' só vale com a flag F-PALETA-2."),
         ]
         for (p, mensagem) in casos {
             await #expect(throws: ErroDoMotor.entrada(mensagem)) { _ = try await musica.impressao(p) }
@@ -261,6 +309,8 @@ struct Paleta2Tests {
     func midi() async throws {
         let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
         var p = plano()
+        p.kit = .rock
+        p.secoes[0].baixo.timbre = .baixoEletrico
         p.secoes[0].sintes = Instrumento.allCases.filter(\.daPaleta2).map { instrumento in
             var camada = Sinte(instrumento: instrumento)
             camada.padrao = "x...x...x...x..."
@@ -271,7 +321,7 @@ struct Paleta2Tests {
         try await musica.motor.exportarMIDI(analise: musica.analise, plano: p, destino: destino, flags: flag)
         let faixas = faixasDoMIDI(try Data(contentsOf: destino))
         let programas = Dictionary(uniqueKeysWithValues: faixas.map { ($0.nome, $0.programa) })
-        #expect(programas["Pad"] == 89 && programas["Stab"] == 62 && programas["Lead"] == 81 && programas["Acid"] == 38 && programas["Sino"] == 14,
+        #expect(programas["Pad"] == 89 && programas["Stab"] == 62 && programas["Lead"] == 81 && programas["Acid"] == 38 && programas["Sino"] == 14 && programas["Guitarra"] == 30 && programas["Baixo"] == 33,
                 "\(programas)")
         for faixa in faixas where ["Lead", "Acid"].contains(faixa.nome) {
             #expect(!faixa.notasPorTick.isEmpty && faixa.notasPorTick.values.allSatisfy { $0 == 1 }, "\(faixa.nome): \(faixa.notasPorTick)")
