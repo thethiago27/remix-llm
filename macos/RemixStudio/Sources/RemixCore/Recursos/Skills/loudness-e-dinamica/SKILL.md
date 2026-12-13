@@ -3,8 +3,8 @@ name: loudness-e-dinamica
 description: Como ler as métricas de loudness da prévia e do verificador (Momentary, Short-term, LRA, true peak, redução do limiter) e como fazer contraste de energia entre seções sem empurrar volume. Use ao ler uma prévia, quando o drop não sobe sobre o build, quando o verificador reprovar V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO ou V-TRUE-PEAK, e ao ajustar o palco do master Dolby Atmos (o espacial do plano) e o master e a saturacao da raiz do plano. Não cobre montar o build; isso é tensao-e-drop.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-11"
+  versao: "0.4.0"
+  revisado_em: "2026-12-13"
   sintomas: "arranjo-sem-tensao voz-escondida"
   ferramentas: "previa_secoes verificar_plano"
 ---
@@ -51,8 +51,11 @@ metadata:
 
 - Com `F-MASTER-ESTUDIO` ligada neste job, `master` na raiz ajusta o plano inteiro por `perfil` (`house`, `rave`, `brazilian_bass`, `piano_house`, `funk`, `garage`, `transparente`), `largura` de `0` a `1` e `cola` de `0` a `1`; sem o campo, o perfil segue o kit [manual · direta · F113]
 - Não use `master` para fazer o drop subir sobre o build; isso se faz nas seções, e o master só muda cor e largura do plano inteiro [manual · a validar · F113]
-- Com `F-SAT-NEURAL` ligada neste job, `saturacao` na raiz escolhe `perfil` (`calor`, `fita` ou `clube`), `drive` de `0` a `1` e `buses` (`bateria`, `baixo`, `master`) sem repetir bus; sem o campo, o padrão é `fita`, `0,35`, bateria e master [manual · direta · F113]
+- Com `F-SAT-NEURAL` ligada neste job, `saturacao` na raiz escolhe `perfil` (`calor`, `fita` ou `clube`), `drive` de `0` a `1`, `buses` (`bateria`, `baixo`, `master`) sem repetir bus e opcionalmente `bypass_below_hz` (`0` full-band padrão ou `30` a `250` Hz); sem o campo, o padrão é `fita`, `0,35`, bateria e master [manual · direta · F113]
+- Em sub-grave pesado (funk, rave, brazilian bass), `saturacao.bypass_below_hz` entre `110` e `130` Hz mantém o sub limpo em paralelo sem embolar o grave [manual · a validar · F113]
 - Saturação muda a cor do bus, não o nível dele; não conte com `saturacao` para corrigir build mais alto que o drop nem pico no teto [manual · direta · F113]
+- Com `F-COMP-ESTUDIO` ligada, o motor troca a compressão por circuitos modelados com Stereo Link (Opto na voz, FET nos chops, VCA Hermite na bateria funk e no master) sem exigir campo novo no plano [manual · direta · F113]
+- Com `F-REVERB-ESTUDIO` ligada, `reverb` na raiz opcionalmente ajusta a sala FDN de estúdio (`sala`, `pre_delay_ms` de `0` a `80` e `mono_maker_hz` de `40` a `250` ou `0`) sem sujar os graves estéreo [manual · direta · F113]
 
 ## O que evitar
 

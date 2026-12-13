@@ -21,7 +21,7 @@ Audio saturarSoAcimaDoCrossover(const Audio &entrada, float driveDb, double cros
 // A `pegadaDeFunk` com a saturação da flag, no crossover de `L-GRAVE-SAT-CROSSOVER-HZ`. Cada bus sai com a mesma energia do bus da pegada sem a
 // flag (`bateriaSemFlag` e `baixo808SemFlag`), para a flag mudar a saturação e não o volume do grave.
 std::pair<Audio, Audio> pegadaMultibanda(const Audio &bateria, const Audio &baixo808, const Audio &bateriaSemFlag, const Audio &baixo808SemFlag,
-                                         int sr);
+                                         int sr, bool compEstudio = false);
 
 void registrar_grave_sat(Catalogo &catalogo);
 

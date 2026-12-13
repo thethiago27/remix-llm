@@ -25,6 +25,7 @@
 #include "render/flags/groove_simbolico.hpp"
 #include "render/flags/grave_duck.hpp"
 #include "render/flags/master_estudio.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
@@ -96,6 +97,7 @@ struct OpcoesDoRender {
     std::optional<flags::GrooveDoPlano> groove;  // `secoes[].groove` e os padrões, só com a F-GROOVE-SIMBOLICO (tarefa 47.1); sem a flag, nenhum
     std::optional<flags::SaturacaoNeural> saturacaoNeural;  // F-SAT-NEURAL (tarefa 47.9): o campo e o modelo aberto; sem a flag, nenhum
     std::optional<flags::MasterDoPlano> masterEstudio;    // F-MASTER-ESTUDIO v2: config de `plano.master` quando a flag está ligada
+    std::optional<flags::ReverbDoPlano> reverbEstudio;    // F-REVERB-ESTUDIO: config de `plano.reverb` quando a flag está ligada
     // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
     std::optional<std::vector<int>> notasDoBaixoComFlags;
     // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma

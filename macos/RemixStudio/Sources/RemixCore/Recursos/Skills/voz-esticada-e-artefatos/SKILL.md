@@ -3,8 +3,8 @@ name: voz-esticada-e-artefatos
 description: Como escolher o BPM do remix pela razão de esticamento da voz, quando transpor, como usar stutter, loop e chops sem picotar a voz e onde a separação de fontes aparece. Use ao escolher bpm e transpor_semitons, ao usar vocal stutter ou loop e chops, quando o lint apontar L-ESTICAMENTO ou quando o verificador reprovar V-EMENDAS. Não cobre trava da grade nem swing; isso é tempo-e-groove.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
+  versao: "0.3.0"
+  revisado_em: "2026-12-13"
   sintomas: "artefatos"
   ferramentas: "inspecionar_analise previa_secoes verificar_plano"
 ---
@@ -38,6 +38,8 @@ metadata:
 
 - A voz vem de separação de fontes e tem vazamento: não a deixe sozinha num trecho longo, e não a exponha sem base num drop [heurística · F22, F103]
 - Evite cortar ou trocar de seção no meio de uma frase da voz; prefira as bordas das frases [validado · a validar · F17]
+- Com `F-REVERB-ESTUDIO` ligada neste job, `reverb` na raiz (`sala`, `pre_delay_ms` de `0` a `80` e `mono_maker_hz` de `40` a `250`) troca o reverb metálico por um tanque FDN modulado com pré-atraso que separa a voz da cauda [manual · direta · F113]
+- Com `F-COMP-ESTUDIO` ligada neste job, o compressor Opto com Stereo Link nivela a voz com soltura natural em dois estágios sem precisar de campo no plano [manual · direta · F113]
 
 ## O que evitar
 

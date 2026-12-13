@@ -67,6 +67,42 @@ def saturacao_sintetica(inclinacao, eco=0):
                       minimum_deployment_target=ct.target.macOS13)
 
 
+def saturacao_stateful_sintetica():
+    """A interface v2 stateful da F-SAT-NEURAL: `audio` [1, 1, 2048], `drive` [1, 1, 1], `estado_in_0` [1, 1, 300] e `estado_in_1` [1, 1, 2500]
+    -> `saida` [1, 1, 2048], `estado_out_0` [1, 1, 300] e `estado_out_1` [1, 1, 2500].
+    O estado 1 tem 2500 > 2048 amostras (atravessa mais de um bloco inteiro), e inclui termo assimétrico que gera DC offset real para validar
+    o streaming ping-pong e o DC blocker 5 Hz."""
+    @mb.program(
+        input_specs=[
+            mb.TensorSpec(shape=(1, 1, 2048), dtype=types.fp32),
+            mb.TensorSpec(shape=(1, 1, 1), dtype=types.fp32),
+            mb.TensorSpec(shape=(1, 1, 300), dtype=types.fp32),
+            mb.TensorSpec(shape=(1, 1, 2500), dtype=types.fp32),
+        ],
+        opset_version=ct.target.macOS13,
+    )
+    def programa(audio, drive, estado_in_0, estado_in_1):
+        cat0 = mb.concat(values=[estado_in_0, audio], axis=2)
+        x_lag = mb.slice_by_size(x=cat0, begin=[0, 0, 0], size=[1, 1, 2048])
+        z = mb.add(x=mb.mul(x=audio, y=0.7), y=mb.mul(x=x_lag, y=0.3))
+        estado_out_0 = mb.slice_by_size(x=cat0, begin=[0, 0, 2048], size=[1, 1, 300], name="estado_out_0")
+
+        cat1 = mb.concat(values=[estado_in_1, z], axis=2)
+        z_lag = mb.slice_by_size(x=cat1, begin=[0, 0, 0], size=[1, 1, 2048])
+        estado_out_1 = mb.slice_by_size(x=cat1, begin=[0, 0, 2048], size=[1, 1, 2500], name="estado_out_1")
+
+        ganho = mb.add(x=mb.mul(x=drive, y=4.0), y=1.0)
+        u = mb.mul(x=mb.add(x=mb.mul(x=z, y=0.75), y=mb.mul(x=z_lag, y=0.25)), y=ganho)
+        softsign = mb.real_div(x=u, y=mb.add(x=mb.abs(x=u), y=1.0))
+        u2 = mb.mul(x=u, y=u)
+        assimetria = mb.mul(x=mb.mul(x=drive, y=0.12), y=mb.real_div(x=u2, y=mb.add(x=u2, y=1.0)))
+        saida = mb.add(x=softsign, y=assimetria, name="saida")
+        return saida, estado_out_0, estado_out_1
+
+    return ct.convert(programa, convert_to="mlprogram", compute_precision=ct.precision.FLOAT32,
+                      minimum_deployment_target=ct.target.macOS13)
+
+
 BLOCO_DA_SEPARACAO = 4096
 
 
@@ -145,6 +181,8 @@ def main():
         salvar(saturacao_sintetica(2), pasta, "calor")
         salvar(saturacao_sintetica(3), pasta, "fita")
         salvar(saturacao_sintetica(6, eco=256), pasta, "clube")
+    if alvo in ("todos", "saturacao_v2"):
+        salvar(saturacao_stateful_sintetica(), pasta, "stateful-v2")
     if alvo in ("todos", "separacao"):
         salvar(separacao_sintetica(False), pasta, "separacao-fp32")
         salvar(separacao_sintetica(True), pasta, "separacao-fp16")

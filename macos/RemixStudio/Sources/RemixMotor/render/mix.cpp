@@ -10,8 +10,10 @@
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/comp_estudio.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/paleta_2.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "sintese/instrumentos.hpp"
 #include "sintese/sintese.hpp"
 
@@ -161,27 +163,39 @@ Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr) {
 namespace {
 
 // O filtro e o compressor dos chops, o seco que entra no eco e no reverb deles.
-void adicionarSecoDosChops(CadeiaOffline &cadeia) {
+void adicionarSecoDosChops(CadeiaOffline &cadeia, bool compEstudio) {
     cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(200.0f));
-    cadeia.adicionar(std::make_unique<efeitos::Compressor>(-18.0f, 3.0f, 3.0f, 80.0f));
+    if (compEstudio) {
+        cadeia.adicionar(std::make_unique<efeitos::CompressorEstudio>(flags::parametrosCompChops(-18.0f, 3.0f, 3.0f, 80.0f)));
+    } else {
+        cadeia.adicionar(std::make_unique<efeitos::Compressor>(-18.0f, 3.0f, 3.0f, 80.0f));
+    }
 }
 
 }  // namespace
 
-Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado) {
+Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado, bool compEstudio,
+                  const flags::ReverbDoPlano *reverbEstudio) {
     const double tempo = 60.0 / grade.bpm;
     CadeiaOffline cadeia;
-    adicionarSecoDosChops(cadeia);
+    adicionarSecoDosChops(cadeia, compEstudio);
     auto eco = std::make_unique<efeitos::Delay>(paraFloat(0.75 * tempo), 0.3f, 0.22f);
-    auto reverb = std::make_unique<efeitos::Reverb>(0.3f, 0.5f, 0.1f, 0.95f);
-    const double ganhoDoSeco = static_cast<double>(1.0f - eco->mix()) * static_cast<double>(reverb->ganho_seco());
+    double ganhoDoSeco = static_cast<double>(1.0f - eco->mix());
     cadeia.adicionar(std::move(eco));
-    cadeia.adicionar(std::move(reverb));
+    if (reverbEstudio) {
+        auto reverb = std::make_unique<efeitos::ReverbFDN>(flags::parametrosReverbChops(*reverbEstudio));
+        ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
+        cadeia.adicionar(std::move(reverb));
+    } else {
+        auto reverb = std::make_unique<efeitos::Reverb>(0.3f, 0.5f, 0.1f, 0.95f);
+        ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
+        cadeia.adicionar(std::move(reverb));
+    }
     Audio tratados = processarCadeia(cadeia, chops);
     if (semSubNoMolhado) {
         // F-FX-SEM-SUB (tarefa 34.10): a mesma saída, sem o sub do eco e do reverb
         CadeiaOffline seco;
-        adicionarSecoDosChops(seco);
+        adicionarSecoDosChops(seco, compEstudio);
         *semSubNoMolhado = tratados;
         flags::tirarOSubDoMolhado(*semSubNoMolhado, processarCadeia(seco, chops), ganhoDoSeco, calibraveis::FX_SEM_SUB_CROSSOVER_HZ, sr);
     }
@@ -192,9 +206,13 @@ std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808
     return {pegadaDaBateriaDeFunk(bateria), pegadaDo808DeFunk(baixo808, sr)};
 }
 
-Audio pegadaDaBateriaDeFunk(const Audio &bateria) {
+Audio pegadaDaBateriaDeFunk(const Audio &bateria, bool compEstudio) {
     CadeiaOffline b;
-    b.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
+    if (compEstudio) {
+        b.adicionar(std::make_unique<efeitos::CompressorEstudio>(flags::parametrosCompBateriaFunk(-16.0f, 4.0f, 6.0f, 50.0f)));
+    } else {
+        b.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
+    }
     b.adicionar(std::make_unique<efeitos::Distorcao>(9.0f));
     b.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
     return processarCadeia(b, bateria);
@@ -209,16 +227,29 @@ Audio pegadaDo808DeFunk(const Audio &baixo808, int sr) {
     return processarCadeia(s, baixo808);
 }
 
-Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda) {
+Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda, bool compEstudio,
+                  const flags::ReverbDoPlano *reverbEstudio) {
     CadeiaOffline pre;
     pre.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(150.0f));
-    pre.adicionar(std::make_unique<efeitos::Compressor>(-20.0f, 3.0f, 5.0f, 120.0f));
+    if (compEstudio) {
+        pre.adicionar(std::make_unique<efeitos::CompressorEstudio>(flags::parametrosCompVocal(-20.0f, 3.0f, 5.0f, 120.0f)));
+    } else {
+        pre.adicionar(std::make_unique<efeitos::Compressor>(-20.0f, 3.0f, 5.0f, 120.0f));
+    }
     const Audio seco = processarCadeia(pre, vocal);
     const float molhado = plano.kit == Kit::funk ? 0.04f : plano.kit == Kit::rock ? 0.07f : 0.12f;  // funk e rock mais secos
-    efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
-    // o ganho do seco é constante desde a amostra 0 (o suavizador começa no alvo), então a parte molhada é a saída menos o seco vezes ele
-    const float secoDoLeve = levePlugin.ganho_seco();
-    Audio leve = efeitos::processar_efeito(seco, levePlugin);
+    float secoDoLeve = 0.0f;
+    Audio leve;
+    if (reverbEstudio) {
+        efeitos::ReverbFDN levePlugin(flags::parametrosReverbVocalLeve(*reverbEstudio, molhado));
+        secoDoLeve = levePlugin.ganho_seco();
+        leve = efeitos::processar_efeito(seco, levePlugin);
+    } else {
+        efeitos::Reverb levePlugin(0.4f, 0.5f, molhado, 0.95f);
+        // o ganho do seco é constante desde a amostra 0 (o suavizador começa no alvo), então a parte molhada é a saída menos o seco vezes ele
+        secoDoLeve = levePlugin.ganho_seco();
+        leve = efeitos::processar_efeito(seco, levePlugin);
+    }
     // paleta 2 (F-PALETA-2, tarefa 46.8b): o eco pontuado do último tempo de cada seção com eco_no_vocal, por cima da voz tratada; sem o efeito,
     // a voz sai como sempre
     const auto comEco = [&](Audio voz) {
@@ -250,9 +281,17 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
         return saida;
     }
 
-    efeitos::Reverb distantePlugin(0.9f, 0.4f, 0.35f, 0.7f);
-    const float secoDoDistante = distantePlugin.ganho_seco();
-    const Audio distante = efeitos::processar_efeito(seco, distantePlugin);
+    float secoDoDistante = 0.0f;
+    Audio distante;
+    if (reverbEstudio) {
+        efeitos::ReverbFDN distantePlugin(flags::parametrosReverbVocalDistante(*reverbEstudio));
+        secoDoDistante = distantePlugin.ganho_seco();
+        distante = efeitos::processar_efeito(seco, distantePlugin);
+    } else {
+        efeitos::Reverb distantePlugin(0.9f, 0.4f, 0.35f, 0.7f);
+        secoDoDistante = distantePlugin.ganho_seco();
+        distante = efeitos::processar_efeito(seco, distantePlugin);
+    }
 
     const std::int64_t n = vocal.amostras;
     std::vector<double> mascara(static_cast<std::size_t>(n), 0.0);
@@ -297,7 +336,8 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
                            int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser,
-                           const std::vector<std::optional<flags::BrequeDoRender>> *breques, const std::vector<Audio *> &copiasEspaciais) {
+                           const std::vector<std::optional<flags::BrequeDoRender>> *breques, const std::vector<Audio *> &copiasEspaciais,
+                           const flags::ReverbDoPlano *reverbEstudio) {
     std::vector<Audio *> musicas = {&musica};
     musicas.insert(musicas.end(), outrasMusicas.begin(), outrasMusicas.end());
     // as cópias espaciais recebem o que a música recebe; ficam numa lista à parte porque a cauda do breque sai de `musicas.back()`
@@ -371,7 +411,7 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
             if (breque) {
                 const std::int64_t corte = grade.amostra(inicio + secao.compassos - breque->tempos * 0.25);
                 const std::int64_t tempo = (grade.amostra(inicio + 1) - a) / 4;
-                const Audio cauda = breque->cauda ? flags::caudaDoBreque(*musicas.back(), corte, b, tempo, sr) : Audio();
+                const Audio cauda = breque->cauda ? flags::caudaDoBreque(*musicas.back(), corte, b, tempo, sr, reverbEstudio) : Audio();
                 for (Audio *alvo : comoMusica) silenciar(*alvo, corte, b, sr);
                 silenciar(fx, corte, b, sr);
                 if (breque->daPausa) {

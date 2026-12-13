@@ -1,4 +1,4 @@
-// F-SAT-NEURAL (tarefa 47.9): o campo `saturacao`, os pesos, a precedência sobre a F-GRAVE-SAT-MULTIBANDA e a saturação de um bus.
+// F-SAT-NEURAL (v1/v2): campo `saturacao` (incluindo `bypass_below_hz`), pesos dual-mode e saturação de bus com proteção ChromaGlow.
 #include "render/flags/sat_neural.hpp"
 
 #include <algorithm>
@@ -6,12 +6,35 @@
 #include <filesystem>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "comum/erros.hpp"
+#include "dsp/filtros.hpp"
 #include "ponte/dominio.hpp"
 #include "render/flags/grave_sat.hpp"
 
 namespace remix::flags {
+namespace {
+
+dsp::Sos lr4Saturacao(double corteHz, const std::string &tipo, double sr) {
+    const auto bw2 = dsp::butter(2, {corteHz}, tipo, sr);
+    dsp::Sos sos = bw2;
+    sos.insert(sos.end(), bw2.begin(), bw2.end());
+    return sos;
+}
+
+double energiaTotalBus(const Audio &bus) {
+    double soma = 0.0;
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        const float *x = bus.canal(c);
+        for (std::int64_t i = 0; i < bus.amostras; ++i) {
+            soma += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+        }
+    }
+    return soma;
+}
+
+}  // namespace
 
 using nlohmann::json;
 
@@ -28,10 +51,12 @@ SaturacaoDoPlano lerSaturacao(const json &plano) {
     SaturacaoDoPlano lida;
     const auto campo = plano.is_object() ? plano.find("saturacao") : plano.end();
     if (!plano.is_object() || campo == plano.end() || campo->is_null()) return lida;
-    if (!campo->is_object()) throw ErroDeEntrada("Plano: saturacao precisa ser um objeto com 'perfil', 'drive' e 'buses'.");
+    if (!campo->is_object()) {
+        throw ErroDeEntrada("Plano: saturacao precisa ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'.");
+    }
     for (auto it = campo->begin(); it != campo->end(); ++it) {
-        if (it.key() != "perfil" && it.key() != "drive" && it.key() != "buses") {
-            throw ErroDeEntrada("Plano: saturacao só aceita 'perfil', 'drive' e 'buses' (recebi '" + it.key() + "').");
+        if (it.key() != "perfil" && it.key() != "drive" && it.key() != "buses" && it.key() != "bypass_below_hz") {
+            throw ErroDeEntrada("Plano: saturacao só aceita 'perfil', 'drive', 'buses' e 'bypass_below_hz' (recebi '" + it.key() + "').");
         }
     }
     if (const auto v = campo->find("perfil"); v != campo->end() && !v->is_null()) {
@@ -58,6 +83,16 @@ SaturacaoDoPlano lerSaturacao(const json &plano) {
             if (!marcado || *marcado) throw ErroDeEntrada(formato);
             *marcado = true;
         }
+    }
+    if (const auto v = campo->find("bypass_below_hz"); v != campo->end() && !v->is_null()) {
+        if (!v->is_number() || v->is_boolean() || !std::isfinite(v->get<double>())) {
+            throw ErroDeEntrada("Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250.");
+        }
+        const double hz = v->get<double>();
+        if (hz != 0.0 && (hz < 30.0 || hz > 250.0)) {
+            throw ErroDeEntrada("Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250.");
+        }
+        lida.bypassBelowHz = hz;
     }
     return lida;
 }
@@ -94,32 +129,104 @@ void darPrecedenciaASaturacaoNeural(FlagsDoRender &flags, const Plano &plano, co
                            " satura a bateria e o baixo no lugar dela.");
 }
 
-void saturarBus(Audio &bus, const SaturacaoNeural &saturacao) {
-    double soma = 0.0;
-    for (int32_t c = 0; c < bus.canais; ++c) {
-        const float *x = bus.canal(c);
-        for (int64_t i = 0; i < bus.amostras; ++i) soma += static_cast<double>(x[i]) * x[i];
-    }
+void saturarBus(Audio &bus, const SaturacaoNeural &saturacao, int sr) {
+    const double soma = energiaTotalBus(bus);
     const double total = static_cast<double>(bus.canais) * static_cast<double>(bus.amostras);
     if (total <= 0.0 || soma <= 0.0 || !std::isfinite(soma)) return;
     const double rms = std::sqrt(soma / total);
-    // Piso de silêncio: uma cauda denormal de reverb/biquad (RMS abaixo de ~3.7e-40) faria a entrada estourar para +inf ao virar float
-    // e 0 * inf virar NaN em cada amostra zerada, que o TCN propagaria até o portão V-NAO-FINITO. Abaixo do piso (-180 dBFS), o bus fica
-    // como está.
+    // Piso de silêncio: uma cauda denormal de reverb/biquad (RMS abaixo de -180 dBFS) fica intacta.
     if (rms < 1e-9) return;
-    const auto entrada = static_cast<float>(std::pow(10.0, NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS / 20.0) / rms);
-    double somaDepois = 0.0;
-    for (int32_t c = 0; c < bus.canais; ++c) {
-        float *x = bus.canal(c);
-        for (int64_t i = 0; i < bus.amostras; ++i) x[i] *= entrada;
-        saturacao.modelo->processar(x, bus.amostras, static_cast<float>(saturacao.plano.drive));
-        for (int64_t i = 0; i < bus.amostras; ++i) somaDepois += static_cast<double>(x[i]) * x[i];
+
+    const double fs = (bus.taxa > 0.0) ? bus.taxa : static_cast<double>(sr);
+    const double fc = saturacao.plano.bypassBelowHz;
+    const bool usarDcBlocker = (saturacao.modelo->versao() >= 2) || (fc > 0.0);
+    const float drive = static_cast<float>(saturacao.plano.drive);
+
+    if (fc <= 0.0) {
+        // Caminho full-band: no v1 (sem DC blocker), mantém comportamento bit a bit idêntico ao contrato original.
+        const auto entrada = static_cast<float>(std::pow(10.0, NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS / 20.0) / rms);
+        const auto dc5 = usarDcBlocker ? dsp::butter(2, {5.0}, "highpass", fs) : dsp::Sos{};
+        double somaDepois = 0.0;
+        for (std::int32_t c = 0; c < bus.canais; ++c) {
+            float *x = bus.canal(c);
+            for (std::int64_t i = 0; i < bus.amostras; ++i) x[i] *= entrada;
+            saturacao.modelo->processar(x, bus.amostras, drive);
+            if (usarDcBlocker) {
+                std::vector<double> xd(x, x + bus.amostras);
+                const auto yd = dsp::sosfilt(dc5, xd.data(), xd.size());
+                for (std::int64_t i = 0; i < bus.amostras; ++i) x[i] = static_cast<float>(yd[static_cast<std::size_t>(i)]);
+            }
+            for (std::int64_t i = 0; i < bus.amostras; ++i) somaDepois += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+        }
+        if (somaDepois <= 0.0 || !std::isfinite(somaDepois)) return;
+        const auto volta = static_cast<float>(std::sqrt(soma / somaDepois));
+        for (std::int32_t c = 0; c < bus.canais; ++c) {
+            float *x = bus.canal(c);
+            for (std::int64_t i = 0; i < bus.amostras; ++i) x[i] *= volta;
+        }
+        return;
     }
-    if (somaDepois <= 0.0) return;
-    const auto volta = static_cast<float>(std::sqrt(soma / somaDepois));
-    for (int32_t c = 0; c < bus.canais; ++c) {
-        float *x = bus.canal(c);
-        for (int64_t i = 0; i < bus.amostras; ++i) x[i] *= volta;
+
+    // Caminho Bypass Below (crossover LR4 causal + saturação só na banda > fc + DC blocker 5 Hz + compensação de RMS).
+    const double corteSeguro = std::clamp(fc, 30.0, std::min(250.0, 0.40 * fs));
+    const auto lp4 = lr4Saturacao(corteSeguro, "lowpass", fs);
+    const auto hp4 = lr4Saturacao(corteSeguro, "highpass", fs);
+    const auto dc5 = dsp::butter(2, {5.0}, "highpass", fs);
+
+    std::vector<std::vector<double>> subCanais(static_cast<std::size_t>(bus.canais));
+    std::vector<std::vector<float>> altoCanais(static_cast<std::size_t>(bus.canais));
+    double somaAlto = 0.0;
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        const float *x = bus.canal(c);
+        std::vector<double> xd(x, x + bus.amostras);
+        subCanais[static_cast<std::size_t>(c)] = dsp::sosfilt(lp4, xd.data(), xd.size());
+        const auto altoD = dsp::sosfilt(hp4, xd.data(), xd.size());
+        auto &altoF = altoCanais[static_cast<std::size_t>(c)];
+        altoF.resize(static_cast<std::size_t>(bus.amostras));
+        for (std::int64_t i = 0; i < bus.amostras; ++i) {
+            const double v = altoD[static_cast<std::size_t>(i)];
+            altoF[static_cast<std::size_t>(i)] = static_cast<float>(v);
+            somaAlto += v * v;
+        }
+    }
+
+    const double rmsAlto = std::sqrt(somaAlto / total);
+    if (rmsAlto < 1e-9 || !std::isfinite(somaAlto)) return;
+
+    const auto entradaAlto = static_cast<float>(std::pow(10.0, NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS / 20.0) / rmsAlto);
+    double somaAltoDepois = 0.0;
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        auto &altoF = altoCanais[static_cast<std::size_t>(c)];
+        for (float &v : altoF) v *= entradaAlto;
+        saturacao.modelo->processar(altoF.data(), bus.amostras, drive);
+        std::vector<double> yd(altoF.begin(), altoF.end());
+        const auto semDc = dsp::sosfilt(dc5, yd.data(), yd.size());
+        for (std::int64_t i = 0; i < bus.amostras; ++i) {
+            const double v = semDc[static_cast<std::size_t>(i)];
+            altoF[static_cast<std::size_t>(i)] = static_cast<float>(v);
+            somaAltoDepois += v * v;
+        }
+    }
+    if (somaAltoDepois <= 0.0 || !std::isfinite(somaAltoDepois)) return;
+
+    const double voltaAlto = std::sqrt(somaAlto / somaAltoDepois);
+    double somaTotalDepois = 0.0;
+    for (std::int32_t c = 0; c < bus.canais; ++c) {
+        float *out = bus.canal(c);
+        const auto &sub = subCanais[static_cast<std::size_t>(c)];
+        const auto &alto = altoCanais[static_cast<std::size_t>(c)];
+        for (std::int64_t i = 0; i < bus.amostras; ++i) {
+            const double y = sub[static_cast<std::size_t>(i)] + static_cast<double>(alto[static_cast<std::size_t>(i)]) * voltaAlto;
+            out[i] = static_cast<float>(y);
+            somaTotalDepois += y * y;
+        }
+    }
+    if (somaTotalDepois > 0.0 && std::isfinite(somaTotalDepois)) {
+        const auto voltaTotal = static_cast<float>(std::sqrt(soma / somaTotalDepois));
+        for (std::int32_t c = 0; c < bus.canais; ++c) {
+            float *out = bus.canal(c);
+            for (std::int64_t i = 0; i < bus.amostras; ++i) out[i] *= voltaTotal;
+        }
     }
 }
 

@@ -1,0 +1,51 @@
+program(1.0)
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
+{
+    func main<ios16>(tensor<fp32, [1, 1, 2048]> audio, tensor<fp32, [1, 1, 1]> drive, tensor<fp32, [1, 1, 300]> estado_in_0, tensor<fp32, [1, 1, 2500]> estado_in_1) {
+            tensor<int32, []> concat_0_axis_0 = const()[name = tensor<string, []>("concat_0_axis_0"), val = tensor<int32, []>(2)];
+            tensor<bool, []> concat_0_interleave_0 = const()[name = tensor<string, []>("concat_0_interleave_0"), val = tensor<bool, []>(false)];
+            tensor<fp32, [1, 1, 2348]> concat_0 = concat(axis = concat_0_axis_0, interleave = concat_0_interleave_0, values = (estado_in_0, audio))[name = tensor<string, []>("concat_0")];
+            tensor<int32, [3]> slice_by_size_0_begin_0 = const()[name = tensor<string, []>("slice_by_size_0_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
+            tensor<int32, [3]> slice_by_size_0_size_0 = const()[name = tensor<string, []>("slice_by_size_0_size_0"), val = tensor<int32, [3]>([1, 1, 2048])];
+            tensor<fp32, [1, 1, 2048]> slice_by_size_0 = slice_by_size(begin = slice_by_size_0_begin_0, size = slice_by_size_0_size_0, x = concat_0)[name = tensor<string, []>("slice_by_size_0")];
+            tensor<fp32, []> mul_0_y_0 = const()[name = tensor<string, []>("mul_0_y_0"), val = tensor<fp32, []>(0x1.666666p-1)];
+            tensor<fp32, [1, 1, 2048]> mul_0 = mul(x = audio, y = mul_0_y_0)[name = tensor<string, []>("mul_0")];
+            tensor<fp32, []> mul_1_y_0 = const()[name = tensor<string, []>("mul_1_y_0"), val = tensor<fp32, []>(0x1.333334p-2)];
+            tensor<fp32, [1, 1, 2048]> mul_1 = mul(x = slice_by_size_0, y = mul_1_y_0)[name = tensor<string, []>("mul_1")];
+            tensor<fp32, [1, 1, 2048]> add_0 = add(x = mul_0, y = mul_1)[name = tensor<string, []>("add_0")];
+            tensor<int32, [3]> estado_out_0_begin_0 = const()[name = tensor<string, []>("estado_out_0_begin_0"), val = tensor<int32, [3]>([0, 0, 2048])];
+            tensor<int32, [3]> estado_out_0_size_0 = const()[name = tensor<string, []>("estado_out_0_size_0"), val = tensor<int32, [3]>([1, 1, 300])];
+            tensor<fp32, [1, 1, 300]> estado_out_0 = slice_by_size(begin = estado_out_0_begin_0, size = estado_out_0_size_0, x = concat_0)[name = tensor<string, []>("estado_out_0")];
+            tensor<int32, []> concat_1_axis_0 = const()[name = tensor<string, []>("concat_1_axis_0"), val = tensor<int32, []>(2)];
+            tensor<bool, []> concat_1_interleave_0 = const()[name = tensor<string, []>("concat_1_interleave_0"), val = tensor<bool, []>(false)];
+            tensor<fp32, [1, 1, 4548]> concat_1 = concat(axis = concat_1_axis_0, interleave = concat_1_interleave_0, values = (estado_in_1, add_0))[name = tensor<string, []>("concat_1")];
+            tensor<int32, [3]> slice_by_size_1_begin_0 = const()[name = tensor<string, []>("slice_by_size_1_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
+            tensor<int32, [3]> slice_by_size_1_size_0 = const()[name = tensor<string, []>("slice_by_size_1_size_0"), val = tensor<int32, [3]>([1, 1, 2048])];
+            tensor<fp32, [1, 1, 2048]> slice_by_size_1 = slice_by_size(begin = slice_by_size_1_begin_0, size = slice_by_size_1_size_0, x = concat_1)[name = tensor<string, []>("slice_by_size_1")];
+            tensor<int32, [3]> estado_out_1_begin_0 = const()[name = tensor<string, []>("estado_out_1_begin_0"), val = tensor<int32, [3]>([0, 0, 2048])];
+            tensor<int32, [3]> estado_out_1_size_0 = const()[name = tensor<string, []>("estado_out_1_size_0"), val = tensor<int32, [3]>([1, 1, 2500])];
+            tensor<fp32, [1, 1, 2500]> estado_out_1 = slice_by_size(begin = estado_out_1_begin_0, size = estado_out_1_size_0, x = concat_1)[name = tensor<string, []>("estado_out_1")];
+            tensor<fp32, []> mul_2_y_0 = const()[name = tensor<string, []>("mul_2_y_0"), val = tensor<fp32, []>(0x1p+2)];
+            tensor<fp32, [1, 1, 1]> mul_2 = mul(x = drive, y = mul_2_y_0)[name = tensor<string, []>("mul_2")];
+            tensor<fp32, []> add_1_y_0 = const()[name = tensor<string, []>("add_1_y_0"), val = tensor<fp32, []>(0x1p+0)];
+            tensor<fp32, [1, 1, 1]> add_1 = add(x = mul_2, y = add_1_y_0)[name = tensor<string, []>("add_1")];
+            tensor<fp32, []> mul_3_y_0 = const()[name = tensor<string, []>("mul_3_y_0"), val = tensor<fp32, []>(0x1.8p-1)];
+            tensor<fp32, [1, 1, 2048]> mul_3 = mul(x = add_0, y = mul_3_y_0)[name = tensor<string, []>("mul_3")];
+            tensor<fp32, []> mul_4_y_0 = const()[name = tensor<string, []>("mul_4_y_0"), val = tensor<fp32, []>(0x1p-2)];
+            tensor<fp32, [1, 1, 2048]> mul_4 = mul(x = slice_by_size_1, y = mul_4_y_0)[name = tensor<string, []>("mul_4")];
+            tensor<fp32, [1, 1, 2048]> add_2 = add(x = mul_3, y = mul_4)[name = tensor<string, []>("add_2")];
+            tensor<fp32, [1, 1, 2048]> mul_5 = mul(x = add_2, y = add_1)[name = tensor<string, []>("mul_5")];
+            tensor<fp32, [1, 1, 2048]> abs_0 = abs(x = mul_5)[name = tensor<string, []>("abs_0")];
+            tensor<fp32, []> add_3_y_0 = const()[name = tensor<string, []>("add_3_y_0"), val = tensor<fp32, []>(0x1p+0)];
+            tensor<fp32, [1, 1, 2048]> add_3 = add(x = abs_0, y = add_3_y_0)[name = tensor<string, []>("add_3")];
+            tensor<fp32, [1, 1, 2048]> real_div_0 = real_div(x = mul_5, y = add_3)[name = tensor<string, []>("real_div_0")];
+            tensor<fp32, [1, 1, 2048]> mul_6 = mul(x = mul_5, y = mul_5)[name = tensor<string, []>("mul_6")];
+            tensor<fp32, []> mul_7_y_0 = const()[name = tensor<string, []>("mul_7_y_0"), val = tensor<fp32, []>(0x1.eb851ep-4)];
+            tensor<fp32, [1, 1, 1]> mul_7 = mul(x = drive, y = mul_7_y_0)[name = tensor<string, []>("mul_7")];
+            tensor<fp32, []> add_4_y_0 = const()[name = tensor<string, []>("add_4_y_0"), val = tensor<fp32, []>(0x1p+0)];
+            tensor<fp32, [1, 1, 2048]> add_4 = add(x = mul_6, y = add_4_y_0)[name = tensor<string, []>("add_4")];
+            tensor<fp32, [1, 1, 2048]> real_div_1 = real_div(x = mul_6, y = add_4)[name = tensor<string, []>("real_div_1")];
+            tensor<fp32, [1, 1, 2048]> mul_8 = mul(x = mul_7, y = real_div_1)[name = tensor<string, []>("mul_8")];
+            tensor<fp32, [1, 1, 2048]> saida = add(x = real_div_0, y = mul_8)[name = tensor<string, []>("saida")];
+        } -> (saida, estado_out_0, estado_out_1);
+}

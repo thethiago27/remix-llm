@@ -1,5 +1,6 @@
 // F-MASTER-ESTUDIO: cadeia de masterização de estúdio inspirada no CAutoMaster (Logic Pro Mastering Assistant).
 #include "render/flags/master_estudio.hpp"
+#include "render/flags/comp_estudio.hpp"
 
 #include <algorithm>
 #include <array>
@@ -498,7 +499,7 @@ Audio aplicarSpreadMidSideSeguro(const Audio &entrada, std::int64_t fim, int sr,
     return aplicarSpreadMidSideSeguro(entrada, fim, 0.50, sr, fatorAplicado, correlacaoAntesOut, correlacaoDepoisOut);
 }
 
-Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr) {
+Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr, bool compEstudio) {
     if (entrada.amostras <= 32 || energiaTotal(entrada, entrada.amostras) <= 1e-14) return entrada;
 
     // 3 bandas Linkwitz-Riley de 4ª ordem (soma em fase plana: Low_ap + Mid + High == AllPass(entrada)).
@@ -527,13 +528,21 @@ Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr) {
     const float thr = -11.5f - 4.5f * static_cast<float>(c);  // -11.5 dB (cola=0) .. -16.0 dB (cola=1)
     const float rat = 1.6f + 1.4f * static_cast<float>(c);    // 1.6:1 (cola=0) .. 3.0:1 (cola=1)
 
-    efeitos::Compressor compGrave(thr - 0.5f, rat, 25.0f, 110.0f);
-    efeitos::Compressor compMedio(thr + 0.5f, std::max(1.4f, rat - 0.3f), 18.0f, 125.0f);
-    efeitos::Compressor compAgudo(thr - 1.0f, std::max(1.5f, rat - 0.1f), 8.0f, 85.0f);
-
-    bandaGrave = efeitos::processar_efeito(bandaGrave, compGrave);
-    bandaMedia = efeitos::processar_efeito(bandaMedia, compMedio);
-    bandaAguda = efeitos::processar_efeito(bandaAguda, compAgudo);
+    if (compEstudio) {
+        efeitos::CompressorEstudio compGrave(parametrosCompMasterBanda(thr - 0.5f, rat, 25.0f, 110.0f));
+        efeitos::CompressorEstudio compMedio(parametrosCompMasterBanda(thr + 0.5f, std::max(1.4f, rat - 0.3f), 18.0f, 125.0f));
+        efeitos::CompressorEstudio compAgudo(parametrosCompMasterBanda(thr - 1.0f, std::max(1.5f, rat - 0.1f), 8.0f, 85.0f));
+        bandaGrave = efeitos::processar_efeito(bandaGrave, compGrave);
+        bandaMedia = efeitos::processar_efeito(bandaMedia, compMedio);
+        bandaAguda = efeitos::processar_efeito(bandaAguda, compAgudo);
+    } else {
+        efeitos::Compressor compGrave(thr - 0.5f, rat, 25.0f, 110.0f);
+        efeitos::Compressor compMedio(thr + 0.5f, std::max(1.4f, rat - 0.3f), 18.0f, 125.0f);
+        efeitos::Compressor compAgudo(thr - 1.0f, std::max(1.5f, rat - 0.1f), 8.0f, 85.0f);
+        bandaGrave = efeitos::processar_efeito(bandaGrave, compGrave);
+        bandaMedia = efeitos::processar_efeito(bandaMedia, compMedio);
+        bandaAguda = efeitos::processar_efeito(bandaAguda, compAgudo);
+    }
 
     Audio saida(entrada.canais, entrada.amostras, entrada.taxa);
     for (std::int32_t c = 0; c < entrada.canais; ++c) {
@@ -548,8 +557,8 @@ Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr) {
     return saida;
 }
 
-Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr) {
-    return aplicarCompressorMultibanda(entrada, agressivo ? 0.75 : 0.45, sr);
+Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr, bool compEstudio) {
+    return aplicarCompressorMultibanda(entrada, agressivo ? 0.75 : 0.45, sr, compEstudio);
 }
 
 Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, double cola, bool transparente, int sr) {
@@ -601,7 +610,7 @@ Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, 
 }
 
 Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, const MasterDoPlano &config, int sr,
-                        CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio) {
+                        CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio, bool compEstudio) {
     const std::int64_t n = mix.amostras;
     const std::int64_t fimValido = std::clamp(fimMusical, std::int64_t{0}, n);
     const double largura = std::clamp(config.largura, 0.0, 1.0);
@@ -628,7 +637,7 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, con
     mix = aplicarSpreadMidSideSeguro(mix, fimValido, largura, sr, &info.fatorSpread, &info.correlacaoAntes, &info.correlacaoDepois);
 
     // 4. Compressor multibanda de 3 bandas Linkwitz-Riley 4ª ordem.
-    mix = aplicarCompressorMultibanda(mix, cola, sr);
+    mix = aplicarCompressorMultibanda(mix, cola, sr, compEstudio);
 
     // 5. Saturação harmônica analógica suave oversampled 4× + compensação de nível RMS.
     mix = aplicarCaraterAnalogoComCompensacao(mix, cola, transparente, sr);
@@ -721,10 +730,10 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, con
 }
 
 Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr,
-                        CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio) {
+                        CapturaDoMaster *captura, bool respeitarReducaoMaxima, RelatorioMasterEstudio *relatorio, bool compEstudio) {
     return masterizarEstudio(std::move(mix), fimMusical, lufsAlvo,
                              padraoDeMaster(agressivo ? PerfilDeMaster::funk : PerfilDeMaster::house), sr,
-                             captura, respeitarReducaoMaxima, relatorio);
+                             captura, respeitarReducaoMaxima, relatorio, compEstudio);
 }
 
 void registrar_master_estudio(Catalogo &catalogo) {

@@ -1,5 +1,5 @@
 {
-  "versao_bundle": "0.3.0",
+  "versao_bundle": "0.4.0",
   "skills": [
     {
       "nome": "efeitos-e-transicoes",
@@ -35,13 +35,13 @@
     },
     {
       "nome": "fluxo-do-produtor",
-      "versao": "0.2.0",
+      "versao": "0.3.0",
       "arquivos": {
-        "SKILL.md": "37bd78649c4a3f0a1d6dac2794a64dee76aa9131fce89e831bf9e00049de85a8",
+        "SKILL.md": "c1059ef07f32147d2d100a3348b1b117b9178d3d48e1041fa9d0dbcb07e231b9",
         "exemplos/sessao-enxuta.json": "bfe26a2d0a96d41f3436108547c7cf8e87f0a3c57c628a366301a3fcd9a470d4"
       },
       "tokens_estimados": {
-        "corpo": 701,
+        "corpo": 710,
         "exemplos/sessao-enxuta.json": 282
       }
     },
@@ -127,16 +127,16 @@
     },
     {
       "nome": "loudness-e-dinamica",
-      "versao": "0.3.0",
+      "versao": "0.4.0",
       "arquivos": {
-        "SKILL.md": "8c2d9b7f3b67911a7566586d060570af3549344ffc5fae954b4a9ce64512ebf2",
+        "SKILL.md": "fd48b180c9b7a333d48d6080701edcb7c232833d4dac20ecc6b58c97b02f3a69",
         "exemplos/leitura-da-previa.json": "66b3614f24b4fece366c81b803c7427ab17efc2df43427f85bf82e415119d3cc",
         "exemplos/master-e-saturacao.json": "be742841508e98b2a31fa24677b16f76478a6dfb8c7a6d230deb131d0c834e4d",
         "exemplos/ruim-build-mais-alto.json": "80fe134d8e9d47622da17ccb2ef789bb7d71afc57a8132698653cd138e18fb97",
         "references/evidencias.md": "81a8d82eaf041af35fcf261bcb38fe21e5a89f1266a580f96715e54fbb1e87f5"
       },
       "tokens_estimados": {
-        "corpo": 1292,
+        "corpo": 1469,
         "exemplos/leitura-da-previa.json": 239,
         "exemplos/master-e-saturacao.json": 125,
         "exemplos/ruim-build-mais-alto.json": 261,
@@ -191,14 +191,14 @@
     },
     {
       "nome": "voz-esticada-e-artefatos",
-      "versao": "0.2.0",
+      "versao": "0.3.0",
       "arquivos": {
-        "SKILL.md": "cd8404e170c77470bd250f8475fc437e343eda8fbe549cea0b48d21e8c4b6e67",
+        "SKILL.md": "46a2a2d6cc999717f3141f59eb734e3f28611bf542013d6dba762e621ee8b8b9",
         "exemplos/bom-bpm-perto-da-original.json": "30002914e2d97d684cdf8b39e29594c3dfcbfac35ea0e4d1278ff01c337d927a",
         "exemplos/ruim-esticar-demais.json": "4775c6657117b4023c8c3e7bf485414d144bcad371db50514f76a88195e8384b"
       },
       "tokens_estimados": {
-        "corpo": 620,
+        "corpo": 727,
         "exemplos/bom-bpm-perto-da-original.json": 125,
         "exemplos/ruim-esticar-demais.json": 127
       }

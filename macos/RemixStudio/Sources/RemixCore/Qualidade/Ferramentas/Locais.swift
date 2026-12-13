@@ -312,8 +312,22 @@ public enum SchemaDoFormato2 {
             "perfil": ["type": "string", "enum": ["calor", "fita", "clube"]],
             "drive": ["type": "number", "minimum": 0, "maximum": 1],
             "buses": ["type": "array", "minItems": 1, "uniqueItems": true, "items": ["type": "string", "enum": ["bateria", "baixo", "master"]]],
+            "bypass_below_hz": [
+                "type": "number", "minimum": 0, "maximum": 250,
+                "description": "Opcional (padrão 0 = full-band): 0 para desativado, ou 30 a 250 Hz para manter o sub-grave limpo em paralelo (ex.: 110 a 130 Hz em funk/rave/brazilian bass).",
+            ],
         ],
-        "description": "Só com a flag F-SAT-NEURAL: a saturação neural do plano inteiro. Sem o campo, o motor já usa perfil fita, drive 0.35 e buses bateria e master. perfil: calor (válvula e transformador), fita (histerese, agudos macios e corpo no grave) ou clube (clipper paralelo e cola de bus); drive: quanto o modelo empurra; buses: onde ele satura. O volume de cada bus não muda: a flag muda a cor, não o nível.",
+        "description": "Só com a flag F-SAT-NEURAL: a saturação neural do plano inteiro. Sem o campo, o motor já usa perfil fita, drive 0.35, buses bateria e master e bypass_below_hz 0 (full-band). perfil: calor (válvula e transformador), fita (histerese, agudos macios e corpo no grave) ou clube (clipper paralelo e cola de bus); drive: quanto o modelo empurra; buses: onde ele satura; bypass_below_hz: corte opcional para preservar o sub-grave intacto. O volume de cada bus não muda: a flag muda a cor, não o nível.",
+    ]
+
+    static let reverb: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": [
+            "sala": ["type": "string", "enum": .textos(CampoDoFormato2.salasDeReverb)],
+            "pre_delay_ms": ["type": "number", "minimum": 0, "maximum": 80],
+            "mono_maker_hz": ["type": "number", "minimum": 0, "maximum": 250],
+        ],
+        "description": "Só com a flag F-REVERB-ESTUDIO: ajusta o reverb FDN de estúdio (8 caminhos modulados) do plano inteiro em vocal, chops, sintes e breque. sala: vocal_hall (padrão vocal), chamber (chops), room, dense_room (sintes) ou airy (cauda longa); pre_delay_ms (0 a 80): distância antes da cauda para separar a voz; mono_maker_hz (0 ou 40 a 250): mono no canal Side do reverb abaixo da frequência para manter o grave centrado.",
     ]
 
     static let master: JSONValor = [
@@ -359,6 +373,7 @@ public enum SchemaDoFormato2 {
         if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
         if ligados.contains("saturacao") { schema = schema.atualizando(["properties"]) { $0.comChave("saturacao", saturacao) } }
         if ligados.contains("master") { schema = schema.atualizando(["properties"]) { $0.comChave("master", master) } }
+        if ligados.contains("reverb") { schema = schema.atualizando(["properties"]) { $0.comChave("reverb", reverb) } }
         if ligados.contains("bateria_pecas"), let disponiveis = stems, Stems.subStemsDeBateriaDisponiveis.isSubset(of: disponiveis) {
             schema = schema.atualizando(secao) { $0.comChave("bateria_pecas", bateriaPecas) }
         }

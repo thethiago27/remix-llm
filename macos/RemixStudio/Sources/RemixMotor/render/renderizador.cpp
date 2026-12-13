@@ -18,12 +18,14 @@
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
 #include "render/flags/chops_pitch_neural.hpp"
+#include "render/flags/comp_estudio.hpp"
 #include "render/flags/esticar_continuo.hpp"
 #include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/paleta_2.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "render/flags/swing_vocal.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/flags/voz_estudio.hpp"
@@ -635,6 +637,17 @@ ResultadoDoRender Renderizador::executar() {
         const bool satGrave = satBateria || satBaixo;
         const bool bateriaPecasAtivo = opcoes_.flags.ligada(flags::F_BATERIA_PECAS) &&
                                        std::ranges::any_of(opcoes_.bateriaPecas, [](const auto &p) { return p.has_value(); });
+        // F-COMP-ESTUDIO e F-REVERB-ESTUDIO: compressor multi-circuito (bateria funk, chops, vocal, master) e reverb FDN de 8 caminhos
+        // (vocal, chops, sintes, breque); a música sem as flags segue intacta para preservar os ganhos dos buses não declarados (Prop. 28)
+        const bool compEstudio = opcoes_.flags.ligada(flags::F_COMP_ESTUDIO);
+        const bool reverbEstudio = opcoes_.flags.ligada(flags::F_REVERB_ESTUDIO);
+        const flags::ReverbDoPlano reverbEstudioPadrao;
+        const flags::ReverbDoPlano *cfgReverb = reverbEstudio
+            ? (opcoes_.reverbEstudio ? &*opcoes_.reverbEstudio : &reverbEstudioPadrao)
+            : nullptr;
+        const bool bateriaCompFunk = plano_.kit == Kit::funk && compEstudio;
+        const bool chopsSegundaPassada = chopsComFlagsAtivos || compEstudio || reverbEstudio;
+        const bool sintesSegundaPassada = sintesComFlags || reverbEstudio;
         std::vector<std::array<bool, 4>> mapaPecas;
         if (bateriaPecasAtivo) {
             mapaPecas.resize(plano_.secoes.size());
@@ -642,15 +655,17 @@ ResultadoDoRender Renderizador::executar() {
                 if (opcoes_.bateriaPecas[i]) mapaPecas[i] = opcoes_.bateriaPecas[i]->pecas;
             }
         }
-        const bool outraMusica =
-            graveComFlags || vozPorSecao || fxSemSub || chopsComFlagsAtivos || esticarFlag || sintesComFlags || satGrave || bateriaPecasAtivo;
+        const bool outraMusica = graveComFlags || vozPorSecao || fxSemSub || chopsSegundaPassada || esticarFlag ||
+                                 sintesSegundaPassada || satGrave || bateriaPecasAtivo || bateriaCompFunk;
         // tarefa 48.1: os sub-buses espaciais só existem quando algum é pedido; são 10 buses vivos a mais (os 2 aéreos acompanhados, a cauda
         // da voz, as 6 cópias de instrumento e o seco)
         const bool espacial = std::ranges::any_of(SUB_BUSES_ESPACIAIS, [&](std::string_view nome) {
             return std::ranges::find(opcoes_.buses, nome) != opcoes_.buses.end();
         });
-        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsComFlagsAtivos ? 1 : 0) +
-                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) + (satGrave ? 1 : 0) +
+        conferirMemoria(n, nCamadas + (graveComFlags ? 4 : 0) + (bateriaCompFunk && !graveComFlags ? 1 : 0) +
+                               (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) + (chopsSegundaPassada ? 1 : 0) +
+                               (esticarFlag ? 4 : 0) + (notasComFlags ? 2 : 0) + (sintesComFlags ? nCamadas : 0) +
+                               (reverbEstudio && !sintesComFlags ? 1 : 0) + (satGrave ? 1 : 0) +
                                (bateriaPecasAtivo && !esticarFlag ? 1 : 0) + (espacial ? 10 : 0));
 
         etapa_ = "esticar os compassos";
@@ -835,8 +850,8 @@ ResultadoDoRender Renderizador::executar() {
             } else if (!funk || saturacao) {
                 baixo808ComFlags = baixo808;
             }
-            if (saturacao) bateriaComFlags = bateria;
         }
+        if (saturacao || bateriaCompFunk) bateriaComFlags = bateria;
         multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
         if (funk) {
             auto par = pegadaDeFunk(bateria, baixo808, SR_MIX);
@@ -857,14 +872,18 @@ ResultadoDoRender Renderizador::executar() {
             if (funk) {
                 if (saturacao) {
                     // a pegada com a saturação só acima do crossover, cada bus com a energia da pegada sem a flag
-                    auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX);
+                    auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX, compEstudio);
                     // F-SAT-NEURAL (47.9): no bus que o modelo satura, a pegada fica a de sempre, e a saturação a mais é só a do modelo
-                    bateriaComFlags = satBateria ? bateria : std::move(par.first);
+                    bateriaComFlags = satBateria ? (bateriaCompFunk ? pegadaDaBateriaDeFunk(bateriaComFlags, true) : bateria)
+                                                 : std::move(par.first);
                     baixo808ComFlags = satBaixo ? baixo808 : std::move(par.second);
-                } else if (notasComFlags) {
-                    baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
                 } else {
-                    baixo808ComFlags = baixo808;  // sem a saturação da flag, a pegada do funk é a de sempre: o 808 abaixa depois dela
+                    if (bateriaCompFunk) bateriaComFlags = pegadaDaBateriaDeFunk(bateriaComFlags, true);
+                    if (notasComFlags) {
+                        baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
+                    } else {
+                        baixo808ComFlags = baixo808;  // sem a saturação da flag, a pegada do funk é a de sempre: o 808 abaixa depois dela
+                    }
                 }
                 if (envelopes) multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
             } else if (envelopes && temSom(baixo808ComFlags) && !kicks.empty()) {
@@ -873,13 +892,16 @@ ResultadoDoRender Renderizador::executar() {
                 // o bombeado de sempre do 808 fora do funk, no 808 com as notas corrigidas
                 multiplicarPorEnvelope(baixo808ComFlags, sidechain(kicks, n, SR_MIX, SIDECHAIN_808_PROFUNDIDADE, SIDECHAIN_808_RECUPERACAO_S));
             }
+        } else if (bateriaCompFunk) {
+            bateriaComFlags = pegadaDaBateriaDeFunk(bateriaComFlags, true);
         }
         verificarCancelamento();
 
         // F-ESTICAR-OPCOES/CONTINUO e F-BATERIA-PECAS: a bateria programada (com a pegada) para montar a bateria com o original/peças com a flag
+        const bool outraBateria = saturacao || bateriaCompFunk;
         const bool outraBateriaOriginal = esticarFlag || bateriaPecasAtivo;
         Audio bateriaParaFlags;
-        if (outraBateriaOriginal) bateriaParaFlags = bateria;
+        if (outraBateriaOriginal && !outraBateria) bateriaParaFlags = bateria;
 
         Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = somarO808(std::move(baixo), baixo808);
@@ -890,9 +912,9 @@ ResultadoDoRender Renderizador::executar() {
         Audio musicaComFlags;  // com uma flag do grave, da voz, do esticamento ou das peças de bateria, a música que vai ao master
         Audio bateriaMixComFlags;
         Audio *bateriaQueSai = &bateriaMix;
-        if (graveComFlags || outraBateriaOriginal) {
-            if (saturacao || outraBateriaOriginal) {
-                bateriaMixComFlags = somarABateriaOriginal(saturacao ? std::move(bateriaComFlags) : std::move(bateriaParaFlags),
+        if (graveComFlags || outraBateria || outraBateriaOriginal) {
+            if (outraBateria || outraBateriaOriginal) {
+                bateriaMixComFlags = somarABateriaOriginal(outraBateria ? std::move(bateriaComFlags) : std::move(bateriaParaFlags),
                                                            outraBateriaOriginal ? bateriaOriginalComFlags : bateriaOriginal);
                 bateriaQueSai = &bateriaMixComFlags;
             }
@@ -905,7 +927,7 @@ ResultadoDoRender Renderizador::executar() {
         // F-SAT-NEURAL (47.9): a bateria e o baixo que saem, com as outras flags, passam pelo modelo; os sem a flag já estão em `base`
         if (satBateria) flags::saturarBus(*bateriaQueSai, *satNeural);
         if (satBaixo) flags::saturarBus(baixoMix, *satNeural);
-        if (graveComFlags || outraBateriaOriginal || satGrave) {
+        if (graveComFlags || outraBateria || outraBateriaOriginal || satGrave) {
             musicaComFlags = *bateriaQueSai;
             somarBus(musicaComFlags, baixoMix);
         } else if (outraMusica) {
@@ -950,38 +972,42 @@ ResultadoDoRender Renderizador::executar() {
         // F-TOM-CONFIANCA (tarefa 36.13): os chops e os sintes com a escala da flag, do mesmo jeito, com o ganho da versão sem a flag.
         Audio semSub;
         if (temSom(chops)) {
-            const bool subDoNf = fxSemSub && !chopsComFlagsAtivos;  // sem uma segunda programação, o sub sai da própria versão sem a flag
+            const bool subDoNf = fxSemSub && !chopsSegundaPassada;  // sem uma segunda passada, o sub sai da própria versão sem a flag
             Audio tratados = tratarChops(chops, grade_, SR_MIX, subDoNf ? &semSub : nullptr);
-            chops = Audio();
+            if (!chopsSegundaPassada) chops = Audio();
             const auto ganho = static_cast<float>(ganhoRelativo(tratados, base, CHOPS_RELATIVO_LUFS));
             multiplicarPorEscalar(tratados, ganho);
             if (subDoNf) multiplicarPorEscalar(semSub, ganho);
             Audio comFlags;
-            if (chopsComFlagsAtivos) {
-                comFlags = tratarChops(chopsComFlags, grade_, SR_MIX, fxSemSub ? &semSub : nullptr);
+            if (chopsSegundaPassada) {
+                const Audio &fonteChops = chopsComFlagsAtivos ? chopsComFlags : chops;
+                comFlags = tratarChops(fonteChops, grade_, SR_MIX, fxSemSub ? &semSub : nullptr, compEstudio, cfgReverb);
+                chops = Audio();
                 chopsComFlags = Audio();
                 multiplicarPorEscalar(comFlags, ganho);
                 if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
             }
-            Audio *reposicao = chopsComFlagsAtivos ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
+            Audio *reposicao = chopsSegundaPassada ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
             somarNasMusicas(tratados, reposicao);
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (!camadas.empty()) {
-            const bool subDoNf = fxSemSub && !sintesComFlags;
+            const bool subDoNf = fxSemSub && !sintesSegundaPassada;
             Audio sintes = tratarSintes(camadas, kicks, subDoNf ? &semSub : nullptr);
-            camadas.clear();
+            if (!sintesSegundaPassada) camadas.clear();
             const auto ganho = static_cast<float>(ganhoRelativo(sintes, base, SINTES_RELATIVO_LUFS));
             multiplicarPorEscalar(sintes, ganho);
             if (subDoNf) multiplicarPorEscalar(semSub, ganho);
             Audio comFlags;
-            if (sintesComFlags) {
-                comFlags = tratarSintes(camadasComFlags, kicks, fxSemSub ? &semSub : nullptr);
+            if (sintesSegundaPassada) {
+                const auto &fonteCamadas = sintesComFlags ? camadasComFlags : camadas;
+                comFlags = tratarSintes(fonteCamadas, kicks, fxSemSub ? &semSub : nullptr, cfgReverb);
+                camadas.clear();
                 camadasComFlags.clear();
                 multiplicarPorEscalar(comFlags, ganho);
                 if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
             }
-            Audio *reposicao = sintesComFlags ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
+            Audio *reposicao = sintesSegundaPassada ? (fxSemSub ? &semSub : &comFlags) : (fxSemSub ? &semSub : nullptr);
             somarNasMusicas(sintes, reposicao);
             instrumentais.emplace_back("sintes", std::move(sintes));
         }
@@ -995,7 +1021,7 @@ ResultadoDoRender Renderizador::executar() {
             etapa_ = "montar os sub-buses espaciais";
             for (const auto &par : instrumentais) {
                 if (par.first == "bateria") {
-                    Audio aereos = funk ? pegadaDaBateriaDeFunk(aereosProgramados) : std::move(aereosProgramados);
+                    Audio aereos = funk ? pegadaDaBateriaDeFunk(aereosProgramados, compEstudio) : std::move(aereosProgramados);
                     aereos = somarABateriaOriginal(std::move(aereos), aereosOriginais);
                     aereos = filtroPassaAltaDeQuartaOrdem(aereos, CORTE_FINAL_DOS_AEREOS_HZ, SR_MIX);
                     Audio chao = par.second;
@@ -1019,7 +1045,8 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<Audio *> outrasMusicas;
         if (outraMusica) outrasMusicas.push_back(&musicaComFlags);
         aplicarEfeitosDeSecao(plano_, grade_, musica, fx, busesPausa, SR_MIX, outrasMusicas,
-                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0, brequeComCauda ? &breques : nullptr, copiasEspaciais);
+                              fxSemSub ? calibraveis::FX_SEM_SUB_CROSSOVER_HZ : 0.0, brequeComCauda ? &breques : nullptr, copiasEspaciais,
+                              cfgReverb);
         if (temSom(fx) && temSom(musica)) {
             multiplicarPorEscalar(fx, static_cast<float>(std::clamp(ganhoRelativo(fx, musica, -6.0), 0.35, 2.0)));
         }
@@ -1034,7 +1061,7 @@ ResultadoDoRender Renderizador::executar() {
         // F-ESTICAR-OPCOES/CONTINUO: a voz desta passada só dá os ganhos (o único e os por seção, contra a música sem a flag); a que vai à
         // saída, e a cauda dela, são as da segunda passada, com a mesma cadeia de tratamento, os mesmos ganhos e o mesmo swing
         Audio caudaVocal;
-        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial && !esticarFlag ? &caudaVocal : nullptr);
+        vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial && !esticarFlag ? &caudaVocal : nullptr, compEstudio, cfgReverb);
         const double ganhoDaVoz = ganhoRelativo(vocal, musica, funk ? 0.0 : 1.0);
         // F-VOZ-POR-SECAO (34.8): um ganho por seção, contra a música sem a flag, que vale do começo de cada trecho de voz até o seguinte
         std::vector<double> ganhosDaVoz;
@@ -1049,7 +1076,7 @@ ResultadoDoRender Renderizador::executar() {
                 flags::microQuantizarVoz(vocalComFlags, plano_, grade_, calibraveis::VOZ_QUANT_MAX_MS, calibraveis::VOZ_QUANT_CAPTURA_MS,
                                          calibraveis::VOZ_QUANT_FORCA);
             }
-            vocal = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX, espacial ? &caudaVocal : nullptr);
+            vocal = tratarVocal(vocalComFlags, plano_, grade_, SR_MIX, espacial ? &caudaVocal : nullptr, compEstudio, cfgReverb);
             vocalComFlags = Audio();
             if (vozPorSecao) inicios = std::move(iniciosComFlags);  // os trechos da voz que sai
         }
@@ -1095,11 +1122,11 @@ ResultadoDoRender Renderizador::executar() {
         if (masterEstudio) {
             flags::RelatorioMasterEstudio relMaster;
             resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
-                                          masterDinamico, true, opcoes_.masterEstudio ? &*opcoes_.masterEstudio : nullptr, &relMaster);
+                                          masterDinamico, true, opcoes_.masterEstudio ? &*opcoes_.masterEstudio : nullptr, &relMaster, compEstudio);
             resultado_.masterEstudio = std::move(relMaster);
         } else {
             resultado_.audio = masterizar(std::move(mix), fimMusical, resultado_.lufsAlvo, funk, SR_MIX, opcoes_.metricasV2 ? &captura : nullptr,
-                                          masterDinamico, false);
+                                          masterDinamico, false, nullptr, nullptr, compEstudio);
         }
 
         etapa_ = "medir o render";

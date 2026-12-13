@@ -29,6 +29,37 @@ efeitos::ModoLadder modo_ladder_de(const std::string &nome) {
     throw ErroDeEntrada("LadderFilter: modo desconhecido '" + nome + "'.");
 }
 
+efeitos::SalaFDN sala_fdn_de(const std::string &nome) {
+    if (nome == "vocal_hall") return efeitos::SalaFDN::vocalHall;
+    if (nome == "chamber") return efeitos::SalaFDN::chamber;
+    if (nome == "room") return efeitos::SalaFDN::room;
+    if (nome == "dense_room") return efeitos::SalaFDN::denseRoom;
+    if (nome == "airy") return efeitos::SalaFDN::airy;
+    throw ErroDeEntrada("ReverbFDN: sala desconhecida '" + nome + "'.");
+}
+
+efeitos::CircuitoCompressor circuito_comp_de(const std::string &nome) {
+    if (nome == "digital") return efeitos::CircuitoCompressor::digital;
+    if (nome == "opto") return efeitos::CircuitoCompressor::opto;
+    if (nome == "vca_hermite" || nome == "vcaHermite") return efeitos::CircuitoCompressor::vcaHermite;
+    if (nome == "fet") return efeitos::CircuitoCompressor::fet;
+    throw ErroDeEntrada("CompressorEstudio: circuito desconhecido '" + nome + "'.");
+}
+
+efeitos::ModoLinkEstereo link_comp_de(const std::string &nome) {
+    if (nome == "independente") return efeitos::ModoLinkEstereo::independente;
+    if (nome == "max") return efeitos::ModoLinkEstereo::max;
+    if (nome == "rms_sum" || nome == "rmsSum") return efeitos::ModoLinkEstereo::rmsSum;
+    throw ErroDeEntrada("CompressorEstudio: link desconhecido '" + nome + "'.");
+}
+
+efeitos::DistorcaoCompressor distorcao_comp_de(const std::string &nome) {
+    if (nome == "off") return efeitos::DistorcaoCompressor::off;
+    if (nome == "soft") return efeitos::DistorcaoCompressor::soft;
+    if (nome == "hard") return efeitos::DistorcaoCompressor::hard;
+    throw ErroDeEntrada("CompressorEstudio: distorção desconhecida '" + nome + "'.");
+}
+
 float param_float(const json &p, const char *chave1, const char *chave2, float padrao) {
     if (p.contains(chave1)) return p.at(chave1).get<float>();
     if (chave2 && p.contains(chave2)) return p.at(chave2).get<float>();
@@ -210,6 +241,55 @@ void registrar_efeitos(Registro &r) {
         const bool resetar = c.parametros.value("resetar", true);
         c.audio_saida = std::make_unique<Audio>(efeitos::processar_efeito(in, lim, bloco, resetar));
         c.saida["latencia_amostras"] = lim.latencia_estimada();
+    };
+
+    r["efeito_reverb_fdn"] = [](Contexto &c) {
+        const Audio &in = exigir_entrada(c, "efeito_reverb_fdn");
+        const auto &p = c.parametros;
+        efeitos::ParametrosFDN rp;
+        if (p.contains("sala")) rp.sala = sala_fdn_de(p.at("sala").get<std::string>());
+        rp.room_size = param_float(p, "room_size", nullptr, rp.room_size);
+        rp.damping = param_float(p, "damping", nullptr, rp.damping);
+        rp.wet_level = param_float(p, "wet_level", nullptr, rp.wet_level);
+        rp.dry_level = param_float(p, "dry_level", nullptr, rp.dry_level);
+        rp.dry_scale = param_float(p, "dry_scale", nullptr, rp.dry_scale);
+        rp.wet_scale = param_float(p, "wet_scale", nullptr, rp.wet_scale);
+        rp.width = param_float(p, "width", nullptr, rp.width);
+        rp.pre_delay_ms = param_float(p, "pre_delay_ms", nullptr, rp.pre_delay_ms);
+        rp.mono_maker_hz = param_float(p, "mono_maker_hz", nullptr, rp.mono_maker_hz);
+        rp.mod_depth = param_float(p, "mod_depth", nullptr, rp.mod_depth);
+        rp.mod_rate_hz = param_float(p, "mod_rate_hz", nullptr, rp.mod_rate_hz);
+        efeitos::ReverbFDN rev(rp);
+        const auto bloco = p.value("bloco", efeitos::BLOCO_PADRAO);
+        c.audio_saida = std::make_unique<Audio>(efeitos::processar_efeito(in, rev, bloco, true));
+        c.saida["ganho_seco"] = rev.ganho_seco();
+    };
+
+    r["efeito_compressor_estudio"] = [](Contexto &c) {
+        const auto &p = c.parametros;
+        efeitos::ParametrosCompressorEstudio cp;
+        if (p.contains("circuito")) cp.circuito = circuito_comp_de(p.at("circuito").get<std::string>());
+        cp.threshold_db = param_float(p, "threshold_db", nullptr, cp.threshold_db);
+        cp.ratio = param_float(p, "ratio", nullptr, cp.ratio);
+        cp.attack_ms = param_float(p, "attack_ms", nullptr, cp.attack_ms);
+        cp.release_ms = param_float(p, "release_ms", nullptr, cp.release_ms);
+        cp.knee_db = param_float(p, "knee_db", nullptr, cp.knee_db);
+        if (p.contains("link")) cp.link = link_comp_de(p.at("link").get<std::string>());
+        if (p.contains("distorcao")) cp.distorcao = distorcao_comp_de(p.at("distorcao").get<std::string>());
+        cp.mix = param_float(p, "mix", nullptr, cp.mix);
+        cp.auto_release = p.value("auto_release", cp.auto_release);
+        efeitos::CompressorEstudio comp(cp);
+        if (p.contains("curva_db")) {
+            json reducoes = json::array();
+            for (const auto &v : p.at("curva_db")) {
+                reducoes.push_back(comp.reducao_estatica_db(v.get<float>()));
+            }
+            c.saida["reducoes_db"] = std::move(reducoes);
+            if (!c.entrada) return;
+        }
+        const Audio &in = exigir_entrada(c, "efeito_compressor_estudio");
+        const auto bloco = p.value("bloco", efeitos::BLOCO_PADRAO);
+        c.audio_saida = std::make_unique<Audio>(efeitos::processar_efeito(in, comp, bloco, true));
     };
 }
 

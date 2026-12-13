@@ -238,8 +238,10 @@ struct SaturacaoNeuralTests {
             (["buses": []], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
             (["buses": ["bateria", "bateria"]], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
             (["buses": ["vocal"]], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
-            (["cor": "quente"], "Plano: saturacao só aceita 'perfil', 'drive' e 'buses' (recebi 'cor')."),
-            ("fita", "Plano: saturacao precisa ser um objeto com 'perfil', 'drive' e 'buses'."),
+            (["cor": "quente"], "Plano: saturacao só aceita 'perfil', 'drive', 'buses' e 'bypass_below_hz' (recebi 'cor')."),
+            ("fita", "Plano: saturacao precisa ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'."),
+            (["bypass_below_hz": 20], "Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250."),
+            (["bypass_below_hz": 300], "Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250."),
         ]
         for (valor, mensagem) in malFormados {
             await #expect(throws: ErroDoMotor.entrada(mensagem)) {

@@ -20,6 +20,7 @@
 #include "render/flags/grave_duck.hpp"
 #include "render/flags/groove_simbolico.hpp"
 #include "render/flags/master_estudio.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/smart_tempo.hpp"
@@ -184,6 +185,9 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         }
         if (opcoes.render.flags.ligada(remix::flags::F_MASTER_ESTUDIO)) {
             opcoes.render.masterEstudio = remix::flags::lerMaster(planoJSON, plano.kit == remix::Kit::funk);
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_REVERB_ESTUDIO)) {
+            opcoes.render.reverbEstudio = remix::flags::lerReverb(planoJSON);
         }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);

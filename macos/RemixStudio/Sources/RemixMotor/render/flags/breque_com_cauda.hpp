@@ -19,6 +19,8 @@
 
 namespace remix::flags {
 
+struct ReverbDoPlano;
+
 inline constexpr std::string_view F_BREQUE_COM_CAUDA = "F-BREQUE-COM-CAUDA";
 
 // Um breque: quantos tempos a base fica parada antes do fim da seção, e se a cauda soa.
@@ -43,7 +45,8 @@ std::vector<std::optional<BrequeDoRender>> brequesDoRender(const Plano &plano, c
 
 // A cauda de um breque: o reverb (só o molhado) do último tempo da música antes do corte, sem o que fica abaixo de L-BREQUE-CAUDA-CORTE-HZ, do
 // corte até `fim`, com rampas curtas na entrada e na saída. `musica` é a música antes do silêncio do breque.
-Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, std::int64_t tempo, int sr);
+Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, std::int64_t tempo, int sr,
+                    const ReverbDoPlano *reverbEstudio = nullptr);
 
 void registrar_breque_com_cauda(Catalogo &catalogo);
 

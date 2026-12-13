@@ -473,15 +473,18 @@ extension CampoDoFormato2 {
         return erros
     }
 
-    /// `saturacao`, na raiz do plano (tarefa 47.9, design de 09/12/2026, Frente E3), que só a F-SAT-NEURAL honra: `perfil` calor, fita ou
-    /// clube, `drive` de 0 a 1 e `buses` uma lista não vazia, sem repetição, de bateria, baixo e master; cada chave ausente ou nula fica no padrão
-    /// do motor (fita, 0,35, bateria e master). As mensagens são as do motor (render/flags/sat_neural.cpp), sem o prefixo de seção.
+    /// `saturacao`, na raiz do plano (tarefa 47.9, design de 09/12/2026, Frente E3; estendido em 13/12/2026 com `bypass_below_hz`), que só a
+    /// F-SAT-NEURAL honra: `perfil` calor, fita ou clube, `drive` de 0 a 1, `buses` uma lista não vazia, sem repetição, de bateria, baixo e
+    /// master, e opcionalmente `bypass_below_hz` (0 ou 30 a 250 Hz); cada chave ausente ou nula fica no padrão do motor (fita, 0,35, bateria e
+    /// master, bypass_below_hz 0). As mensagens acompanham `render/flags/sat_neural.cpp`, sem o prefixo de seção.
     public static let saturacao = CampoDoFormato2(nome: "saturacao", flag: "F-SAT-NEURAL", nivel: .raiz) { valor, _, _ in
-        guard case .objeto(let saturacao) = valor else { return ["saturacao deve ser um objeto com 'perfil', 'drive' e 'buses'."] }
+        guard case .objeto(let saturacao) = valor else {
+            return ["saturacao deve ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'."]
+        }
         var erros: [String] = []
-        let desconhecidas = saturacao.chaves.filter { !["perfil", "drive", "buses"].contains($0) }
+        let desconhecidas = saturacao.chaves.filter { !["perfil", "drive", "buses", "bypass_below_hz"].contains($0) }
         if !desconhecidas.isEmpty {
-            erros.append("saturacao só aceita 'perfil', 'drive' e 'buses' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+            erros.append("saturacao só aceita 'perfil', 'drive', 'buses' e 'bypass_below_hz' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
         }
         if let perfil = saturacao["perfil"], perfil != .nulo, !Validador.pertence(perfil, ["calor", "fita", "clube"]) {
             erros.append("saturacao.perfil deve ser um de calor, fita, clube.")
@@ -500,6 +503,37 @@ extension CampoDoFormato2 {
                 }
             }
             if !valido { erros.append("saturacao.buses deve ser uma lista não vazia, sem repetição, de bateria, baixo e master.") }
+        }
+        if let bypass = saturacao["bypass_below_hz"], bypass != .nulo {
+            let valido = bypass.ehNumeroFinitoPython && ((bypass.comoDoublePython == 0) || Validador.dentro(bypass, 30, 250))
+            if !valido { erros.append("saturacao.bypass_below_hz deve ser 0 ou um número entre 30 e 250.") }
+        }
+        return erros
+    }
+
+    /// As 5 salas do tanque FDN (`F-REVERB-ESTUDIO`) aceitas em `plano.reverb.sala`.
+    public static let salasDeReverb = ["vocal_hall", "chamber", "room", "dense_room", "airy"]
+
+    /// `reverb`, na raiz do plano (design de 13/12/2026), que só a `F-REVERB-ESTUDIO` honra: `sala` (`vocal_hall`, `chamber`, `room`,
+    /// `dense_room` ou `airy`), `pre_delay_ms` (0 a 80) e `mono_maker_hz` (0 ou 40 a 250); todos opcionais.
+    public static let reverb = CampoDoFormato2(nome: "reverb", flag: "F-REVERB-ESTUDIO", nivel: .raiz) { valor, _, _ in
+        guard case .objeto(let rev) = valor else {
+            return ["reverb deve ser um objeto com 'sala', 'pre_delay_ms' e/ou 'mono_maker_hz'."]
+        }
+        var erros: [String] = []
+        let desconhecidas = rev.chaves.filter { !["sala", "pre_delay_ms", "mono_maker_hz"].contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("reverb só aceita 'sala', 'pre_delay_ms' e 'mono_maker_hz' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        if let sala = rev["sala"], sala != .nulo, !Validador.pertence(sala, salasDeReverb) {
+            erros.append("reverb.sala deve ser um de \(salasDeReverb.joined(separator: ", ")).")
+        }
+        if let preDelay = rev["pre_delay_ms"], preDelay != .nulo, !(preDelay.ehNumeroFinitoPython && Validador.dentro(preDelay, 0, 80)) {
+            erros.append("reverb.pre_delay_ms deve ser um número entre 0 e 80.")
+        }
+        if let monoMaker = rev["mono_maker_hz"], monoMaker != .nulo {
+            let valido = monoMaker.ehNumeroFinitoPython && ((monoMaker.comoDoublePython == 0) || Validador.dentro(monoMaker, 40, 250))
+            if !valido { erros.append("reverb.mono_maker_hz deve ser 0 ou um número entre 40 e 250.") }
         }
         return erros
     }

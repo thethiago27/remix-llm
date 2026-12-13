@@ -1,5 +1,6 @@
 // F-BREQUE-COM-CAUDA (tarefa 34.12): o registro da flag, a leitura de `secoes[].breque` e a cauda do breque.
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/reverb_estudio.hpp"
 
 #include <algorithm>
 #include <string>
@@ -79,7 +80,8 @@ std::vector<std::optional<BrequeDoRender>> brequesDoRender(const Plano &plano, c
     return breques;
 }
 
-Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, std::int64_t tempo, int sr) {
+Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, std::int64_t tempo, int sr,
+                    const ReverbDoPlano *reverbEstudio) {
     const std::int64_t de = std::clamp<std::int64_t>(corte - tempo, 0, musica.amostras);
     corte = std::clamp<std::int64_t>(corte, de, musica.amostras);
     fim = std::max(fim, corte);
@@ -88,8 +90,14 @@ Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, s
         const float *origem = musica.canal(std::min<std::int32_t>(c, musica.canais - 1));
         std::copy(origem + de, origem + corte, entrada.canal(c));
     }
-    efeitos::Reverb reverb(SALA_DA_CAUDA, AMORTECIMENTO_DA_CAUDA, static_cast<float>(calibraveis::BREQUE_CAUDA_MOLHADO), 0.0f, 1.0f);
-    Audio molhado = efeitos::processar_efeito(entrada, reverb);
+    Audio molhado;
+    if (reverbEstudio) {
+        efeitos::ReverbFDN reverb(parametrosReverbBreque(*reverbEstudio, static_cast<float>(calibraveis::BREQUE_CAUDA_MOLHADO)));
+        molhado = efeitos::processar_efeito(entrada, reverb);
+    } else {
+        efeitos::Reverb reverb(SALA_DA_CAUDA, AMORTECIMENTO_DA_CAUDA, static_cast<float>(calibraveis::BREQUE_CAUDA_MOLHADO), 0.0f, 1.0f);
+        molhado = efeitos::processar_efeito(entrada, reverb);
+    }
     tirarOSub(molhado, calibraveis::BREQUE_CAUDA_CORTE_HZ, sr);
     const std::int64_t n = fim - corte;
     Audio cauda(2, n, sr);

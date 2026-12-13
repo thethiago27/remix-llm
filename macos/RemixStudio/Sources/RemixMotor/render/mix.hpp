@@ -11,6 +11,7 @@
 #include "comum/audio.hpp"
 #include "ponte/dominio.hpp"
 #include "render/flags/breque_com_cauda.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "render/grade.hpp"
 
 namespace remix {
@@ -52,15 +53,17 @@ Audio filtroPassaAltaDeQuartaOrdem(const Audio &audio, double corteHz, int sr); 
 
 // `_tratar_chops`, `_pegada_de_funk` e `_tratar_vocal`. Com `semSubNoMolhado`, tratarChops também devolve nele a mesma saída sem o sub do
 // eco e do reverb (F-FX-SEM-SUB, tarefa 34.10); a saída de sempre não muda.
-Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado = nullptr);
+Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubNoMolhado = nullptr, bool compEstudio = false,
+                  const flags::ReverbDoPlano *reverbEstudio = nullptr);
 std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr);
 // Só a parte da bateria da pegada do funk, a mesma de pegadaDeFunk: para os aéreos acompanhados dos sub-buses espaciais (tarefa 48.1).
-Audio pegadaDaBateriaDeFunk(const Audio &bateria);
+Audio pegadaDaBateriaDeFunk(const Audio &bateria, bool compEstudio = false);
 // Só a parte do 808 da pegada do funk, a mesma de pegadaDeFunk: para o 808 com as notas das flags harmônicas (tarefa 36.11).
 Audio pegadaDo808DeFunk(const Audio &baixo808, int sr);
 // Com `cauda` (tarefa 48.1, os sub-buses espaciais), também devolve nela só a parte molhada da saída: os reverbs sem o seco (o seco vezes o
 // `ganho_seco()` de cada reverb, pela máscara do `reverb_no_vocal`) e o eco pontuado da paleta 2. A saída de sempre não muda.
-Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda = nullptr);
+Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda = nullptr, bool compEstudio = false,
+                  const flags::ReverbDoPlano *reverbEstudio = nullptr);
 
 // `_aplicar_efeitos`: varreduras de filtro, impacto, sirene, riser e a pausa antes do drop. `busesPausa` são os buses de instrumentos
 // (já misturados) que também silenciam na pausa. `outrasMusicas` recebem as mesmas varreduras e a mesma pausa de `musica`, cada uma com um
@@ -72,6 +75,7 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
                            int sr, const std::vector<Audio *> &outrasMusicas = {}, double crossoverDaSireneEDoRiser = 0.0,
                            const std::vector<std::optional<flags::BrequeDoRender>> *breques = nullptr,
-                           const std::vector<Audio *> &copiasEspaciais = {});
+                           const std::vector<Audio *> &copiasEspaciais = {},
+                           const flags::ReverbDoPlano *reverbEstudio = nullptr);
 
 }  // namespace remix

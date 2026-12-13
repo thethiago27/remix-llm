@@ -61,11 +61,11 @@ nlohmann::json paraJSON(const RelatorioMasterEstudio &relatorio);
 // a `calibraveis::MASTER_DINAMICO_REDUCAO_MAX_DB`, compondo sem conflito com `F-MASTER-DINAMICO`.
 Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, const MasterDoPlano &config, int sr,
                         CapturaDoMaster *captura = nullptr, bool respeitarReducaoMaxima = false,
-                        RelatorioMasterEstudio *relatorio = nullptr);
+                        RelatorioMasterEstudio *relatorio = nullptr, bool compEstudio = false);
 
 Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr,
                         CapturaDoMaster *captura = nullptr, bool respeitarReducaoMaxima = false,
-                        RelatorioMasterEstudio *relatorio = nullptr);
+                        RelatorioMasterEstudio *relatorio = nullptr, bool compEstudio = false);
 
 // Funções puras de cada estágio (testáveis isoladamente):
 double correlacaoDeFase(const Audio &audio, std::int64_t fim);
@@ -81,8 +81,8 @@ Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, PerfilDeM
 Audio aplicarMatchEqAdaptativo(const Audio &entrada, std::int64_t fim, bool agressivo, int sr,
                                std::array<double, 6> *ganhosAplicadosDb = nullptr);
 
-Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr);
-Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr);
+Audio aplicarCompressorMultibanda(const Audio &entrada, double cola, int sr, bool compEstudio = false);
+Audio aplicarCompressorMultibanda(const Audio &entrada, bool agressivo, int sr, bool compEstudio = false);
 
 Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, double cola, bool transparente, int sr);
 Audio aplicarCaraterAnalogoComCompensacao(const Audio &entrada, bool agressivo, int sr);

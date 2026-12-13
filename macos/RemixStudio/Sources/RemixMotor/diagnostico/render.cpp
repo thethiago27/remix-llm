@@ -470,11 +470,14 @@ void registrar_render(Registro &r) {
         if (c.parametros.value("bus", false)) {
             flags::SaturacaoNeural saturacao{{}, modelo};
             saturacao.plano.drive = drive;
+            saturacao.plano.bypassBelowHz = c.parametros.value("bypass_below_hz", 0.0);
             flags::saturarBus(saida, saturacao);
         } else {
             for (int32_t canal = 0; canal < saida.canais; ++canal) modelo->processar(saida.canal(canal), saida.amostras, static_cast<float>(drive));
         }
         c.saida = descreverAudio(saida);
+        c.saida["versao"] = modelo->versao();
+        c.saida["bloco"] = modelo->tamanhoDoBloco();
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
     };
 
@@ -537,8 +540,9 @@ void registrar_render(Registro &r) {
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
         }
+        const bool compEstudio = p.value("comp_estudio", false);
         if (estagio == "multibanda") {
-            Audio saida = flags::aplicarCompressorMultibanda(*c.entrada, config.cola, sr);
+            Audio saida = flags::aplicarCompressorMultibanda(*c.entrada, config.cola, sr, compEstudio);
             c.saida = descreverAudio(saida);
             c.audio_saida = std::make_unique<Audio>(std::move(saida));
             return;
@@ -553,7 +557,7 @@ void registrar_render(Registro &r) {
         flags::RelatorioMasterEstudio rel;
         const double lufsAlvo = p.value("lufs_alvo", agressivo ? -8.0 : -10.0);
         const bool respeitarMax = p.value("respeitar_reducao_maxima", false);
-        Audio saida = flags::masterizarEstudio(*c.entrada, fim, lufsAlvo, config, sr, nullptr, respeitarMax, &rel);
+        Audio saida = flags::masterizarEstudio(*c.entrada, fim, lufsAlvo, config, sr, nullptr, respeitarMax, &rel, compEstudio);
         c.saida = descreverAudio(saida);
         c.saida["perfil"] = rel.perfil;
         c.saida["largura"] = rel.largura;

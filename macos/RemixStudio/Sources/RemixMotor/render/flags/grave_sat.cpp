@@ -1,5 +1,6 @@
 // F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): o registro da flag, a saturação só acima do crossover e a pegada do funk com ela.
 #include "render/flags/grave_sat.hpp"
+#include "render/flags/comp_estudio.hpp"
 
 #include <cmath>
 #include <memory>
@@ -60,11 +61,15 @@ Audio saturarSoAcimaDoCrossover(const Audio &entrada, float driveDb, double cros
 }
 
 std::pair<Audio, Audio> pegadaMultibanda(const Audio &bateria, const Audio &baixo808, const Audio &bateriaSemFlag, const Audio &baixo808SemFlag,
-                                         int sr) {
+                                         int sr, bool compEstudio) {
     const double crossover = calibraveis::GRAVE_SAT_CROSSOVER_HZ;
     // a bateria: o compressor da pegada, a saturação da flag no lugar do Distortion(9 dB) e o Gain(-6 dB)
     efeitos::CadeiaOffline compressor;
-    compressor.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
+    if (compEstudio) {
+        compressor.adicionar(std::make_unique<efeitos::CompressorEstudio>(parametrosCompBateriaFunk(-16.0f, 4.0f, 6.0f, 50.0f)));
+    } else {
+        compressor.adicionar(std::make_unique<efeitos::Compressor>(-16.0f, 4.0f, 6.0f, 50.0f));
+    }
     efeitos::CadeiaOffline depoisDaBateria;
     depoisDaBateria.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
     Audio novaBateria = processar(depoisDaBateria, saturarSoAcimaDoCrossover(processar(compressor, bateria), 9.0f, crossover, sr));

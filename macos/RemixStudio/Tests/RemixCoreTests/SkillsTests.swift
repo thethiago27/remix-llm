@@ -15,22 +15,22 @@ struct SkillsTests {
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "punk-rock", "tempo-e-groove", "tensao-e-drop",
                             "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.3.0 (0.2.0 mais a skill punk-rock, da F-PALETA-2): mudou um texto, muda a versão (da skill e do bundle) e o retrato junto.
-    static let retratoDoResumo = (versao: "0.3.0", sha256: "0a536f9975782c915b2314999b52882c630b4fbeb0c8265a287759fe56615958")
+    /// Retrato do bundle 0.4.0 (inclui campos/flags de estúdio MADSP: F-REVERB-ESTUDIO, F-COMP-ESTUDIO e saturacao.bypass_below_hz).
+    static let retratoDoResumo = (versao: "0.4.0", sha256: "b21d3c4d5411bd2bb295f492f1c5b059e36db11b84768115c5618c5a36a31384")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
-        "efeitos-e-transicoes": ("0.1.0", "93de79d11f1ef0a42dba66dc58b4b0cca62e07e80aef4799e7cc1c8dcbc67c50"),
-        "espaco-da-voz": ("0.1.0", "9c8ba4d1e0237a9bcf6ea08e47cfdc705371bf32257242033fe279ef3b80dd61"),
-        "fluxo-do-produtor": ("0.1.0", "0152eb3e9f8feb6426c83206b8ce437bcf8a4389e94dbb8e82c192e38f8f4761"),
-        "forma-e-fraseado": ("0.1.0", "d469408b43990261284c08de018fe2695416dc94999aa4a2e30304474ec40192"),
-        "funk-de-baile": ("0.1.0", "5ce35f66fc9f9a76d7bbaced041f8bbeeee4f8bbcfd5f83b4b2172a38da08ee7"),
-        "grave-808-e-kick": ("0.1.0", "9822e091b36be530e6e6edb99311848cfe9d96373ccfa0b8403c8df3d01cae69"),
-        "harmonia-e-afinacao": ("0.1.0", "f4aecc4590b41fbe3f282250915251ee96b1d81ff786a830255637b06bd81894"),
-        "house-e-vertentes": ("0.1.0", "a7a31de13cf05a51836a2acfe77ae88def971b549ab6ea5d647db83ca122c4c0"),
-        "loudness-e-dinamica": ("0.2.0", "8ad67c1cf8050430a76a9c977b19b6728405ba302e01f78f64e337ee711ece4f"),
+        "efeitos-e-transicoes": ("0.2.0", "67b008376bfbd2dcb1c69cff1ca78f1c63b2b75012742480f5a374b1c38ec926"),
+        "espaco-da-voz": ("0.2.0", "43db42524af060d87620c29f195aafef0e169925441bdb83b3acfdad69fd05c5"),
+        "fluxo-do-produtor": ("0.3.0", "7ddc39c2e559ac297bcb3f833572a24b2445180913d7ebf0c60c187339b34570"),
+        "forma-e-fraseado": ("0.2.0", "bdc73257ec5435597d68370dd3b4c45c38fd5b31ea43634c52920e5d631088d5"),
+        "funk-de-baile": ("0.2.0", "4d95ab89d6bc012e2112919f5c5f29b50f0debc34e3e88e43b22cd04562effd7"),
+        "grave-808-e-kick": ("0.2.0", "bdaf5676c24074accd68d9cc9a6543f30496c0f04549296ecd3a1c3f1716d529"),
+        "harmonia-e-afinacao": ("0.2.0", "899888c1ff06a66bca2cab0c2bb6d1f80fd465ab962975ad56a9b9b8d3696032"),
+        "house-e-vertentes": ("0.2.0", "47d7503530b5e6ca9bb8cd29e1c00029a46c44233360a6b142775ee7dd3cb49c"),
+        "loudness-e-dinamica": ("0.4.0", "1d7113eb65fdac5bfa3049f39f1ff27a0dcc324976eb1d3e7cc6b033ae03e3d0"),
         "punk-rock": ("0.1.0", "84a81a8a6f83e3c98357129418f8b106e6f82b146b2f5f56b36bd6eafc0685b3"),
-        "tempo-e-groove": ("0.1.0", "4adb3a7165d2d2aa1fc02b014c713d6dcf085af8d42af4b641966dd721761e66"),
-        "tensao-e-drop": ("0.1.0", "478decb856aa3d5ae690fc85141c40183aea0f4609bebc712c41adff61528a10"),
-        "voz-esticada-e-artefatos": ("0.1.0", "f13db275cd0becb0f0b93ad0618a340b727bef864852d99eb4b582e91fd6cbdc"),
+        "tempo-e-groove": ("0.2.0", "8fd661002de2b13b720b9445da8a5a05578cb1834c59b643b028cc4f0f1abc77"),
+        "tensao-e-drop": ("0.2.0", "9d8b914e8ba7fd721bdaf74b098029e6777ff607314ebab738a956a1fc2d10b7"),
+        "voz-esticada-e-artefatos": ("0.3.0", "fd5b1109c5d19dd2c044e71307acc36cee6fa22de216a5fbb4ff7fe6717405dd"),
     ]
 
     // MARK: o bundle real

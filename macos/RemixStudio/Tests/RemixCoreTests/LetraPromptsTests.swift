@@ -15,10 +15,10 @@ struct LetraPromptsTests {
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
         let analise = try PlanosDeLint.analise()
         let relatorio: JSONValor = ["aprovado": false, "portoes": []]
-        #expect(sha8(Prompts.sistemaV2(orcamento: .padrao, audio: false, catalogo: catalogo)) == "97ccb182a91d2754")
+        #expect(sha8(Prompts.sistemaV2(orcamento: .padrao, audio: false, catalogo: catalogo)) == "8308d043d869732c")
         #expect(sha8(Prompts.planejarV2(analise: analise, pedido: "funk 130", stems: ["vocals"], flags: ["F-GRAVE-DUCK"])) == "67d7cca99242834d")
         #expect(sha8(Prompts.revisarV2(analise: analise, pedido: "funk", planoAtual: PlanosDeLint.base, relatorio: relatorio, stems: nil, flags: [])) == "f5bedc76511ef233")
-        #expect(sha8(ConstrutorDeInstrucoes().planejar(orcamento: .padrao, audio: false, catalogo: catalogo).textoFinal) == "97ccb182a91d2754")
+        #expect(sha8(ConstrutorDeInstrucoes().planejar(orcamento: .padrao, audio: false, catalogo: catalogo).textoFinal) == "8308d043d869732c")
     }
 
     @Test("sem letra, nenhum prompt tem {letra} sobrando nem a palavra ler_letra")

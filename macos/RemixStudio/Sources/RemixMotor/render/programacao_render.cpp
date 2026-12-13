@@ -8,6 +8,7 @@
 #include "efeitos/efeitos.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/groove_simbolico.hpp"
+#include "render/flags/reverb_estudio.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
 #include "sintese/instrumentos.hpp"
@@ -267,7 +268,7 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
 }
 
 Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,
-                                Audio *semSubNoMolhado) {
+                                Audio *semSubNoMolhado, const flags::ReverbDoPlano *reverbEstudio) {
     const double tempo = 60.0 / grade_.bpm;
     Audio total;
     bool primeiro = true;
@@ -281,9 +282,16 @@ Audio Renderizador::tratarSintes(const std::vector<std::pair<Instrumento, Audio>
             ganhoDoSeco = static_cast<double>(1.0f - eco->mix());
             cadeia.adicionar(std::move(eco));
         }
-        auto reverb = std::make_unique<efeitos::Reverb>(static_cast<float>(t.sala), 0.5f, static_cast<float>(t.molhado), 0.9f, 1.0f);
-        ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
-        cadeia.adicionar(std::move(reverb));
+        if (reverbEstudio) {
+            auto reverb = std::make_unique<efeitos::ReverbFDN>(
+                flags::parametrosReverbSintes(*reverbEstudio, static_cast<float>(t.sala), static_cast<float>(t.molhado)));
+            ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
+            cadeia.adicionar(std::move(reverb));
+        } else {
+            auto reverb = std::make_unique<efeitos::Reverb>(static_cast<float>(t.sala), 0.5f, static_cast<float>(t.molhado), 0.9f, 1.0f);
+            ganhoDoSeco *= static_cast<double>(reverb->ganho_seco());
+            cadeia.adicionar(std::move(reverb));
+        }
         Audio tratado = cadeia.processar(bus);
         const auto envelope = sidechain(kicks, bus.amostras, SR_MIX, t.profundidade, 0.15);
         if (semSubNoMolhado) {

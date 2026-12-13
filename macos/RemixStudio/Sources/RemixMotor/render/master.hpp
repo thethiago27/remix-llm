@@ -25,7 +25,7 @@ struct CapturaDoMaster {
 // compondo com `dinamico` quando ambas estão ligadas.
 Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura = nullptr,
                  bool dinamico = false, bool estudio = false, const flags::MasterDoPlano *configEstudio = nullptr,
-                 flags::RelatorioMasterEstudio *relatorioEstudio = nullptr);
+                 flags::RelatorioMasterEstudio *relatorioEstudio = nullptr, bool compEstudio = false);
 
 // O que a normalização e o limiter do master usam, também na F-MASTER-DINAMICO.
 namespace master {

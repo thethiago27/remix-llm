@@ -8,6 +8,7 @@
 #include "dsp/filtros.hpp"
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
+#include "render/flags/comp_estudio.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/master_estudio.hpp"
 
@@ -44,11 +45,11 @@ using master::limitar;
 using master::multiplicar;
 
 Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agressivo, int sr, CapturaDoMaster *captura, bool dinamico, bool estudio,
-                 const flags::MasterDoPlano *configEstudio, flags::RelatorioMasterEstudio *relatorioEstudio) {
+                 const flags::MasterDoPlano *configEstudio, flags::RelatorioMasterEstudio *relatorioEstudio, bool compEstudio) {
     if (estudio) {
         const auto config = configEstudio ? *configEstudio
                                           : flags::padraoDeMaster(agressivo ? flags::PerfilDeMaster::funk : flags::PerfilDeMaster::house);
-        return flags::masterizarEstudio(std::move(mix), fimMusical, lufsAlvo, config, sr, captura, dinamico, relatorioEstudio);
+        return flags::masterizarEstudio(std::move(mix), fimMusical, lufsAlvo, config, sr, captura, dinamico, relatorioEstudio, compEstudio);
     }
     const auto n = mix.amostras;
     // remove DC e energia subsônica (< 28 Hz) que roubam headroom do compressor e do limiter
@@ -60,9 +61,15 @@ Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agres
         for (std::int64_t i = 0; i < n; ++i) p[i] = static_cast<float>(y[static_cast<std::size_t>(i)]);
     }
 
-    efeitos::Compressor compressor = agressivo ? efeitos::Compressor(-12.0f, 3.0f, 30.0f, 80.0f)
-                                               : efeitos::Compressor(-14.0f, 2.0f, 15.0f, 150.0f);
-    mix = efeitos::processar_efeito(mix, compressor);
+    if (compEstudio) {
+        efeitos::CompressorEstudio compressor(agressivo ? flags::parametrosCompMasterBus(-12.0f, 3.0f, 30.0f, 80.0f)
+                                                        : flags::parametrosCompMasterBus(-14.0f, 2.0f, 15.0f, 150.0f));
+        mix = efeitos::processar_efeito(mix, compressor);
+    } else {
+        efeitos::Compressor compressor = agressivo ? efeitos::Compressor(-12.0f, 3.0f, 30.0f, 80.0f)
+                                                   : efeitos::Compressor(-14.0f, 2.0f, 15.0f, 150.0f);
+        mix = efeitos::processar_efeito(mix, compressor);
+    }
 
     const std::int64_t cauda = n - fimMusical;
     if (cauda > 0) {
