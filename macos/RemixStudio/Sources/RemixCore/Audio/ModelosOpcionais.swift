@@ -12,6 +12,8 @@ public enum ModelosOpcionais {
     public static let baseDoGitHubReleasesV2 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/")!
     /// Base dos `.mlmodelc.zip` publicados na release `modelos-v3` do repositório.
     public static let baseDoGitHubReleasesV3 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v3/")!
+    /// Base dos `.mlmodelc.zip` publicados na release `modelos-v4` do repositório.
+    public static let baseDoGitHubReleasesV4 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v4/")!
 
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.
     public static let identificadorDaGrade = "beat-this-small-fp32-v1"
@@ -35,10 +37,18 @@ public enum ModelosOpcionais {
         return try ModeloDeGradeCoreML(compilado: modelo, identificador: identificadorDaGrade + "-" + descritor.sha256.prefix(12))
     }
 
-    /// Os três modelos da F-SAT-NEURAL (calor, fita e clube, de tools/treino-bnns) num `.mlmodelc.zip` só, que se abre na pasta deste nome.
-    public static let identificadorDaSaturacao = "sat-bnns-v1"
-    /// Os três perfis TCN causais de saturação (`F-SAT-NEURAL`), publicados em `modelos-v1`.
+    /// Os três modelos da F-SAT-NEURAL v2 (calor, fita e clube, WaveNetStateful de tools/treino-bnns) num `.mlmodelc.zip` só.
+    public static let identificadorDaSaturacao = "sat-bnns-v2"
+    /// Os três perfis WaveNetStateful v2 de saturação (`F-SAT-NEURAL`, RF = 13.873 amostras / 314,6 ms), publicados em `modelos-v4`.
     public static let saturacaoNeural: PesoDoModelo? = PesoDoModelo(
+        arquivo: "sat-bnns-v2.mlmodelc.zip",
+        tamanho: 711_207,
+        sha256: "4dda124f14c36ad08fa0701f85e23ffda247cd35767100783baa364c5a35aba7",
+        base: baseDoGitHubReleasesV4,
+        pastaDoModelo: "sat-bnns-v2"
+    )
+    /// Descritor legado v1 (`modelos-v1`, TCN overlap-save) aceito em fallback local enquanto o usuário ainda não baixou `sat-bnns-v2`.
+    public static let saturacaoNeuralV1: PesoDoModelo = PesoDoModelo(
         arquivo: "sat-bnns-v1.mlmodelc.zip",
         tamanho: 425_741,
         sha256: "c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d",
@@ -47,13 +57,19 @@ public enum ModelosOpcionais {
     )
 
     /// A pasta com calor.mlmodelc, fita.mlmodelc e clube.mlmodelc, instalada e conferida, que vai ao motor em `pesos_saturacao`. Nula sem o
-    /// descritor publicado, sem o arquivo ou com ele corrompido; nunca baixa. O motor abre o perfil do plano e confere a interface dele.
+    /// descritor publicado, sem o arquivo ou com ele corrompido; nunca baixa. Com o descritor padrão (v2), aceita `sat-bnns-v1` já verificado
+    /// localmente como fallback automático (o motor autodetecta v1 vs v2 no `SaturacaoBNNS::abrir`).
     public static func saturacaoInstalada(descritor: PesoDoModelo? = ModelosOpcionais.saturacaoNeural,
+                                          fallback: PesoDoModelo? = ModelosOpcionais.saturacaoNeuralV1,
                                           pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
         guard let descritor else { return nil }
         let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
-        guard await pesos.situacao() == .verificado else { return nil }
-        return try await pesos.garantir()
+        if await pesos.situacao() == .verificado { return try await pesos.garantir() }
+        if descritor == ModelosOpcionais.saturacaoNeural, let fallback {
+            let legado = GerenciadorDePesos(peso: fallback, pasta: pasta)
+            if await legado.situacao() == .verificado { return try await legado.garantir() }
+        }
+        return nil
     }
 
     /// O HTDemucs de 4 stems convertido para CoreML FP16 (Frente E1), num `.mlmodelc.zip`.

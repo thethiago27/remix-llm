@@ -340,7 +340,13 @@ struct GerenciadorDeModelosCompiladosTests {
         let instalada = try #require(try await ModelosOpcionais.saturacaoInstalada(descritor: peso, pasta: pasta))
         #expect(instalada.lastPathComponent == "saturacao-neural")
         #expect(conteudo(de: instalada) == ["calor.mlmodelc", "clube.mlmodelc", "fita.mlmodelc"], "\(conteudo(de: instalada))")
-        #expect(ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v1")
+        #expect(ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v2")
+        // Fallback automático de sat-bnns-v2 para sat-bnns-v1 quando apenas o v1 está instalado localmente
+        let pastaFallback = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pastaFallback) }
+        _ = try await GerenciadorDePesos(peso: peso, pasta: pastaFallback, sessao: sessaoSimulada()).garantir()
+        let viaFallback = try #require(try await ModelosOpcionais.saturacaoInstalada(fallback: peso, pasta: pastaFallback))
+        #expect(viaFallback.lastPathComponent == "saturacao-neural")
     }
 
     @Test("os três descritores opcionais apontam para o GitHub Releases modelos-v1 com tamanho, SHA-256 e pasta exatos, e não baixam sozinhos")
@@ -353,11 +359,18 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(grade.sha256 == "c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca")
         #expect(grade.pastaDoModelo == "beat-this-small-fp32-v1.mlmodelc")
 
+        let saturacaoV1 = ModelosOpcionais.saturacaoNeuralV1
+        #expect(saturacaoV1.url.absoluteString == base + "sat-bnns-v1.mlmodelc.zip")
+        #expect(saturacaoV1.tamanho == 425_741)
+        #expect(saturacaoV1.sha256 == "c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d")
+        #expect(saturacaoV1.pastaDoModelo == "sat-bnns-v1")
+
+        let baseV4 = "https://github.com/thethiago27/remix-llm/releases/download/modelos-v4/"
         let saturacao = try #require(ModelosOpcionais.saturacaoNeural)
-        #expect(saturacao.url.absoluteString == base + "sat-bnns-v1.mlmodelc.zip")
-        #expect(saturacao.tamanho == 425_741)
-        #expect(saturacao.sha256 == "c0ac3ca4008ebb2c9a47729b00921273070dfcffdaf19391ab22a6eaf359003d")
-        #expect(saturacao.pastaDoModelo == "sat-bnns-v1")
+        #expect(saturacao.url.absoluteString == baseV4 + "sat-bnns-v2.mlmodelc.zip")
+        #expect(saturacao.tamanho == 711_207)
+        #expect(saturacao.sha256 == "4dda124f14c36ad08fa0701f85e23ffda247cd35767100783baa364c5a35aba7")
+        #expect(saturacao.pastaDoModelo == "sat-bnns-v2")
 
         let separacao = try #require(ModelosOpcionais.separacaoCoreML)
         #expect(separacao.url.absoluteString == base + "htdemucs-4s-fp16-v1.mlmodelc.zip")

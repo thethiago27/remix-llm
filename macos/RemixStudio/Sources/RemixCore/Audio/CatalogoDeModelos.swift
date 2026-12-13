@@ -50,7 +50,7 @@ extension ModelosOpcionais {
         id: identificadorDoPitchVocal, nome: "SwiftF0 (CoreML FP32)",
         usadoPor: "F-CHOPS-PITCH-NEURAL (pitch da voz)", flag: "F-CHOPS-PITCH-NEURAL", descritor: pitchVocal)
     public static let saturacao = ModeloOpcional(
-        id: identificadorDaSaturacao, nome: "Saturação neural (BNNS: calor, fita e clube)",
+        id: identificadorDaSaturacao, nome: "Saturação neural v2 (WaveNet BNNS: calor, fita e clube)",
         usadoPor: "F-SAT-NEURAL", flag: "F-SAT-NEURAL", descritor: saturacaoNeural)
     public static let espacial = ModeloOpcional(
         id: identificadorDoDiretorEspacial, nome: "Diretor espacial Atmos (CoreML)",
