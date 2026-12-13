@@ -229,7 +229,8 @@ public struct PlanejadorClaudeCode: Sendable {
         self.esforco = esforco
         self.orcamento = orcamento.limitado
         self.ferramentas = FerramentasV2(motor: ferramentas.motor, skills: ferramentas.skills, audioExperimental: false,
-                                         bloquearLeituraDuplicada: ferramentas.bloquearLeituraDuplicada, rag: ferramentas.rag)
+                                         bloquearLeituraDuplicada: ferramentas.bloquearLeituraDuplicada, rag: ferramentas.rag,
+                                         letra: ferramentas.letra)
         self.construtorDeInstrucoes = construtorDeInstrucoes
         self.executavel = executavel
         self.executor = executor
@@ -249,7 +250,8 @@ public struct PlanejadorClaudeCode: Sendable {
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        return try await executarSessao(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags),
+        return try await executarSessao(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags,
+                                                                              resumoDaLetra: resumoDaLetra(analise)),
                                         pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
@@ -257,8 +259,14 @@ public struct PlanejadorClaudeCode: Sendable {
     public func revisarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor, relatorio: RelatorioDoVerificador,
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags)
+        let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,
+                                       resumoDaLetra: resumoDaLetra(analise))
         return try await executarSessao(contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id), orcamento: restante)
+    }
+
+    /// O Resumo da Letra para o pedido, quando há Letra Alinhada no job (feature da Letra, 8.2); `nil` sem letra deixa o pedido byte a byte como hoje.
+    private func resumoDaLetra(_ analise: Analise) -> String? {
+        ferramentas.letra.map { Prompts.resumoDaLetra($0, analise: analise) }
     }
 
     /// O que chega ao supervisor: as linhas do processo, o aviso de parada da sessão, a inatividade e o cancelamento.
@@ -307,7 +315,7 @@ public struct PlanejadorClaudeCode: Sendable {
         defer { servidor.parar() }
         let planoDeInstrucoes = construtorDeInstrucoes.planejar(
             orcamento: limites, audio: false, catalogo: ferramentas.skills,
-            comBuscaRAG: ferramentas.rag != nil, contextoRAG: contextoRAG
+            comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, contextoRAG: contextoRAG
         )
         let sistema = planoDeInstrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
         let pasta = try PastaDaSessaoDoClaudeCode.criar(sistema: sistema, mcp: ArgumentosDoClaudeCode.configuracaoMCP(porta: porta, token: token))

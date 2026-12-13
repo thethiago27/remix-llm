@@ -38,7 +38,13 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
     public let provedor: String
 
     /// Quem planejou, como a tela diz.
-    public var nomeDoPlanejador: String { provedor == "claude-code" ? "Claude" : "Gemini v2" }
+    public var nomeDoPlanejador: String {
+        switch provedor {
+        case "claude-code": "Claude"
+        case "meta": "Meta"
+        default: "Gemini v2"
+        }
+    }
 
     static let rotulos = [
         "chamadas_de_modelo": "Chamadas do modelo", "execucoes_de_ferramenta": "Execuções de ferramenta", "skills": "Skills carregadas",

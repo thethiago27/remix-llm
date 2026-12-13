@@ -39,6 +39,7 @@ private struct FlowDeChips: View {
 struct PlanejadorView: View {
     @Environment(EstudioStore.self) private var estudio
     @State private var temChave = true
+    @State private var temChaveMeta = true
     @State private var outroModelo = ""
 
     var body: some View {
@@ -49,6 +50,7 @@ struct PlanejadorView: View {
                 Text("Gemini").tag(TipoDePlanejador.gemini)
                 Text("Gemini v2").tag(TipoDePlanejador.geminiV2).help("Gemini v2 (skills e ferramentas)")
                 Text("Claude").tag(TipoDePlanejador.claudeCode).help("Claude pelo seu Claude Code (assinatura)")
+                Text("Meta").tag(TipoDePlanejador.meta).help("Meta Model API (Muse Wonder + Muse Ember)")
                 Text("Regras").tag(TipoDePlanejador.regras)
             }
             .pickerStyle(.segmented).labelsHidden()
@@ -70,6 +72,16 @@ struct PlanejadorView: View {
                     Label(situacao.avisoDeCobranca ?? situacao.linhaDoLogin, systemImage: "exclamationmark.triangle")
                         .font(Tema.legenda).foregroundStyle(.orange)
                 }
+            case .meta:
+                Text("Meta Model API (Responses, store=false): as mesmas skills, ferramentas e orçamento do v2. "
+                     + "Planejamento: \(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloMeta)?.nome ?? estudio.ajustesDaQualidade.modeloMeta) "
+                     + "(\(estudio.ajustesDaQualidade.esforcoMeta?.rawValue ?? "padrão")); "
+                     + "revisão pós-verificador: \(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloRevisaoMeta)?.nome ?? estudio.ajustesDaQualidade.modeloRevisaoMeta) "
+                     + "(\(estudio.ajustesDaQualidade.esforcoRevisaoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
+                if !temChaveMeta {
+                    Label(ErroMeta.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange)
+                }
             case .gemini, .geminiV2:
                 if estudio.opcoes.planejador == .geminiV2 {
                     Text("Gemini v2 (skills e ferramentas): o modelo carrega skills de produção, roda o lint, prévias e o verificador dentro do "
@@ -84,8 +96,9 @@ struct PlanejadorView: View {
             }
         }
         .task(id: estudio.opcoes.planejador) {
-            // o Keychain só é lido quando o usuário escolhe um dos Gemini
+            // o Keychain só é lido quando o usuário escolhe o provedor correspondente
             if estudio.opcoes.planejador == .gemini || estudio.opcoes.planejador == .geminiV2 { temChave = estudio.temChaveGemini() }
+            if estudio.opcoes.planejador == .meta { temChaveMeta = estudio.temChaveMeta() }
             // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
             if estudio.opcoes.planejador == .claudeCode, estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() }
         }
@@ -136,8 +149,8 @@ struct SaidaView: View {
                 .help("Grava também o atmos_adm.wav (bed 7.1.2 e 12 objetos, −18 LUFS) para o Logic Pro, com o palco do diretor espacial ou, sem ele instalado, o determinístico.")
             Toggle("Verificar o render (portões e até 2 reparos)", isOn: $estudio.opcoes.verificar)
                 .help("Confere o render inteiro nos portões do verificador; um portão duro reprovado vira erro, e os suaves com limiar a validar só avisam.")
-            if estudio.opcoes.planejador == .geminiV2 || estudio.opcoes.planejador == .claudeCode {
-                Text("Com o Gemini v2 e o Claude, o verificador sempre confere o render inteiro (o preview parcial fica de fora) e a revisão é do v2; o loop de crítica não roda.")
+            if estudio.opcoes.planejador == .geminiV2 || estudio.opcoes.planejador == .claudeCode || estudio.opcoes.planejador == .meta {
+                Text("Com Gemini v2, Claude e Meta, o verificador sempre confere o render inteiro (o preview parcial fica de fora) e a revisão é do v2; o loop de crítica não roda.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
             FlagsDoMotorView(flags: $estudio.opcoes.flags)

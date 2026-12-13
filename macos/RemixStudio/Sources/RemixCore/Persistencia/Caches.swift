@@ -113,6 +113,11 @@ public struct GerenciadorDeCaches: Sendable {
         raiz.appending(path: "detalhes", directoryHint: .isDirectory)
     }
 
+    /// `downloadBase` dos modelos Whisper do WhisperKit (feature da Letra): `~/Library/Caches/RemixStudio/whisper`.
+    public var pastaDoWhisper: URL {
+        raiz.appending(path: "whisper", directoryHint: .isDirectory)
+    }
+
     /// Banco SQLite3 + FTS5 do RAG local (`~/Library/Caches/RemixStudio/rag/conhecimento.sqlite`).
     public var arquivoBancoRAG: URL {
         raiz.appending(path: "rag/conhecimento.sqlite", directoryHint: .notDirectory)

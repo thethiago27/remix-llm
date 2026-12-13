@@ -70,6 +70,7 @@ private struct BancadaV2 {
         let pesos = GerenciadorDePesos(pasta: raiz.appendingPathComponent("Modelos", isDirectory: true), sessao: RedeDesligada.sessao())
         return Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: CofreDeChavesEmMemoria(chaveInicial: Self.chave), pesos: pesos,
                         limiares: limiares,
+                        fabricaDoTranscritor: { TranscritorFalso(disponivel: false) },
                         fabricaDoGemini: { _, _ in PlanejadorLLM(planejador: ClassicoFalso(plano: classico, roteiro: roteiro), rotulo: "clássico falso", modelo: "falso") },
                         fabricaDoGeminiV2: { opcoes, ferramentas, log, progresso in
                             roteiro.contarV2()

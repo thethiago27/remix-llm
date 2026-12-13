@@ -19,6 +19,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/x-sheep/swift-property-based.git", exact: "2.1.0"),
+        // Feature da Letra: Whisper on-device via CoreML (muito melhor que o SpeechTranscriber da Apple em voz cantada). v0.13.1 é a última
+        // versão leve do WhisperKit (depende só de swift-transformers); da v0.15 em diante ela puxa Vapor e OpenAPI, peso que não queremos.
+        .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "0.13.1"),
     ],
     targets: [
         .target(
@@ -55,7 +58,7 @@ let package = Package(
             linkerSettings: [.linkedFramework("Accelerate")]),
         .target(
             name: "RemixCore",
-            dependencies: ["RemixMotor"],
+            dependencies: ["RemixMotor", .product(name: "WhisperKit", package: "WhisperKit")],
             resources: [.copy("Recursos/Prompts"), .copy("Recursos/Skills")],
             linkerSettings: [.linkedFramework("Accelerate"), .linkedLibrary("sqlite3")]),
         .executableTarget(

@@ -21,6 +21,7 @@ public protocol RepositorioDeProjetos: Sendable {
         flagsEfetivas: [String],
         reparos: [ReparoAplicado],
         partitura: Partitura?,
+        letra: ResumoDaLetraNaVersao?,
         em id: Projeto.ID
     ) async throws -> VersaoDoPlano
 }
@@ -29,7 +30,7 @@ public extension RepositorioDeProjetos {
     /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills, sem flags).
     func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
         try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [],
-                                      flagsEfetivas: [], reparos: [], partitura: nil, em: id)
+                                      flagsEfetivas: [], reparos: [], partitura: nil, letra: nil, em: id)
     }
 }
 
@@ -72,6 +73,30 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
     public nonisolated func pastaDePlanos(_ id: Projeto.ID) -> URL {
         pasta(de: id).appending(path: "planos", directoryHint: .isDirectory)
+    }
+
+    /// A Letra Colada do projeto (feature da Letra, D2): fica fora do `projeto.json`, num `letra.txt` na pasta do projeto, como os stems.
+    public nonisolated func arquivoDaLetra(_ id: Projeto.ID) -> URL {
+        pasta(de: id).appending(path: "letra.txt")
+    }
+
+    /// O texto da Letra Colada, ou `nil` se não há arquivo (ou está ilegível).
+    public nonisolated func lerLetraColada(_ id: Projeto.ID) -> String? {
+        try? String(contentsOf: arquivoDaLetra(id), encoding: .utf8)
+    }
+
+    /// Grava a Letra Colada atomicamente.
+    public func salvarLetraColada(_ texto: String, em id: Projeto.ID) throws {
+        try gravarAtomicamente(Data(texto.utf8), em: arquivoDaLetra(id))
+    }
+
+    /// Remove o `letra.txt` do projeto, se existir.
+    public func removerLetraColada(_ id: Projeto.ID) throws {
+        let url = arquivoDaLetra(id)
+        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { throw ErroDePersistencia.gravacao(arquivo: url.lastPathComponent, motivo: error.localizedDescription) }
+        }
     }
 
     /// Resolve um caminho relativo dentro da pasta do projeto depois de validá-lo contra travessia.
@@ -209,6 +234,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         flagsEfetivas: [String] = [],
         reparos: [ReparoAplicado] = [],
         partitura: Partitura? = nil,
+        letra: ResumoDaLetraNaVersao? = nil,
         em id: Projeto.ID
     ) throws -> VersaoDoPlano {
         var projeto = try carregar(id)
@@ -253,6 +279,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             flagsEfetivas: flagsEfetivas,
             reparos: reparos,
             partitura: caminhoDaPartitura,
+            letra: letra,
             criadoEm: agora
         )
         projeto.versoesDoPlano.append(versao)

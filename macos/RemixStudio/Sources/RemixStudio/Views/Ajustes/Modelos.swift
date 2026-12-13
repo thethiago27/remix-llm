@@ -13,6 +13,7 @@ struct AjustesModelosView: View {
             ForEach(ModelosOpcionais.catalogo) { modelo in
                 LinhaDoModeloOpcional(modelo: modelo)
             }
+            SecaoDoModeloDaLetra()
             Section("Pasta") {
                 HStack {
                     Text(estudio.pesos.pasta.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
@@ -27,6 +28,54 @@ struct AjustesModelosView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Ajustes ▸ Modelos (feature da Letra, 11.2): o modelo de transcrição da letra (Whisper large-v3, on-device via CoreML). Um único modelo
+/// multilíngue, baixado sob demanda com confirmação e progresso; o erro mantém a situação. Muito melhor que o ditado da Apple em voz cantada.
+private struct SecaoDoModeloDaLetra: View {
+    @Environment(EstudioStore.self) private var estudio
+    @State private var instalado = false
+    @State private var baixando = false
+    @State private var progresso: Double?
+    @State private var aviso: String?
+    @State private var confirmando = false
+
+    var body: some View {
+        Section("Transcrição da letra (Whisper)") {
+            LabeledContent("Whisper large-v3-turbo · ~1,6 GB") {
+                if baixando {
+                    ProgressView(value: progresso ?? 0).frame(width: 120)
+                } else if instalado {
+                    Label("Instalado", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Button("Baixar…") { confirmando = true }
+                }
+            }
+            if let aviso { Text(aviso).font(Tema.legenda).foregroundStyle(.secondary) }
+            Text("Whisper roda on-device (CoreML) e detecta o idioma sozinho; nada é baixado sem a sua confirmação. Sem o modelo, a letra fica só pela colagem.")
+                .font(Tema.legenda).foregroundStyle(.secondary)
+        }
+        .task { instalado = await estudio.transcritorDeFalaDisponivel() }
+        .confirmationDialog("Baixar o modelo Whisper large-v3-turbo (~1,6 GB)?", isPresented: $confirmando) {
+            Button("Baixar") { baixar() }
+        }
+    }
+
+    private func baixar() {
+        baixando = true
+        progresso = 0
+        aviso = nil
+        Task {
+            do {
+                try await estudio.instalarIdiomaDeFala("") { fracao in Task { @MainActor in progresso = fracao } }
+                instalado = await estudio.transcritorDeFalaDisponivel()
+            } catch {
+                aviso = "Não deu para baixar o modelo: \(error.localizedDescription)"
+            }
+            baixando = false
+            progresso = nil
+        }
     }
 }
 

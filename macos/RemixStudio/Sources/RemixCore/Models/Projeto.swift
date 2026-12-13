@@ -35,6 +35,8 @@ public enum OrigemDoPlano: String, Codable, Hashable, Sendable, CaseIterable {
     case geminiV2 = "gemini-v2"
     /// O planejador v2 com o Claude pelo Claude Code (tarefa 45).
     case claudeCode = "claude-code"
+    /// O planejador v2 com a Meta Model API (Muse Wonder + Muse Ember).
+    case meta
     case revisao
     case reparo
     case edicao
@@ -82,6 +84,9 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
     /// As flags do motor escolhidas (tarefa 33.2); `nil` nos projetos de antes da Q2, que abrem sem flags. O "perfil" que a R8 gravava aqui
     /// saiu na R9 (o motor tem um perfil só): o decodificador ignora a chave nos projetos que a têm.
     public var flags: [String]?
+    /// O idioma preferido da letra (BCP-47), feature da Letra; `nil` = automático, e `nil` nos projetos de antes, para o `projeto.json` antigo
+    /// continuar igual byte a byte (o Optional sintetizado omite a chave quando é `nil`). A Letra Colada em si fica fora, no `letra.txt`.
+    public var idiomaDaLetra: String?
 
     public init(
         planejador: String = "automatico",
@@ -98,7 +103,8 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         exportarAtmos: Bool? = nil,
         recalcularAnalise: Bool = false,
         separador: String = "htdemucs-cpp",
-        flags: [String]? = nil
+        flags: [String]? = nil,
+        idiomaDaLetra: String? = nil
     ) {
         self.planejador = planejador
         self.modelo = modelo
@@ -115,6 +121,7 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         self.recalcularAnalise = recalcularAnalise
         self.separador = separador
         self.flags = flags
+        self.idiomaDaLetra = idiomaDaLetra
     }
 
     enum CodingKeys: String, CodingKey {
@@ -133,6 +140,7 @@ public struct OpcoesDoProjeto: Codable, Hashable, Sendable {
         case recalcularAnalise = "recalcular_analise"
         case separador
         case flags
+        case idiomaDaLetra = "idioma_da_letra"
     }
 }
 
@@ -170,6 +178,9 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     /// A partitura da versão (tarefa 46.2), ao lado do plano: `planos/NNNN-<origem>.partitura.json`. Nula nas versões de antes da 46 e nas de
     /// um plano que não decodifica; nelas, `carregarPartitura` deriva a partitura do plano na hora.
     public var partitura: String?
+    /// A Letra que o planejador viu nesta versão (feature da Letra, R10.8): origem, idioma, transcritor, nº de palavras e SHA-256 do texto. `nil`
+    /// (e chave ausente no JSON) nas versões sem letra, então as versões de antes da feature abrem byte a byte iguais.
+    public var letra: ResumoDaLetraNaVersao?
     public var criadoEm: Date
 
     public init(
@@ -183,6 +194,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         flagsEfetivas: [String] = [],
         reparos: [ReparoAplicado] = [],
         partitura: String? = nil,
+        letra: ResumoDaLetraNaVersao? = nil,
         criadoEm: Date
     ) {
         self.numero = numero
@@ -195,6 +207,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.flagsEfetivas = flagsEfetivas
         self.reparos = reparos
         self.partitura = partitura
+        self.letra = letra
         self.criadoEm = criadoEm
     }
 
@@ -209,6 +222,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case flagsEfetivas = "flags_efetivas"
         case reparos
         case partitura
+        case letra
         case criadoEm = "criado_em"
     }
 
@@ -224,6 +238,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         reparos = try c.decodeIfPresent([ReparoAplicado].self, forKey: .reparos) ?? []
         partitura = try c.decodeIfPresent(String.self, forKey: .partitura)
+        letra = try c.decodeIfPresent(ResumoDaLetraNaVersao.self, forKey: .letra)
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
 }

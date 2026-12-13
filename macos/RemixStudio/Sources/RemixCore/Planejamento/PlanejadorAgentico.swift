@@ -6,8 +6,10 @@ import Foundation
 public protocol PlanejadorAgentico: Sendable {
     /// O rótulo para a tela e o log (`gemini-4-hydrogen [thinking=high] v2`, `claude opus [effort=high]`).
     var rotuloDoModelo: String { get }
-    /// O modelo como entra na versão do plano (o id do Gemini; o apelido do Claude).
+    /// O modelo como entra na versão do plano (o id do Gemini; o apelido do Claude; o modelo principal da Meta).
     var idDoModelo: String { get }
+    /// O modelo gravado na versão `.revisao` quando o planejador usa um modelo distinto na revisão (ex.: Muse Ember na Meta).
+    var idDoModeloDaRevisao: String { get }
     /// A origem da versão do plano.
     var origemDoPlano: OrigemDoPlano { get }
     /// O transporte gravado na versão do plano; `nil` quando não há (o Claude Code).
@@ -20,6 +22,10 @@ public protocol PlanejadorAgentico: Sendable {
 
     func revisarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor, relatorio: RelatorioDoVerificador,
                    stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2
+}
+
+public extension PlanejadorAgentico {
+    var idDoModeloDaRevisao: String { idDoModelo }
 }
 
 extension PlanejadorGeminiV2: PlanejadorAgentico {

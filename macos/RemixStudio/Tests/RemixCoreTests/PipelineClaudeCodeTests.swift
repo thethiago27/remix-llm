@@ -52,6 +52,7 @@ private struct BancadaClaude {
         let pesos = GerenciadorDePesos(pasta: raiz.appendingPathComponent("Modelos", isDirectory: true), sessao: RedeDesligada.sessao())
         let registro = self.registro
         return Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, pesos: pesos, limiares: limiares,
+                        fabricaDoTranscritor: { TranscritorFalso(disponivel: false) },
                         fabricaDoClaudeCode: { opcoes, ferramentas, log, progresso in
                             PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
                                                  executavel: URL(fileURLWithPath: "/simulado/claude"), executor: simulado,

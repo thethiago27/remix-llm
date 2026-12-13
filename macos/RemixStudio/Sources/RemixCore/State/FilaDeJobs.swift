@@ -21,6 +21,7 @@ public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
     case geminiV2 = "gemini-v2"
     case claudeCode = "claude-code"
+    case meta
 }
 
 /// De onde vêm os stems: separação nativa (com os caches antes), a pasta de stems prontos do projeto, a separação pelo HTDemucs em CoreML
@@ -88,10 +89,17 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var guardarNoServidor = false
     public var orcamentoV2 = OrcamentoV2.padrao
     public var audioExperimental = false
+    /// A Chave da Letra (feature da Letra, R9.4): com ela, a Etapa da Letra do Pipeline transcreve e alinha a letra para o planejador v2. Ligada por padrão.
+    public var letraParaOPlanejador = true
     /// Ajustes ▸ Qualidade ▸ Claude Code (tarefa 45): o modelo, o esforço e o caminho do `claude` (vazio: procura no PATH e nos lugares conhecidos).
     public var modeloClaude = ModeloDoClaudeCode.opus
     public var esforcoClaude: EsforcoDoClaudeCode?
     public var caminhoDoClaude: String?
+    /// Ajustes ▸ Meta: modelo principal (padrão Muse Wonder 1.0) e modelo da revisão pós-verificador (padrão Muse Ember 1.1) com seus esforços.
+    public var modeloMeta = CatalogoMeta.idPadraoPrincipal
+    public var esforcoMeta: EsforcoMeta? = .high
+    public var modeloRevisaoMeta = CatalogoMeta.idPadraoRevisao
+    public var esforcoRevisaoMeta: EsforcoMeta? = .high
 
     public init() {}
 }
@@ -163,6 +171,8 @@ public struct ResultadoDoJob: Sendable {
     public var sessaoV2: ResultadoDoPlanejamentoV2?
     public var revisaoV2: ResultadoDoPlanejamentoV2?
     public var skillsForaDoCatalogo: [SkillForaDoCatalogo] = []
+    /// A Letra Alinhada que o planejador v2 viu neste job (feature da Letra); `nil` quando o job seguiu sem letra.
+    public var letra: LetraAlinhada?
 
     public init() {}
 }

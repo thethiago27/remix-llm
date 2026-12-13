@@ -21,6 +21,14 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var caminhoDoClaude = ""
     /// O usuário confirmou o aviso da primeira sessão do Claude: a análise e o plano vão à Anthropic pela conta do Claude Code dele.
     public var claudeConfirmado = false
+    /// A Chave da Letra (feature da Letra, R9.1–9.3): com ela ligada, o planejador v2 recebe a letra da música. Nasce ligada; a transcrição é
+    /// local e o único dado que sai do Mac é o texto da letra que vai ao planejador na nuvem.
+    public var letraParaOPlanejador = true
+    /// O planejador Meta (Muse Wonder + Muse Ember): modelo principal para planejamento, modelo da revisão pós-verificador e esforços.
+    public var modeloMeta = CatalogoMeta.idPadraoPrincipal
+    public var esforcoMeta: EsforcoMeta? = .high
+    public var modeloRevisaoMeta = CatalogoMeta.idPadraoRevisao
+    public var esforcoRevisaoMeta: EsforcoMeta? = .high
 
     public static let chaveNosPadroes = "qualidade.ajustes"
 
@@ -31,11 +39,21 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
 
     /// O aviso da primeira sessão do Claude (design do planejador Claude Code, seção 5.7).
     public static let avisoDoClaude = "Com o planejador Claude, o app abre o seu Claude Code (o `claude` instalado aqui) numa sessão isolada, só com as "
-        + "ferramentas do app, e manda à Anthropic, pela sua conta do claude.ai, a análise da música, o pedido e o plano. A sessão gasta a cota da sua "
+        + "ferramentas do app, e manda à Anthropic, pela sua conta do claude.ai, a análise da música, o pedido, o plano e, com a letra ligada em "
+        + "Ajustes ▸ Qualidade, a letra da música. A sessão gasta a cota da sua "
         + "assinatura. O app não guarda o seu login nem lê o seu e-mail, e o Claude Code não carrega os seus hooks, comandos, skills nem servidores MCP."
+
+    /// O aviso de privacidade da Chave da Letra (feature da Letra, R9.6/9.7). A transcrição é local; só o texto sai.
+    public static let avisoDaLetra = "Com a letra ligada, o planejador recebe a letra da música para guiar o arranjo. A transcrição roda no seu Mac "
+        + "(nenhum áudio vai à rede): o único dado que sai é o texto da letra. O planejador Gemini v2 recebe a letra no pedido e pela ferramenta "
+        + "`ler_letra`, com o store do Google valendo como nas outras entradas; o planejador Claude a recebe pela sua conta do Claude Code, na Anthropic. "
+        + "A letra não entra no plano nem no remix: ela só muda as escolhas do planejador. Desligue para o planejador seguir sem ela."
 
     /// O que o áudio experimental diz com o Claude escolhido.
     public static let audioNaoSeAplicaAoClaude = "Não se aplica ao Claude: o Claude não recebe áudio, só o Gemini v2 (ouvir_previa)."
+
+    /// O que o áudio experimental diz com o Meta escolhido.
+    public static let audioNaoSeAplicaAoMeta = "Não se aplica ao Meta: o áudio inline em ferramentas é suportado apenas pelo Gemini v2 (ouvir_previa)."
 
     /// O aviso de privacidade do áudio experimental (Requisito 43.1).
     public static let avisoDoAudio = "Com o áudio ligado, o planejador Gemini v2 pode mandar ao Google trechos mono de até 15 s das prévias da música "
@@ -56,6 +74,11 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         esforcoClaude = (try c.decodeIfPresent(String.self, forKey: .esforcoClaude)).flatMap(EsforcoDoClaudeCode.init(rawValue:))
         caminhoDoClaude = try c.decodeIfPresent(String.self, forKey: .caminhoDoClaude) ?? ""
         claudeConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeConfirmado) ?? false
+        letraParaOPlanejador = try c.decodeIfPresent(Bool.self, forKey: .letraParaOPlanejador) ?? true
+        modeloMeta = try c.decodeIfPresent(String.self, forKey: .modeloMeta) ?? CatalogoMeta.idPadraoPrincipal
+        esforcoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
+        modeloRevisaoMeta = try c.decodeIfPresent(String.self, forKey: .modeloRevisaoMeta) ?? CatalogoMeta.idPadraoRevisao
+        esforcoRevisaoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoRevisaoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
     }
 
     /// O áudio só vai a um job depois da confirmação.
@@ -70,6 +93,11 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         opcoes.esforcoClaude = esforcoClaude
         let caminho = caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
         opcoes.caminhoDoClaude = caminho.isEmpty ? nil : caminho
+        opcoes.letraParaOPlanejador = letraParaOPlanejador
+        opcoes.modeloMeta = modeloMeta
+        opcoes.esforcoMeta = esforcoMeta
+        opcoes.modeloRevisaoMeta = modeloRevisaoMeta
+        opcoes.esforcoRevisaoMeta = esforcoRevisaoMeta
     }
 
     /// Um job com o Claude escolhido e sem o aviso confirmado precisa mostrá-lo antes: só o planejamento chama o Claude.
@@ -141,5 +169,10 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         case esforcoClaude = "esforco_claude"
         case caminhoDoClaude = "caminho_do_claude"
         case claudeConfirmado = "claude_confirmado"
+        case letraParaOPlanejador = "letra_para_o_planejador"
+        case modeloMeta = "modelo_meta"
+        case esforcoMeta = "esforco_meta"
+        case modeloRevisaoMeta = "modelo_revisao_meta"
+        case esforcoRevisaoMeta = "esforco_revisao_meta"
     }
 }

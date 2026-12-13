@@ -11,14 +11,19 @@ final class EstudioStore {
     let repositorio: RepositorioDeProjetosEmDisco
     let caches: GerenciadorDeCaches
     let cofre: any CofreDeChaves
+    let cofreMeta: any CofreDeChavesMeta
     let fila: FilaDeJobs
     /// Os pesos do htdemucs (Ajustes ▸ Separação e a separação nativa).
     let pesos: GerenciadorDePesos
     /// O transporte do Gemini de Ajustes ("Testar chave" e a exclusão das interações guardadas), um só para todas as ações.
     private let transporteGemini = TransporteInteractions()
+    /// O transporte da Meta de Ajustes ("Testar chave" em `GET /v1/models`).
+    private let transporteMeta = TransporteMetaResponses()
     let player = PlayerDoEstudio()
     let motor: MotorNativo
     private let pipeline: Pipeline
+    /// O transcritor de voz para a UI do modelo em Ajustes ▸ Modelos (feature da Letra); barato de criar, o modelo pesado fica em cache no Pool.
+    private var transcritorDeFala: any TranscritorDeVoz { TranscritorWhisper(pastaBase: caches.pastaDoWhisper) }
 
     private(set) var projetos: [Projeto] = []
     private(set) var projeto: Projeto?
@@ -26,6 +31,8 @@ final class EstudioStore {
     var opcoes = OpcoesDoJob()
     private(set) var analise: Analise?
     private(set) var stemsDisponiveis: Set<String> = []
+    /// A Letra Alinhada da Tela de Análise (feature da Letra), montada do cache + Letra Colada; `nil` quando não há.
+    private(set) var letra: LetraAlinhada?
     private(set) var relatorio: RelatorioCritica?
     /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo (os importados do Python).
     private(set) var diagnostico: DiagnosticoDoRender?
@@ -76,11 +83,13 @@ final class EstudioStore {
             ?? RepositorioDeProjetosEmDisco()
         let caches = raiz.map { GerenciadorDeCaches(raiz: $0.appendingPathComponent("Caches", isDirectory: true)) } ?? GerenciadorDeCaches()
         let cofre = CofreDeChavesKeychain()
+        let cofreMeta = CofreDeChavesMetaKeychain()
         let pesos = raiz.map { GerenciadorDePesos(pasta: $0.appendingPathComponent("Modelos", isDirectory: true)) } ?? GerenciadorDePesos()
-        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, pesos: pesos)
+        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, cofreMeta: cofreMeta, pesos: pesos)
         self.repositorio = repositorio
         self.caches = caches
         self.cofre = cofre
+        self.cofreMeta = cofreMeta
         self.pesos = pesos
         self.pipeline = pipeline
         self.fila = FilaDeJobs { job, eventos in
@@ -115,6 +124,7 @@ final class EstudioStore {
         projeto = nil
         analise = nil
         stemsDisponiveis = []
+        letra = nil
         relatorio = nil
         diagnostico = nil
         relatorioDoVerificador = nil
@@ -258,6 +268,63 @@ final class EstudioStore {
         } catch { mostrar(error) }
     }
 
+    // MARK: Letra (feature da Letra)
+
+    /// O limite da Letra Colada, em caracteres (R5.4).
+    static let limiteDaLetraColada = 20_000
+
+    /// Se a Chave da Letra está ligada em Ajustes ▸ Qualidade.
+    var letraLigada: Bool { ajustesDaQualidade.letraParaOPlanejador }
+    /// A Letra Colada salva no projeto, para o editor (vazia quando não há).
+    var letraColadaAtual: String { projeto.flatMap { repositorio.lerLetraColada($0.id) } ?? "" }
+    /// O idioma fixado da letra, ou `nil` = automático.
+    var idiomaDaLetra: String? { projeto?.opcoes.idiomaDaLetra }
+
+    /// Cola (ou, vazia, remove) a Letra Colada do projeto e recalcula a Letra Alinhada da tela. Recusa acima do limite (R5.4), sem truncar.
+    func colarLetra(_ texto: String) async {
+        guard let atual = projeto else { return }
+        guard texto.count <= Self.limiteDaLetraColada else {
+            mensagem = "A letra colada passa de \(Self.limiteDaLetraColada) caracteres; encurte antes de salvar."
+            return
+        }
+        do {
+            if texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                try await repositorio.removerLetraColada(atual.id)
+            } else {
+                try await repositorio.salvarLetraColada(texto, em: atual.id)
+            }
+            letra = pipeline.letraEmCache(de: atual)
+        } catch { mostrar(error) }
+    }
+
+    func removerLetra() async {
+        guard let atual = projeto else { return }
+        do {
+            try await repositorio.removerLetraColada(atual.id)
+            letra = pipeline.letraEmCache(de: atual)
+        } catch { mostrar(error) }
+    }
+
+    /// Fixa o idioma da letra (`nil` = automático) no projeto e recalcula a Letra Alinhada da tela.
+    func definirIdiomaDaLetra(_ idioma: String?) async {
+        guard let atual = projeto else { return }
+        do {
+            projeto = try await repositorio.atualizar(atual.id) { $0.opcoes.idiomaDaLetra = idioma }
+            if let p = projeto { letra = pipeline.letraEmCache(de: p) }
+        } catch { mostrar(error) }
+    }
+
+    // MARK: Idiomas de fala (Ajustes ▸ Modelos)
+
+    /// Se o transcritor de voz funciona neste Mac.
+    func transcritorDeFalaDisponivel() async -> Bool { await transcritorDeFala.disponivel() }
+    /// Os idiomas de fala aceitos e os já instalados (BCP-47).
+    func idiomasDeFala() async -> IdiomasDeFala { await transcritorDeFala.idiomas() }
+    /// Baixa e instala o Modelo de Fala do idioma; o chamador confirma antes. Propaga o erro para a UI manter a situação.
+    func instalarIdiomaDeFala(_ idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws {
+        try await transcritorDeFala.instalarIdioma(idioma, progresso: progresso)
+    }
+
     // MARK: Jobs
 
     /// Enfileira o job. Se ele vai precisar da separação nativa e os pesos ainda não estão verificados, primeiro pergunta
@@ -340,7 +407,14 @@ final class EstudioStore {
     private func salvarOpcoes() async {
         guard let id = projeto?.id else { return }
         let novas = opcoes.paraProjeto
-        do { try await repositorio.atualizar(id) { $0.opcoes = novas } } catch { mostrar(error) }
+        // o idioma da letra não é editado aqui (é a parte, em definirIdiomaDaLetra); `paraProjeto` não o carrega, então preservo o salvo
+        do {
+            try await repositorio.atualizar(id) { p in
+                var o = novas
+                o.idiomaDaLetra = p.opcoes.idiomaDaLetra
+                p.opcoes = o
+            }
+        } catch { mostrar(error) }
     }
 
     private func concluir(_ job: Job) async {
@@ -353,6 +427,7 @@ final class EstudioStore {
             guard let r = job.resultado else { return }
             if let a = r.analise { analise = a }
             if let s = r.stems { stemsDisponiveis = s }
+            if r.letra != nil { letra = r.letra } else if let p = projeto { letra = pipeline.letraEmCache(de: p) }
             if let p = r.plano { textoDoPlano = EscritorJSON.escrever(p, indentacao: 2) }
             avisos = r.avisos
             verificacao = nil
@@ -387,6 +462,7 @@ final class EstudioStore {
             analise = guardada.analise
             stemsDisponiveis = guardada.stems
         }
+        letra = pipeline.letraEmCache(de: aberto)
         if let render = aberto.renders.last { await carregarRender(render) }
         else { try? player.carregar(remix: nil, original: musicaURL(aberto)) }
     }
@@ -586,6 +662,39 @@ final class EstudioStore {
         do {
             try await transporteGemini.testarChave(try cofre.chaveGemini())
             return "Chave válida: GET /v1beta/models respondeu."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    // MARK: Ajustes ▸ Meta
+
+    func temChaveMeta() -> Bool { cofreMeta.temChaveMeta() }
+
+    func salvarChaveMeta(_ chave: String) -> String {
+        do {
+            try cofreMeta.salvarChaveMeta(chave)
+            return "Chave da Meta guardada no Keychain."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func removerChaveMeta() -> String {
+        do {
+            try cofreMeta.removerChaveMeta()
+            return "Chave da Meta removida do Keychain."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func importarChaveMetaDoEnv(_ url: URL) -> String {
+        do {
+            return try cofreMeta.importarDeArquivoEnv(url)
+                ? "Chave da Meta importada para o Keychain. O app não precisa mais do .env: você pode apagá-lo."
+                : "O arquivo não tem MODEL_API_KEY nem META_API_KEY."
+        } catch { return Pipeline.descrever(error) }
+    }
+
+    func testarChaveMeta() async -> String {
+        do {
+            try await transporteMeta.testarChave(try cofreMeta.chaveMeta())
+            return "Chave válida: GET /v1/models respondeu."
         } catch { return Pipeline.descrever(error) }
     }
 

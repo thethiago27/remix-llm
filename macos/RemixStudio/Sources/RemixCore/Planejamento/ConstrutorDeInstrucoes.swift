@@ -109,6 +109,7 @@ public struct ConstrutorDeInstrucoes: Sendable {
     /// Monta o plano de instruções. Com `diretrizes == .embutido`, `skillPreCarregada == nil`, `contextoRAG == nil` e `deltaDeContexto == nil`,
     /// `textoFinal` é **byte a byte idêntico** a `Prompts.sistemaV2(orcamento:audio:catalogo:comBuscaRAG:)`.
     public func planejar(orcamento: OrcamentoV2, audio: Bool, catalogo: CatalogoDeSkills, comBuscaRAG: Bool = false,
+                         comLetra: Bool = false,
                          skillPreCarregada: String? = nil, contextoRAG: String? = nil, deltaDeContexto: String? = nil) -> PlanoDeInstrucoes {
         let o = orcamento.limitado
         let linhaDoAudio = audio
@@ -121,6 +122,7 @@ public struct ConstrutorDeInstrucoes: Sendable {
         let regras = Prompts.preencher(Prompts.modeloDoSistemaV2, [
             "skills": "\(o.skills)", "compassos_por_previa": "\(o.compassosPorPrevia)", "previas": "\(o.previas)", "verificacoes": "\(o.verificacoes)",
             "chamadas_de_modelo": "\(o.chamadasDeModelo)", "execucoes_de_ferramenta": "\(o.execucoesDeFerramenta)", "audio": linhaDoAudio, "rag": linhaDoRAG,
+            "letra": Prompts.linhaDeLerLetra(comLetra),
         ])
         let fluxo = ((try? catalogo.corpo(CatalogoDeSkills.nomeDoFluxo)) ?? "").trimmingCharacters(in: .newlines)
         let resumo = catalogo.resumoParaInstrucao()

@@ -63,6 +63,7 @@ private struct BancadaDeCoerencia {
         let roteiro = self.roteiro, transporte = self.transporte
         return Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: CofreDeChavesEmMemoria(chaveInicial: Self.chave), pesos: pesos,
                         limiares: limiares,
+                        fabricaDoTranscritor: { TranscritorFalso(disponivel: false) },
                         fabricaDoGeminiV2: { opcoes, ferramentas, log, progresso in
                             roteiro.guardar(ferramentas)
                             return try PlanejadorGeminiV2(modelo: opcoes.modelo, nivel: opcoes.nivel, transporte: transporte,

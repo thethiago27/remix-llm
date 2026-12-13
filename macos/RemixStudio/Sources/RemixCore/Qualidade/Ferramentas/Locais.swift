@@ -52,6 +52,17 @@ extension FerramentasV2 {
                                 "description": "Opcional: os ids das seções da original; sem ele, todas."]),
                     ("bpm_alvo", ["type": "number", "description": "Só no aspecto esticamento: o bpm do remix."]),
                 ], requeridos: ["aspecto"])),
+        ]
+        if letra != nil {
+            lista.append(DeclaracaoDeFerramenta(
+                nome: Self.lerLetra,
+                descricao: "Lê a letra da música alinhada à grade: o cabeçalho (origem, idioma, confiança/fração ancorada, aviso), os Ganchos (refrões repetidos) e, por seção, as linhas com o texto, a posição na grade, o início em segundos e as palavras incertas. Sem tempos quando a letra foi só colada.",
+                parametros: Self.parametros([
+                    ("secoes", ["type": "array", "items": ["type": "string", "enum": .textos(analise.secoes.map(\.id))],
+                                "description": "Opcional: os ids das seções da original; sem ele, todas."]),
+                ], requeridos: [])))
+        }
+        lista += [
             DeclaracaoDeFerramenta(
                 nome: "lint_musical",
                 descricao: "Confere o plano com as regras de produção das skills e devolve os achados (forte, aviso ou sugestão), cada um com a skill e o título que explicam a regra. Não registra nem bloqueia.",

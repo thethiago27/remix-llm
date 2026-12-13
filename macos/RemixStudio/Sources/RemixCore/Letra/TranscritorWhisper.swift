@@ -1,0 +1,110 @@
+import Foundation
+import WhisperKit
+
+// Feature da Letra (Componente 1): o transcritor de voz com Whisper on-device (WhisperKit + CoreML). O SpeechTranscriber da Apple é feito para
+// ditado e erra muito em voz cantada; o Whisper é bem melhor em letra de música e detecta o idioma sozinho. Conforma ao mesmo `TranscritorDeVoz`,
+// então o cache, o alinhamento, o planejador e a UI não mudam. O modelo (grande por padrão) é baixado sob demanda, com confirmação, em Ajustes.
+
+public struct TranscritorWhisper: TranscritorDeVoz {
+    public let identificador: String
+    /// A variante do repositório `argmaxinc/whisperkit-coreml`, ex.: "openai_whisper-large-v3".
+    public let modelo: String
+    /// O `downloadBase` do HubApi (as pastas ficam em `pastaBase/models/argmaxinc/whisperkit-coreml/<variante>`).
+    public let pastaBase: URL
+
+    static let repo = "argmaxinc/whisperkit-coreml"
+    /// Idiomas oferecidos na UI (um único modelo multilíngue atende a todos). O Whisper detecta sozinho no modo automático.
+    static let idiomasComuns = ["pt-BR", "pt-PT", "en-US", "es-ES", "fr-FR", "de-DE", "it-IT", "ja-JP", "ko-KR", "zh-CN"]
+
+    public init(modelo: String = "openai_whisper-large-v3-v20240930_turbo", pastaBase: URL, identificador: String? = nil) {
+        self.modelo = modelo
+        self.pastaBase = pastaBase
+        self.identificador = identificador ?? "whisperkit-\(modelo)-v1"
+    }
+
+    /// A pasta local do modelo (exista ou não), pela convenção do HubApi.
+    public var pastaDoModelo: URL {
+        pastaBase.appending(path: "models/\(Self.repo)/\(modelo)", directoryHint: .isDirectory)
+    }
+
+    /// Marcador escrito só quando o download termina inteiro: um download parcial (rede caiu) deixa arquivos pela metade que não devem contar.
+    var marcadorDeConclusao: URL { pastaDoModelo.appending(path: ".remix-completo", directoryHint: .notDirectory) }
+
+    public func disponivel() async -> Bool {
+        FileManager.default.fileExists(atPath: marcadorDeConclusao.path)
+    }
+
+    public func idiomas() async -> IdiomasDeFala {
+        let instalado = await disponivel()
+        return IdiomasDeFala(aceitos: Self.idiomasComuns, instalados: instalado ? Self.idiomasComuns : [])
+    }
+
+    public func instalarIdioma(_ idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws {
+        // um único modelo serve a todos os idiomas: baixamos a variante e ignoramos o `idioma`
+        progresso(0)
+        let pasta = try await WhisperKit.download(variant: modelo, downloadBase: pastaBase) { p in progresso(p.fractionCompleted) }
+        // só agora, com o download inteiro, marcamos como concluído (o `disponivel()` confere este marcador)
+        try? Data().write(to: pasta.appending(path: ".remix-completo", directoryHint: .notDirectory))
+        progresso(1)
+    }
+
+    public func transcrever(_ voz: URL, idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws -> TranscricaoDaVoz? {
+        guard await disponivel() else { return nil }   // R1.5: modelo não baixado
+        progresso(0.05)
+        let palavras = try await PoolDoWhisperKit.compartilhado.transcrever(
+            modelo: modelo, pasta: pastaDoModelo, audioPath: voz.path, idiomaISO: Self.iso639(idioma))
+        try Task.checkCancellation()
+        progresso(1)
+        return TranscricaoDaVoz(transcritor: identificador, idioma: idioma, palavras: palavras)
+    }
+
+    public func transcreverTrecho(_ voz: URL, idioma: String, inicio: Double, duracao: Double) async throws -> TranscricaoDaVoz? {
+        let trecho = try TranscritorDaApple.extrairTrecho(voz, inicio: inicio, duracao: duracao)
+        defer { try? FileManager.default.removeItem(at: trecho) }
+        return try await transcrever(trecho, idioma: idioma, progresso: { _ in })
+    }
+
+    /// Mapeia as palavras do Whisper (com tempos e probabilidade por palavra) para o nosso modelo.
+    static func palavras(de resultados: [TranscriptionResult]) -> [PalavraTranscrita] {
+        var saida: [PalavraTranscrita] = []
+        for r in resultados {
+            for seg in r.segments {
+                for w in seg.words ?? [] {
+                    let texto = w.word.trimmingCharacters(in: .whitespaces)
+                    guard !texto.isEmpty else { continue }
+                    saida.append(PalavraTranscrita(texto: texto, inicio: Double(w.start), fim: Double(w.end), confianca: Double(w.probability)))
+                }
+            }
+        }
+        return saida
+    }
+
+    /// BCP-47 → ISO-639-1 que o Whisper usa (nil = deixa o Whisper detectar o idioma).
+    static func iso639(_ bcp47: String) -> String? {
+        let base = bcp47.split(separator: "-").first.map { $0.lowercased() }
+        return (base?.isEmpty == false) ? base : nil
+    }
+}
+
+/// Mantém o pipeline do WhisperKit (caro de carregar) em cache por modelo e devolve só o resultado `Sendable`. É `@unchecked Sendable` com um
+/// lock no dicionário; a transcrição em si é serial no uso do app (um job por vez), então o WhisperKit não é usado em paralelo.
+final class PoolDoWhisperKit: @unchecked Sendable {
+    static let compartilhado = PoolDoWhisperKit()
+    private let trava = NSLock()
+    private var instancias: [String: WhisperKit] = [:]
+
+    func transcrever(modelo: String, pasta: URL, audioPath: String, idiomaISO: String?) async throws -> [PalavraTranscrita] {
+        let pipe = try await obter(modelo: modelo, pasta: pasta)
+        let opcoes = DecodingOptions(task: .transcribe, language: idiomaISO, detectLanguage: idiomaISO == nil,
+                                     wordTimestamps: true, chunkingStrategy: .vad)
+        let resultados = try await pipe.transcribe(audioPath: audioPath, decodeOptions: opcoes)
+        return TranscritorWhisper.palavras(de: resultados)
+    }
+
+    private func obter(modelo: String, pasta: URL) async throws -> WhisperKit {
+        if let cached = trava.withLock({ instancias[modelo] }) { return cached }
+        let pipe = try await WhisperKit(WhisperKitConfig(modelFolder: pasta.path, verbose: false, prewarm: false, load: true, download: false))
+        trava.withLock { instancias[modelo] = pipe }
+        return pipe
+    }
+}

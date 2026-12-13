@@ -10,12 +10,13 @@ struct AjustesView: View {
     var body: some View {
         TabView {
             AjustesGeminiView().tabItem { Label("Gemini", systemImage: "sparkles") }
+            AjustesMetaView().tabItem { Label("Meta", systemImage: "wand.and.stars") }
             AjustesSeparacaoView().tabItem { Label("Separação", systemImage: "waveform.path") }
             AjustesModelosView().tabItem { Label("Modelos", systemImage: "cpu") }
             AjustesArmazenamentoView().tabItem { Label("Armazenamento", systemImage: "internaldrive") }
             AjustesQualidadeView().tabItem { Label("Qualidade", systemImage: "slider.horizontal.3") }
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 600, height: 480)
     }
 }
 
@@ -116,6 +117,9 @@ struct AjustesQualidadeView: View {
                 Text(AjustesDaQualidade.avisoDoAudio).font(Tema.legenda).foregroundStyle(.secondary)
                 if estudio.opcoes.planejador == .claudeCode {
                     Label(AjustesDaQualidade.audioNaoSeAplicaAoClaude, systemImage: "ear.trianglebadge.exclamationmark")
+                        .font(Tema.legenda).foregroundStyle(.orange)
+                } else if estudio.opcoes.planejador == .meta {
+                    Label(AjustesDaQualidade.audioNaoSeAplicaAoMeta, systemImage: "ear.trianglebadge.exclamationmark")
                         .font(Tema.legenda).foregroundStyle(.orange)
                 }
             }
@@ -226,6 +230,119 @@ struct AjustesGeminiView: View {
         painel.message = "Escolha o .env: só GEMINI_API_KEY e GOOGLE_API_KEY são lidos, e o valor não aparece."
         guard painel.runModal() == .OK, let url = painel.url else { return }
         aviso = estudio.importarChaveDoEnv(url)
+        atualizar()
+    }
+}
+
+struct AjustesMetaView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @State private var temChave: Bool?
+    @State private var novaChave = ""
+    @State private var aviso: String?
+    @State private var testando = false
+    @State private var confirmandoRemocao = false
+    @State private var outroPrincipal = ""
+    @State private var outroRevisao = ""
+
+    var body: some View {
+        @Bindable var estudio = estudio
+        Form {
+            Section("Chave da Meta Model API") {
+                LabeledContent("Situação") {
+                    switch temChave {
+                    case true?: Label("Guardada no Keychain (ou MODEL_API_KEY)", systemImage: "key.fill").foregroundStyle(.green)
+                    case false?: Text(ErroMeta.mensagemSemChave).foregroundStyle(.orange)
+                    case nil: Text("—").foregroundStyle(.secondary)
+                    }
+                }
+                SecureField(temChave == true ? "Nova chave LLM_… (substitui a atual)" : "Chave MODEL_API_KEY (LLM_…)", text: $novaChave)
+                HStack {
+                    Button(temChave == true ? "Substituir" : "Definir") {
+                        aviso = estudio.salvarChaveMeta(novaChave)
+                        novaChave = ""
+                        atualizar()
+                    }
+                    .disabled(novaChave.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Remover…", role: .destructive) { confirmandoRemocao = true }.disabled(temChave != true)
+                    Button("Importar de .env…") { importarEnv() }
+                    Button("Testar") {
+                        testando = true
+                        Task { aviso = await estudio.testarChaveMeta(); testando = false }
+                    }
+                    .disabled(temChave != true || testando)
+                    if testando { ProgressView().controlSize(.small) }
+                }
+                if let aviso { Text(aviso).font(Tema.legenda).foregroundStyle(.secondary) }
+            }
+            Section("Planejamento principal (padrão: Muse Wonder 1.0)") {
+                let principalCatalogado = CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloMeta)
+                Picker("Modelo", selection: Binding(
+                    get: { principalCatalogado == nil ? "outro" : estudio.ajustesDaQualidade.modeloMeta },
+                    set: { novo in
+                        estudio.ajustesDaQualidade.modeloMeta = novo == "outro" ? (outroPrincipal.isEmpty ? "muse-" : outroPrincipal) : novo
+                    }
+                )) {
+                    ForEach(CatalogoMeta.modelos) { Text($0.nome).tag($0.id) }
+                    Text("Outro ID muse-…").tag("outro")
+                }
+                if principalCatalogado == nil {
+                    TextField("ID do modelo (muse-…)", text: Binding(
+                        get: { estudio.ajustesDaQualidade.modeloMeta },
+                        set: { outroPrincipal = $0; estudio.ajustesDaQualidade.modeloMeta = $0 }
+                    ))
+                } else if let descricao = principalCatalogado?.descricao {
+                    Text(descricao).font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                Picker("Esforço", selection: $estudio.ajustesDaQualidade.esforcoMeta) {
+                    Text("Padrão do modelo (max)").tag(EsforcoMeta?.none)
+                    ForEach(EsforcoMeta.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }
+            }
+            Section("Revisão pós-verificador (padrão: Muse Ember 1.1)") {
+                let revisaoCatalogado = CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloRevisaoMeta)
+                Picker("Modelo", selection: Binding(
+                    get: { revisaoCatalogado == nil ? "outro" : estudio.ajustesDaQualidade.modeloRevisaoMeta },
+                    set: { novo in
+                        estudio.ajustesDaQualidade.modeloRevisaoMeta = novo == "outro" ? (outroRevisao.isEmpty ? "muse-" : outroRevisao) : novo
+                    }
+                )) {
+                    ForEach(CatalogoMeta.modelos) { Text($0.nome).tag($0.id) }
+                    Text("Outro ID muse-…").tag("outro")
+                }
+                if revisaoCatalogado == nil {
+                    TextField("ID do modelo (muse-…)", text: Binding(
+                        get: { estudio.ajustesDaQualidade.modeloRevisaoMeta },
+                        set: { outroRevisao = $0; estudio.ajustesDaQualidade.modeloRevisaoMeta = $0 }
+                    ))
+                } else if let descricao = revisaoCatalogado?.descricao {
+                    Text(descricao).font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                Picker("Esforço", selection: $estudio.ajustesDaQualidade.esforcoRevisaoMeta) {
+                    Text("Padrão do modelo (max)").tag(EsforcoMeta?.none)
+                    ForEach(EsforcoMeta.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }
+            }
+            Section("Transporte e privacidade") {
+                Text("Responses API (`POST https://api.meta.ai/v1/responses`) em modo stateless (`store=false`) com replay criptografado de raciocínio (`reasoning.encrypted_content`). Nenhuma conversa é armazenada no servidor.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { atualizar() }
+        .confirmationDialog("Remover a chave da Meta do Keychain?", isPresented: $confirmandoRemocao) {
+            Button("Remover", role: .destructive) { aviso = estudio.removerChaveMeta(); atualizar() }
+        }
+    }
+
+    private func atualizar() { temChave = estudio.temChaveMeta() }
+
+    private func importarEnv() {
+        let painel = NSOpenPanel()
+        painel.showsHiddenFiles = true
+        painel.allowsMultipleSelection = false
+        painel.message = "Escolha o .env: só MODEL_API_KEY e META_API_KEY são lidos, e o valor não aparece."
+        guard painel.runModal() == .OK, let url = painel.url else { return }
+        aviso = estudio.importarChaveMetaDoEnv(url)
         atualizar()
     }
 }

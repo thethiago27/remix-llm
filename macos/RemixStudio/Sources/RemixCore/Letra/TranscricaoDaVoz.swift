@@ -44,6 +44,9 @@ public struct TranscricaoDaVoz: Sendable, Equatable, Codable {
     public let idioma: String
     public let palavras: [PalavraTranscrita]
 
+    /// A versão do formato do JSON da Transcrição; entra na chave do `CacheDaLetra` e no próprio JSON.
+    public static let versaoDoFormato = "letra-v1"
+
     public init(transcritor: String, idioma: String, palavras: [PalavraTranscrita]) {
         self.transcritor = transcritor
         self.idioma = idioma
@@ -52,7 +55,7 @@ public struct TranscricaoDaVoz: Sendable, Equatable, Codable {
 
     public var json: JSONValor {
         .objeto(ObjetoJSON([
-            ("versao", .texto(CacheDaLetra.versao)),
+            ("versao", .texto(Self.versaoDoFormato)),
             ("transcritor", .texto(transcritor)),
             ("idioma", .texto(idioma)),
             ("palavras", .lista(palavras.map(\.json))),

@@ -160,6 +160,8 @@ public struct VereditoDeAudio: Sendable, Equatable {
 public struct FerramentasV2: Sendable {
     public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
     public static let buscarConhecimento = "buscar_conhecimento"
+    /// A ferramenta da letra (feature da Letra, 7.1); só aparece quando há Letra Alinhada no job.
+    public static let lerLetra = "ler_letra"
 
     public let skills: CatalogoDeSkills
     /// O motor das prévias e da verificação; sem ele, só as ferramentas locais.
@@ -170,14 +172,17 @@ public struct FerramentasV2: Sendable {
     public let bloquearLeituraDuplicada: Bool
     /// Serviço RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP); presente, expõe `buscar_conhecimento`.
     public let rag: ServicoRAGLocal?
+    /// A Letra Alinhada do job (feature da Letra); presente, expõe `ler_letra`. Nil mantém as declarações byte a byte iguais (Property 10).
+    public let letra: LetraAlinhada?
 
     public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false,
-                bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil) {
+                bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil, letra: LetraAlinhada? = nil) {
         self.motor = motor
         self.skills = skills
         self.audioExperimental = audioExperimental
         self.bloquearLeituraDuplicada = bloquearLeituraDuplicada
         self.rag = rag
+        self.letra = letra
     }
 
     /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
@@ -216,6 +221,7 @@ public struct FerramentasV2: Sendable {
         case "carregar_skill": carregarSkill(chamada.argumentos, estado: &estado, orcamento: &orcamento)
         case Self.buscarConhecimento: await buscarConhecimento(chamada.argumentos, estado: estado)
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
+        case Self.lerLetra: lerLetraDaFerramenta(chamada.argumentos, contexto)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
         case "previa_secoes": try await previaSecoes(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)
@@ -246,6 +252,11 @@ public struct FerramentasV2: Sendable {
             if case .texto(let aspecto)? = chamada.argumentos.campo("aspecto") {
                 estado.conteudoCarregado.anotar(.init(tipo: .analise, nome: aspecto))
             }
+        case Self.lerLetra:
+            let secoes: String = if case .lista(let itens)? = chamada.argumentos.campo("secoes") {
+                itens.compactMap { if case .texto(let s) = $0 { s } else { nil } }.joined(separator: ",")
+            } else { "todas" }
+            estado.conteudoCarregado.anotar(.init(tipo: .letra, nome: secoes.isEmpty ? "todas" : secoes))
         case "previa_secoes":
             if case .texto(let secoes)? = chamada.argumentos.campo("secoes") {
                 estado.conteudoCarregado.anotar(.init(tipo: .previa, nome: secoes))

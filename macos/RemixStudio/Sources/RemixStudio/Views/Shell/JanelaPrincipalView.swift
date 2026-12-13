@@ -126,6 +126,7 @@ struct ProjetoView: View {
                     ProgressoView()
                     PlayerView()
                     AnaliseView()
+                    LetraView()
                     CriticaView()
                     DiagnosticoView()
                     PlanoView()

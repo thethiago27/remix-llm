@@ -59,6 +59,8 @@ public struct Pipeline: Sendable {
     /// O planejador v2 com o Claude pelo Claude Code (tarefa 45): as mesmas ferramentas do job; nunca toca na chave do Gemini.
     public typealias FabricaDoClaudeCode = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
                                                        _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorClaudeCode
+    public typealias FabricaDoMeta = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
+                                                _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorMeta
     /// A conferência do Claude Code no começo do job, antes da separação: o `claude` existe e o login é o da assinatura.
     public typealias ConferenciaDoClaudeCode = @Sendable (OpcoesDoJob) async throws -> Void
     /// O modelo de grade da F-GRADE-NEURAL instalado, ou nulo sem ele (tarefa 47.8).
@@ -91,6 +93,7 @@ public struct Pipeline: Sendable {
     public let caches: GerenciadorDeCaches
     public let cacheDeAnalise: CacheDeAnalise
     public let cofre: any CofreDeChaves
+    public let cofreMeta: any CofreDeChavesMeta
     /// Os pesos do htdemucs da separação nativa.
     public let pesos: GerenciadorDePesos
     /// Teto de memória do render (MB); `nil` deixa o motor usar 80% da RAM.
@@ -102,6 +105,7 @@ public struct Pipeline: Sendable {
     let fabricaDoGemini: FabricaDoGemini
     let fabricaDoGeminiV2: FabricaDoGeminiV2
     let fabricaDoClaudeCode: FabricaDoClaudeCode
+    let fabricaDoMeta: FabricaDoMeta
     let conferenciaDoClaudeCode: ConferenciaDoClaudeCode
     /// O modelo de beat e downbeat da F-GRADE-NEURAL (tarefa 47.8), quando instalado; os testes passam um sintético.
     let modeloDeGrade: FornecedorDoModeloDeGrade
@@ -117,11 +121,16 @@ public struct Pipeline: Sendable {
     let divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML
     /// O diretor espacial em CoreML do master Atmos (tarefa 48.7), quando instalado na pasta dos modelos; os testes passam um sintético.
     let diretorEspacial: FornecedorDoDiretorEspacial
+    /// O transcritor de voz da Etapa da Letra (feature da Letra, Componente 8); os testes passam um `TranscritorFalso`.
+    let fabricaDoTranscritor: @Sendable () -> any TranscritorDeVoz
 
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
-                cofre: any CofreDeChaves = CofreDeChavesKeychain(), pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
-                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
+                cofre: any CofreDeChaves = CofreDeChavesKeychain(), cofreMeta: any CofreDeChavesMeta = CofreDeChavesMetaKeychain(),
+                pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
+                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil,
+                fabricaDoTranscritor: (@Sendable () -> any TranscritorDeVoz)? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
+                fabricaDoMeta: FabricaDoMeta? = nil,
                 conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
                 pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
                 modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil,
@@ -133,6 +142,7 @@ public struct Pipeline: Sendable {
         self.caches = caches
         self.cacheDeAnalise = CacheDeAnalise(caches: caches)
         self.cofre = cofre
+        self.cofreMeta = cofreMeta
         self.pesos = pesos ?? GerenciadorDePesos()
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
         self.armazemAB = armazemAB
@@ -152,6 +162,20 @@ public struct Pipeline: Sendable {
             return PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
                                         executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
         }
+        self.fabricaDoMeta = fabricaDoMeta ?? { opcoes, ferramentas, log, progresso in
+            try PlanejadorMeta(
+                modeloPrincipal: opcoes.modeloMeta,
+                esforcoPrincipal: opcoes.esforcoMeta,
+                modeloRevisao: opcoes.modeloRevisaoMeta,
+                esforcoRevisao: opcoes.esforcoRevisaoMeta,
+                cofre: cofreMeta,
+                orcamento: opcoes.orcamentoV2,
+                ferramentas: ferramentas,
+                juiz: JuizDeRespostaOnDevice(),
+                aoRegistrarLog: log,
+                aoProgredir: progresso
+            )
+        }
         // os modelos opcionais ficam na pasta dos pesos do estúdio, a mesma em que Ajustes ▸ Modelos os instala
         let pastaDosModelos = pesos?.pasta ?? GerenciadorDePesos.pastaPadrao
         self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada(pasta: pastaDosModelos) }
@@ -165,6 +189,7 @@ public struct Pipeline: Sendable {
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
         }
+        self.fabricaDoTranscritor = fabricaDoTranscritor ?? { [caches] in TranscritorWhisper(pastaBase: caches.pastaDoWhisper) }
     }
 
     /// O que o planejador v2 deixa para o resto do job: o planejador (para a revisão), os detalhes da análise e os limiares.
@@ -172,6 +197,8 @@ public struct Pipeline: Sendable {
         let planejador: any PlanejadorAgentico
         let detalhes: DetalhesDaAnalise?
         let limiares: Limiares
+        /// A Letra Alinhada que foi para as ferramentas e o pedido do planejador (feature da Letra); `nil` quando o job segue sem letra.
+        let letra: LetraAlinhada?
     }
 
     // MARK: Escolhas de stems (Requisito 27.5 e 27.6)
@@ -259,6 +286,9 @@ public struct Pipeline: Sendable {
         }
         resultado.analise = analise
         if acao == .analisar {
+            // A Etapa da Letra roda aqui também (Componente 8): transcreve e grava o cache, para a Tela de Análise mostrar a letra sem um job de planejar.
+            resultado.letra = try await etapaDaLetra(analise: analise, voz: vocal, projetoID: id, idiomaDaLetra: projeto.opcoes.idiomaDaLetra,
+                                                     opcoes: opcoes, faixa: .analise, eventos)
             eventos.yield(.etapa("Análise concluída!", fracao: 1.0))
             return resultado
         }
@@ -288,11 +318,11 @@ public struct Pipeline: Sendable {
                                      faixa: .planejamento))
                 dados = regras.planejar(analise, stems: disponiveis)
                 origem = .regras
-            } else if tipo == .geminiV2 || tipo == .claudeCode {
+            } else if tipo == .geminiV2 || tipo == .claudeCode || tipo == .meta {
                 // tarefa 40.5 (e 45.6): os detalhes da análise (em cache), as ferramentas com o motor e os stems do job, e a sessão do v2, do Gemini
                 // ou do Claude pelo Claude Code: o mesmo caminho daqui em diante
                 let preparado = try await prepararV2(analise: analise, musica: musica, stems: stems, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes,
-                                                     tipo: tipo, eventos)
+                                                     tipo: tipo, projetoID: id, idiomaDaLetra: projeto.opcoes.idiomaDaLetra, eventos)
                 resultado.skillsForaDoCatalogo = preparado.foraDoCatalogo
                 let planejadorV2 = preparado.job.planejador
                 eventos.yield(.etapa("Pedindo arranjo ao \(planejadorV2.nomeParaOUsuario) (\(planejadorV2.rotuloDoModelo))...", faixa: .planejamento))
@@ -305,6 +335,7 @@ public struct Pipeline: Sendable {
                 origem = planejadorV2.origemDoPlano
                 v2 = preparado.job
                 resultado.sessaoV2 = sessao
+                resultado.letra = preparado.job.letra
             } else {
                 let escolhido = try fabricaDoGemini(opcoes) { eventos.yield(.log($0)) }
                 eventos.yield(.etapa("Pedindo arranjo ao Gemini (\(escolhido.rotulo))...", faixa: .planejamento))
@@ -326,7 +357,7 @@ public struct Pipeline: Sendable {
                                                                    transporte: v2 != nil ? v2?.planejador.transporteGravado
                                                                        : (llm == nil ? nil : TipoDeTransporte.interactions.rawValue),
                                                                    modelo: llm?.modelo ?? v2?.planejador.idDoModelo, skills: resultado.sessaoV2?.skills ?? [],
-                                                                   flagsEfetivas: flagsDaVersao, em: id)
+                                                                   flagsEfetivas: flagsDaVersao, letra: v2?.letra?.resumoParaVersao, em: id)
             numeroDaVersao = versao.numero
         }
         if let v2 {
@@ -445,7 +476,7 @@ public struct Pipeline: Sendable {
                 for rodada in laco.aceitas {
                     numeroDaVersao = try await repositorio.salvarVersaoDoPlano(rodada.plano, origem: .reparo, planejador: "verificador", transporte: nil,
                                                                                modelo: nil, skills: [], flagsEfetivas: flagsDaVersao, reparos: rodada.reparos,
-                                                                               em: id).numero
+                                                                               letra: v2?.letra?.resumoParaVersao, em: id).numero
                     for reparo in rodada.reparos { eventos.yield(.log("Reparo (\(reparo.portao)): \(reparo.edicao)")) }
                 }
                 dados = laco.plano
@@ -480,8 +511,8 @@ public struct Pipeline: Sendable {
                                 relatorioDoVerificador = relatorioRevisado
                                 numeroDaVersao = try await repositorio.salvarVersaoDoPlano(revisao.plano, origem: .revisao, planejador: job.planejador.origemDoPlano.rawValue,
                                                                                            transporte: job.planejador.transporteGravado,
-                                                                                           modelo: job.planejador.idDoModelo, skills: revisao.skills,
-                                                                                           flagsEfetivas: flagsDaVersao, em: id).numero
+                                                                                           modelo: job.planejador.idDoModeloDaRevisao, skills: revisao.skills,
+                                                                                           flagsEfetivas: flagsDaVersao, letra: job.letra?.resumoParaVersao, em: id).numero
                             } else {
                                 eventos.yield(.log("Revisão do v2 ignorada (não reduziu a dívida do verificador sem portão duro); mantido o render anterior."))
                             }
@@ -743,7 +774,98 @@ public struct Pipeline: Sendable {
     /// flags (os mesmos que o render final recebe, para as prévias e a verificação do agente medirem o que vai ser exportado); os stems do render
     /// para as prévias e a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor
     /// recusou), o v2 segue sem eles: o lint e o verificador não rodam as regras que os leem.
+    /// Alguma seção da análise tem voz suficiente para valer a pena transcrever (R: `Secao.vocal >= 0,1`).
+    static func precisaTranscrever(_ analise: Analise) -> Bool { analise.secoes.contains { $0.vocal >= 0.1 } }
+
+    /// A Etapa da Letra (Componente 8): respeita a Chave da Letra, transcreve (ou reaproveita o cache) e alinha. `nil` quando a Chave está desligada,
+    /// não há voz nem Letra Colada, o transcritor está indisponível ou o idioma não foi decidido — o job segue sem letra, com log, nunca erro (R1.6).
+    /// Só o cancelamento sobe como `CancellationError`, e nele nada é gravado no cache.
+    func etapaDaLetra(analise: Analise, voz: URL, projetoID: Projeto.ID, idiomaDaLetra: String?, opcoes: OpcoesDoJob,
+                      faixa faixaDaLetra: FaixaDeProgresso, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> LetraAlinhada? {
+        guard opcoes.letraParaOPlanejador else { return nil }                        // R9.4: Chave desligada
+        let colada = repositorio.lerLetraColada(projetoID)
+        let coladaLinhas = colada.map(LetraColada.ler) ?? []
+        guard Self.precisaTranscrever(analise) || !coladaLinhas.isEmpty else { return nil }   // R1.9: sem voz nem colada
+        let transcritor = fabricaDoTranscritor()
+        let id = transcritor.identificador
+        let cache = CacheDaLetra(caches: caches)
+
+        func alinharSoColada() -> LetraAlinhada? {
+            guard !coladaLinhas.isEmpty else { return nil }
+            return AlinhadorDaLetra.alinhar(transcricao: nil, analise: analise, colada: coladaLinhas, idioma: "", como: .unico, transcritor: id)
+        }
+
+        guard await transcritor.disponivel() else {                                  // R1.4 / R5.13
+            eventos.yield(.log("Letra: transcritor de voz indisponível; seguindo \(coladaLinhas.isEmpty ? "sem letra" : "só com a letra colada")."))
+            return alinharSoColada()
+        }
+        let preferencia: PreferenciaDeIdioma = idiomaDaLetra.map { .fixo($0) } ?? .automatico
+        let decisao: EscolhaDoIdioma.Resultado
+        do {
+            decisao = try await EscolhaDoIdioma.decidir(preferencia: preferencia, colada: colada, transcritor: transcritor,
+                                                        voz: voz, analise: analise, cache: cache)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            eventos.yield(.log("Letra: escolha do idioma falhou (\(Self.descrever(error))); seguindo \(coladaLinhas.isEmpty ? "sem letra" : "só com a letra colada")."))   // R1.6
+            return alinharSoColada()
+        }
+        guard let idioma = decisao.idioma else {                                     // R3.9 / R1.5
+            eventos.yield(.log("Letra: idioma não decidido; seguindo \(coladaLinhas.isEmpty ? "sem letra" : "só com a letra colada")."))
+            return alinharSoColada()
+        }
+
+        var transcricao: TranscricaoDaVoz?
+        if Self.precisaTranscrever(analise) {
+            eventos.yield(.etapa("Transcrevendo a voz para a letra...", faixa: faixaDaLetra))
+            let progresso: @Sendable (Double) -> Void = { f in eventos.yield(.progresso(faixaDaLetra.fracaoGlobal(f))) }
+            do {
+                if let doCache = try cache.lerTranscricao(voz: voz, transcritor: id, idioma: idioma) {
+                    transcricao = doCache
+                } else if let nova = try await transcritor.transcrever(voz, idioma: idioma, progresso: progresso) {
+                    try Task.checkCancellation()                                      // R2.3: um cancelamento no fim não grava cache nem usa o parcial
+                    _ = try? cache.gravarTranscricao(nova, voz: voz, transcritor: id)
+                    transcricao = nova
+                }
+            } catch is CancellationError {
+                throw CancellationError()                                             // R2.3: cancelamento sobe; nada gravado
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                eventos.yield(.log("Letra: transcrição falhou (\(Self.descrever(error))); seguindo \(coladaLinhas.isEmpty ? "sem letra" : "só com a letra colada")."))   // R1.6
+            }
+        }
+        guard transcricao != nil || !coladaLinhas.isEmpty else { return nil }
+
+        let letra = AlinhadorDaLetra.alinhar(transcricao: transcricao, analise: analise, colada: coladaLinhas,
+                                             idioma: idioma, como: decisao.como, transcritor: id)
+        eventos.yield(.log("Letra: \(letra.origem.rawValue), idioma \(letra.idioma), como \(letra.comoEscolhido.rawValue); "
+                           + "\(letra.numeroDePalavras) palavras, \(letra.linhas.count) linhas, \(letra.ganchos.count) ganchos."))
+        return letra
+    }
+
+    /// A Letra Alinhada montada sem job, para a Tela de Análise (R11.6): a Transcrição do cache (se houver) + a Letra Colada, pelo Alinhador —
+    /// espelha `analiseEmCache`. Nunca transcreve. `nil` sem análise em cache, ou sem transcrição nem colada.
+    public func letraEmCache(de projeto: Projeto) -> LetraAlinhada? {
+        guard let musica = projeto.musica, let (analise, _) = analiseEmCache(de: projeto),
+              let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id),
+                                             separador: TipoDeSeparador(salvo: projeto.opcoes.separador)) else { return nil }
+        let voz = stems.pasta.appendingPathComponent("vocals.wav")
+        let colada = repositorio.lerLetraColada(projeto.id)
+        let coladaLinhas = colada.map(LetraColada.ler) ?? []
+        let id = fabricaDoTranscritor().identificador
+        let cache = CacheDaLetra(caches: caches)
+        let decisao = try? cache.lerDecisaoDeIdioma(voz: voz, transcritor: id)
+        let idioma = projeto.opcoes.idiomaDaLetra ?? decisao?.idioma
+        let transcricao: TranscricaoDaVoz? = idioma.flatMap { try? cache.lerTranscricao(voz: voz, transcritor: id, idioma: $0) }
+        guard transcricao != nil || !coladaLinhas.isEmpty else { return nil }
+        let como: ComoEscolhido = projeto.opcoes.idiomaDaLetra != nil ? .fixado : (decisao?.como ?? .unico)
+        return AlinhadorDaLetra.alinhar(transcricao: transcricao, analise: analise, colada: coladaLinhas,
+                                        idioma: idioma ?? "", como: como, transcritor: id)
+    }
+
     private func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
+                            projetoID: Projeto.ID, idiomaDaLetra: String?,
                             _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
@@ -774,17 +896,22 @@ public struct Pipeline: Sendable {
             eventos.yield(.log("Aviso: RAG local indisponível (\(Self.descrever(error))); seguindo sem busca local."))
             rag = nil
         }
+        let letra = try await etapaDaLetra(analise: analise, voz: vocal, projetoID: projetoID, idiomaDaLetra: idiomaDaLetra, opcoes: opcoes,
+                                           faixa: .planejamento, eventos)
         let ferramentas = FerramentasV2(
             motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: opcoes.flags, detalhes: detalhes,
                                              limiteDeMemoriaMB: limiteDeMemoriaMB,
                                              pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil)),
-            skills: catalogo, audioExperimental: opcoes.audioExperimental, rag: rag)
+            skills: catalogo, audioExperimental: tipo == .geminiV2 ? opcoes.audioExperimental : false, rag: rag, letra: letra)
         let faixa = FaixaDeProgresso.planejamento
         let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
         let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }
-        let planejador: any PlanejadorAgentico = tipo == .claudeCode ? try fabricaDoClaudeCode(opcoes, ferramentas, log, progresso)
-                                                                    : try fabricaDoGeminiV2(opcoes, ferramentas, log, progresso)
-        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares), catalogo.foraDoCatalogo)
+        let planejador: any PlanejadorAgentico = switch tipo {
+        case .claudeCode: try fabricaDoClaudeCode(opcoes, ferramentas, log, progresso)
+        case .meta: try fabricaDoMeta(opcoes, ferramentas, log, progresso)
+        default: try fabricaDoGeminiV2(opcoes, ferramentas, log, progresso)
+        }
+        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares, letra: letra), catalogo.foraDoCatalogo)
     }
 
     /// Os detalhes da análise do job (tarefa 30.5), lidos do cache ou calculados e guardados, com a bateria que só eles leem. Sem eles (o motor

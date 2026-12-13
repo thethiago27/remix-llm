@@ -88,7 +88,8 @@ public struct PlanejadorGeminiV2: Sendable {
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        return try await executarSessaoV2(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags),
+        return try await executarSessaoV2(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags,
+                                                                                resumoDaLetra: resumoDaLetra(analise)),
                                           pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
@@ -96,8 +97,14 @@ public struct PlanejadorGeminiV2: Sendable {
     public func revisarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor, relatorio: RelatorioDoVerificador,
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags)
+        let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,
+                                       resumoDaLetra: resumoDaLetra(analise))
         return try await executarSessaoV2(contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id), orcamento: restante)
+    }
+
+    /// O Resumo da Letra para o pedido, quando há Letra Alinhada no job (feature da Letra, 8.2); `nil` sem letra deixa o pedido byte a byte como hoje.
+    private func resumoDaLetra(_ analise: Analise) -> String? {
+        ferramentas.letra.map { Prompts.resumoDaLetra($0, analise: analise) }
     }
 
     /// Algoritmo 8. O critério de parada, na ordem: cancelamento (sai como `CancellationError`), plano registrado e verificado, sem progresso, fim
@@ -127,7 +134,7 @@ public struct PlanejadorGeminiV2: Sendable {
             let audio = ferramentas.audioLigado(estado)
             let planoDeInstrucoes = construtorDeInstrucoes.planejar(
                 orcamento: consumo.limites, audio: audio, catalogo: catalogo,
-                comBuscaRAG: ferramentas.rag != nil, contextoRAG: contextoRAG
+                comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, contextoRAG: contextoRAG
             )
             let requisicao = RequisicaoAoModelo(
                 modelo: modelo.id, instrucaoDeSistema: planoDeInstrucoes.textoFinal,
