@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
     modelo->processar(canal.data(), static_cast<std::int64_t>(canal.size()), std::strtof(argv[2], nullptr));
     const auto fim = std::chrono::steady_clock::now();
     const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
-    std::fprintf(stderr, "abrir: %.1f ms; processar %zu amostras: %.1f ms\n", ms(aberto - inicio), canal.size(), ms(fim - aberto));
+    std::fprintf(stderr, "versao=%d bloco=%d; abrir: %.1f ms; processar %zu amostras: %.1f ms\n",
+                 modelo->versao(), modelo->tamanhoDoBloco(), ms(aberto - inicio), canal.size(), ms(fim - aberto));
     std::ofstream saida(argv[4], std::ios::binary);
     saida.write(reinterpret_cast<const char *>(canal.data()), static_cast<std::streamsize>(canal.size() * sizeof(float)));
     return 0;

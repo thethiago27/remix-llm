@@ -1,0 +1,88 @@
+{
+  "trilha": "perf",
+  "base": "71e172d0373a45546b55192e2adb89c1a91642bf",
+  "gerado_em": "2026-12-13",
+  "candidatos": [
+    {
+      "kind": "perf",
+      "fingerprint_sha256": "04b33db100a02c4b3a247ba888d1c41f2e5186da848483f077cd34a95dedec17",
+      "target_locus": {
+        "arquivo": "macos/RemixStudio/Sources/RemixMotor/metricas/lufs.cpp",
+        "funcoes": ["remix::lufs_integrado(const std::vector<std::vector<double>>&, double)", "remix::lufs_integrado(const Audio&)"],
+        "fora_do_escopo": [
+          "dsp/filtros.cpp (lfilter continua igual; outros chamadores intactos)",
+          "metricas/v2/loudness.cpp (potenciaPonderadaK tem o mesmo padrão; fica para outro ciclo)"
+        ]
+      },
+      "signature": "k-weighting: 2 lfilter passes per channel -> fused register-resident biquad cascade, squares computed once",
+      "evidencia_do_perfil": {
+        "ferramenta": "/usr/bin/sample, 55 s a 1 ms, durante REMIX_MEDIR=1 swift test --filter 'MedicaoDoRenderTests/medir()'",
+        "contagens_de_amostras_na_thread_do_render": {
+          "Renderizador::executar (inclusivo)": 23507,
+          "lufs_integrado (inclusivo, 3 chamadores)": 7778,
+          "  dsp::lfilter dentro dele": 6128,
+          "  memmove + vector::assign (cópias para `quadrados`)": 710,
+          "  soma_pareada_bruta": 347,
+          "chamadores": {"ganhoRelativo": 3153, "medirRender/medirLufs": 2289, "masterizar": 686}
+        },
+        "leitura": "lufs_integrado é ~33% das amostras da thread serial do render; o esticamento já roda em paralelo no pool e não é o caminho crítico. Contagens de amostras, não tempo de parede: o sample desacelera o processo."
+      },
+      "hypothesis": "O filtro K roda como dois lfilter genéricos em sequência por canal: laço interno com ordem em tempo de execução, estado num std::vector no heap e um vetor de saída novo por estágio; depois cada bloco de 0,4 s (sobreposição de 75%) é copiado e elevado ao quadrado de novo, 4 vezes por amostra. Fundir os dois biquads numa passada por amostra, com o estado em registradores e a mesma ordem de operações do lfilter de ordem 3 (y = s0 + b0*x; s0 = (s1 + b1*x) - a1*y; s1 = (0.0 + b2*x) - a2*y), processar dois canais por laço (cadeias independentes, mais ILP), ler o float do Audio direto sem a cópia para double e guardar só y*y uma vez, somando as fatias com o mesmo soma() pareado, dá o mesmo resultado bit a bit com bem menos tempo.",
+      "preservacao_de_comportamento": {
+        "argumento": "Mesmos coeficientes, mesmas operações na mesma ordem por amostra e por canal; com -ffp-contract=off não há FMA; o `0.0 +` do lfilter é mantido literalmente; float->double é exato; os quadrados e o soma() pareado recebem os mesmos valores contíguos, na mesma ordem.",
+        "conferencia_previa_fora_do_repo": "/tmp/lufsbench/bench.cpp (clang++ -std=c++20 -O2 -ffp-contract=off): LUFS final idêntico bit a bit e 0 de 14.341.320 quadrados filtrados diferentes num estéreo sintético de 162,6 s. É uma conferência de viabilidade, não a medição de registro.",
+        "portoes_que_devem_pegar_regressao": [
+          "Tests/RemixMotorTests/LoudnessTests.swift (paridade com pyloudnorm e propriedades)",
+          "Tests/RemixMotorTests/SemFlagsTests.swift (render sem flags bit a bit igual ao commit 9c6096b)",
+          "Tests/RemixMotorTests/DeterminismoTests.swift (mesmos bits com 1 e 4 threads, cache frio e quente)",
+          "Tests/RemixMotorTests/MedicaoTests.swift > rm_medir_audio (LUFS de seno contra pyloudnorm até 1e-6)"
+        ],
+        "cuidado": "Se os canais tiverem tamanhos diferentes no overload de vector<vector<double>>, usar o laço de um canal por vez (o código atual filtra cada canal no próprio tamanho)."
+      },
+      "expected_stage_win": {
+        "natureza": "HIPÓTESE, não medição. O A/B do spine decide.",
+        "microbenchmark_de_viabilidade": "1 chamada estéreo de 162,6 s fora do repo, melhor de 7: atual 226,3 ms, fundido 1 canal/laço 68,6 ms, fundido 2 canais/laço 50,4 ms (mesma máquina: Apple M4, 10 núcleos).",
+        "estimativa": "~12-14 chamadas de duração cheia por render de 84 compassos (ganhoRelativo x5 com 2 LUFS cada, masterizar 2-3, medirLufs por seção) -> algo como 2 a 3 s a menos por render completo: ~10-15% no render com cache frio (22,3 s na linha de base local) e ~15-25% no re-render com cache quente (13,4-13,9 s).",
+        "linha_de_base_local_observada_sem_amostrador": {
+          "render_completo_cache_frio_s": [22.28, 25.59],
+          "re_render_cache_quente_s": [13.94, 13.42],
+          "preview_16_compassos_cache_quente_s": [2.43, 2.36],
+          "preview_16_compassos_cache_frio_s": [5.13, 4.14],
+          "observacao": "Duas rodadas; a segunda teve interferência de um ps meu no início. Ruído de ~10-15% no render frio: o spine deve usar várias repetições."
+        }
+      },
+      "scenario": {
+        "comando": "cd macos/RemixStudio && REMIX_MEDIR=1 swift test --filter 'MedicaoDoRenderTests/medir()'",
+        "requisitos": ".stems/referencias presentes (música real 'guess', 84 compassos); C++ do motor já compila com -O2 mesmo no debug",
+        "estagios": ["render completo cache frio", "re-render completo cache quente", "preview build_1+drop_1 frio e quente"],
+        "secundario": "MedicaoV2Tests (M4: prévia de 32 compassos e verificar_plano), que também passa por medirRender/masterizar"
+      },
+      "riscos": [
+        "metricas/ pode estar fora da allowlist do perfil ativo se o spine tratar o LUFS como parte da régua; a mudança não altera nenhum número, mas confira a allowlist antes do propose.",
+        "Ganho depende do compilador manter s0/s1 em registradores; conferido com o clang do Xcode atual (Apple Swift 6.4.2 / clang-2100.4.1.1)."
+      ]
+    }
+  ],
+  "fila_para_ciclos_futuros": [
+    {
+      "kind": "perf",
+      "locus": "macos/RemixStudio/Sources/RemixMotor/efeitos/limiter.cpp: Oversampling4x::Estagio2x::processar_subida",
+      "peso_no_perfil": "4298 amostras (~18% da thread do render), via BrickwallLimiter dentro de masterizar",
+      "ideia": "Hoje: registrador de deslocamento de N floats deslocado a cada amostra e acumulação float serial. Calcular várias amostras de saída por vez em lanes SIMD (cada lane mantém a própria ordem de soma) e trocar o deslocamento por buffer circular duplicado; deve ser bit a bit igual, a conferir.",
+      "status": "não emitido neste ciclo (um candidato por ciclo)"
+    },
+    {
+      "kind": "perf",
+      "locus": "macos/RemixStudio/Sources/RemixMotor/sintese (pluck, piano) via Renderizador::programarSinte",
+      "peso_no_perfil": "3605 amostras (~15%), dominado por sin/exp da libm por amostra",
+      "ideia": "Trocar por vForce muda bits (precisaria de flag). Alternativa sem mudar bits: renderizar camadas independentes no pool e somar na ordem atual; a conferir.",
+      "status": "não emitido"
+    },
+    {
+      "kind": "perf",
+      "locus": "macos/RemixStudio/Sources/RemixMotor/render/renderizador.cpp: ganhoRelativo(..., base, ...) x3",
+      "ideia": "O LUFS de `base` é recalculado em cada chamada; memorizar uma vez. Ganho pequeno depois do candidato principal.",
+      "status": "não emitido"
+    }
+  ]
+}

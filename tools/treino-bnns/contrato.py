@@ -1,4 +1,4 @@
-"""O contrato dos modelos da F-SAT-NEURAL com o motor (tarefa 47.9, design de 09/12/2026, Frente E3), os mesmos números de
+"""O contrato dos modelos da F-SAT-NEURAL com o motor (v1 overlap-save e v2 WaveNet stateful streaming), alinhado com
 macos/RemixStudio/Sources/RemixMotor/efeitos/saturacao_bnns.hpp e render/flags/sat_neural.hpp.
 
 Licença MIT, como o resto de tools/treino-bnns.
@@ -6,8 +6,20 @@ Licença MIT, como o resto de tools/treino-bnns.
 
 TAXA = 44_100            # Hz: o render do motor
 BLOCO = 2048             # amostras por execução do modelo (`audio` [1, 1, 2048] e `saida` [1, 1, 2048])
-HISTORICO = 512          # o motor repete as 512 amostras de antes em cada bloco (overlap-save)
-CAMPO_RECEPTIVO_MAXIMO = HISTORICO + 1  # a saída na posição 512 do bloco só pode depender das posições 0 a 512
+
+# Contrato v1 (overlap-save, legado)
+HISTORICO = 512
+CAMPO_RECEPTIVO_MAXIMO = HISTORICO + 1
+
+# Contrato v2 (WaveNet stateful streaming, padrão ChromaGlow)
+CANAIS_V2 = 8
+CANAIS_GATE_V2 = 16
+KERNEL_V2 = 13
+CONDICAO_V2 = 16
+DILATACOES_V2 = (1, 2, 4, 8, 16, 32, 1, 3, 9, 27, 81, 243, 729)  # estágio 1 base-2 (6) + estágio 2 base-3 (7)
+CAMPO_RECEPTIVO_V2 = 1 + (KERNEL_V2 - 1) * sum(DILATACOES_V2)   # 13.873 amostras (~314,6 ms @ 44,1 kHz)
+
 NIVEL_DE_ENTRADA_DBFS = -18.0  # NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS: o RMS do bus inteiro na entrada do modelo
 PERFIS = ("calor", "fita", "clube")
-PASTA_DOS_PESOS = "sat-bnns-v1"  # ModelosOpcionais.identificadorDaSaturacao: a pasta que o zip traz, com <perfil>.mlmodelc
+PASTA_DOS_PESOS_V1 = "sat-bnns-v1"
+PASTA_DOS_PESOS = "sat-bnns-v2"  # ModelosOpcionais.identificadorDaSaturacao: pasta dentro de sat-bnns-v2.mlmodelc.zip

@@ -8,6 +8,38 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Planejador Meta (Meta Model API), com catálogo Muse Wonder/Ember e esforço configurável**
+  (`PlanejadorMeta.swift`, `ModelosMeta.swift`, `TransporteMeta.swift`, `CofreDeChavesMeta.swift`, `Pipeline.swift`).
+  - Novo modo `meta` em `TipoDePlanejador` (6 modos no total): Responses API stateless (`store: false`, replay com
+    reasoning criptografado), `muse-wonder-1.0` no planejamento e `muse-ember-1.1` na revisão por padrão, reusando skills,
+    ferramentas v2, RAG, orçamento e juiz. Chave no Keychain `RemixStudio.Meta` (ou `MODEL_API_KEY`/`META_API_KEY`),
+    gerenciada na aba **Meta** dos Ajustes, com `REMIX_TESTE_META=1` para os testes integrados reais.
+
+- **Letra da música: transcrição on-device, alinhamento por seção e ferramenta `ler_letra`**
+  (`Letra/`, `CacheDaLetra.swift`, `Ferramentas/Letra.swift`, `Pipeline.etapaDaLetra`, `LetraView.swift`).
+  - O `Pipeline` passou a transcrever o vocal com Whisper on-device (WhisperKit 0.13.1 pinado no `Package.swift`;
+    modelo large-v3-turbo de ~1,6 GB baixado só com confirmação em Ajustes ▸ Modelos), escolher o idioma e alinhar à
+    letra colada e às seções, com cache de transcrição/decisão de idioma. Sem modelo, sem vocal ou sem idioma, o job
+    segue sem letra, com log. A ferramenta `ler_letra` expõe a Letra Alinhada (ou as linhas coladas sem tempos) às
+    sessões v2, e a chave `letraParaOPlanejador` (Ajustes ▸ Qualidade, ligada por padrão) controla o envio.
+    Avaliações opt-in: `REMIX_TESTE_FALA=1` e `REMIX_TESTE_LETRA=1` (+ `REMIX_LETRA_PASTA`, `REMIX_LETRA_IDIOMA`).
+
+- **Efeitos de estúdio no motor: `F-REVERB-ESTUDIO` e `F-COMP-ESTUDIO`, e `F-SAT-NEURAL` v1/v2 dual-mode**
+  (`efeitos/reverb_fdn.*`, `efeitos/compressor_estudio.*`, `efeitos/saturacao_bnns.*`, `render/flags/reverb_estudio.*`,
+  `comp_estudio.*`, `sat_neural.*`; catálogo com 27 flags, ABI segue v7).
+  - Reverb FDN substitui o Freeverb nos buses vocal/chops/sintes/fx/master (campo `reverb` da raiz, presets por bus);
+    compressor Opto/VCA/FET substitui o comum em bateria/chops/vocal/master (inclusive a cola da master de estúdio).
+    A saturação neural autodetecta o contrato v1 overlap-save ou o v2 stateful streaming (WaveNet, campo receptivo
+    amplo), com `bypass_below_hz` LR4 opcional e DC blocker de 5 Hz nos modelos v2; o zip publicado continua o
+    `sat-bnns-v1`, e `tools/treino-bnns/` passou a treinar/exportar o v2 por padrão (`--v1` mantém o legado).
+
+- **README raiz sincronizado de novo.** O `README.md` dizia 25 flags e 5 planejadores; agora diz 27 flags e 6 modos
+  (com `F-REVERB-ESTUDIO`, `F-COMP-ESTUDIO` e a `F-SAT-NEURAL` v1/v2 no catálogo), documenta o planejador Meta, a
+  seção da letra (Whisper, letra colada, `ler_letra`, chave em Ajustes ▸ Qualidade), o campo `reverb` do Formato 2,
+  as variáveis `REMIX_TESTE_META`, `REMIX_TESTE_FALA` e `REMIX_TESTE_LETRA` e a dependência `WhisperKit` no build.
+
 ### Corrigido
 
 - **RAG local: índice FTS5 coerente com a tabela e vetores que se repetem**
