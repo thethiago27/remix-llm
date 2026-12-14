@@ -42,12 +42,24 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Removido
 
+- **O Teste A/B** (ferramenta interna usada durante o desenvolvimento para aprovar flags pelo ouvido).
+  - **No app**: a janela Teste A/B, o menu Qualidade ▸ Teste A/B… (`⇧⌘B`), o atalho `--abrir-ab`, a variável
+    `REMIX_AB_RAIZ` e o `ControladorAB` do `AppStore`.
+  - **No núcleo**: `Qualidade/AB/` (`SessaoAB`, `PreparoAB`, `ArmazemAB`, `ControladorAB`, `VersoesAB`, `Resumo` e a
+    binomial com Clopper-Pearson), o job `prepararAB` (`AcaoDoJob`, `OpcoesDoJob.pedidoAB` e `versaoDoPlano`,
+    `ResultadoDoJob.sessaoAB`) e o `armazemAB` do `Pipeline`. O `Pcg64` do Swift foi para `Utils/` sem `embaralhar` e
+    `inteiro(abaixoDe:)`, que só o sorteio usava; os testes da chave de cache ainda geram bytes com ele.
+  - **Testes**: `ABTests`, `PreparoABComFlagsTests`, `PreparoDeVersoesABTests`, `AudioNaoDecideTests` (o único teste
+    da Propriedade 36 olhava a resposta do A/B) e dois testes do `Pcg64Tests`: o núcleo vai de 343 para 301 testes, e
+    saem os dois preparos que renderizavam músicas inteiras (de 130 a 150 s cada).
+  - A aprovação de uma flag continua sendo o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir. As
+    sessões antigas em `~/Library/Application Support/RemixStudio/AB/` não são mais lidas e podem ser apagadas.
+
 - **As últimas referências à implementação antiga em Python** (o código já tinha saído na Fase 7; ficam só os scripts vivos
   de `tools/`, o Python de terceiros citado como referência de algoritmo e as entradas antigas deste arquivo).
   - **Importação dos dados antigos**: `ImportacaoPython.swift`, a seção de Ajustes ▸ Armazenamento que a chamava,
-    `EstudioStore.importarDadosDoPython` e a origem `python` das sessões A/B (`OrigemAB`). Projetos e sessões já
-    gravados continuam abrindo: um render importado mantém o `perfil` `"python"` como texto, e o lado `python` de uma
-    sessão A/B antiga passa a aparecer como "sem flags" no resumo.
+    `EstudioStore.importarDadosDoPython` e a origem `python` das sessões A/B. Projetos já gravados continuam abrindo:
+    um render importado mantém o `perfil` `"python"` como texto.
   - **Fixtures capturadas na Fase 1** (`Tests/Referencias/{analise,chops,dsp,json,librosa_fase4,midi,musica,pcg64,
     planejamento,reamostragem,render,sintese,stft}`, `linha-de-base-python.json`), `Tests/RASTREIO-PYTEST.md` e os testes
     que as liam: de 1010 testes para 541 (núcleo 594 → 343, motor 416 → 198). O `manifesto.json` ficou com as 51

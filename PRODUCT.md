@@ -34,7 +34,7 @@ Instead of garbling audio or producing robotic vocals, Remix Studio isolates and
 - **Audio I/O:** Accepts MP3, WAV, and AIFF; exports WAV master, separate stems (vocals, drums, bass, keys), and MIDI.
 - **Bilingual site:** Portuguese (`pt-BR`, default) and English (`en`) across all public copy, controls, validation messages, and metadata.
 - **Strictly non-technical public vocabulary:** Public-facing site copy must never mention C++, JSON, LLMs, AI model names, htdemucs, internal schemas/pipelines, or engineering implementation details. Speak purely in music, rhythm, arrangement, and studio craft.
-- **Developer-only features excluded:** Never advertise or mention A/B or ABX testing (`Teste A/B`) on the public site; it is strictly an internal developer tool.
+- **Developer-only features excluded:** Never advertise or mention A/B or ABX testing on the public site. The app's internal `Teste A/B` tool was removed on 2026-12-14.
 - **Explicitly undecided commercial facts (do not invent):** Pricing, license model (one-time vs subscription), exact launch date, system minimum version copy, and waitlist batch size are undecided during pre-launch.
 
 ## Brand Commitments

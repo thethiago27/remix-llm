@@ -98,8 +98,6 @@ public struct Pipeline: Sendable {
     public let pesos: GerenciadorDePesos
     /// Teto de memória do render (MB); `nil` deixa o motor usar 80% da RAM.
     public let limiteDeMemoriaMB: Int?
-    /// Onde `prepararAB` grava as sessões A/B.
-    public let armazemAB: ArmazemAB
     /// Os limiares do verificador; `nil` lê o limiares.json do bundle a cada job (os testes passam outros).
     public let limiares: Limiares?
     let fabricaDoGemini: FabricaDoGemini
@@ -127,7 +125,7 @@ public struct Pipeline: Sendable {
     public init(motor: MotorNativo, repositorio: RepositorioDeProjetosEmDisco, caches: GerenciadorDeCaches = GerenciadorDeCaches(),
                 cofre: any CofreDeChaves = CofreDeChavesKeychain(), cofreMeta: any CofreDeChavesMeta = CofreDeChavesMetaKeychain(),
                 pesos: GerenciadorDePesos? = nil, limiteDeMemoriaMB: Int? = nil,
-                armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil,
+                limiares: Limiares? = nil,
                 fabricaDoTranscritor: (@Sendable () -> any TranscritorDeVoz)? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
                 fabricaDoMeta: FabricaDoMeta? = nil,
@@ -145,7 +143,6 @@ public struct Pipeline: Sendable {
         self.cofreMeta = cofreMeta
         self.pesos = pesos ?? GerenciadorDePesos()
         self.limiteDeMemoriaMB = limiteDeMemoriaMB
-        self.armazemAB = armazemAB
         self.limiares = limiares
         self.fabricaDoGemini = fabricaDoGemini ?? { opcoes, log in
             let gemini = try PlanejadorGemini(modelo: opcoes.modelo, nivel: opcoes.nivel, cofre: cofre, aoRegistrarLog: log)
@@ -238,7 +235,6 @@ public struct Pipeline: Sendable {
 
     public func executar(_ acao: AcaoDoJob, projeto id: Projeto.ID, opcoes: OpcoesDoJob,
                          eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
-        if acao == .prepararAB { return try await prepararAB(opcoes.pedidoAB, eventos) }
         var projeto = try await repositorio.carregar(id)
         if acao == .musicaDeTeste { return try await gerarMusicaDeTeste(&projeto, eventos) }
         // as flags conferidas antes da separação e do planejamento (33.2): uma flag fora do catálogo só falharia no render
@@ -305,7 +301,7 @@ public struct Pipeline: Sendable {
             eventos.yield(.etapa("Validando plano editado...", faixa: .planejamento))
             dados = manual
             origem = .edicao
-        } else if acao == .renderizar, let atual = opcoes.versaoDoPlano ?? projeto.versaoAtual {
+        } else if acao == .renderizar, let atual = projeto.versaoAtual {
             eventos.yield(.etapa("Usando plano atual do projeto...", faixa: .planejamento))
             dados = try await repositorio.carregarPlano(versao: atual, em: id)
             numeroDaVersao = atual
@@ -605,93 +601,6 @@ public struct Pipeline: Sendable {
         resultado.projeto = projeto
         eventos.yield(.etapa("Remix pronto!", fracao: 1.0))
         return resultado
-    }
-
-    // MARK: Preparo do A/B (tarefa 31.2; as flags de cada lado desde o A/B das flags, 34.3 a 36.16)
-
-    /// Renderiza, um por vez, cada lado de cada música (a versão do plano com as flags do lado) e prepara a sessão (recorte, medição, igualação
-    /// e sorteio). As flags são conferidas no catálogo do motor antes de qualquer render. Com flags diferentes nos dois lados, um trecho que sai
-    /// igual, amostra por amostra, recusa a sessão e diz em que músicas: um ensaio assim gasta a escuta à toa.
-    private func prepararAB(_ pedido: PedidoDeVersoesAB?, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ResultadoDoJob {
-        guard let pedido, !pedido.musicas.isEmpty else { throw ErroDePreparoAB.pedidoInvalido("O pedido da sessão A/B não tem nenhuma música.") }
-        let catalogo = try MotorNativo.catalogoDeFlags()
-        let flagsDaBase = try FlagDoMotor.efetivas(pedido.flagsDaLinhaDeBase, catalogo: catalogo)
-        let flagsDaCandidata = try FlagDoMotor.efetivas(pedido.flagsDaCandidata, catalogo: catalogo)
-        let origemDaBase = OrigemAB(flags: flagsDaBase, plano: pedido.rotuloDaLinhaDeBase)
-        let origemDaCandidata = OrigemAB(flags: flagsDaCandidata, plano: pedido.rotuloDaCandidata)
-        guard origemDaBase != origemDaCandidata else { throw ErroDePreparoAB.pedidoInvalido("A linha de base e a candidata não podem ter a mesma origem.") }
-        if flagsDaBase == flagsDaCandidata, let mesma = pedido.musicas.first(where: { $0.linhaDeBase == $0.candidata }) {
-            throw ErroDePreparoAB.pedidoInvalido("Em \(mesma.rotulo), os dois lados têm a mesma versão do plano e as mesmas flags.")
-        }
-        var pares: [ParAB] = []
-        var iguais: [String] = []
-        for (n, musica) in pedido.musicas.enumerated() {
-            eventos.yield(.etapa("Preparando \(musica.rotulo) (\(n + 1) de \(pedido.musicas.count))...", fracao: 0.9 * Double(n) / Double(pedido.musicas.count)))
-            let planos = try await [musica.linhaDeBase, musica.candidata].asyncMap {
-                try Plano(json: try await repositorio.carregarPlano(versao: $0, em: musica.projeto))
-            }
-            let trechos = try TrechosDeVersoesAB.calcular(linhaDeBase: planos[0], candidata: planos[1], compassosDoBuild: pedido.compassosDoBuild,
-                                                          compassosDoDrop: pedido.compassosDoDrop)
-            let base = try await renderDaVersao(musica.linhaDeBase, flags: pedido.flagsDaLinhaDeBase, efetivas: flagsDaBase, musica: musica, eventos)
-            let candidata = try await renderDaVersao(musica.candidata, flags: pedido.flagsDaCandidata, efetivas: flagsDaCandidata, musica: musica, eventos)
-            if flagsDaBase != flagsDaCandidata, try await trechosIguais(base, trechos.linhaDeBase, candidata, trechos.candidata) {
-                iguais.append(musica.rotulo)
-            }
-            pares.append(ParAB(
-                musica: musica.rotulo,
-                linhaDeBase: ComponenteAB(origem: origemDaBase, versaoDoPlano: musica.linhaDeBase, arquivo: base, trecho: trechos.linhaDeBase),
-                candidata: ComponenteAB(origem: origemDaCandidata, versaoDoPlano: musica.candidata, arquivo: candidata, trecho: trechos.candidata)))
-        }
-        guard iguais.isEmpty else { throw ErroDePreparoAB.trechosIguais(musicas: iguais) }
-        eventos.yield(.etapa("Medindo e igualando os trechos...", fracao: 0.9))
-        let id = UUID()
-        let sessao = try await PreparoAB.preparar(PedidoDeSessaoAB(tipo: pedido.tipo, semente: pedido.semente, pares: pares, repeticoes: pedido.repeticoes,
-                                                                   controles: pedido.controles),
-                                                  motor: motor, pasta: armazemAB.pasta(de: id), id: id)
-        try await armazemAB.salvar(sessao)
-        eventos.yield(.etapa("Sessão A/B pronta!", fracao: 1.0))
-        var resultado = ResultadoDoJob()
-        resultado.sessaoAB = id
-        return resultado
-    }
-
-    /// O `remix.wav` do render completo da versão do plano com as flags do lado. Sem flags, o render sem flags que o projeto já tem (a
-    /// Propriedade 27 o prende), ou um novo. Com flags, sempre um render novo: as constantes das flags mudam de um build para outro ("cada valor
-    /// pede um build"), e um render antigo com a flag pode ser de outro valor. As flags pedidas precisam ficar efetivas; uma que o motor deixou de
-    /// fora recusa a sessão, com os avisos dele.
-    private func renderDaVersao(_ versao: Int, flags: Set<FlagDoMotor.ID>, efetivas: [FlagDoMotor.ID], musica: MusicaDeVersoesAB,
-                                _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> URL {
-        let id = musica.projeto
-        func arquivo(_ render: RenderDoProjeto) throws -> URL? {
-            guard render.arquivos.contains("remix.wav") else { return nil }
-            let url = try repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id).appendingPathComponent("remix.wav")
-            return FileManager.default.fileExists(atPath: url.path) ? url : nil
-        }
-        if flags.isEmpty {
-            for render in try await repositorio.carregar(id).renders.reversed() where render.versaoDoPlano == versao
-                && render.perfil == RenderDoProjeto.perfilNativo && render.flagsEfetivas.isEmpty && render.secoes.isEmpty {
-                if let url = try arquivo(render) { return url }
-            }
-        }
-        var opcoes = OpcoesDoJob()
-        opcoes.versaoDoPlano = versao
-        opcoes.flags = flags
-        let resultado = try await executar(.renderizar, projeto: id, opcoes: opcoes, eventos: eventos)
-        guard let render = resultado.render, let url = try arquivo(render) else { throw ErroDoMotor.interno("O render da versão \(versao) não deixou o remix.wav.") }
-        guard render.flagsEfetivas == efetivas else {
-            throw ErroDePreparoAB.flagsIgnoradas(musica: musica.rotulo, avisos: resultado.avisos.filter { $0.hasPrefix("Flag ") })
-        }
-        return url
-    }
-
-    /// Se os dois trechos saem iguais, amostra por amostra. Um trecho que não cabe no arquivo não é igual a nada: o preparo o recusa depois,
-    /// com o erro dele.
-    private func trechosIguais(_ a: URL, _ trechoA: TrechoAB, _ b: URL, _ trechoB: TrechoAB) async throws -> Bool {
-        guard let x = try? await motor.decodificar(a).recorte(inicio: trechoA.inicioS, fim: trechoA.fimS),
-              let y = try? await motor.decodificar(b).recorte(inicio: trechoB.inicioS, fim: trechoB.fimS),
-              x.canais == y.canais, x.amostras == y.amostras else { return false }
-        for canal in 0..<x.canais where !x.comCanal(canal, { pa in y.comCanal(canal) { pb in pa.elementsEqual(pb) } }) { return false }
-        return true
     }
 
     // MARK: Etapas

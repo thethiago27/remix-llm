@@ -1,6 +1,6 @@
 # Design Document: app-nativo-macos
 
-Remix LLM nativo para macOS: motor de áudio em C++20 e app em Swift 6 com SwiftUI, sem CLI. A reescrita é fiel às referências primeiro. As correções de qualidade, a camada nova do LLM (skills e ferramentas) e o teste A/B cego entram depois da paridade.
+Remix LLM nativo para macOS: motor de áudio em C++20 e app em Swift 6 com SwiftUI, sem CLI. A reescrita é fiel às referências primeiro. As correções de qualidade e a camada nova do LLM (skills e ferramentas) entram depois da paridade.
 
 ## Overview
 
@@ -15,10 +15,10 @@ A Fase 1 gravou referências da música sintética e das músicas reais já sepa
 Os dois últimos remixes (funk de baile a 120 BPM, gerados em 27/11) soaram ruins em seis frentes: vocal fora do tempo, desafinação, grave embolado ou distorcido, artefatos na voz, arranjo repetitivo sem tensão e mixagem sem espaço para a voz. O usuário escolheu tratar isso dentro desta reescrita. O motor é portado fiel, com os problemas de hoje, e as correções entram depois da paridade de cada etapa, cada uma atrás de uma flag e aprovada por A/B cego. A melhora só aparece no meio da reescrita. A triagem de 28/11 (seção "Qualidade: triagem dos remixes atuais") mediu parte das causas e deixou o resto como hipótese, com a forma de medir.
 
 O trabalho de qualidade tem quatro partes:
-- **Motor v2.** O motor tem um perfil só: o motor portado mais um conjunto de flags, uma por correção (D22, Componente 12). O render sem flags é o motor portado, coberto pelos testes de paridade e pelas impressões do render de antes da Q2 (Propriedade 27), e é a linha de base do A/B de cada flag. Até 01/12/2026 havia um perfil `v1` congelado e um `v2` com as flags; o usuário tirou o `v1` nessa data (R9), porque o app não tem público. Neste documento, onde um trecho antigo ainda diz render `v1` como linha de base ou lado do ABX, leia render sem flags.
+- **Motor v2.** O motor tem um perfil só: o motor portado mais um conjunto de flags, uma por correção (D22, Componente 12). O render sem flags é o motor portado, coberto pelos testes de paridade e pelas impressões do render de antes da Q2 (Propriedade 27), e é a linha de base de cada flag. Até 01/12/2026 havia um perfil `v1` congelado e um `v2` com as flags; o usuário tirou o `v1` nessa data (R9), porque o app não tem público. Neste documento, onde um trecho antigo ainda diz render `v1` como linha de base ou lado do ABX, leia render sem flags.
 - **LLM v2.** Um planejador novo, com skills de produção no formato `SKILL.md`, ferramentas para inspecionar a análise, um lint musical do plano, prévia renderizada com métricas e um verificador pós-render com laço de reparo (D24 a D26, Componentes 10 a 12). O planejador atual continua disponível como linha de base.
 - **Medição.** Métricas novas no motor (loudness Momentary e Short-term, redução de ganho do limiter, dono do grave, voz contra camadas em 1,6–4 kHz, emendas do esticamento, choque harmônico por compasso, deriva da grade) servem de diagnóstico e de portão, nunca de nota de qualidade (D28).
-- **A/B cego no app**, para um único ouvinte: ABX para aprovar a paridade ("soa igual à referência") e preferência pareada repetida para aprovar cada correção (D27, Componente 13).
+- **A/B cego no app** (removido em 2026-12-14): era a ferramenta de desenvolvimento para aprovar a paridade por ABX e cada correção por preferência pareada (D27, Componente 13).
 
 A ciência vem do material de pesquisa #[[file:docs/2026-11-23-transicoes-criativas-ciencia-manuais.md]], escrito para o automix, outro projeto do usuário, sobre transições de DJ entre duas faixas. As Seções 2 e 6 dele diagnosticam o código do automix e não se aplicam aqui. As Seções 3, 4 e 5 e a matriz de evidência foram mapeadas para uma música só, com as seções do remix e as camadas novas sobre a voz e a harmonia da original (seção "Qualidade: ciência aplicada ao remix-llm"). Todo número que vira limiar ou regra entra como heurística calibrável por audição, salvo quando a fonte valida aquele uso específico.
 
@@ -48,16 +48,16 @@ As sondagens abaixo rodaram em 28/11/2026, em pastas descartáveis (`/tmp/kiro-i
 ```mermaid
 graph TD
     subgraph APP["RemixStudio (executável SwiftUI, MainActor)"]
-        V["Views: Projetos, Fonte, Direção, Análise, Plano, Player, Crítica, Diagnóstico, A/B, Ajustes"]
+        V["Views: Projetos, Fonte, Direção, Análise, Plano, Player, Crítica, Diagnóstico, Ajustes"]
         ST["EstudioStore (@Observable)"]
     end
     subgraph CORE["RemixCore (biblioteca Swift 6)"]
         PI["Pipeline e FilaDeJobs"]
         PL["Planejamento: Gemini clássico e v2, Regras, Validação, Schema, Prompts"]
-        QL["Qualidade: skills, ferramentas v2, lint, verificador, A/B"]
+        QL["Qualidade: skills, ferramentas v2, lint, verificador"]
         MD["Models: Analise, Plano, Projeto, JSONValor"]
         AU["Audio: decodificação AVFoundation, player, forma de onda"]
-        PE["Persistência: projetos, caches, pesos, Keychain, sessões A/B"]
+        PE["Persistência: projetos, caches, pesos, Keychain"]
         MN["MotorNativo (actor com executor próprio)"]
     end
     subgraph MOTOR["RemixMotor (C++20 atrás de uma ABI C)"]
@@ -227,8 +227,7 @@ Comandos, sempre em `macos/RemixStudio`: `swift build`, `swift test` e `swift ru
 | `actor MotorNativo`, executor numa `DispatchSerialQueue` própria | Decodificação AVFoundation e todas as chamadas da ABI C | As chamadas C são síncronas e longas, então ficam fora do pool cooperativo do Swift. Um job do motor por vez. |
 | Pool de threads do `RMMotor` (C++, `std::jthread`) | Esticamento de compassos, segmentos do Demucs, síntese por bus | Cada tarefa escreve num destino próprio. A junção segue uma ordem fixa, então o resultado não depende do número de threads. |
 | Threads internas do Accelerate | BLAS do demucs.cpp | Medir se há disputa com o pool (R5). |
-| Tarefas do `Pipeline` (fases de qualidade) | Loop do planejador v2, lint, verificador e preparo do A/B | O lint e a leitura de skills são Swift puro e rápidos. Prévias, medições e renders do verificador passam pelo `MotorNativo`, um por vez, dentro do mesmo job. |
-| MainActor (tela de A/B) | Player com troca sincronizada entre X e Y e registro das respostas | O preparo dos trechos (render, medição e igualação) roda antes, num job do motor. A tela só toca arquivos prontos. |
+| Tarefas do `Pipeline` (fases de qualidade) | Loop do planejador v2, lint e verificador | O lint e a leitura de skills são Swift puro e rápidos. Prévias, medições e renders do verificador passam pelo `MotorNativo`, um por vez, dentro do mesmo job. |
 
 ## Sequence Diagrams
 
@@ -359,29 +358,9 @@ sequenceDiagram
     end
 ```
 
-### Sessão A/B cega
+### Sessão A/B cega (removido)
 
-```mermaid
-sequenceDiagram
-    actor U as Ouvinte
-    participant AB as TelaAB
-    participant SA as SessaoAB
-    participant MO as MotorNativo
-    participant D as Disco
-
-    U->>AB: escolhe a comparação (ex.: sem flags contra com F-GRAVE-DUCK)
-    AB->>SA: preparar(músicas, versões, trechos, repetições)
-    SA->>MO: renderiza as versões que faltam e mede a loudness de cada trecho
-    SA->>SA: iguala a loudness só com atenuação e sorteia ordem e lados
-    SA->>D: grava sessao.json com o mapa oculto
-    loop cada ensaio
-        AB->>U: toca X e Y, com troca sincronizada quando o trecho é o mesmo
-        U->>AB: preferência geral e nota por sintoma
-        AB->>SA: registrar(resposta)
-        SA->>D: grava a resposta (temporário e rename)
-    end
-    SA-->>AB: revela os rótulos e mostra o resumo estatístico
-```
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ### Cancelamento de um job
 
@@ -530,7 +509,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - As referências das músicas reais ficam em `.stems/referencias/`, que o `.gitignore` já ignora.
 - Orçamento: até 2 MB por arquivo e 25 MB no total, conferido por um teste.
 - Se um WAV versionado ficar necessário, entra uma negação restrita no `.gitignore`: `!macos/RemixStudio/Tests/Referencias/**/*.wav`.
-- As skills são texto versionado em `Sources/RemixCore/Recursos/Skills/`. As sessões de A/B e os trechos igualados ficam em `~/Library/Application Support/RemixStudio/AB/`, fora do git, porque contêm áudio de músicas reais.
+- As skills são texto versionado em `Sources/RemixCore/Recursos/Skills/`.
 
 **D22. Paridade primeiro, qualidade em perfis e flags.**
 - Contexto: o usuário escolheu portar fiel, com os problemas de hoje, e corrigir depois da paridade, com audição A/B. A triagem achou causas prováveis em várias etapas (análise, esticamento, render, master e planejamento), então cada correção precisa ser comparável sozinha.
@@ -562,7 +541,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Escolha: a ferramenta `ouvir_previa`, desligada por padrão. Quando ligada em Ajustes, ela manda um trecho curto da última prévia junto com o que se espera ouvir nele. O veredito do modelo vai para o registro da sessão e para o painel de diagnóstico, mas nenhum portão nem reparo depende dele (Propriedade 36). O resumo do A/B acompanha quanto esses vereditos concordam com o ouvinte. Se a concordância não aparecer, a ferramenta sai.
 - Custo e privacidade: trechos de música vão para o Google. Com `store=false` (padrão, D12), nada fica guardado no servidor além do que os termos da API preveem.
 
-**D27. A/B cego para um único ouvinte.**
+**D27. A/B cego para um único ouvinte.** Removido em 2026-12-14: a ferramenta saiu do app.
 - Contexto: o critério de qualidade é o ouvido do usuário. As métricas objetivas padrão falham como medida única de qualidade de mixagem (material, Seção 4.5.2). O MUSHRA prevê vários ouvintes, triagem de ouvintes e uma referência, e aqui há um ouvinte e nenhuma referência.
 - Escolha: dois testes no app. Para aprovar a paridade, ABX: o ouvinte diz se X é A ou B, e "soa igual" quando ele não acerta acima do acaso. Para aprovar uma correção, preferência pareada repetida, com loudness igualada, ordem e lados sorteados, rótulos ocultos, ensaios de controle com o mesmo estímulo dos dois lados e nota por sintoma. A estatística é a binomial exata sobre os ensaios desse ouvinte, sem generalizar para outras pessoas (Algoritmo 11).
 - Custo: com poucos ensaios só diferenças grandes aparecem, e "não distinguiu" no ABX não prova igualdade. Por isso a paridade continua exigindo as tolerâncias numéricas, e uma correção sutil pode precisar de mais repetições.
@@ -846,7 +825,7 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
 // força do grave por tempo, afinação de referência e baixo com segundo estimador.
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                              const char *analise_json, RMTexto **detalhes_json, RMTexto **erro);
-// Métricas v2 de qualquer áudio (por exemplo, um remix.wav de fora numa sessão A/B):
+// Métricas v2 de qualquer áudio (por exemplo, um remix.wav de fora):
 // {"secoes": [...], "grade": {"bpm": 120, "inicio_s": 0}, "metricas": ["momentary", "short_term", ...]}
 RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
                         RMTexto **metricas_json, RMTexto **erro);
@@ -1063,7 +1042,7 @@ public struct PlanoInvalido: Error, Sendable { public let erros: [String] }
 - `validarPlano` opera sobre o JSON cru, nunca sobre o `Plano` decodificado, para que um plano malformado vire uma lista de erros legíveis em vez de uma exceção. As mensagens são as da referência, inclusive as que embutem a forma literal dos valores (`(recebi 'oito')`, `None`, `True`, `8.0`) e formatos como `{bpm_original:.1f}` e `{fonte.vocal:.0%}`. Por isso existem `reprDoValor` e `formatarComCasas` em `Utils/`.
 - `schemaParaAnalise` e `resumoParaLLM` constroem `JSONValor` com a mesma ordem de chaves da referência. O `round(x, 1)` é reproduzido por formatação decimal correta (`"%.1f"`) e nova leitura, como o `round` de float meio-para-par.
 - Prompts (`PROMPT_SISTEMA`, as instruções de ferramentas e os modelos de prompt de `planejar` e `revisar`) ficam em `Recursos/Prompts/` como texto, sem alteração.
-- O planejador clássico e o v2 convivem. O clássico mantém prompts, ferramentas, textos e limites de sempre e é a linha de base do A/B. O v2 usa `PROMPT_SISTEMA_V2`, que reaproveita a descrição do formato do plano do `PROMPT_SISTEMA` e acrescenta o fluxo de trabalho com ferramentas e o catálogo de skills.
+- O planejador clássico e o v2 convivem. O clássico mantém prompts, ferramentas, textos e limites de sempre e é a linha de base. O v2 usa `PROMPT_SISTEMA_V2`, que reaproveita a descrição do formato do plano do `PROMPT_SISTEMA` e acrescenta o fluxo de trabalho com ferramentas e o catálogo de skills.
 - `validarPlano` continua sendo a única regra que bloqueia. Para planos `"formato": 2`, ela valida também os campos v2 (Modelo 9); para planos sem `formato`, o resultado é idêntico ao da referência.
 - `julgarCritica` reproduz `analisar_render` a partir das métricas: limiares de −5,5 LU e +6,5 LU para voz/base, 35% de vocal exposto, choque harmônico (40% das notas meio tom acima de uma nota do acorde), dinâmica do drop contra o break (0,5 LU) e distância do alvo (2,5 LU). Também gera `paraDict()` (igual a `para_dict()`) e `resumoTexto()` (igual a `resumo_texto()`).
 
@@ -1244,7 +1223,6 @@ Política de erros HTTP:
 ```swift
 public enum AcaoDoJob: String, Codable, Sendable {
     case completo, analisar, planejar, renderizar, separar, musicaDeTeste
-    case prepararAB                                // renders, medições e igualação de uma sessão A/B (Componente 13)
 }
 public enum EstadoDoJob: String, Codable, Sendable { case naFila, executando, concluido, erro, cancelado }
 
@@ -1301,7 +1279,7 @@ No planejador v2, a faixa de planejamento (55–72%) inclui as prévias, e o pro
 - Manter um job do motor por vez (D4). Um job pode ficar na fila enquanto outro termina.
 - O modo Automático continua escolhendo o planejador clássico quando há chave, até a fase Q5 decidir o contrário. O `.geminiV2` é escolhido explicitamente.
 - Com `.geminiV2`, calcular os detalhes da análise uma vez por análise (em cache, como a análise) antes de planejar, e rodar o verificador com reparo depois do render quando `verificar` estiver ligado (Algoritmo 10). O resultado do job traz os achados do lint, o relatório do verificador e o registro da sessão do LLM.
-- Gravar no `render.json` e na versão do plano as flags efetivas, o planejador, o transporte, o modelo e as skills usadas, para que qualquer render possa entrar num A/B depois.
+- Gravar no `render.json` e na versão do plano as flags efetivas, o planejador, o transporte, o modelo e as skills usadas, para que qualquer render possa ser comparado depois.
 
 ### Componente 7: app SwiftUI (`RemixStudio`)
 
@@ -1316,7 +1294,6 @@ Telas:
 - **Qualidade** (fases Q, Componentes 10 a 13):
   - Coluna de configuração: o Planejador ganha "Gemini v2 (skills e ferramentas)", e a Saída ganha a lista de flags, cada uma com o sintoma-alvo e o estado (`experimental`, `aprovada`, `padrão do v2`), sem seletor de perfil.
   - Painel **Diagnóstico**: métricas v2 por seção e por compasso sobre a forma de onda, achados do lint com link para a skill, relatório do verificador com os reparos aplicados, skills carregadas e consumo do orçamento do LLM.
-  - Tela **A/B** (janela própria): escolha da comparação, preparo, ensaios cegos com troca sincronizada entre X e Y, notas por sintoma e resumo estatístico depois de revelar os rótulos.
   - Visualizador de skills (só leitura): corpo, referências, marcas de evidência e fontes com a situação de cada uma.
   - Ajustes ▸ Qualidade: transporte e `store` do Gemini (com o prazo de retenção), áudio experimental para o LLM (desligado por padrão, com o aviso de privacidade), orçamento do v2 e apagar interações guardadas no servidor.
 - **AppDelegate** com `setActivationPolicy(.regular)`, como no AutoMix, para o app aparecer no Dock sem bundle.
@@ -1360,7 +1337,6 @@ Telas:
 
 | Capacidade | No app | Fase |
 |---|---|---|
-| Teste ABX e A/B cego por preferência, com notas por sintoma | Tela A/B | F5 (tela) e Q1 (sessões de qualidade) |
 | Métricas v2 e painel de diagnóstico | Painel Diagnóstico | Q1 |
 | Perfis do motor e flags de correção | Saída e Ajustes ▸ Qualidade | Q2 e Q3 |
 | Planejador v2 com skills, ferramentas, lint, prévia e verificador | Planejador ▸ Gemini v2 | Q4 |
@@ -1649,7 +1625,7 @@ public struct ResultadoDeFerramenta: Sendable {
 - `ouvir_previa` manda um WAV PCM16 mono de 16 kHz como bloco `{"type": "audio", "data", "mime_type": "audio/wav"}` dentro de `function_result.result`. O veredito é o texto do turno do modelo seguinte e só vai ao registro e ao Diagnóstico. O 400 que cita o áudio (Error Scenario 19) tira os blocos de áudio do histórico e reenvia; a nova tentativa conta como chamada de modelo.
 - Pipeline com `.geminiV2` (desvio do Componente 6, que pede o verificador só com `verificar`): o verificador roda em todo render inteiro, porque a revisão do v2 parte do relatório dele; a revisão só roda com o relatório reprovado e orçamento de modelo sobrando, e só fica se a dívida cai sem portão duro reprovado; o loop de crítica clássico não roda.
 - `sessao-llm.jsonl` termina cada sessão (a do planejamento e a da revisão) com uma linha `"tipo": "resumo"`: papel, motivo da parada, registro, consumo, skills e vereditos de áudio. O Diagnóstico a lê ao reabrir o render.
-- O `store` de Ajustes ▸ Qualidade vale para o v2. O clássico segue com `store=false`: é a linha de base do A/B, e o resultado dele não devolve os ids das interações para apagar.
+- O `store` de Ajustes ▸ Qualidade vale para o v2. O clássico segue com `store=false`: é a linha de base, e o resultado dele não devolve os ids das interações para apagar.
 
 ### Componente 12: motor v2, verificador e reparo (`RemixMotor/render`, `RemixCore/Qualidade/Verificador`)
 
@@ -1749,53 +1725,9 @@ public struct Verificador: Sendable {
 - Rodar no máximo 2 rodadas de reparo determinístico por render. Depois disso, o planejador v2 recebe o relatório se ainda houver orçamento; o clássico nunca recebe.
 - Entregar o render mesmo reprovado nos portões suaves, com os achados no painel Diagnóstico. Um portão duro reprovado vira erro do job.
 
-### Componente 13: teste A/B cego (`RemixCore/Qualidade/AB`, `RemixStudio/Views/AB`)
+### Componente 13: teste A/B cego (removido)
 
-**Purpose**: decidir paridade e qualidade pelo ouvido de um único ouvinte, com cegueira e controles (D27).
-
-**Tipos de sessão**:
-- **ABX (paridade)**: para cada música e versão, X é sorteado entre A (render de referência) e B (render nativo sem flags). O ouvinte diz se X é A ou B. Aprovação: o número de acertos não é significativamente maior que o acaso (binomial unilateral, α = 0,05). Como "não distinguiu" não prova igualdade, a paridade também exige as tolerâncias numéricas.
-- **Preferência pareada (qualidade)**: A é a linha de base (o render sem flags ou o de referência) e B é a candidata (uma flag, o planejador v2, uma versão de skill). Cada ensaio mostra X e Y, com lados sorteados. O ouvinte escolhe o melhor no geral e dá uma nota comparativa por sintoma, de −2 (X muito melhor) a +2 (Y muito melhor), com 0 para sem diferença.
-
-**Preparo**:
-- Trechos: com o mesmo plano, a mesma faixa de amostras nas duas versões (por exemplo, o último build e os 8 primeiros compassos do drop seguinte). Com planos diferentes, trechos do mesmo papel (último build e começo do drop, break), com a mesma duração.
-- Loudness igualada pelo LUFS integrado de cada trecho, só com atenuação, até o trecho mais baixo. Nenhum limiter é aplicado. A diferença que sobra fica registrada e não passa de 0,1 LU (tolerância de projeto).
-- Sorteio com o PCG64 e uma semente guardada na sessão: ordem dos ensaios, lados e, no ABX, a identidade de X.
-- Repetições: cada par aparece R vezes (padrão 3), metade com cada lado. Dois ensaios de controle por sessão mostram o mesmo estímulo dos dois lados, para medir viés de lado e consistência.
-- Músicas: padrão de 4, as que já existem nas sessões locais ("Guess", "Hot & Sexy", "Danceteria" e "I'm your girl right"). "Danceteria" e "I'm your girl right" só entram depois da separação nativa ou com stems prontos.
-
-**Linha de base**: os dois remixes de 27/11 entram como o primeiro conjunto. Eles servem ao ABX contra o render nativo sem flags dos mesmos planos (paridade) e como linha de base das primeiras sessões de qualidade.
-
-**Resumo estatístico** (Algoritmo 11): por comparação e por sintoma, o número de vitórias da candidata, a proporção com intervalo de 95% de Clopper-Pearson e o p da binomial exata unilateral (empates fora). Também mostra a consistência entre repetições, o viés de lado nos controles e, quando houver, a concordância dos vereditos de áudio do LLM com o ouvinte. Referência para o tamanho da sessão (cálculo exato da binomial com p = 0,5): com 8 ensaios, são precisas 7 vitórias para p ≤ 0,05 (p ≈ 0,035); com 12, 10 vitórias (p ≈ 0,019); com 16, 12 vitórias (p ≈ 0,038).
-
-**Regra de decisão de uma correção**: aprovada quando, em N músicas (padrão 4) e R repetições, a candidata vence no sintoma-alvo com p ≤ 0,05 e nenhum outro sintoma piora com p ≤ 0,05 na direção contrária, e o ouvinte confirma ao ver o resumo. Uma flag aprovada vira `aprovada`; vira `padrão do v2` na fase Q5, depois do A/B das flags aprovadas juntas.
-
-**Interface**:
-
-```swift
-public enum TipoDeSessaoAB: String, Codable, Sendable { case abx, preferencia }
-
-public struct SessaoAB: Codable, Sendable, Identifiable {
-    public let id: UUID
-    public let tipo: TipoDeSessaoAB
-    public let semente: UInt64
-    public var estimulos: [EstimuloAB]         // origem completa, trecho, LUFS e ganho de igualação
-    public var ensaios: [EnsaioAB]             // par, lado, repetição, controle e resposta
-    public var revelada: Bool
-}
-
-public enum PreparoAB {
-    public static func preparar(_ pedido: PedidoDeSessaoAB, motor: MotorNativo) async throws -> SessaoAB
-}
-
-public func resumir(_ sessao: SessaoAB) -> ResumoAB
-```
-
-**Responsibilities**:
-- Nunca mostrar rótulo, origem, nome de arquivo nem duração diferente antes de `revelada`. A tela usa só "X" e "Y".
-- Gravar cada resposta assim que dada (temporário e rename), para que uma sessão interrompida continue de onde parou.
-- Tocar X e Y com troca sincronizada (mesma posição) quando os trechos têm a mesma duração e o mesmo começo musical; nos outros casos, tocar em sequência.
-- Manter o mapa oculto dentro de `sessao.json`. Só a tela de resumo o lê.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ## Data Models
 
@@ -2123,22 +2055,9 @@ Entrada de `FONTES.md` (uma por fonte):
 **Validation Rules**: severidades do lint são `forte`, `aviso` e `sugestao`, e nenhuma bloqueia; `skill` aponta um título existente no `SKILL.md` citado; portões são `duro` ou `suave`; cada reparo cita a edição do plano em forma de caminho JSON.
 - Feito na 33.6: `situacao` é `reprovado` ou `aviso`. Um portão cujo limiar está "a validar" só avisa, não reprova o render nem entra na `divida` (B1 da revisão do fecho da R5); é o caso de todos os portões suaves até a escuta da 31.5. `limiar` é o id em `limiares.json` (os portões duros leem `L-TETO-DBFS`, `L-PICO-FOLGA-DB`, `L-TRUE-PEAK-MARGEM-DB` e `L-VOZ-MIN-LUFS`, do tipo `portao_duro`), e `valor_do_limiar` o número com que o portão comparou. A `divida` soma, nos portões suaves que reprovaram, a violação dividida pelo módulo do limiar. As seções contam de 1, como nas mensagens do validador. A sugestão de reparo por portão não entrou no relatório: os `reparos_aplicados` dizem o que mudou.
 
-### Modelo 12: sessão A/B
+### Modelo 12: sessão A/B (removido)
 
-```json
-{
-  "id": "3B7A…", "tipo": "preferencia", "semente": 914371, "criada_em": "2026-12-10T20:11:00Z",
-  "comparacao": {"linha_de_base": {"flags": []}, "candidata": {"flags": ["F-GRAVE-DUCK"]}},
-  "estimulos": [{"id": "e1", "musica": "Guess", "versao_do_plano": 1, "origem": {"flags": []},
-                 "trecho": {"inicio_s": 32.0, "fim_s": 56.0}, "lufs": -8.9, "ganho_db": -0.3}],
-  "ensaios": [{"indice": 1, "x": "e2", "y": "e1", "repeticao": 1, "controle": false,
-               "resposta": {"preferido": "x", "sintomas": {"grave": 2, "voz": 0, "tempo": 0, "afinacao": 0, "artefatos": 0, "arranjo": 1},
-                            "comentario": "", "segundos": 41}}],
-  "revelada": false
-}
-```
-
-**Validation Rules**: nenhuma resposta aceita depois de `revelada`; `ganho_db` ≤ 0; a diferença de loudness entre os trechos de um ensaio depois da igualação não passa de 0,1 LU; cada par aparece nas duas posições; os ensaios de controle usam o mesmo estímulo em X e Y.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ## Algorithmic Pseudocode
 
@@ -2620,63 +2539,9 @@ extension Pipeline {
 
 **Loop Invariants:** `divida` decresce estritamente a cada rodada aceita, e `plano` é sempre válido.
 
-### Algoritmo 11: sessão A/B (preparo e resumo)
+### Algoritmo 11: sessão A/B (preparo e resumo) (removido)
 
-```swift
-public enum PreparoAB {
-    public static func preparar(_ pedido: PedidoDeSessaoAB, motor: MotorNativo) async throws -> SessaoAB {
-        var gerador = Pcg64(semente: pedido.semente)                        // a mesma porta do NumPy (D11)
-        var estimulos: [EstimuloAB] = []
-        for versao in pedido.versoes {                                      // renders que faltam, um por vez
-            let audio = try await versao.renderOuArquivo(motor: motor)
-            for trecho in pedido.trechos(para: versao) {
-                let lufs = try await motor.medir(audio.recorte(trecho), opcoes: .lufsIntegrado).lufsIntegrado
-                estimulos.append(EstimuloAB(versao: versao, trecho: trecho, lufs: lufs))
-            }
-        }
-        let alvo = estimulos.map(\.lufs).min()!                             // só atenuação: nunca aumenta o ganho
-        for i in estimulos.indices { estimulos[i].ganhoDB = alvo - estimulos[i].lufs }
-        var ensaios = pedido.pares.flatMap { par in
-            (0..<pedido.repeticoes).map { r in EnsaioAB(par: par, repeticao: r, xEhA: r % 2 == 0) }
-        }
-        ensaios += pedido.controles(estimulos)                              // mesmo estímulo em X e Y
-        ensaios.embaralhar(com: &gerador)
-        for i in ensaios.indices where pedido.tipo == .abx { ensaios[i].sortearX(com: &gerador) }
-        return SessaoAB(tipo: pedido.tipo, semente: pedido.semente, estimulos: estimulos, ensaios: ensaios)
-    }
-}
-
-public func resumir(_ s: SessaoAB) -> ResumoAB {
-    precondition(s.revelada)
-    var resumo = ResumoAB()
-    for (comparacao, ensaios) in s.ensaiosPorComparacao() where !ensaios.isEmpty {
-        let validos = ensaios.filter { !$0.controle && $0.resposta != nil }
-        for criterio in [Criterio.geral] + Criterio.sintomas {
-            let (vitorias, derrotas) = validos.contarVitoriasDaCandidata(criterio)   // empates fora
-            let n = vitorias + derrotas
-            resumo[comparacao, criterio] = .init(
-                vitorias: vitorias, n: n,
-                proporcao: n > 0 ? Double(vitorias) / Double(n) : nil,
-                ic95: clopperPearson(vitorias, n, nivel: 0.95),
-                pMelhora: caudaBinomialSuperior(vitorias, n, p: 0.5),          // P(X ≥ vitórias)
-                pPiora: caudaBinomialSuperior(derrotas, n, p: 0.5))
-        }
-        resumo[comparacao].consistencia = validos.concordanciaEntreRepeticoes()
-        resumo[comparacao].viesDeLado = ensaios.filter(\.controle).fracaoEscolheuX()
-    }
-    return resumo
-}
-```
-
-**Preconditions:** todas as versões existem ou podem ser renderizadas; cada trecho tem pelo menos 0,45 s; no ABX, cada par tem exatamente uma versão A e uma B.
-
-**Postconditions:**
-- Todo `ganhoDB` é menor ou igual a 0, e a diferença de loudness dentro de cada ensaio depois da igualação fica dentro da tolerância de 0,1 LU.
-- A mesma semente gera a mesma ordem, os mesmos lados e o mesmo X (Propriedade 34).
-- `pMelhora` e `pPiora` são as caudas exatas da binomial com p = 0,5.
-- `resumir` só roda depois de `revelada`.
-
-**Loop Invariants:** no preparo, cada estímulo medido tem `lufs` finito; no resumo, cada ensaio contado pertence a uma única comparação e a um único critério de cada vez.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ## Key Functions with Formal Specifications
 
@@ -2921,20 +2786,9 @@ public func corpo(_ nome: String, referencia: String?) throws(ErroDeSkill) -> St
 
 **Loop Invariants:** N/A.
 
-### Função 16: `resumir` (sessão A/B)
+### Função 16: `resumir` (sessão A/B) (removido)
 
-```swift
-public func resumir(_ sessao: SessaoAB) -> ResumoAB
-```
-
-**Preconditions:** `sessao.revelada`.
-
-**Postconditions:**
-- Para cada comparação e critério, `n = vitorias + derrotas`, com empates fora, e `pMelhora = Σ_{k ≥ vitorias} C(n, k) / 2^n`.
-- O intervalo é o de Clopper-Pearson a 95%.
-- Os ensaios de controle não entram nas contagens; entram só no viés de lado.
-
-**Loop Invariants:** N/A.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ## Example Usage
 
@@ -3001,17 +2855,6 @@ let candidata = try await motor.renderizar(analise: analise, plano: dados, stems
                                            opcoes: .init(buses: .todos, metricas: .v2,
                                                          flags: ["F-GRAVE-DUCK"])) { _ in }
 #expect(candidata.buses["vocal"] == base.buses["vocal"])        // Propriedade 28: a flag só mexe no grave e no master
-```
-
-```swift
-// 6. Sessão de preferência A/B: sem flags contra com F-GRAVE-DUCK em 4 músicas, 3 repetições.
-let pedido = PedidoDeSessaoAB(tipo: .preferencia, semente: .aleatoria(),
-                              musicas: ["Guess", "Hot & Sexy", "Danceteria", "I'm your girl right"],
-                              linhaDeBase: .flags([]),
-                              candidata: .flags(["F-GRAVE-DUCK"]),
-                              trechos: .ultimoBuildEInicioDoDrop(compassosDeDrop: 8), repeticoes: 3)
-let id = store.fila.enfileirar(.prepararAB, projeto: projeto.id, opcoes: .init(pedidoAB: pedido))
-// A tela A/B toca X e Y, registra as respostas e, depois de revelar, mostra resumir(sessao).
 ```
 
 ## Correctness Properties
@@ -3222,11 +3065,9 @@ Para todo plano válido e todas as métricas geradas: `verificar` é determinís
 
 **Validates: Requirements 42.2, 42.3, 42.5**
 
-### Property 34: A/B cego e reproduzível
+### Property 34: A/B cego e reproduzível (removido)
 
-Para todo pedido de sessão: a mesma semente gera a mesma ordem, os mesmos lados e o mesmo X; cada par aparece nas duas posições; todo ganho de igualação é menor ou igual a 0 dB e a diferença de loudness dentro de cada ensaio fica em até 0,1 LU; nenhuma informação de origem aparece na tela antes de revelar; e respostas gravadas sobrevivem a uma interrupção em qualquer ponto.
-
-**Validates: Requirements 44.3, 44.4, 44.6**
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ### Property 35: Métricas v2 coerentes
 
@@ -3236,7 +3077,7 @@ Para todo sinal: o true peak é maior ou igual ao pico de amostra; a redução d
 
 ### Property 36: O áudio do LLM nunca decide
 
-Para toda sessão do planejador v2, o resultado dos portões do verificador, os reparos aplicados e a aprovação de uma flag no A/B são os mesmos com e sem os vereditos de `ouvir_previa`: trocar esses vereditos por outros textos quaisquer não muda nenhuma decisão automática.
+Para toda sessão do planejador v2, o resultado dos portões do verificador, e os reparos aplicados são os mesmos com e sem os vereditos de `ouvir_previa`: trocar esses vereditos por outros textos quaisquer não muda nenhuma decisão automática.
 
 **Validates: Requirements 43.3**
 
@@ -3409,17 +3250,15 @@ Removido em 2026-12-14, com a importação.
 **Response**: a sessão desliga `ouvir_previa`, devolve o resultado da ferramenta só em texto e registra o motivo no log do job.
 **Recovery**: nenhuma ação necessária. O usuário pode trocar de modelo.
 
-### Error Scenario 20: sessão A/B interrompida ou inválida
+### Error Scenario 20: sessão A/B interrompida ou inválida (removido)
 
-**Condition**: o app fecha no meio de uma sessão, um estímulo some do disco, ou um trecho fica curto demais para medir loudness.
-**Response**: a sessão reabre no próximo ensaio sem resposta. Um estímulo ausente invalida só os ensaios que o usam, e o resumo diz quantos foram descartados. Trechos curtos são rejeitados no preparo: "O trecho <id> tem menos de 0,45 s; escolha outro."
-**Recovery**: preparar de novo os estímulos que faltam, com a mesma semente, ou abrir uma sessão nova.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ### Error Scenario 21: flag incompatível com o plano ou com os stems
 
 **Condition**: uma flag precisa de algo que não existe (por exemplo, `F-GRADE-LOCAL` sem detalhes da análise, ou um campo v2 usado sem a flag correspondente).
 **Response**: a flag é desligada para aquele render, com o aviso "Flag <id> ignorada: <motivo>.", e o `render.json` registra as flags efetivas.
-**Recovery**: calcular os detalhes da análise ou ligar a flag certa. O A/B usa sempre as flags efetivas, nunca as pedidas.
+**Recovery**: calcular os detalhes da análise ou ligar a flag certa. O render registra sempre as flags efetivas, nunca as pedidas.
 
 ## Testing Strategy
 
@@ -3433,7 +3272,6 @@ Removido em 2026-12-14, com a importação.
   - Skills: frontmatter, nomes, orçamento, manifesto, referências e política de evidência (Propriedade 31), mais um retrato do resumo do catálogo.
   - Ferramentas do v2: formato de cada saída, recusas e orçamento, com motor e transporte simulados (Propriedade 32).
   - Verificador: portões e reparos sobre métricas geradas (Propriedade 33).
-  - A/B: sorteio, igualação, cegueira e estatística (Propriedade 34), incluindo a cauda binomial exata contra uma tabela calculada (8, 12 e 16 ensaios).
 - Fases de qualidade, em `RemixMotorTests`: o render sem flags contra as impressões do render de antes da Q2 (Propriedade 27), isolamento de cada flag (Propriedade 28), métricas v2 com sinais sintéticos (Propriedade 35) e um teste por flag com o sinal que ela deve mudar (por exemplo, kick e 808 juntos para `F-GRAVE-DUCK`).
 
 ### Property-Based Testing Approach
@@ -3458,11 +3296,11 @@ Os testes de propriedade do motor usam sinais curtos (até 2 s) para caber no te
 - **Referências locais** (ligado quando existe `.stems/referencias`): análise nativa e render das músicas reais contra as referências, com as metas de concordância.
 - **Separação** (`REMIX_TESTES_LENTOS=1` e pesos presentes): separa a música sintética e uma música real e compara com os stems de referência por SNR. A meta é calibrada na Fase 6, porque o demucs.cpp não é idêntico ao PyTorch.
 - **Gemini real** (`REMIX_TESTE_GEMINI=1`, desligado por padrão, usa a chave do Keychain): uma sessão de `planejar` e uma de `revisar` por família de modelo (Gemini 4 e Gemini 3 Flash), conferindo só que o plano final é válido.
-- **Audição** (`REMIX_AUDICAO=1`): grava em `~/Library/Caches/RemixStudio/audicao/` os renders nativo e de referência lado a lado, para escuta livre. Não é o critério de aprovação: as Fases 3, 4 e 6 aprovam por ABX na tela A/B ("Aprovação por audição na porta fiel").
+- **Audição** (`REMIX_AUDICAO=1`): grava em `~/Library/Caches/RemixStudio/audicao/` os renders nativo e de referência lado a lado, para escuta livre. Não é o critério de aprovação: as Fases 3, 4 e 6 aprovaram por ABX na tela A/B, que saiu do app em 2026-12-14 ("Aprovação por audição na porta fiel").
 - **Medição** (`REMIX_MEDIR=1`): registra tempo e pico de memória (`phys_footprint` do `task_vm_info`) de separação, análise, render completo, preview e re-render com cache quente. Nos primeiros ciclos não há asserção sobre os números.
 - **Triagem reproduzida** (ligado quando existe `.stems/referencias/qualidade`): as métricas v2 nativas sobre os dois `remix.wav` de 27/11 e sobre os renders curtos reproduzem os números da triagem dentro das tolerâncias fixadas na fase Q1 (Propriedade 35). Diferenças de implementação (filtros e janelas) são medidas e registradas antes de fixar a tolerância.
-- **Planejador v2 real** (`REMIX_TESTE_GEMINI=1`): uma sessão por família de modelo, conferindo que o plano final é válido, que o orçamento foi respeitado e que o registro da sessão está completo. Não há asserção sobre a qualidade do plano: isso é papel do A/B.
-- **A/B de qualidade**: não é teste automatizado. Cada flag e cada versão do planejador v2 passa pelo protocolo do Componente 13, e o resumo da sessão fica guardado com o projeto.
+- **Planejador v2 real** (`REMIX_TESTE_GEMINI=1`): uma sessão por família de modelo, conferindo que o plano final é válido, que o orçamento foi respeitado e que o registro da sessão está completo. Não há asserção sobre a qualidade do plano: isso é papel da audição.
+- **Aprovação de qualidade**: não é teste automatizado. Cada flag e cada versão do planejador v2 é aprovada pelo ouvido do usuário.
 
 ## Performance Considerations
 
@@ -3485,7 +3323,6 @@ Fases de qualidade:
 - **Prévias do v2**: cada `previa_secoes` é um render parcial de até 32 compassos com métricas v2. Na triagem, o render curto levou 3,7 s para 16 compassos e 4,2 s para 20 nesta máquina, com o cache de compassos frio; é só uma referência, não uma meta. O cache de compassos do `RMMotor` é compartilhado entre as prévias e o render final, então uma prévia aquece o render seguinte. O tempo nativo é medido em M4.
 - **Verificador**: até 3 renders inteiros por job (o original e 2 reparos). Os reparos mexem em poucas seções, e o cache de compassos evita esticar de novo o que não mudou.
 - **Tokens do v2**: o catálogo e o `fluxo-do-produtor` vão em toda requisição; com `store=false`, o histórico inteiro também. Áudio custa 32 tokens por segundo, então o orçamento padrão de 3 trechos de 15 s soma 1.440 tokens de áudio por sessão (cálculo). O consumo real por sessão é medido em M5 e define o orçamento definitivo.
-- **A/B**: o preparo renderiza só as versões que faltam e grava os trechos igualados; a tela toca arquivos prontos, sem processamento em tempo real.
 
 ## Security Considerations
 
@@ -3494,7 +3331,6 @@ Fases de qualidade:
 - **Dados enviados ao Gemini nas fases de qualidade**: o planejador v2 manda mais que o clássico (detalhes da análise, métricas de prévia e, no modo experimental, trechos de áudio da música). Com `store=false` (padrão, D12), o servidor não guarda as interações para estado. Com `store=true`, elas ficam guardadas por 55 dias no plano pago e 1 dia no gratuito; Ajustes explica isso antes de ligar e oferece apagar as interações guardadas pelo `id`. O áudio experimental pede confirmação na primeira vez e avisa que trechos de músicas reais vão para o Google.
 - **Saídas de ferramentas**: os resultados enviados ao LLM usam identificadores de seção e de prévia, nunca caminhos de arquivo, nome de usuário ou nome de pasta.
 - **Skills e lint**: são texto e código locais. Nenhuma ferramenta do v2 executa código, comando ou caminho vindo do LLM; todo argumento é validado contra um enum ou um formato fechado antes de executar.
-- **Sessões A/B**: ficam em `Application Support`, fora do git, porque contêm trechos de músicas reais.
 - **Pesos**: o arquivo é binário, de terceiros, e é lido por um parser C++. Por isso só é aberto depois de conferir tamanho e SHA-256 fixados no código.
 - **Entrada não confiável**: o JSON do LLM e os planos importados passam por `validarPlano` antes de chegar ao motor. A ABI confere de novo as invariantes mínimas (`RM_ERRO_ENTRADA`). Os limites da validação (160 compassos, BPM entre 0,8× e 1,25×) limitam também o tamanho dos buffers.
 - **Arquivos**: os nomes de pastas de projeto e de job são UUIDs. Caminhos de exportação vêm de `NSSavePanel` e `NSOpenPanel`. Caminhos relativos dentro de `projeto.json` com `..` são rejeitados.
@@ -3537,7 +3373,7 @@ As fases de qualidade (Q1 a Q5) começam assim que a etapa que cada uma corrige 
 | **6. Separação com demucs.cpp** | `CDemucs` com os patches, `rm_separar`, `GerenciadorDePesos`, paralelismo por segmentos, cancelamento | A música sintética e duas músicas reais são separadas, com SNR contra os stems de referência acima da meta calibrada. O pipeline completo funciona offline depois do download dos pesos. Tempo e memória medidos e registrados. No ABX, o usuário não distingue o remix com stems de referência do remix com stems nativos, no mesmo plano |
 | **7. Limpeza do repositório** | Remoção do que a paridade tornou desnecessário; limpeza do `.gitignore`; README reescrito em pt-BR | Ver o critério abaixo. Cada remoção é confirmada pelo usuário na hora de executar |
 
-Fases de qualidade. "Melhora em A/B" quer dizer a regra de decisão do Componente 13: no sintoma-alvo, a candidata vence com p ≤ 0,05 (binomial exata unilateral) nas N músicas e R repetições (padrão 4 e 3), nenhum outro sintoma piora com p ≤ 0,05 e o ouvinte confirma ao ver o resumo.
+Fases de qualidade. "Melhora em A/B" quer dizer a regra de decisão do Componente 13 (a ferramenta saiu do app em 2026-12-14): no sintoma-alvo, a candidata vence com p ≤ 0,05 (binomial exata unilateral) nas N músicas e R repetições (padrão 4 e 3), nenhum outro sintoma piora com p ≤ 0,05 e o ouvinte confirma ao ver o resumo.
 
 | Fase | Depende de | Entregas | Critério de saída |
 |---|---|---|---|

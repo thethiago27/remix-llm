@@ -32,12 +32,6 @@ struct RemixStudioApp: App {
                 .frame(minWidth: 980, minHeight: 640)
         }
         .commands { ComandosDoEstudio(estudio: estudio) }
-        Window("Teste A/B", id: JanelaAB.id) {
-            ABView()
-                .environment(store)
-                .frame(minWidth: 760, minHeight: 600)
-        }
-        .defaultSize(width: 880, height: 700)
         Window("Skills", id: JanelaSkills.id) {
             SkillsView()
                 .environment(estudio)
@@ -53,16 +47,10 @@ struct RemixStudioApp: App {
     }
 }
 
-enum JanelaAB { static let id = "ab" }
-
 struct ComandosDeQualidade: Commands {
     @Environment(\.openWindow) private var abrirJanela
 
     var body: some Commands {
-        CommandMenu("Qualidade") {
-            Button("Teste A/B…") { abrirJanela(id: JanelaAB.id) }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
-        }
         // Ajuda ▸ Skills (tarefa 40.6): o visualizador só de leitura das skills de produção
         CommandGroup(after: .help) {
             Button("Skills…") { abrirJanela(id: JanelaSkills.id) }

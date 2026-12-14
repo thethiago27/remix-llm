@@ -54,8 +54,8 @@ struct SeedSequenceNumPy: Sendable {
 }
 
 /// PCG64 do NumPy (`np.random.default_rng(semente)`): LCG de 128 bits com saída XSL-RR, semeado pelo `SeedSequence`. Porta em Swift da mesma
-/// do motor (`comum/pcg64.hpp`): o Algoritmo 11 sorteia a sessão A/B no Swift, e a ABI não expõe o gerador do motor (D11).
-/// `random()` e o estado depois de semear são conferidos contra as fixtures da tarefa 2.6.
+/// do motor (`comum/pcg64.hpp`): a ABI não expõe o gerador do motor (D11), e os testes geram bytes reproduzíveis com ele no Swift.
+/// As chaves fixadas em `ChaveDeCacheTests` dependem destes bytes.
 public struct Pcg64: Sendable {
     private var estado: UInt128
     private var inc: UInt128
@@ -91,26 +91,4 @@ public struct Pcg64: Sendable {
 
     /// `Generator.random()`: 53 bits em [0, 1).
     public mutating func random() -> Double { Double(proximoUInt64() >> 11) * (1.0 / 9_007_199_254_740_992.0) }
-
-    /// Inteiro uniforme em `0..<limite`, sem viés (multiplicação de Lemire com rejeição).
-    public mutating func inteiro(abaixoDe limite: Int) -> Int {
-        precondition(limite > 0, "limite precisa ser positivo")
-        let n = UInt64(limite)
-        var m = proximoUInt64().multipliedFullWidth(by: n)
-        if m.low < n {
-            let corte = (0 &- n) % n
-            while m.low < corte { m = proximoUInt64().multipliedFullWidth(by: n) }
-        }
-        return Int(m.high)
-    }
-
-    /// Fisher–Yates, do fim para o começo. Determinístico para a mesma semente, mas não é o `Generator.shuffle` do NumPy (que descarta bits
-    /// de outro jeito): o sorteio da sessão A/B não tem referência externa.
-    public mutating func embaralhar<T>(_ itens: inout [T]) {
-        guard itens.count > 1 else { return }
-        for i in stride(from: itens.count - 1, to: 0, by: -1) {
-            let j = inteiro(abaixoDe: i + 1)
-            if i != j { itens.swapAt(i, j) }
-        }
-    }
 }

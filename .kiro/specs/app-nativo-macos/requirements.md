@@ -8,7 +8,7 @@ Os requisitos abaixo derivam do `design.md` desta mesma spec e cobrem três bloc
 
 1. **Paridade fiel**, aceita por tolerâncias explícitas contra referências gravadas na Fase 1.
 2. **App nativo**, cobrindo cada opção da CLI e cada recurso da GUI web de hoje, mais jobs com progresso e cancelamento, persistência em `~/Library` e Keychain.
-3. **Qualidade depois da paridade**: métricas v2, um motor de perfil único com flags (o perfil `v1` saiu em 01/12/2026, por decisão do usuário), planejador v2 com skills, ferramentas e lint, verificador com reparos, e teste A/B cego para um único ouvinte.
+3. **Qualidade depois da paridade**: métricas v2, um motor de perfil único com flags (o perfil `v1` saiu em 01/12/2026, por decisão do usuário), planejador v2 com skills, ferramentas e lint, verificador com reparos.
 
 Pontos de revisão que o usuário não respondeu são tratados como aceitos, conforme o pedido desta fase: exatidão numérica e JSON compatível (D11, D16), loudness por porta do pyloudnorm (D9), Swift 6 e Swift Testing (D4, D5), UVR fora de escopo (D13), transporte pela Interactions API com `store=false` por padrão e `generateContent` só de reserva (D12).
 
@@ -43,9 +43,8 @@ Convenções deste documento:
 - **Lint Musical**: a função `lintMusical`, que opina sobre o plano sem bloquear.
 - **Catálogo de Skills**: `CatalogoDeSkills`, que carrega e valida as skills de produção.
 - **Ferramentas v2**: `FerramentasV2`, as ferramentas locais do Planejador Gemini v2.
-- **Sessão A/B**: `SessaoAB`, uma sessão cega de ABX ou de preferência pareada.
 - **Plano**: o arranjo do remix em JSON, formato v1 (sem `formato`) ou formato 2 (`"formato": 2`).
-- **Perfil do Motor**: até 01/12/2026, `v1` (paridade, sem flags) ou `v2` (com flags). Desde então o motor tem um perfil só, e o que muda o render são as flags; o render sem flags é a linha de base do A/B.
+- **Perfil do Motor**: até 01/12/2026, `v1` (paridade, sem flags) ou `v2` (com flags). Desde então o motor tem um perfil só, e o que muda o render são as flags; o render sem flags é a linha de base.
 - **Flag do Motor**: `FlagDoMotor`, uma correção de qualidade com identificador, sintoma-alvo, buses afetados e estado.
 - **Referência**: o valor esperado de um teste de paridade, gravado na Fase 1.
 
@@ -383,7 +382,7 @@ _Deriva de: D12, Componente 5 (`TransporteGemini`, `TransporteInteractions`, `Tr
 
 ### Requirement 25: Loop de ferramentas do planejador clássico
 
-**User Story:** Como usuário, quero que o planejador clássico mantenha o mesmo loop de ferramentas, limites e textos de hoje, para que seja a linha de base estável do A/B.
+**User Story:** Como usuário, quero que o planejador clássico mantenha o mesmo loop de ferramentas, limites e textos de hoje, para que seja a linha de base estável.
 
 _Deriva de: Componente 5 (respostas e política de erros), Algoritmo 5, Função 7, Property 21._
 
@@ -548,7 +547,7 @@ _Deriva de: D22, Componente 12, Modelo 7, Property 27, Property 28, Error Scenar
 3. WHEN renderiza com uma única flag `f` sem `alteraAnalise`, THE Motor SHALL manter idênticos, bit a bit, os buses fora de `f.busesAlterados` em relação ao render sem flags.
 4. THE Motor SHALL representar cada flag como `FlagDoMotor` com identificador, sintomas-alvo, buses alterados, `alteraAnalise` e estado (`experimental`, `aprovada` ou `padraoDoV2`).
 5. WHEN a lista de flags inclui uma flag desconhecida, THE Motor SHALL devolver `RM_ERRO_ENTRADA`, nunca ignorá-la em silêncio; e SHALL registrar no `render.json` as flags efetivas.
-6. IF uma flag precisa de algo ausente (por exemplo, `F-GRADE-LOCAL` sem detalhes da análise), THEN THE Motor SHALL desligar a flag para aquele render, registrar "Flag <id> ignorada: <motivo>." e usar as flags efetivas no A/B.
+6. IF uma flag precisa de algo ausente (por exemplo, `F-GRADE-LOCAL` sem detalhes da análise), THEN THE Motor SHALL desligar a flag para aquele render, registrar "Flag <id> ignorada: <motivo>." e gravar as flags efetivas do render.
 
 ### Requirement 37: Formato 2 do plano
 
@@ -647,24 +646,12 @@ _Deriva de: D26, Componente 11 (`ouvir_previa`), Property 36, Error Scenario 19,
 
 1. THE App SHALL manter a ferramenta `ouvir_previa` desligada por padrão e pedir confirmação do usuário na primeira vez que for ligada, avisando que trechos de músicas reais vão para o Google.
 2. WHERE o áudio experimental está ligado, THE Ferramentas v2 SHALL enviar um trecho curto (mono, até 15 s) da última prévia com o que se espera ouvir, registrando o veredito do modelo no diagnóstico.
-3. THE App SHALL manter os portões do verificador, os reparos e a aprovação de uma flag no A/B iguais com e sem os vereditos de `ouvir_previa`, de modo que trocar esses vereditos por outros textos não mude nenhuma decisão automática.
+3. THE App SHALL manter os portões do verificador e os reparos iguais com e sem os vereditos de `ouvir_previa`, de modo que trocar esses vereditos por outros textos não mude nenhuma decisão automática.
 4. IF a API recusa o áudio (400 citando o bloco de áudio) ou o modelo não aceita áudio em resposta de função, THEN THE App SHALL desligar `ouvir_previa` na sessão, devolver o resultado só em texto e registrar o motivo.
 
-### Requirement 44: Teste A/B cego para um ouvinte
+### Requirement 44: Teste A/B cego para um ouvinte (removido)
 
-**User Story:** Como único ouvinte, quero aprovar a paridade por ABX e cada correção por preferência pareada cega, para decidir a qualidade pelo meu ouvido com cegueira e controles.
-
-_Deriva de: D27, Componente 13, Algoritmo 11, Função 16, Modelo 12, Property 34, Error Scenario 20._
-
-#### Acceptance Criteria
-
-1. THE Sessão A/B SHALL oferecer o teste ABX (paridade: X sorteado entre A e B, aprovação quando o ouvinte não acerta acima do acaso pela binomial unilateral com α = 0,05) e a preferência pareada (qualidade: lados sorteados, preferência geral e nota por sintoma de −2 a +2).
-2. WHEN prepara os trechos, THE Sessão A/B SHALL igualar a loudness pelo LUFS integrado só com atenuação, sem limiter, deixando o ganho de igualação menor ou igual a 0 dB e a diferença residual dentro de 0,1 LU, e rejeitar trechos com menos de 0,45 s.
-3. THE Sessão A/B SHALL sortear com o PCG64 e uma semente guardada na sessão a ordem dos ensaios, os lados e, no ABX, a identidade de X, com cada par aparecendo nas duas posições e dois ensaios de controle com o mesmo estímulo dos dois lados.
-4. WHEN a mesma semente é usada, THE Sessão A/B SHALL gerar a mesma ordem, os mesmos lados e o mesmo X.
-5. WHILE a sessão não foi revelada, THE App SHALL mostrar apenas "X" e "Y", sem rótulo, origem, nome de arquivo nem duração diferente, e gravar cada resposta assim que dada (temporário e rename).
-6. WHEN a sessão é resumida (só depois de revelada), THE Sessão A/B SHALL calcular, por comparação e por sintoma, as vitórias da candidata, a proporção com intervalo de Clopper-Pearson a 95% e o p da binomial exata unilateral, sem contar os ensaios de controle nas vitórias.
-7. THE App SHALL aprovar uma correção quando, em N músicas (padrão 4) e R repetições (padrão 3), a candidata vence no sintoma-alvo com p ≤ 0,05 e nenhum outro sintoma piora com p ≤ 0,05, e o ouvinte confirma ao ver o resumo.
+Removido em 2026-12-14: o Teste A/B era uma ferramenta de desenvolvimento e saiu do app. A aprovação de uma flag é o estado `aprovada` no catálogo do motor, mudado à mão depois de ouvir.
 
 ### Requirement 45: Política de evidência e limiares calibráveis
 
@@ -791,7 +778,7 @@ _Deriva de: Security Considerations, D12, D26, Componente 11 (saídas de ferrame
 4. THE App SHALL usar identificadores de seção e de prévia nas saídas de ferramentas enviadas ao LLM, nunca caminhos de arquivo, nome de usuário ou nome de pasta.
 5. THE Ferramentas v2 SHALL não executar nenhum código, comando ou caminho vindo do LLM, validando todo argumento contra um enum ou um formato fechado antes de executar.
 6. THE App SHALL validar o JSON do LLM e os planos importados pelo Validador antes de chegar ao Motor, e a ABI SHALL reconferir as invariantes mínimas (`RM_ERRO_ENTRADA`).
-7. THE App SHALL guardar as sessões A/B em `Application Support`, fora do git, por conterem trechos de músicas reais.
+7. Removido em 2026-12-14, com o Teste A/B.
 
 ### Requirement 54: Licenças e uso pessoal
 
