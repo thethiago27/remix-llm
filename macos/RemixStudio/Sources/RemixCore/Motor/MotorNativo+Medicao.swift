@@ -1,7 +1,7 @@
 import Foundation
 internal import RemixMotor
 
-/// Medidas de um áudio para o preparo do A/B: só o LUFS integrado.
+/// Medidas de um áudio: só o LUFS integrado.
 public struct MetricasDeAudio: Sendable, Equatable {
     /// LUFS integrado (BS.1770, como o pyloudnorm), ou `nil` para áudio em silêncio (o `-inf` do pyloudnorm).
     public let lufsIntegrado: Double?

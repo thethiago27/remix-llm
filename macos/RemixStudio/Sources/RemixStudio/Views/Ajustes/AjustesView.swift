@@ -38,7 +38,7 @@ struct AjustesQualidadeView: View {
         let orcamento = estudio.ajustesDaQualidade.orcamentoV2
         Form {
             Section("Motor") {
-                Text("O motor tem um perfil só. As correções são as flags, ligadas na Saída de cada projeto; sem flags, o render é a linha de base do A/B.")
+                Text("O motor tem um perfil só. As correções são as flags, ligadas na Saída de cada projeto; sem flags, o render é a linha de base.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
             Section("Gemini") {

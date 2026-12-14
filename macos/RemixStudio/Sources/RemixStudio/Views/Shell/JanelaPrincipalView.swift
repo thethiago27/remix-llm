@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// A janela principal (Componente 7): a lista de projetos e o projeto aberto, em duas colunas.
 struct JanelaPrincipalView: View {
     @Environment(EstudioStore.self) private var estudio
-    @Environment(\.openWindow) private var abrirJanela
     @State private var selecionado: Projeto.ID?
 
     var body: some View {
@@ -31,8 +30,6 @@ struct JanelaPrincipalView: View {
         .onChange(of: estudio.projeto?.id) { _, novo in if novo != selecionado { selecionado = novo } }
         .task {
             await estudio.recarregar()
-            // `swift run RemixStudio --abrir-ab` já abre o teste A/B (atalho de desenvolvimento)
-            if CommandLine.arguments.contains("--abrir-ab") { abrirJanela(id: JanelaAB.id) }
         }
         .confirmationDialog(GerenciadorDePesos.perguntaDoDownload,
                             isPresented: Binding(get: { estudio.pedidoDosPesos != nil }, set: { if !$0 { estudio.pedidoDosPesos = nil } })) {

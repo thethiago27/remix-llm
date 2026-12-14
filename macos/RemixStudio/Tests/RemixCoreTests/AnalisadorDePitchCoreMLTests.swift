@@ -55,7 +55,6 @@ private struct BancadaDoPitch {
         pipeline = Pipeline(motor: MotorNativo(threads: 4, cacheDeCompassosMB: 512), repositorio: repositorio,
                             caches: GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true)), cofre: CofreDeChavesEmMemoria(),
                             pesos: GerenciadorDePesos(pasta: raiz.appendingPathComponent("Modelos", isDirectory: true), sessao: RedeDesligada.sessao()),
-                            armazemAB: ArmazemAB(raiz: raiz.appendingPathComponent("AB", isDirectory: true)),
                             modeloDePitchVocal: modelo)
     }
 

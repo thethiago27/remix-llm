@@ -2,7 +2,7 @@ import Foundation
 
 // Tarefa 40.2 (Componente 11, Algoritmo 8, Função 13, Requisitos 40.1 a 40.6 e 43.4): o planejador Gemini v2, com as skills e as ferramentas do
 // v2, um orçamento por sessão e o critério de parada na ordem do Componente 11. Usa o mesmo transporte do clássico (Interactions API por padrão,
-// `store=false` por padrão) e o mesmo `HistoricoDaSessao`. O clássico não muda: é a linha de base do A/B.
+// `store=false` por padrão) e o mesmo `HistoricoDaSessao`. O clássico não muda: é a linha de base.
 
 /// Por que a sessão parou (o cancelamento, o critério 1, sai como `CancellationError`).
 public enum MotivoDaParadaV2: String, Sendable, Equatable {

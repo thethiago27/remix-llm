@@ -5,7 +5,7 @@ import Foundation
 // privacidade, e os ids das interações guardadas no servidor ficam aqui para ele apagar.
 
 public struct AjustesDaQualidade: Codable, Sendable, Equatable {
-    /// O `store` do Gemini no planejador v2. O clássico segue com `store=false`: é a linha de base do A/B e não guarda os ids para apagar.
+    /// O `store` do Gemini no planejador v2. O clássico segue com `store=false`: é a linha de base e não guarda os ids para apagar.
     public var guardarNoServidor = false
     public var orcamentoV2 = OrcamentoV2.padrao
     /// O usuário pediu o áudio experimental; só vale com `audioConfirmado`.
@@ -35,7 +35,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     /// O prazo de retenção, explicado antes de ligar o `store` (Requisitos 24.2 e 53.3).
     public static let retencao = "Com o store ligado, o Google guarda cada interação no servidor por 55 dias no plano pago e 1 dia no gratuito. "
         + "O app envia só as entradas novas de cada chamada e anota os ids aqui, para você apagar. Vale para o planejador Gemini v2; "
-        + "o clássico segue sem store, como linha de base do A/B."
+        + "o clássico segue sem store, como linha de base."
 
     /// O aviso da primeira sessão do Claude (design do planejador Claude Code, seção 5.7).
     public static let avisoDoClaude = "Com o planejador Claude, o app abre o seu Claude Code (o `claude` instalado aqui) numa sessão isolada, só com as "

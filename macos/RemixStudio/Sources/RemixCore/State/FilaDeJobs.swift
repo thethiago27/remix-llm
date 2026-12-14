@@ -5,8 +5,6 @@ import Observation
 
 public enum AcaoDoJob: String, Codable, Sendable, CaseIterable {
     case completo, analisar, planejar, renderizar, separar, musicaDeTeste
-    /// Renders, medições e igualação de uma sessão A/B entre versões de plano (tarefa 31.2, Componente 13).
-    case prepararAB
 }
 
 public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
@@ -75,11 +73,7 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var separacao = OpcoesDaSeparacao()
     /// "Aplicar e renderizar" com o editor: o plano editado, ainda não validado.
     public var planoManual: JSONValor?
-    /// `renderizar`: o número da versão do plano a renderizar, em vez da versão atual do projeto (o preparo do A/B renderiza as que faltam).
-    public var versaoDoPlano: Int?
-    /// `prepararAB`: as músicas, as duas versões de plano de cada uma e a semente da sessão.
-    public var pedidoAB: PedidoDeVersoesAB?
-    /// Saída ▸ Flags do motor (tarefa 33.2): as correções escolhidas. O motor tem um perfil só desde a R9; sem flags, é a linha de base do A/B.
+    /// Saída ▸ Flags do motor (tarefa 33.2): as correções escolhidas. O motor tem um perfil só desde a R9; sem flags, é a linha de base.
     public var flags: Set<FlagDoMotor.ID> = []
     /// Saída ▸ Verificar o render (tarefa 33.7): os portões do verificador e até 2 rodadas de reparo depois do render inteiro (Algoritmo 10).
     /// Com o planejador v2 o verificador roda sempre: a revisão do v2 parte do relatório dele.
@@ -162,8 +156,6 @@ public struct ResultadoDoJob: Sendable {
     public var metricasV2: MetricasV2?
     /// Diagnóstico da `F-MASTER-ESTUDIO` v2 quando a flag está efetiva (lido de `render.json`).
     public var masterEstudio: RelatorioMasterEstudio?
-    /// `prepararAB`: a sessão A/B preparada no armazém.
-    public var sessaoAB: UUID?
     /// Com `verificar`: o relatório do verificador do render entregue, o mesmo do `verificador.json` (tarefa 33.7).
     public var relatorioDoVerificador: RelatorioDoVerificador?
     /// Com o planejador v2 (tarefa 40.5): o lint do plano entregue, a sessão do v2 (e a da revisão, se houve) e as skills fora do catálogo.

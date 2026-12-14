@@ -2,9 +2,9 @@ import Foundation
 
 // Tarefa 33.2 (D22, Componente 12, Requisitos 31.4 e 36.4): as flags de correção do motor, como o catálogo dele as declara
 // (`MotorNativo.catalogoDeFlags`). Desde a R9 (decisão do usuário em 01/12/2026) o motor tem um perfil só: o perfil v1 saiu, e a linha de
-// base do A/B de cada flag é o render sem flags.
+// base de cada flag é o render sem flags.
 
-/// O estado de uma flag: nasce `experimental`, vira `aprovada` depois do A/B dela e `padrão do v2` na Q5 (Componente 13). O nome "padrão do v2"
+/// O estado de uma flag: nasce `experimental`, vira `aprovada` quando o usuário a aprova pelo ouvido e `padrão do v2` na Q5 (Componente 13). O nome "padrão do v2"
 /// ficou do tempo dos dois perfis: é a flag que a Q5 liga por padrão.
 public enum EstadoDaFlag: String, Codable, Sendable, CaseIterable {
     case experimental, aprovada
@@ -61,7 +61,7 @@ extension FlagDoMotor {
         return catalogo.map(\.id).filter(escolhidas.contains)
     }
 
-    /// As flags escolhidas que o catálogo do motor não tem (por exemplo, uma removida depois do A/B), em ordem alfabética.
+    /// As flags escolhidas que o catálogo do motor não tem (por exemplo, uma removida do motor), em ordem alfabética.
     public static func foraDoCatalogo(_ escolhidas: Set<ID>, catalogo: [FlagDoMotor]) -> [ID] {
         let conhecidas = Set(catalogo.map(\.id))
         return escolhidas.filter { !conhecidas.contains($0) }.sorted()

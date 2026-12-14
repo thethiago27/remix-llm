@@ -1,5 +1,7 @@
 # Implementation Plan: app-nativo-macos
 
+> **Teste A/B removido** (decisão do usuário em 2026-12-14): a janela, o job `prepararAB` e as sessões A/B saíram do app; eram ferramentas do desenvolvimento. As paradas "A/B de aprovação" abaixo (34, 36, 41 e 43) ficam pela audição do usuário, sem a ferramenta, e aprovar uma flag continua sendo mudar o estado dela no catálogo do motor.
+
 > **Ordem de execução** (decisão do usuário em 2026-11-29, às 16:50): depois das 25.1 a 25.8 vêm a Q1 e a Q2, sem esperar a 25.9 nem o checkpoint 26; a Fase 7 vem depois da Q2, da 25.9 e do 26; a Q3 a Q5 vêm depois da Fase 7. As seções abaixo ficam na ordem original, porque relatórios citam as linhas; o grafo no fim segue a ordem nova. O design permite, porque "A Fase 7 não espera as fases Q" (D29). Os requisitos não mudam.
 
 ## Overview
@@ -179,6 +181,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 5, parte 1: o que depende só da Fase 2
 
 - [x] 9. Fase 5 (parte 1) · Tela A/B com ABX
+  - Removido em 2026-12-14: o Teste A/B (9.3, 9.5, 9.6, 9.7 e o preparo da 9.4) saiu do app. Ficam o `Pcg64` da 9.2, em `Sources/RemixCore/Utils/Pcg64.swift`, para os testes da chave de cache, e a medição da 9.4 (`rm_medir_audio` e `MotorNativo.medir`), que as métricas v2 usam.
   - [x] 9.1 Casca do app (`Sources/RemixStudio/RemixStudioApp.swift`, `Theme/`)
     - `@main`, `AppDelegate` com `setActivationPolicy(.regular)` e as cenas `WindowGroup`, `Settings` e a janela própria do A/B, ainda com conteúdo mínimo; nenhuma view chama o motor direto
     - _Requirements: 3.2, 3.6_
@@ -668,6 +671,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 31.2 Preparo do A/B como job (`Sources/RemixCore/State/FilaDeJobs.swift`, `Sources/RemixCore/Qualidade/AB/PreparoAB.swift`)
     - `AcaoDoJob.prepararAB` e `PedidoDeSessaoAB`: renderiza pelo `MotorNativo`, um por vez, as versões que faltam (perfil, flags e versão do plano), mede e iguala; com planos diferentes, trechos do mesmo papel (último build e começo do drop, break) e da mesma duração
     - Feito em 2026-11-30, só com versões de plano no perfil v1 (as flags e o perfil v2 entram na Q2): `OpcoesDoJob.pedidoAB` (`PedidoDeVersoesAB`: por música, a versão de base e a candidata) e `OpcoesDoJob.versaoDoPlano` (renderizar uma versão que não é a atual); o job reaproveita o render completo em v1 que o projeto já tem e renderiza só o que falta; `TrechosDeVersoesAB` escolhe o último build (até 2 compassos) e o começo do drop (até 8), ou o break sem drop, com a mesma duração nos dois lados mesmo com BPMs diferentes; `OrigemAB.plano` leva o rótulo do plano, porque a mesma origem v1 dos dois lados reprovava no `PreparoAB.validar` (`Qualidade/AB/VersoesAB.swift`, `PreparoDeVersoesABTests`)
+    - Removido em 2026-12-14, com o Teste A/B.
     - _Requirements: 28.1, 44.2_
   - [x] 31.3 Planos de linha de base das quatro músicas
     - "Guess" e "Hot & Sexy" usam os planos de 27/11; "Danceteria" e "I'm your girl right" ainda não têm plano

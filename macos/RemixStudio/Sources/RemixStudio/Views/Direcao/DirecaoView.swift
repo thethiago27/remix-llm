@@ -159,7 +159,7 @@ struct SaidaView: View {
 }
 
 /// As flags do motor (tarefa 33.2): cada flag do catálogo com o sintoma-alvo e o estado. O motor tem um perfil só desde a R9 (decisão do
-/// usuário em 01/12/2026), então não há seletor de perfil: sem flags, o render é a linha de base do A/B de cada flag.
+/// usuário em 01/12/2026), então não há seletor de perfil: sem flags, o render é a linha de base de cada flag.
 private struct FlagsDoMotorView: View {
     @Binding var flags: Set<FlagDoMotor.ID>
     @State private var catalogo = Result { try MotorNativo.catalogoDeFlags() }

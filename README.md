@@ -15,7 +15,7 @@ música (MP3, WAV, AIFF…)
    ▼
    │  render C++20    perfil único + 27 flags modulares (voz/master de estúdio, groove simbólico, BNNS TCN, reverb FDN, compressor de estúdio…)
    ▼
-remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
+remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json
 ```
 
 ## Requisitos
@@ -51,7 +51,6 @@ Algumas suítes são habilitadas explicitamente por variável de ambiente:
 | `REMIX_MEDIR=1` | medição de tempo e memória (sem asserções rígidas) |
 | `REMIX_MODELOS_REAIS=<pasta>` | `ModelosReaisTests`: valida Beat This! e HTDemucs CoreML reais contra referências |
 | `REMIX_AUDICAO=1` | preparo de sessões de audição no armazém do app |
-| `REMIX_AB_FLAGS=1` | preparo em lote de sessões A/B de aprovação das flags |
 | `REMIX_TESTE_GEMINI=1` | testes integrados reais com a API do Gemini (consome créditos) |
 | `REMIX_TESTE_CLAUDE=1` | testes integrados reais via CLI `claude` + `ServidorMCPLocal` (`REMIX_TESTE_CLAUDE_MODELO` escolhe o modelo) |
 | `REMIX_Q1_PARTE2=1` | geração dos planos/renders da linha de base Q1 no armazém real |
@@ -82,7 +81,7 @@ Fora das releases, o modelo de transcrição da letra — **Whisper large-v3-tur
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v7**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v7**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até o usuário aprová-la pelo ouvido.
 
 ### Catálogo atual (27 flags)
 
@@ -145,11 +144,10 @@ A etapa da letra roda na análise e no planejamento: transcreve o vocal separado
 
 Especificação e tarefas em [`.kiro/specs/letra-da-musica/`](.kiro/specs/letra-da-musica/).
 
-## Qualidade, Diagnóstico e Teste A/B
+## Qualidade e Diagnóstico
 
 - **Métricas v2** (`metricas-v2.json`): Momentary (0,4 s) e Short-term (3 s) LUFS, True Peak sobreamostrado 4×, LRA (EBU Tech 3342), PLR, redução de ganho do limiter, dono do grave (kick + 808 abaixo de 120 Hz), SMR da voz (1,6–4 kHz), queda nas emendas, ataques da voz contra a grade, choque harmônico por compasso e impacto do drop.
 - **Verificador e reparos** (`verificador.json`): portões duros (`V-NAO-FINITO`, `V-COMPRIMENTO`, `V-PICO`, `V-TRUE-PEAK`, `V-VOZ-AUSENTE`) e portões suaves calibrados em `limiares.json`, com laço opcional de até 2 rodadas de reparo determinístico (só aceita rodadas que reduzam estritamente a dívida).
-- **Teste A/B e ABX às cegas** (**Qualidade ▸ Teste A/B…**, `⇧⌘B`): renderiza e iguala loudness automaticamente, embaralha ensaios com `PCG64`, inclui controles e calcula significância binomial para validar flags, separadores e planejadores pelo ouvido.
 
 ## Como usar
 
@@ -172,12 +170,11 @@ Especificação e tarefas em [`.kiro/specs/letra-da-musica/`](.kiro/specs/letra-
 | O quê | Onde |
 |---|---|
 | Projetos (música, versões do plano, renders, `sessao-llm.jsonl`) | `~/Library/Application Support/RemixStudio/Projetos/` |
-| Sessões A/B e ABX | `~/Library/Application Support/RemixStudio/AB/` |
 | Pesos (`htdemucs` ggml + `.mlmodelc.zip` opcionais extraídos) | `~/Library/Application Support/RemixStudio/Modelos/` |
 | Caches (stems `htdemucs-cpp` e `htdemucs-coreml`, análises, detalhes com transcrições e decisões de idioma da letra, grade neural, modelo Whisper em `whisper/` e banco RAG `rag/conhecimento.sqlite`) | `~/Library/Caches/RemixStudio/` |
 | Chaves da API Gemini e da Meta Model API | Keychain do macOS (`RemixStudio.Gemini` e `RemixStudio.Meta`) |
 
-`REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ` redirecionam respectivamente o armazém principal e o de sessões A/B para pastas isoladas.
+`REMIX_ESTUDIO_RAIZ` redireciona o armazém principal para uma pasta isolada.
 
 ## O plano (Formato 2) e estilos
 
@@ -217,7 +214,7 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 | Caminho | Papel |
 |---|---|
 | `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 27 flags, chops, síntese, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, via ABI C v7 |
-| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 13 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 13 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline e caches |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise` com painel `Letra`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
 | `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests` e fixtures versionadas |
@@ -238,5 +235,5 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 ## Limitações atuais
 
 - **Compasso 4/4**: a grade e o fraseado estrutural assumem 4/4 com seções em múltiplos de 4 compassos.
-- **Flags em validação auditiva**: a maior parte das 27 flags (incluindo `F-HARMONIA-VITERBI`, `F-GRADE-NEURAL`, `F-SMART-TEMPO`, `F-GROOVE-SIMBOLICO`, `F-VOZ-ESTUDIO`, `F-MASTER-ESTUDIO`, `F-SAT-NEURAL`, `F-REVERB-ESTUDIO` e `F-COMP-ESTUDIO`) está em estado `experimental` aguardando aprovação nas sessões A/B cegas.
+- **Flags em validação auditiva**: a maior parte das 27 flags (incluindo `F-HARMONIA-VITERBI`, `F-GRADE-NEURAL`, `F-SMART-TEMPO`, `F-GROOVE-SIMBOLICO`, `F-VOZ-ESTUDIO`, `F-MASTER-ESTUDIO`, `F-SAT-NEURAL`, `F-REVERB-ESTUDIO` e `F-COMP-ESTUDIO`) está em estado `experimental`, aguardando a aprovação do usuário pelo ouvido.
 - **Audição por LLM**: o modo `ouvir_previa` é experimental e opt-in (apenas Gemini); todas as decisões de aprovação continuam baseadas em validação estática, lint e métricas objetivas v2.

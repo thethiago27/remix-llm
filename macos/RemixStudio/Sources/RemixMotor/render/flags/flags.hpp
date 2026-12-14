@@ -1,5 +1,5 @@
 // Flags do motor (D22, Componente 12, Modelo 7, tarefa 33.1). Desde a R9 (decisão do usuário em 01/12/2026) o motor tem um perfil só: o
-// perfil v1 saiu, e o render sem flags, que é o motor portado sem desvio nenhum, é a linha de base do A/B de cada flag (Propriedade 27).
+// perfil v1 saiu, e o render sem flags, que é o motor portado sem desvio nenhum, é a linha de base de cada flag (Propriedade 27).
 // Cada flag mora num arquivo próprio, render/flags/<flag>.cpp, com os desvios dela em funções separadas, que o render só chama quando
 // `FlagsDoRender::ligada` diz sim, e com um `registrar_<flag>(Catalogo &)`, que catalogo.cpp chama.
 #pragma once
