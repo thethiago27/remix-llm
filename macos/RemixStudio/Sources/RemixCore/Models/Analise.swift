@@ -96,7 +96,7 @@ public struct Analise: Sendable, Hashable {
 // MARK: - JSON no formato de `Analise.para_dict()` / `Analise.de_dict()`
 
 extension Analise {
-    /// Lê o JSON da análise (o do cache do Python). Chaves desconhecidas são ignoradas.
+    /// Lê o JSON da análise (o do cache). Chaves desconhecidas são ignoradas.
     public init(json: JSONValor) throws {
         guard case .objeto(let o) = json else { throw ErroDeModelo("A análise precisa ser um objeto JSON.") }
         func numero(_ valor: JSONValor?, _ campo: String) throws -> Double {

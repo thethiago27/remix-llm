@@ -15,9 +15,9 @@ Medido em 28/11/2026 nas quatro músicas das sessões da GUI (Guess, Hot & Sexy,
 | Correlação cruzada dos 2 s iniciais (mono) | 0,99999996 a 0,9999999997 |
 | Deslocamento | **constante de −529 amostras (12 ms)** nas quatro: `avf[j] = libsndfile[j + 529]`, ou seja, o AVFoundation já descarta o atraso do decodificador MP3 e o libsndfile o mantém. Como o total é igual, as últimas 529 amostras também diferem entre os dois (o que cada um coloca no fim não foi medido) |
 
-Consequência: se a análise nativa usar a saída do AVFoundation sem ajuste, os inícios de compasso saem cerca de 12 ms mais cedo que os do Python, que
+Consequência: se a análise nativa usar a saída do AVFoundation sem ajuste, os inícios de compasso saem cerca de 12 ms mais cedo que os da referência, que
 decodificou com o libsndfile. A tolerância de "inícios de compasso" das músicas reais (mediana de 2 ms, tabela "Tolerâncias") não passa com isso.
-Decisão para a Fase 4 (porta da análise): reproduzir o alinhamento do Python na decodificação (acrescentar 529 amostras de silêncio no início e
+Decisão para a Fase 4 (porta da análise): reproduzir o alinhamento do libsndfile na decodificação (acrescentar 529 amostras de silêncio no início e
 descartar 529 do fim, só para MP3), ou compensar os 529 ao comparar. Para WAV, FLAC e AIFF não há deslocamento.
 
 ## R3: libsoxr sem CMake

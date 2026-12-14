@@ -42,7 +42,7 @@ struct MenuDeExportacao: View {
     }
 }
 
-/// Menu Remix e Arquivo ▸ Abrir música… (os atalhos da GUI web viram atalhos do macOS).
+/// Menu Remix e Arquivo ▸ Abrir música…, com os atalhos do macOS.
 struct ComandosDoEstudio: Commands {
     let estudio: EstudioStore
 

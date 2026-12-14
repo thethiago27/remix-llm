@@ -1,4 +1,4 @@
-// LadderFilter (porta de juce::dsp::LadderFilter do JUCE ddaa091) e varreduras `_varrer_filtro_com_cauda` de render.py.
+// LadderFilter (porta de juce::dsp::LadderFilter do JUCE ddaa091) e as varreduras de filtro do render.
 #pragma once
 
 #include <array>
@@ -76,14 +76,14 @@ private:
     Especificacao ultima_spec_{};
 };
 
-// Porta de `remixer.render._varrer_filtro_com_cauda`.
+// Varredura de filtro que deixa a cauda soar depois do fim.
 Audio varrer_filtro_com_cauda(const Audio &audio, LadderFilter &filtro,
                               float inicio_hz, float fim_hz,
                               std::int64_t duracao_varredura,
                               std::int64_t bloco = 128,
                               std::int64_t crossfade_fim = 0);
 
-// Porta de `remixer.render._varrer_filtro`.
+// Varredura de filtro.
 Audio varrer_filtro(const Audio &audio, LadderFilter &filtro,
                     float inicio_hz, float fim_hz,
                     std::int64_t bloco = 128);

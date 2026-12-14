@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-// Tarefa 6.7. A conversão float -> PCM é a do libsndfile 1.2.2 do soundfile 0.14 (a que gravou os WAV do Python): lrint(x * 2^31) saturado
-// em int32 e depois shift aritmético para 16 ou 24 bits. Os valores esperados saíram de `sf.write(...)` lido de volta em int32.
+// Tarefa 6.7. A conversão float -> PCM é a do libsndfile 1.2.2: lrint(x * 2^31) saturado
+// em int32 e depois shift aritmético para 16 ou 24 bits. Os valores esperados saíram do libsndfile lido de volta em int32.
 
 private let entradaDeBits: [UInt32] = [0x00000000, 0x3F000000, 0xBF000000, 0x3F800000, 0xBF800000, 0x40000000, 0xC0000000, 0x3E800000, 0x38C00000,
     0x37800000, 0x38400000, 0xB7800000, 0x3089705F, 0xB089705F, 0x3F7FFFFF, 0xBF7FFFFF, 0x3F7FFFFE, 0x3F7FFFFF, 0x3B0D53FF, 0xBB0D53FF, 0x3F350481, 0xBDFCD680]

@@ -14,14 +14,14 @@ private enum ValidadorDeSchemaJSON {
 
         if case .texto(let tipo)? = regras["type"] {
             if !correspondeAoTipo(valor, tipo) {
-                erros.append("\(caminho): esperado tipo '\(tipo)', recebido \(reprPython(valor))")
+                erros.append("\(caminho): esperado tipo '\(tipo)', recebido \(reprDoValor(valor))")
                 return erros
             }
         }
 
         if case .lista(let opcoes)? = regras["enum"] {
             if !opcoes.contains(where: { iguaisNoSchema($0, valor) }) {
-                erros.append("\(caminho): valor \(reprPython(valor)) fora do enum \(reprPython(.lista(opcoes)))")
+                erros.append("\(caminho): valor \(reprDoValor(valor)) fora do enum \(reprDoValor(.lista(opcoes)))")
             }
         }
 
@@ -155,154 +155,6 @@ private func gerarAnaliseAleatoria(_ g: inout GeradorAleatorio) -> Analise {
 
 @Suite("Schema, resumo, prompts e stems (Property 11)")
 struct SchemaTests {
-    @Test("paridade byte a byte de schemaParaAnalise e resumoParaLLM contra planejamento/schema_e_resumo.jsonl")
-    func paridadeVersionada() throws {
-        let analises = ["sintetica": try AnalisesDeReferencia.carregar("sintetica"), "demo": try AnalisesDeReferencia.carregar("demo")]
-        let linhas = try Referencias.linhas("planejamento/schema_e_resumo.jsonl")
-        #expect(linhas.count == 12)
-        for (idx, linha) in linhas.enumerated() {
-            let caso = try #require(LeitorJSON.ler(linha).objeto)
-            let nome = try #require(caso["analise"]?.texto)
-            let analise = try #require(analises[nome])
-            let nomeStems = try #require(caso["stems"]?.texto)
-            let stems = try AnalisesDeReferencia.conjunto(nomeStems)
-            let schemaEsperado = try #require(caso["schema_texto"]?.texto)
-            let resumoEsperado = try #require(caso["resumo_texto"]?.texto)
-
-            #expect(EscritorJSON.escrever(schemaParaAnalise(analise, stems: stems)) == schemaEsperado, "schema linha \(idx) (\(nome)/\(nomeStems))")
-            #expect(EscritorJSON.escrever(resumoParaLLM(analise, stems: stems)) == resumoEsperado, "resumo linha \(idx) (\(nome)/\(nomeStems))")
-        }
-    }
-
-    @Test("paridade byte a byte de schemaParaAnalise e resumoParaLLM nas músicas reais (referências locais)", .enabled(if: Referencias.locaisDisponiveis))
-    func paridadeLocal() throws {
-        var total = 0
-        for musica in Referencias.musicasLocais() {
-            let arq = Referencias.locais.appendingPathComponent("\(musica)/planejamento/schema_e_resumo.jsonl")
-            guard FileManager.default.fileExists(atPath: arq.path) else { continue }
-            let analise = try Analise(json: LeitorJSON.ler(String(contentsOf: Referencias.locais.appendingPathComponent("\(musica)/analise/analise.json"), encoding: .utf8)))
-            let linhas = try String(contentsOf: arq, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            for (idx, linha) in linhas.enumerated() {
-                let caso = try #require(LeitorJSON.ler(linha).objeto)
-                let stems = try AnalisesDeReferencia.conjunto(try #require(caso["stems"]?.texto))
-                #expect(EscritorJSON.escrever(schemaParaAnalise(analise, stems: stems)) == caso["schema_texto"]?.texto, "\(musica) schema \(idx)")
-                #expect(EscritorJSON.escrever(resumoParaLLM(analise, stems: stems)) == caso["resumo_texto"]?.texto, "\(musica) resumo \(idx)")
-                total += 1
-            }
-        }
-        #expect(total >= 12)
-    }
-
-    @Test("paridade de montarPedido contra planejamento/helpers.json")
-    func paridadeMontarPedido() throws {
-        let helpers = try #require(LeitorJSON.ler(Referencias.texto("planejamento/helpers.json")).objeto)
-        let casos = try #require(helpers["montar_pedido"]?.lista)
-        #expect(casos.count == 10)
-        for caso in casos {
-            let c = try #require(caso.objeto)
-            let pedido = c["pedido"]?.texto ?? ""
-            let extra = c["prompt_extra"]?.texto ?? ""
-            let esperado = try #require(c["resultado"]?.texto)
-            #expect(montarPedido(pedido, extra: extra) == esperado, "pedido=\(reprPython(pedido)) extra=\(reprPython(extra))")
-        }
-    }
-
-    @Test("paridade byte a byte de Prompts contra planejamento/sintetica/prompts.json")
-    func paridadePrompts() throws {
-        let sintetica = try AnalisesDeReferencia.carregar("sintetica")
-        let prompts = try #require(LeitorJSON.ler(Referencias.texto("planejamento/sintetica/prompts.json")).objeto)
-        #expect(Prompts.instrucoesDoAgente == prompts["instrucoes_do_agente"]?.texto)
-
-        let casos = try #require(prompts["casos"]?.lista)
-        #expect(casos.count == 4)
-        for (i, item) in casos.enumerated() {
-            let c = try #require(item.objeto)
-            let config = try #require(c["config"]?.objeto)
-            let docstrings = try #require(config["docstrings"]?.objeto)
-            #expect(Prompts.instrucoesDoAgente == config["instrucoes_do_sistema"]?.texto, "caso \(i) instrucoes")
-            #expect(Prompts.descricaoDeObterSchemaPlano == docstrings["obter_schema_plano"]?.texto, "caso \(i) docstring obter_schema_plano")
-            #expect(Prompts.descricaoDeRegistrarPlano == docstrings["registrar_plano"]?.texto, "caso \(i) docstring registrar_plano")
-
-            let stems: Set<String>? = c["stems"]?.lista.map { Set($0.compactMap(\.texto)) }
-            let schemaFerramenta = try #require(c["ferramentas_respostas"]?["obter_schema_plano"]?.texto)
-            #expect(EscritorJSON.escrever(schemaParaAnalise(sintetica, stems: stems)) == schemaFerramenta, "caso \(i) obter_schema_plano")
-        }
-
-        // Prompts exatos de planejar (casos 0, 1, 2) e revisar (caso 3)
-        let stemsVO: Set<String> = ["vocals", "other"]
-        #expect(Prompts.planejar(analise: sintetica, pedido: "", stems: stemsVO) == casos[0]["prompt"]?.texto)
-        let pedidoComExtra = montarPedido("remix funk de baile", extra: "menos reverb")
-        #expect(Prompts.planejar(analise: sintetica, pedido: pedidoComExtra, stems: stemsVO) == casos[1]["prompt"]?.texto)
-        #expect(Prompts.planejar(analise: sintetica, pedido: "house", stems: nil) == casos[2]["prompt"]?.texto)
-
-        let bom = PlanejadorPorRegras(estilo: .house).planejar(sintetica, stems: stemsVO)
-        let critica: JSONValor = [
-            "lufs_integrado": -11.2, "lufs_alvo": -10.0, "pico_dbfs": -1.0, "secoes": [],
-            "problemas": ["Seção 2 (verso): exemplo."],
-        ]
-        #expect(Prompts.revisar(analise: sintetica, pedido: "house", planoAtual: bom, relatorio: critica, stems: stemsVO) == casos[3]["prompt"]?.texto)
-    }
-
-    @Test("o validador mínimo de JSON Schema rejeita violações de todas as palavras-chave do schema_plano.json")
-    func validadorMinimoCobreTodasPalavrasChave() throws {
-        let demo = try AnalisesDeReferencia.carregar("demo")
-        let schema = schemaParaAnalise(demo, stems: ["vocals"])
-        let valido = PlanejadorPorRegras(estilo: .house).planejar(demo, stems: ["vocals"])
-        #expect(ValidadorDeSchemaJSON.validar(valido, contra: schema).isEmpty)
-
-        // type
-        #expect(!ValidadorDeSchemaJSON.validar(.lista([]), contra: schema).isEmpty)
-        // required
-        var semJust = valido.objeto!
-        semJust["justificativa"] = nil
-        #expect(!ValidadorDeSchemaJSON.validar(.objeto(semJust), contra: schema).isEmpty)
-        // additionalProperties
-        var comExtra = valido.objeto!
-        comExtra["campo_desconhecido"] = .inteiro(1)
-        #expect(!ValidadorDeSchemaJSON.validar(.objeto(comExtra), contra: schema).isEmpty)
-        // minimum / maximum
-        var bpmBaixo = valido.objeto!
-        bpmBaixo["bpm"] = .real(50.0)
-        #expect(!ValidadorDeSchemaJSON.validar(.objeto(bpmBaixo), contra: schema).isEmpty)
-        var bpmAlto = valido.objeto!
-        bpmAlto["bpm"] = .real(250.0)
-        #expect(!ValidadorDeSchemaJSON.validar(.objeto(bpmAlto), contra: schema).isEmpty)
-        // minItems (secoes vazia)
-        var semSecoes = valido.objeto!
-        semSecoes["secoes"] = .lista([])
-        #expect(!ValidadorDeSchemaJSON.validar(.objeto(semSecoes), contra: schema).isEmpty)
-        // minLength (nome vazio), pattern (kick inválido), maxItems (baixo.graus com 9 itens), enum (bateria_original=true sem drums)
-        func mutarPrimeiraSecao(_ bloco: (inout ObjetoJSON) -> Void) -> JSONValor {
-            var p = valido.objeto!
-            var secoes = p["secoes"]!.lista!
-            var s0 = secoes[0].objeto!
-            bloco(&s0)
-            secoes[0] = .objeto(s0)
-            p["secoes"] = .lista(secoes)
-            return .objeto(p)
-        }
-        #expect(!ValidadorDeSchemaJSON.validar(mutarPrimeiraSecao { $0["nome"] = .texto("") }, contra: schema).isEmpty)
-        #expect(!ValidadorDeSchemaJSON.validar(mutarPrimeiraSecao { $0["kick"] = .texto("invalido") }, contra: schema).isEmpty)
-        #expect(!ValidadorDeSchemaJSON.validar(mutarPrimeiraSecao { $0["baixo"] = ["padrao": "", "graus": [1, 2, 3, 4, 5, 6, 7, 1, 2]] }, contra: schema).isEmpty)
-        #expect(!ValidadorDeSchemaJSON.validar(mutarPrimeiraSecao { $0["bateria_original"] = .booleano(true) }, contra: schema).isEmpty)
-    }
-
-    // Tarefa 27.1 (rastreio dos pytest): test_todos_exemplos_validam_contra_schema e test_schema_aceita_o_plano_das_regras usam o SCHEMA_PLANO
-    // estático, sem a especialização por música.
-    @Test("test_todos_exemplos_validam_contra_schema e test_schema_aceita_o_plano_das_regras: os 7 planos de exemplos/ e o plano das regras passam no schema estático")
-    func exemplosNoSchemaEstatico() throws {
-        let pasta = Referencias.repositorio.appendingPathComponent("exemplos", isDirectory: true)
-        let arquivos = try FileManager.default.contentsOfDirectory(atPath: pasta.path).filter { $0.hasSuffix(".json") }.sorted()
-        #expect(arquivos.count == 7, "\(arquivos)")
-        for nome in arquivos {
-            let plano = try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent(nome), encoding: .utf8))
-            let violacoes = ValidadorDeSchemaJSON.validar(plano, contra: SchemaDoPlano.base)
-            #expect(violacoes.isEmpty, "\(nome): \(violacoes)")
-        }
-        let demo = try AnalisesDeReferencia.carregar("demo")
-        #expect(ValidadorDeSchemaJSON.validar(PlanejadorPorRegras().planejar(demo, stems: nil), contra: SchemaDoPlano.base).isEmpty)
-    }
-
     @Test("propriedade (Property 11): coerência entre restrições de stems no schema e validarPlano, e todo plano das regras passa no schema")
     func propriedadeSchemaEStems() async throws {
         let universoStems = ["vocals", "drums", "bass", "other", "harmonia", "instrumental"]
@@ -314,8 +166,8 @@ struct SchemaTests {
             let propsSecao = try #require(schema["properties"]?["secoes"]?["items"]?["properties"]?.objeto)
 
             // 1. Limites de BPM, enum de fonte e restrições de bateria_original / harmonia_original
-            #expect(schema["properties"]?["bpm"]?["minimum"] == .real(arredondarPython(analise.bpm * 0.8, casas: 1)))
-            #expect(schema["properties"]?["bpm"]?["maximum"] == .real(arredondarPython(analise.bpm * 1.25, casas: 1)))
+            #expect(schema["properties"]?["bpm"]?["minimum"] == .real(arredondarEmCasas(analise.bpm * 0.8, casas: 1)))
+            #expect(schema["properties"]?["bpm"]?["maximum"] == .real(arredondarEmCasas(analise.bpm * 1.25, casas: 1)))
             let idsEsperados = JSONValor.textos([""] + analise.secoes.map(\.id))
             #expect(propsSecao["fonte"]?["enum"] == idsEsperados)
             #expect(propsSecao["chops"]?["properties"]?["fonte"]?["enum"] == idsEsperados)
@@ -328,7 +180,7 @@ struct SchemaTests {
             // 2. Coerência entre schema e validarPlano para bateria_original e harmonia_original
             let planoComBateria: JSONValor = [
                 "justificativa": "teste",
-                "bpm": .real(arredondarPython(analise.bpm, casas: 1)),
+                "bpm": .real(arredondarEmCasas(analise.bpm, casas: 1)),
                 "secoes": [[
                     "nome": "drop", "compassos": 8, "fonte": .texto(analise.secoes[0].id),
                     "vocal": "normal", "bateria_original": true, "kick": "x...x...x...x...",
@@ -341,7 +193,7 @@ struct SchemaTests {
 
             let planoComHarmonia: JSONValor = [
                 "justificativa": "teste",
-                "bpm": .real(arredondarPython(analise.bpm, casas: 1)),
+                "bpm": .real(arredondarEmCasas(analise.bpm, casas: 1)),
                 "secoes": [[
                     "nome": "drop", "compassos": 8, "fonte": .texto(analise.secoes[0].id),
                     "vocal": "normal", "harmonia_original": true, "kick": "x...x...x...x...",

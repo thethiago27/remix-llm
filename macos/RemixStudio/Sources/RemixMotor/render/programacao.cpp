@@ -8,9 +8,9 @@
 namespace remix {
 namespace {
 
-int moduloPython(int a, int b) noexcept { return ((a % b) + b) % b; }
+int moduloPositivo(int a, int b) noexcept { return ((a % b) + b) % b; }
 
-// Divisão inteira do Python (arredonda para baixo).
+// Divisão inteira que arredonda para baixo.
 int divisaoPiso(int a, int b) noexcept { return static_cast<int>(std::floor(static_cast<double>(a) / static_cast<double>(b))); }
 
 enum class Qual { maior, menor, cinco, dim };
@@ -19,7 +19,7 @@ Qual qualDoAcorde(QualidadeDoAcorde q) noexcept {
     switch (q) {
         case QualidadeDoAcorde::maior: return Qual::maior;
         case QualidadeDoAcorde::cinco: return Qual::cinco;
-        default: return Qual::menor;  // o Python trata qualquer outra coisa como menor
+        default: return Qual::menor;  // qualquer outra coisa conta como menor
     }
 }
 
@@ -46,7 +46,7 @@ std::vector<double> conduzirVozes(const std::vector<double> &notas, const std::v
             }
         } else {
             for (double c : candidatas) {
-                if (std::abs(c - alvo) < std::abs(melhor - alvo)) melhor = c;  // empate fica com a primeira, como o min do Python
+                if (std::abs(c - alvo) < std::abs(melhor - alvo)) melhor = c;  // empate fica com a primeira
             }
         }
         conduzidas.push_back(melhor);
@@ -98,7 +98,7 @@ int resolverNotaBaixo(const Analise &analise, const Tonalidade &tom, const Secao
         }
         if (encontrada >= 0) classe = encontrada;
     }
-    return 28 + moduloPython(classe + transpor - 4, 12);  // entre Mi1 e Ré#2, mesmo transposto
+    return 28 + moduloPositivo(classe + transpor - 4, 12);  // entre Mi1 e Ré#2, mesmo transposto
 }
 
 std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade &tom, const Sinte &camada, const SecaoDoPlano &secao,
@@ -106,7 +106,7 @@ std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade
                                         const std::vector<double> &anterior, const Escala *escalaDasFlags, int piso,
                                         const std::vector<Acorde> *meioCompasso, int passo) {
     const Escala &escala = escalaDasFlags ? *escalaDasFlags : escalaDoModo(tom.modo);
-    const auto grauDaEscala = [&](int grau) { return escala[static_cast<std::size_t>(moduloPython(grau - 1, 7))]; };
+    const auto grauDaEscala = [&](int grau) { return escala[static_cast<std::size_t>(moduloPositivo(grau - 1, 7))]; };
 
     if (camada.papel == Papel::melodia) {
         const int grau = camada.graus[static_cast<std::size_t>(batida) % camada.graus.size()];
@@ -146,8 +146,8 @@ std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade
     if (tonica < 0) {
         const int grau = camada.graus.empty() ? 1 : camada.graus[static_cast<std::size_t>(compasso) % camada.graus.size()];
         tonica = (tom.tonica + grauDaEscala(grau)) % 12;
-        const int terca = moduloPython(grauDaEscala(grau + 2) - grauDaEscala(grau), 12);
-        const int quinta = moduloPython(grauDaEscala(grau + 4) - grauDaEscala(grau), 12);
+        const int terca = moduloPositivo(grauDaEscala(grau + 2) - grauDaEscala(grau), 12);
+        const int quinta = moduloPositivo(grauDaEscala(grau + 4) - grauDaEscala(grau), 12);
         qualidade = terca == 4 ? Qual::maior : (quinta == 6 ? Qual::dim : Qual::menor);
     }
 
@@ -171,7 +171,7 @@ std::vector<double> resolverNotasCamada(const Analise &analise, const Tonalidade
         intervalos = qualidade == Qual::maior ? std::vector<int>{0, 4, 7} : std::vector<int>{0, 3, 7};
     }
 
-    const int raiz = 53 + moduloPython(tonica - 5, 12) + 12 * camada.oitava + transpor;  // entre Fá3 e Mi4
+    const int raiz = 53 + moduloPositivo(tonica - 5, 12) + 12 * camada.oitava + transpor;  // entre Fá3 e Mi4
     if (camada.papel == Papel::arpejo) {
         std::vector<int> tons = intervalos;
         if (intervalos.back() == 12) {

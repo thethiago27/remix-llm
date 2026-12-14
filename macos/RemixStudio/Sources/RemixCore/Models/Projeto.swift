@@ -49,7 +49,7 @@ public struct MusicaDoProjeto: Codable, Hashable, Sendable {
     public var arquivo: String
     /// Caminho original escolhido pelo usuário; apenas informativo (pode ser absoluto).
     public var original: String?
-    /// Chave de cache calculada por `chaveDaMusica` (compatível com `_chave_cache` do Python).
+    /// Chave de cache calculada por `chaveDaMusica`.
     public var chave: String
 
     public init(arquivo: String, original: String? = nil, chave: String) {
@@ -252,7 +252,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
     public var secoes: String
     /// Caminhos relativos à pasta do render (ex.: `"remix.wav"`, `"stems/vocals.wav"`).
     public var arquivos: [String]
-    /// De onde veio o render: `perfilNativo` ("v2") para o motor nativo ou "python" para os importados.
+    /// De onde veio o render: `perfilNativo` ("v2") para o motor nativo.
     public var perfil: String
     public var flagsEfetivas: [String]
     public var rotulo: String?

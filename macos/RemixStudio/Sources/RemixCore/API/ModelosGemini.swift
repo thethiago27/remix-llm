@@ -1,7 +1,6 @@
 import Foundation
 
 // Tarefa 11.2 — Catálogo de modelos Gemini, níveis de raciocínio e transporte (Componente 5, D12, Reqs 26.1–26.5).
-// Descrições copiadas de `MODELOS_GEMINI` em `remixer/planejamento/antigravity.py`.
 // Níveis segundo a documentação oficial da Gemini API ("Thinking": https://aistudio.google.com/docs/thinking?generate-content=true
 // e guia do Gemini 3.7 Flash) registrados no Componente 5 de `design.md`.
 
@@ -17,7 +16,7 @@ public enum NivelDeRaciocinio: String, Codable, Sendable, CaseIterable, Hashable
     case high
     case xhigh
 
-    /// Interpreta um texto vindo da CLI ou de configuração (como `thinking_level` em `antigravity.py`).
+    /// Interpreta um texto vindo da CLI ou de configuração (como `thinking_level`).
     public static func analisar(_ texto: String?) throws -> NivelDeRaciocinio? {
         let limpo = (texto ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if limpo.isEmpty { return nil }
@@ -42,7 +41,6 @@ public struct ErroDeModeloGemini: Error, Sendable, Equatable, LocalizedError {
 public struct ModeloGemini: Sendable, Identifiable, Equatable, Hashable {
     public let id: String
     public let nome: String
-    /// Mesmos textos de `MODELOS_GEMINI` do Python.
     public let descricao: String
     /// Níveis aceitos pelo modelo. Lista vazia indica modelo desconhecido (digitado à mão), aceitando todos os níveis.
     public let niveis: [NivelDeRaciocinio]
@@ -131,7 +129,7 @@ public enum CatalogoGemini {
             transporte: .interactions
         ),
         // Tarefa 23.4: a tabela da Interactions API consultada em 28/11 não listava este modelo, mas ele respondeu por ela
-        // com plano válido em 2026-11-29 (tarefa 23.3, commit 8dc1496, `.kiro/reports/gemini-real-23-3.md`). Fica com
+        // com plano válido em 2026-11-29 (tarefa 23.3, commit 8dc1496). Fica com
         // `.interactions`; o `TransporteGenerateContent` não foi preciso.
         ModeloGemini(
             id: "gemini-3.7-flash",
@@ -165,7 +163,7 @@ public enum CatalogoGemini {
         return modelos.first { $0.id == limpo }
     }
 
-    /// Equivale a `validar_modelo_gemini` do Python: aceita vazio/nulo (`nil`) ou ID começando com `gemini-`.
+    /// Aceita vazio/nulo (`nil`) ou ID começando com `gemini-`.
     public static func validarModelo(_ modelo: String?) throws -> String? {
         let limpo = (modelo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if limpo.isEmpty { return nil }

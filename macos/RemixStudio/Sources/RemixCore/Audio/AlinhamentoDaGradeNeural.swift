@@ -36,9 +36,9 @@ public struct GradeNeural: Sendable, Equatable {
     /// Lida de volta do JSON (o cache da grade neural); nula se faltar um campo.
     public init?(json: JSONValor) {
         guard case .objeto(let o) = json, case .texto(let modelo)? = o["modelo"], case .lista(let inicios)? = o["inicios_compasso_s"],
-              let bpm = o["bpm"]?.comoDoublePython, case .inteiro(let deslocamento)? = o["deslocamento_tempos"],
-              let confianca = o["confianca_downbeat"]?.comoDoublePython else { return nil }
-        let valores = inicios.compactMap(\.comoDoublePython)
+              let bpm = o["bpm"]?.comoNumero, case .inteiro(let deslocamento)? = o["deslocamento_tempos"],
+              let confianca = o["confianca_downbeat"]?.comoNumero else { return nil }
+        let valores = inicios.compactMap(\.comoNumero)
         guard valores.count == inicios.count else { return nil }
         self.init(modelo: modelo, iniciosCompasso: valores, bpm: bpm, deslocamentoTempos: Int(deslocamento), confiancaDownbeat: confianca)
     }

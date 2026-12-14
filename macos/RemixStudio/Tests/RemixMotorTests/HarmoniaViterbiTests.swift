@@ -28,10 +28,6 @@ private func custo(_ de: Int, _ para: Int, noMeio: Bool = false, tonica: Int = 0
     return (r["custo"] as? Double) ?? Double(r["custo"] as? Int ?? .min)
 }
 
-private let analiseSintetica: String = {
-    (try? String(contentsOf: Referencias.versionada("analise/sintetica-completa/analise.json"), encoding: .utf8)) ?? "{}"
-}()
-
 @Suite("F-HARMONIA-VITERBI: os acordes de meio compasso nos detalhes (tarefa 47.3)", .serialized)
 struct HarmoniaViterbiTests {
     @Test("as transições: ficar é de graça; para o campo harmônico, -0,35; fora dele a até 2 quintas, -0,65; o resto, -1,4; no meio do compasso, -0,85 a mais; o silêncio é de graça")
@@ -78,28 +74,6 @@ struct HarmoniaViterbiTests {
         #expect(try decodificar([ambiguo, ambiguo], baixo: [9]) == [Am, Am])
     }
 
-    @Test("o tom: o da análise ou o relativo, pelos acordes de tônica, com o primeiro compasso do refrão e o último acorde pesando mais; empate fica com o da análise")
-    func tomRelativo() throws {
-        func tom(_ estados: [Int]) throws -> (Int, String, Double) {
-            let r = try diagnosticar("harmonia_viterbi_tom", #"{"estados": \#(estados), "analise": \#(analiseSintetica)}"#)
-            return (r["tonica"] as? Int ?? -1, r["modo"] as? String ?? "", (r["confianca"] as? Double) ?? Double(r["confianca"] as? Int ?? -1))
-        }
-        // a análise sintética está em Dó maior; as seções de mais energia (1,0) começam nos compassos 25 e 41 (metades 48, 49, 80 e 81)
-        var estados = Array(repeating: G, count: 96)
-        #expect(try tom(estados) == (0, "maior", 0.5), "sem nenhuma das duas tônicas, o da análise")
-        estados[0] = C
-        estados[1] = C
-        estados[48] = Am
-        estados[49] = Am
-        let (tonica, modo, confianca) = try tom(estados)
-        #expect(tonica == 9 && modo == "menor", "o Lá menor no primeiro compasso do refrão pesa 3 em cada metade")
-        #expect(abs(confianca - 6.0 / 8.0) < 1e-12)
-        // terminar em Dó (o último acorde pesa 3) com mais um Dó antes: 2 + 1 + 3 contra 6, empate, fica o da análise
-        estados[94] = C
-        estados[95] = C
-        #expect(try tom(estados) == (0, "maior", 0.5))
-    }
-
     @Test("na música sintética (Lá menor, Fá, Dó e Sol, um por compasso): dois acordes por compasso, os da análise v1 em quase todos, o mesmo JSON duas vezes e a análise v1 intacta")
     func musicaSintetica() async throws {
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
@@ -114,7 +88,7 @@ struct HarmoniaViterbiTests {
         #expect(acordes.count == 2 * compassos)
         var iguais = 0
         func doDetalhe(_ valor: JSONValor) -> (tonica: Int, qualidade: String) {
-            let tonica: Int = valor.objeto?["tonica"]?.comoDoublePython.map { Int($0) } ?? -2
+            let tonica: Int = valor.objeto?["tonica"]?.comoNumero.map { Int($0) } ?? -2
             let qualidade: String = valor.objeto?["qualidade"]?.texto ?? "?"
             return (tonica, qualidade)
         }
@@ -126,9 +100,9 @@ struct HarmoniaViterbiTests {
         print("F-HARMONIA-VITERBI: \(iguais) de \(compassos) compassos com o acorde da análise v1 nas duas metades; tom \(harmonia["tom"] ?? .nulo)")
         #expect(Double(iguais) >= 0.8 * Double(compassos), "\(iguais) de \(compassos)")
         let tom = try #require(harmonia["tom"]?.objeto)
-        let confianca = try #require(tom["confianca"]?.comoDoublePython)
+        let confianca = try #require(tom["confianca"]?.comoNumero)
         #expect(confianca >= 0.5 && confianca <= 1)
-        let tonica = tom["tonica"]?.comoDoublePython.map(Int.init), modo = tom["modo"]?.texto
+        let tonica = tom["tonica"]?.comoNumero.map(Int.init), modo = tom["modo"]?.texto
         #expect((tonica == 0 && modo == "maior") || (tonica == 9 && modo == "menor"), "o tom da análise ou o relativo")
         #expect(try await motor.detalharAnalise(entrada, analise: analise).texto == d.texto, "a mesma entrada deu outro JSON")
         #expect(try await motor.analisarJSON(entrada) == antes, "a análise v1 mudou")

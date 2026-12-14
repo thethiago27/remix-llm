@@ -8,8 +8,8 @@
       "tipo": "motor",
       "valor": -24.0,
       "unidade": "dB abaixo do P95 do envelope de 10 ms da voz",
-      "status": "herdado do Python",
-      "origem": "`_DetectorDePausas` do remixer em Python (o detector de pausas do render), portado nos detalhes da análise (analise/detalhes.cpp, tarefa 30.5)",
+      "status": "herdado",
+      "origem": "o detector de pausas do render, nos detalhes da análise (analise/detalhes.cpp, tarefa 30.5)",
       "data": "2026-11-29"
     },
     {
@@ -54,7 +54,7 @@
       "valor": 30.0,
       "unidade": "dB abaixo do P95 do envelope de 2 ms",
       "status": "herdado da triagem",
-      "origem": "m6_esticamento.py da triagem de 28/11: a emenda não conta quando o redor da voz está 30 dB abaixo do P95",
+      "origem": "a medição do esticamento na triagem de 28/11: a emenda não conta quando o redor da voz está 30 dB abaixo do P95",
       "data": "2026-11-28"
     },
     {
@@ -63,7 +63,7 @@
       "valor": 30.0,
       "unidade": "dB abaixo do maior nível de entrada da seção",
       "status": "herdado da triagem",
-      "origem": "m7_render_curto.py da triagem de 28/11: janelas de 10 ms a até 30 dB do maior nível entram na redução de ganho do limiter",
+      "origem": "a medição do render curto na triagem de 28/11: janelas de 10 ms a até 30 dB do maior nível entram na redução de ganho do limiter",
       "data": "2026-11-28"
     },
     {
@@ -72,7 +72,7 @@
       "valor": 10.0,
       "unidade": "dB abaixo do maior nível do grave",
       "status": "herdado da triagem",
-      "origem": "m7_render_curto.py da triagem de 28/11: kick e 808 contam como ativos a até 10 dB do maior nível do grave",
+      "origem": "a medição do render curto na triagem de 28/11: kick e 808 contam como ativos a até 10 dB do maior nível do grave",
       "data": "2026-11-28"
     },
     {
@@ -81,7 +81,7 @@
       "valor": 120.0,
       "unidade": "Hz",
       "status": "herdado da triagem",
-      "origem": "m7_render_curto.py da triagem de 28/11: o grave é o que fica abaixo de 120 Hz (passa-baixa Butterworth de 4ª ordem)",
+      "origem": "a medição do render curto na triagem de 28/11: o grave é o que fica abaixo de 120 Hz (passa-baixa Butterworth de 4ª ordem)",
       "data": "2026-11-28"
     },
     {
@@ -90,7 +90,7 @@
       "valor": 0.65,
       "unidade": "fração do 808 que sai no ataque do kick (0 a 1)",
       "status": "a validar",
-      "origem": "F-GRAVE-DUCK (tarefa 34.1): começa igual ao bombeado do 808 sob o kick no house do render sem flags (render.py, _sidechain(kicks, n, 0.65, 0.06)), que a flag leva também ao funk; o A/B da 34.3 decide se fica (render/flags/grave_duck.cpp)",
+      "origem": "F-GRAVE-DUCK (tarefa 34.1): começa igual ao bombeado do 808 sob o kick no house do render sem flags (o sidechain com 0,65 e 0,06), que a flag leva também ao funk; o A/B da 34.3 decide se fica (render/flags/grave_duck.cpp)",
       "data": "2026-12-01"
     },
     {
@@ -126,7 +126,7 @@
       "valor": -8.0,
       "unidade": "LUFS integrado",
       "status": "a validar",
-      "origem": "F-MASTER-DINAMICO (tarefa 34.6): o alvo de LUFS do funk com a flag; começa no do render sem flags (-8, LUFS_ALVO do render.py), e o A/B da 34.7 decide o valor. O house segue em -10 (render/flags/master_dinamico.cpp)",
+      "origem": "F-MASTER-DINAMICO (tarefa 34.6): o alvo de LUFS do funk com a flag; começa no do render sem flags (-8), e o A/B da 34.7 decide o valor. O house segue em -10 (render/flags/master_dinamico.cpp)",
       "data": "2026-12-01"
     },
     {
@@ -135,7 +135,7 @@
       "valor": 0.0,
       "unidade": "LU (Short-term mediano da voz menos o da música da seção, no funk)",
       "status": "a validar",
-      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no funk do render sem flags (VOCAL_RELATIVO_LUFS['funk'] = 0.0 do render.py), agora por seção; o design pede o alvo calibrável por A/B, e a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no funk do render sem flags (0,0), agora por seção; o design pede o alvo calibrável por A/B, e a 34.9 decide (render/flags/voz_por_secao.cpp)",
       "data": "2026-12-02"
     },
     {
@@ -144,7 +144,7 @@
       "valor": 1.0,
       "unidade": "LU (Short-term mediano da voz menos o da música da seção, no house)",
       "status": "a validar",
-      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no house do render sem flags (o '1 LU acima' do README, VOCAL_RELATIVO_LUFS do render.py), agora por seção; a 34.9 decide (render/flags/voz_por_secao.cpp)",
+      "origem": "F-VOZ-POR-SECAO (tarefa 34.8): começa no alvo do ganho único da voz no house do render sem flags (o '1 LU acima' do README), agora por seção; a 34.9 decide (render/flags/voz_por_secao.cpp)",
       "data": "2026-12-02"
     },
     {
@@ -291,7 +291,7 @@
       "metrica": "impacto.delta_momentary_lu dos drops",
       "direcao": "minimo",
       "quantil": 10,
-      "origem": "P10 de impacto.delta_momentary_lu dos drops nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P10 de impacto.delta_momentary_lu dos drops nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -350,7 +350,7 @@
       "metrica": "lufs_short_term.p50 da seção antes de cada drop menos o do drop",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de lufs_short_term.p50 da seção antes de cada drop menos o do drop nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de lufs_short_term.p50 da seção antes de cada drop menos o do drop nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -408,7 +408,7 @@
       "metrica": "smr_presenca_db_por_compasso",
       "direcao": "minimo",
       "quantil": 10,
-      "origem": "P10 de smr_presenca_db_por_compasso nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P10 de smr_presenca_db_por_compasso nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -466,7 +466,7 @@
       "metrica": "fração de smr_presenca_db_por_compasso abaixo de L-SMR-MIN-DB",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de fração de smr_presenca_db_por_compasso abaixo de L-SMR-MIN-DB nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de fração de smr_presenca_db_por_compasso abaixo de L-SMR-MIN-DB nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -524,7 +524,7 @@
       "metrica": "grave_soma_menos_808_db",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de grave_soma_menos_808_db nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de grave_soma_menos_808_db nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -583,7 +583,7 @@
       "metrica": "choque_por_compasso",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de choque_por_compasso nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de choque_por_compasso nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -642,7 +642,7 @@
       "metrica": "-emendas_queda_db_mediana",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de -emendas_queda_db_mediana nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de -emendas_queda_db_mediana nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [
@@ -701,7 +701,7 @@
       "metrica": "grade.blocos[].atraso_ms com contraste >= 2",
       "direcao": "maximo",
       "quantil": 90,
-      "origem": "P90 de grade.blocos[].atraso_ms com contraste >= 2 nos itens de Guess (render v1 do plano do Python sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
+      "origem": "P90 de grade.blocos[].atraso_ms com contraste >= 2 nos itens de Guess (render v1 do plano sem sirene), a música de calibração; as outras confirmam quando o limiar marca no máximo 30% dos itens delas. Distribuição medida nos metricas-v2.json e detalhes.json de .stems/referencias/qualidade/linha-de-base-v1-2026-11-30/ (R5b). Só vale depois da escuta da 31.5: antes disso o número é provisório.",
       "data": "2026-11-30",
       "calibrado_em": "guess",
       "confirmado_em": [],
@@ -747,8 +747,8 @@
       "tipo": "portao_duro",
       "valor": -1.0,
       "unidade": "dBFS (o teto do limiter do master)",
-      "status": "herdado do Python",
-      "origem": "o BrickwallLimiter do master com teto de -1 dBFS e true peak (render/master.cpp), porta do master do render.py; os 4 renders v1 da linha de base dão pico de -1,0000003 dBFS",
+      "status": "herdado",
+      "origem": "o BrickwallLimiter do master com teto de -1 dBFS e true peak (render/master.cpp), o master do render; os 4 renders v1 da linha de base dão pico de -1,0000003 dBFS",
       "data": "2026-12-01"
     },
     {

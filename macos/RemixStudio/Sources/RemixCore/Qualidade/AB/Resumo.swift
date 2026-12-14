@@ -166,12 +166,12 @@ public func decidirCorrecao(_ resumo: ResumoAB, sintomaAlvo: Criterio, confirmad
         if let alvo = resumo.criterios[sintomaAlvo], alvo.n > 0, alvo.pMelhora <= alfa {
             // o alvo melhorou com significância
         } else {
-            let p = resumo.criterios[sintomaAlvo].map { $0.n > 0 ? "p = \(formatarComoPython($0.pMelhora, casas: 3))" : "sem ensaios decisivos" } ?? "sem ensaios"
-            motivos.append("O sintoma-alvo (\(sintomaAlvo.rawValue)) não melhorou com significância (\(p); é preciso p ≤ \(formatarComoPython(alfa, casas: 2))).")
+            let p = resumo.criterios[sintomaAlvo].map { $0.n > 0 ? "p = \(formatarComCasas($0.pMelhora, casas: 3))" : "sem ensaios decisivos" } ?? "sem ensaios"
+            motivos.append("O sintoma-alvo (\(sintomaAlvo.rawValue)) não melhorou com significância (\(p); é preciso p ≤ \(formatarComCasas(alfa, casas: 2))).")
         }
         for sintoma in Criterio.sintomas where sintoma != sintomaAlvo {
             if let r = resumo.criterios[sintoma], r.n > 0, r.pPiora <= alfa {
-                motivos.append("O sintoma \(sintoma.rawValue) piorou (p = \(formatarComoPython(r.pPiora, casas: 3))).")
+                motivos.append("O sintoma \(sintoma.rawValue) piorou (p = \(formatarComCasas(r.pPiora, casas: 3))).")
             }
         }
     }

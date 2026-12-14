@@ -1,4 +1,4 @@
-// Partes programadas do render (render.py): bateria, rolo de caixa, baixo, camadas de sinte e chops, e o tratamento dos sintes.
+// Partes programadas do render: bateria, rolo de caixa, baixo, camadas de sinte e chops, e o tratamento dos sintes.
 #include <algorithm>
 #include <cmath>
 #include <memory>

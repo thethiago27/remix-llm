@@ -2,11 +2,11 @@ import CryptoKit
 import Darwin
 import Foundation
 
-// Função 8 e Componente 8: chave de cache da música (porta exata de `remixer/separacao.py:_chave_cache`)
+// Função 8 e Componente 8: chave de cache da música
 // e gerenciamento de caches em `~/Library/Caches/RemixStudio/`.
 
-/// Reproduz `pathlib.PurePosixPath(nome).stem` do Python 3.11.
-func stemEstiloPython(_ nome: String) -> String {
+/// O nome sem a última extensão; um nome que começa com o único ponto (`.env`) ou termina nele fica como está.
+func nomeSemExtensao(_ nome: String) -> String {
     guard let ponto = nome.lastIndex(of: ".") else { return nome }
     if ponto > nome.startIndex && nome.index(after: ponto) < nome.endIndex {
         return String(nome[..<ponto])
@@ -47,7 +47,7 @@ public func chaveDaMusica(_ url: URL) throws -> String {
 
     let digest = hasher.finalize()
     let hex8 = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
-    return "\(stemEstiloPython(url.lastPathComponent))_\(hex8)"
+    return "\(nomeSemExtensao(url.lastPathComponent))_\(hex8)"
 }
 
 /// De onde vieram os stems localizados pelo `GerenciadorDeCaches`.
@@ -151,7 +151,7 @@ public struct GerenciadorDeCaches: Sendable {
     /// Busca stems na ordem do Componente 8:
     /// 1. `stems/` do projeto (stems prontos, basta existir `vocals.wav`);
     /// 2. `stems/htdemucs-cpp/<chave>/` (separação nativa, 4 stems do Demucs);
-    /// 3. `stems/htdemucs/<chave>/` (stems importados do Python, 4 stems do Demucs).
+    /// 3. `stems/htdemucs/<chave>/` (4 stems do Demucs).
     /// Quando `forcarSeparacaoNativa` é `true` ("Separar de novo"), ignora os caches e devolve `nil`.
     public func buscarStems(
         chave: String,
@@ -171,7 +171,7 @@ public struct GerenciadorDeCaches: Sendable {
 
         guard Self.chaveSegura(chave) else { return nil }
 
-        // com o CoreML escolhido, só os stems dele (tarefa 47.8): os do htdemucs-cpp ou os importados do Python seriam outra separação
+        // com o CoreML escolhido, só os stems dele (tarefa 47.8): os do htdemucs-cpp seriam outra separação
         if separador == .demucsCoreML {
             let coreML = pastaStemsCoreML(chave: chave)
             let disponiveisCoreML = stemsDisponiveis(em: coreML)

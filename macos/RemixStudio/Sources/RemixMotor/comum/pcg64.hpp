@@ -1,4 +1,4 @@
-// Porta do gerador de números aleatórios do NumPy 2.4.6 que o código Python usa: `np.random.default_rng(semente)`, que é um PCG64
+// Porta do gerador de números aleatórios do NumPy 2.4.6: `np.random.default_rng(semente)`, que é um PCG64
 // semeado por um SeedSequence, e os métodos `random()` e `standard_normal()` (zigurate de 256 camadas).
 // Referências do NumPy: numpy/random/bit_generator.pyx (SeedSequence), numpy/random/src/pcg64/pcg64.h (PCG64 XSL-RR de 128 bits)
 // e numpy/random/src/distributions/distributions.c (random_standard_normal).

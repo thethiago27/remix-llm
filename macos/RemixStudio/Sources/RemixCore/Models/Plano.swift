@@ -141,7 +141,7 @@ public struct Plano: Sendable, Hashable {
 // MARK: - Leitura (`Plano.de_dict`)
 
 extension Plano {
-    /// Lê um plano já aprovado por `validarPlano`, com a semântica do `Plano.de_dict` do Python, inclusive a do `or`: `fonte` nula vira `""`,
+    /// Lê um plano já aprovado por `validarPlano`, com a semântica de `x or padrao`: `fonte` nula vira `""`,
     /// `baixo` nulo vira `{}`, `graus` vazio ou nulo do baixo e dos chops vira `[1]`, `graus` nulo dos sintes vira `[]` e `tom.tonica` passa por
     /// `classeDaNota`. `bpm` pode ser inteiro ou real e chaves desconhecidas são ignoradas.
     public init(json: JSONValor) throws { try self.init(json: json, camposDoFormato2: CampoDoFormato2.catalogo) }
@@ -151,7 +151,7 @@ extension Plano {
         guard case .objeto(let dados) = json else { throw ErroDeModelo("O plano precisa ser um objeto JSON.") }
         // sem "formato", o plano já é do formato 2 (padrão desde a R9); com ele, só o inteiro 2, como no validador e no motor
         if let formato = dados["formato"], formato != .inteiro(2) { throw ErroDeModelo("Plano: 'formato' só aceita o inteiro 2.") }
-        guard let bpm = dados["bpm"]?.comoDoublePython else { throw ErroDeModelo("Plano: 'bpm' precisa ser um número.") }
+        guard let bpm = dados["bpm"]?.comoNumero else { throw ErroDeModelo("Plano: 'bpm' precisa ser um número.") }
         guard case .lista(let itens)? = dados["secoes"] else { throw ErroDeModelo("Plano: 'secoes' precisa ser uma lista.") }
         var secoes: [SecaoDoPlano] = []
         for (i, item) in itens.enumerated() {
@@ -167,7 +167,7 @@ extension Plano {
         transporSemitons = try Leitura.inteiro(dados["transpor_semitons"], padrao: 0, "Plano: 'transpor_semitons'")
         justificativa = Leitura.texto(dados["justificativa"])
         if let k = dados["kit"] {
-            guard case .texto(let t) = k, let kit = Kit(rawValue: t) else { throw ErroDeModelo("Plano: kit \(k.strPython) desconhecido.") }
+            guard case .texto(let t) = k, let kit = Kit(rawValue: t) else { throw ErroDeModelo("Plano: kit \(k.textoDoValor) desconhecido.") }
             self.kit = kit
         }
         if let t = dados["tom"], t.ehVerdadeiro {
@@ -191,7 +191,7 @@ extension SecaoDoPlano {
         self.init(nome: nome, compassos: try Leitura.inteiro(s["compassos"], padrao: nil, "\(rotulo): 'compassos'"))
         fonte = Leitura.textoOuVazio(s["fonte"])
         if let v = s["vocal"] {
-            guard case .texto(let t) = v, let modo = ModoVocal(rawValue: t) else { throw ErroDeModelo("\(rotulo): vocal \(v.strPython) desconhecido.") }
+            guard case .texto(let t) = v, let modo = ModoVocal(rawValue: t) else { throw ErroDeModelo("\(rotulo): vocal \(v.textoDoValor) desconhecido.") }
             vocal = modo
         }
         if vocal == .loop {
@@ -212,7 +212,7 @@ extension SecaoDoPlano {
             let graus = try Leitura.listaDeInteiros(o["graus"], "\(rotulo): baixo.graus")
             baixo.graus = graus.isEmpty ? [1] : graus
             if let t = o["timbre"] {
-                guard case .texto(let x) = t, let timbre = TimbreDoBaixo(rawValue: x) else { throw ErroDeModelo("\(rotulo): baixo.timbre \(t.strPython) desconhecido.") }
+                guard case .texto(let x) = t, let timbre = TimbreDoBaixo(rawValue: x) else { throw ErroDeModelo("\(rotulo): baixo.timbre \(t.textoDoValor) desconhecido.") }
                 baixo.timbre = timbre
             }
             baixo.seguirOriginal = o["seguir_original"]?.ehVerdadeiro ?? false
@@ -220,7 +220,7 @@ extension SecaoDoPlano {
         }
         if case .lista(let efeitos)? = s["fx"] {
             for e in efeitos {
-                guard case .texto(let t) = e, let efeito = Efeito(rawValue: t) else { throw ErroDeModelo("\(rotulo): efeito \(e.strPython) desconhecido.") }
+                guard case .texto(let t) = e, let efeito = Efeito(rawValue: t) else { throw ErroDeModelo("\(rotulo): efeito \(e.textoDoValor) desconhecido.") }
                 fx.append(efeito)
             }
         }
@@ -240,14 +240,14 @@ extension SecaoDoPlano {
                 }
                 var sinte = Sinte(instrumento: instrumento)
                 if let p = o["papel"] {
-                    guard case .texto(let x) = p, let papel = Papel(rawValue: x) else { throw ErroDeModelo("\(rotulo): papel \(p.strPython) desconhecido.") }
+                    guard case .texto(let x) = p, let papel = Papel(rawValue: x) else { throw ErroDeModelo("\(rotulo): papel \(p.textoDoValor) desconhecido.") }
                     sinte.papel = papel
                 }
                 sinte.padrao = Leitura.texto(o["padrao"])
                 sinte.graus = try Leitura.listaDeInteiros(o["graus"], "\(rotulo): sintes[\(j)].graus")
                 sinte.oitava = try Leitura.inteiro(o["oitava"], padrao: 0, "\(rotulo): sintes[\(j)].oitava")
                 if let v = o["voicing"] {
-                    guard case .texto(let x) = v, let voicing = Voicing(rawValue: x) else { throw ErroDeModelo("\(rotulo): voicing \(v.strPython) desconhecido.") }
+                    guard case .texto(let x) = v, let voicing = Voicing(rawValue: x) else { throw ErroDeModelo("\(rotulo): voicing \(v.textoDoValor) desconhecido.") }
                     sinte.voicing = voicing
                 }
                 sinte.seguirOriginal = o["seguir_original"]?.ehVerdadeiro ?? true
@@ -259,7 +259,7 @@ extension SecaoDoPlano {
     }
 }
 
-/// Conversões com a semântica de `int()`, `float()` e `x or default` do Python, só no que o `de_dict` usa.
+/// Conversões com a semântica de `int()`, `float()` e `x or padrao`, só no que a leitura do plano usa.
 enum Leitura {
     static func inteiro(_ v: JSONValor?, padrao: Int?, _ campo: String) throws -> Int {
         switch v {
@@ -275,7 +275,7 @@ enum Leitura {
     static func numero(_ v: JSONValor?, padrao: Double, _ campo: String) throws -> Double {
         if v == nil { return padrao }
         if case .booleano(let b)? = v { return b ? 1 : 0 }
-        guard let x = v?.comoDoublePython else { throw ErroDeModelo("\(campo) precisa ser um número.") }
+        guard let x = v?.comoNumero else { throw ErroDeModelo("\(campo) precisa ser um número.") }
         return x
     }
 
@@ -283,14 +283,14 @@ enum Leitura {
     static func texto(_ v: JSONValor?) -> String {
         switch v {
         case nil, .nulo?: ""
-        default: v!.strPython
+        default: v!.textoDoValor
         }
     }
 
     /// `s.get("fonte") or ""`.
     static func textoOuVazio(_ v: JSONValor?) -> String {
         guard let v, v.ehVerdadeiro else { return "" }
-        return v.strPython
+        return v.textoDoValor
     }
 
     /// `tuple(x or ())`: ausente, nulo e lista vazia dão `[]`.
@@ -304,7 +304,7 @@ enum Leitura {
 // MARK: - Escrita (`Plano.para_dict`)
 
 extension Plano {
-    /// O JSON de `Plano.para_dict()`: todos os campos, na ordem do `dataclass`. Com algum campo do formato 2, ele vai depois dos campos de
+    /// O JSON do plano: todos os campos, numa ordem fixa. Com algum campo do formato 2, ele vai depois dos campos de
     /// sempre da seção, e o plano ganha `"formato": 2` na frente (Requisito 37.2); sem nenhum, o JSON é o de sempre. O `espacial` (48.2), quando
     /// há, vem antes dos campos do formato 2, na seção e na raiz, e não pede o `"formato": 2`.
     public func paraDict() -> JSONValor { paraDict(comEspacial: true) }

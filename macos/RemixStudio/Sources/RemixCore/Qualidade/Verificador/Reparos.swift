@@ -62,12 +62,12 @@ extension Verificador {
     /// Kick e 808 somando sub, sem a F-GRAVE-DUCK no job: baixa o volume do 808 um passo, até o mínimo da faixa.
     private static func baixarO808(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
         guard var s = secao(i, secoes), case .objeto(var baixo)? = s["baixo"], baixo["timbre"] == .texto("808") else { return nil }
-        let volume = baixo["volume"]?.comoDoublePython ?? 1
+        let volume = baixo["volume"]?.comoNumero ?? 1
         guard let novo = umPassoAbaixo(volume) else { return nil }
         baixo["volume"] = .real(novo)
         s["baixo"] = .objeto(baixo)
         secoes[i] = .objeto(s)
-        return "/secoes/\(i)/baixo/volume: \(reprPython(volume)) -> \(reprPython(novo))"
+        return "/secoes/\(i)/baixo/volume: \(reprDoValor(volume)) -> \(reprDoValor(novo))"
     }
 
     /// Kick e 808 somando sub, com a F-GRAVE-DUCK no job (tarefa 34.1): o kick vira o dono do grave da seção, com `ducking` 1, a exclusão mútua
@@ -76,7 +76,7 @@ extension Verificador {
     private static func kickDonoDoGrave(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
         guard var s = secao(i, secoes) else { return nil }
         let antes = s["grave"].flatMap { $0 == .nulo ? nil : $0 }
-        if case .objeto(let grave)? = antes, grave["dono"] == .texto("kick"), grave["ducking"]?.comoDoublePython == 1 { return nil }
+        if case .objeto(let grave)? = antes, grave["dono"] == .texto("kick"), grave["ducking"]?.comoNumero == 1 { return nil }
         let novo = JSONValor.objeto(ObjetoJSON([("dono", .texto("kick")), ("ducking", .inteiro(1))]))
         s["grave"] = novo
         secoes[i] = .objeto(s)
@@ -107,7 +107,7 @@ extension Verificador {
         guard case .lista(var sintes)? = s["sintes"] else { return nil }
         let volumes = sintes.map { camada -> Double in
             guard case .objeto(let o) = camada else { return -.infinity }
-            return o["volume"]?.comoDoublePython ?? 1
+            return o["volume"]?.comoNumero ?? 1
         }
         guard let j = volumes.indices.max(by: { volumes[$0] < volumes[$1] }), case .objeto(var camada) = sintes[j],
               let novo = umPassoAbaixo(volumes[j]) else { return nil }
@@ -115,7 +115,7 @@ extension Verificador {
         sintes[j] = .objeto(camada)
         s["sintes"] = .lista(sintes)
         secoes[i] = .objeto(s)
-        return "/secoes/\(i)/sintes/\(j)/volume: \(reprPython(volumes[j])) -> \(reprPython(novo))"
+        return "/secoes/\(i)/sintes/\(j)/volume: \(reprDoValor(volumes[j])) -> \(reprDoValor(novo))"
     }
 
     /// Build mais alto que o drop: tira um efeito do build, na ordem sirene, riser e rolo de caixa.

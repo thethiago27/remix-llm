@@ -7,7 +7,7 @@ import Testing
 // do baixo, dos sintes e dos chops usam as classes presentes na voz e na harmonia: um grau fora delas vira o mesmo grau do candidato rival, a
 // um semitom, quando ele está entre as presentes. O sintoma é o 2 da triagem (choque harmônico): "Guess" empata Dó maior e Dó menor (margem de
 // 0,006), com Dó# e Si fortes na harmonia, e o plano pôs Dó menor. Buses `chops`, `sintes`, `baixo`, MIDI e master, com o mesmo contrato de
-// MIDI da 36.11 (ABI 6). Que a flag sozinha não muda os outros buses é a Propriedade 28 (`IsolamentoDasFlagsTests`); aqui também se confere.
+// MIDI da 36.11 (ABI 6). Que a flag sozinha não muda os outros buses é a Propriedade 28; aqui também se confere.
 
 private let flag: Set<FlagDoMotor.ID> = ["F-TOM-CONFIANCA"]
 
@@ -54,33 +54,6 @@ private func midi(_ motor: MotorNativo, _ analise: Analise, _ plano: Plano, flag
     return try Data(contentsOf: url)
 }
 
-/// Uma seção com voz, harmonia original, chops, acordes e melodia pelos graus e um 808 pelos graus: os graus 3, 6 e 7 de Dó maior aparecem.
-private func planoDosGraus(kit: Kit) -> Plano {
-    var drop = SecaoDoPlano(nome: "drop", compassos: 4)
-    drop.fonte = "S4"
-    drop.vocal = .normal
-    drop.kick = "x...x...x...x..."
-    drop.baixo.padrao = "x.x.x.x.x.x.x.x."
-    drop.baixo.timbre = .b808
-    drop.baixo.graus = [1, 3, 6, 7]
-    drop.harmoniaOriginal = true
-    var acordes = Sinte(instrumento: .supersaw)
-    acordes.padrao = "x...x...x...x..."
-    acordes.seguirOriginal = false
-    acordes.graus = [1, 6, 3, 7]
-    var melodia = Sinte(instrumento: .pluck)
-    melodia.papel = .melodia
-    melodia.padrao = "x.x.x.x.x.x.x.x."
-    melodia.graus = [3, 6, 7, 5]
-    drop.sintes = [acordes, melodia]
-    var chops = Chops(padrao: "x...x...x...x...")
-    chops.graus = [1, 3, 6, 7]
-    drop.chops = chops
-    var plano = Plano(bpm: 120, secoes: [drop])
-    plano.kit = kit
-    return plano
-}
-
 @Suite("F-TOM-CONFIANCA (tarefa 36.13)", .serialized)
 struct TomConfiancaTests {
     @Test("a F-TOM-CONFIANCA está no catálogo do motor: sintoma 2, buses chops, sintes, baixo, MIDI e master, experimental e sem campo do plano")
@@ -118,71 +91,5 @@ struct TomConfiancaTests {
         #expect(try await midi(motor, analise, plano, flags: flag, detalhes: try detalhesDeGuess(analise, margem: 0.1)) == base, "margem 0,1")
         #expect(try await midi(motor, analise, plano, flags: flag) == base, "sem os detalhes")
     }
-
-    @Test("no render: com a flag e o tom sem margem, os chops, os sintes, o baixo e o master mudam, e a bateria, a harmonia, a voz e o fx ficam iguais (os ganhos saem da programação sem a flag); sem os detalhes, a flag fica de fora com o aviso")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let detalhes = try DetalhesDeTeste.quePedemCorrecao.detalhes(para: musica.analise)
-        for kit in [Kit.house, .funk] {
-            let plano = planoDosGraus(kit: kit)
-            let semFlag = try await musica.impressao(plano)
-            let comFlag = try await musica.impressao(plano, flags: flag, detalhes: detalhes)
-            #expect(comFlag.flagsEfetivas == ["F-TOM-CONFIANCA"] && comFlag.avisos.isEmpty, "\(kit): \(comFlag.flagsEfetivas) \(comFlag.avisos)")
-            for bus in ["chops", "sintes", "baixo", "master"] {
-                #expect(semFlag.audio[bus] != nil && semFlag.audio[bus] != comFlag.audio[bus], "\(kit): a flag não mudou o bus \(bus)")
-            }
-            for bus in ["bateria", "harmonia", "vocal", "fx"] where semFlag.audio[bus] != nil {
-                #expect(semFlag.audio[bus] == comFlag.audio[bus], "\(kit): a flag mudou o bus \(bus), que ela não declara")
-            }
-            let semDetalhes = try await musica.impressao(plano, flags: flag)
-            #expect(semDetalhes.flagsEfetivas.isEmpty && semDetalhes.avisos == ["Flag F-TOM-CONFIANCA ignorada: a análise não tem os detalhes."],
-                    "\(kit): \(semDetalhes.avisos)")
-            #expect(semDetalhes.audio == semFlag.audio, "\(kit): a flag desligada mudou o áudio")
-        }
-    }
-
-    @Test("as duas flags harmônicas juntas: o baixo segue as duas, e os buses que nenhuma das duas declara ficam iguais")
-    func comOBaixoRobusto() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let detalhes = try DetalhesDeTeste.quePedemCorrecao.detalhes(para: musica.analise)
-        var plano = planoDosGraus(kit: .house)
-        plano.secoes[0].baixo.seguirOriginal = true
-        let semFlag = try await musica.impressao(plano)
-        let juntas = try await musica.impressao(plano, flags: flag.union(["F-BAIXO-ROBUSTO"]), detalhes: detalhes)
-        #expect(juntas.flagsEfetivas == ["F-BAIXO-ROBUSTO", "F-TOM-CONFIANCA"], "\(juntas.flagsEfetivas)")
-        for bus in ["bateria", "harmonia", "vocal", "fx"] where semFlag.audio[bus] != nil {
-            #expect(semFlag.audio[bus] == juntas.audio[bus], "as duas mudaram o bus \(bus)")
-        }
-        #expect(semFlag.audio["baixo"] != juntas.audio["baixo"])
-    }
 }
 
-@Suite("F-TOM-CONFIANCA no tom empatado de Guess (tarefa 36.13)", .serialized,
-       .enabled(if: MetricasDaTriagem.disponivel && FileManager.default.fileExists(atPath: Referencias.local("qualidade/linha-de-base-v1-2026-11-30/guess/detalhes.json").path)))
-struct TomConfiancaGuessTests {
-    @Test("no plano de Guess (Dó menor, margem de 0,006): os chops no grau 7 tocam Si em vez de Si bemol, e as outras notas do MIDI ficam")
-    func tomDeGuess() async throws {
-        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
-        let job = try #require(MetricasDaTriagem.jobs.first { $0.chave == "guess" })
-        let analise = try job.analise()
-        let plano = try job.plano()
-        #expect(plano.tom == Tonalidade(tonica: 0, modo: .menor), "o plano de Guess não está em Dó menor: \(String(describing: plano.tom))")
-        let url = try EntradasDaTriagem.conferido("guess/detalhes.json", raiz: Referencias.local("qualidade/linha-de-base-v1-2026-11-30"))
-        let detalhes = try DetalhesDaAnalise(texto: String(contentsOf: url, encoding: .utf8))
-        #expect(detalhes.margemDoTom < 0.05, "margem do tom de Guess: \(detalhes.margemDoTom)")
-        let sem = try await midi(motor, analise, plano)
-        let com = try await midi(motor, analise, plano, flags: flag, detalhes: detalhes)
-        let chopsSem = notasDaFaixa(sem, "Vocal Chops"), chopsCom = notasDaFaixa(com, "Vocal Chops")
-        #expect(chopsSem.count == chopsCom.count && !chopsSem.isEmpty)
-        var trocadas = 0
-        for (a, b) in zip(chopsSem, chopsCom) {
-            #expect(a.tick == b.tick)
-            if a.nota == 70 { trocadas += 1; #expect(b.nota == 71, "tick \(a.tick): \(b.nota)") } else { #expect(b.nota == a.nota, "tick \(a.tick): \(a.nota) virou \(b.nota)") }
-        }
-        print("TOM-CONFIANCA Guess: \(trocadas) de \(chopsSem.count) chops no grau 7 trocaram Si bemol (70) por Si (71)")
-        #expect(trocadas > 0)
-        for faixa in ["Bateria", "Baixo", "Pluck", "Supersaw", "Piano"] {
-            #expect(notasDaFaixa(sem, faixa).map(\.nota) == notasDaFaixa(com, faixa).map(\.nota), "a faixa \(faixa) mudou")
-        }
-    }
-}

@@ -32,7 +32,7 @@ enum PortoesSuaves {
 
     static func lista(_ o: ObjetoJSON, _ chave: String) -> [Double] {
         guard case .lista(let itens)? = o[chave] else { return [] }
-        return itens.compactMap { $0.comoDoublePython }
+        return itens.compactMap { $0.comoNumero }
     }
 
     static let regras: [Regra] = [
@@ -86,6 +86,11 @@ enum PortoesSuaves {
         return Dados(metricas: metricas, blocos: blocos.compactMap { $0.objeto })
     }
 
+    struct Alterada: Error, CustomStringConvertible {
+        let arquivo: String, esperado: String, lido: String
+        var description: String { "\(arquivo): SHA-256 \(lido), o manifesto da pasta diz \(esperado)" }
+    }
+
     /// O arquivo conferido pelo SHA-256 do manifesto da pasta.
     static func conferido(_ relativo: String) throws -> URL {
         let manifesto = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: raiz.appending(path: "manifesto.json"))) as? [String: Any])
@@ -93,7 +98,7 @@ enum PortoesSuaves {
         let url = raiz.appending(path: relativo)
         let esperado = arquivos[relativo]?["sha256"] as? String ?? "(fora do manifesto)"
         let lido = GerenciadorDePesos.sha256(de: url) ?? "(arquivo ausente)"
-        guard lido == esperado else { throw EntradasDaTriagem.Alterada(arquivo: url.path, esperado: esperado, lido: lido) }
+        guard lido == esperado else { throw Alterada(arquivo: url.path, esperado: esperado, lido: lido) }
         return url
     }
 

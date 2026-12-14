@@ -1,6 +1,5 @@
-// rm_audio_gravar_wav (tarefa 6.7): WAV PCM de 16 ou 24 bits, ou float32. A conversão float -> PCM reproduz a do libsndfile 1.2.2 que o
-// soundfile 0.14 traz (a que gravou os WAV do Python): o valor vira int32 com `lrint(x * 2^31)`, saturado, e é deslocado para a
-// profundidade com um shift aritmético (>> 16 ou >> 8). Medido contra o soundfile em 900 mil amostras: 0 divergências.
+// rm_audio_gravar_wav (tarefa 6.7): WAV PCM de 16 ou 24 bits, ou float32. A conversão float -> PCM reproduz a do libsndfile 1.2.2: o valor vira int32 com `lrint(x * 2^31)`, saturado, e é deslocado para a
+// profundidade com um shift aritmético (>> 16 ou >> 8). Medido contra o libsndfile em 900 mil amostras: 0 divergências.
 // (Não é a `lrint(x * 0x7FFF)` que a documentação do libsndfile sugere.) O arquivo é gravado num temporário e renomeado.
 #include <unistd.h>
 

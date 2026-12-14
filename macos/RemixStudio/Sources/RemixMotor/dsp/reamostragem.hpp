@@ -1,4 +1,4 @@
-// Reamostragem e conversão de canais como o `librosa.load(sr=..., mono=...)` e o `Stems.carregar` do Python:
+// Reamostragem e conversão de canais como o `librosa.load(sr=..., mono=...)`:
 //  - reamostragem: libsoxr HQ (a receita `soxr_hq` do librosa), float32, canal a canal, saída ajustada para ceil(N * razão) amostras
 //    (`librosa.resample(..., fix=True)`: trunca ou completa com zeros);
 //  - mono: a média dos canais em float32 (`librosa.to_mono` = np.mean(y, axis=0)), ANTES de reamostrar;

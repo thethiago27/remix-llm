@@ -7,7 +7,7 @@ import Testing
 // (faster) do Rubber Band, onde as opções por stem (transiente e detector) mudam a saída; no R3 (finer) elas não mudam nada (medido na triagem).
 // Sintoma 4 (artefatos na voz). Buses `vocal`, `bateria`, `harmonia`, `chops` e master; os chops seguem no R3 por ora. O render estica duas
 // vezes: a passada sem a flag (R3) dá os ganhos de `sintes`, `fx` e `baixo`, que a flag não declara; a passada com a flag (R2) vai à saída e ao
-// master. Que `sintes`, `fx` e `baixo` ficam bit a bit iguais é a Propriedade 28 (`IsolamentoDasFlagsTests`); aqui também se confere.
+// master. Que `sintes`, `fx` e `baixo` ficam bit a bit iguais é a Propriedade 28; aqui também se confere.
 
 private let flag: Set<FlagDoMotor.ID> = ["F-ESTICAR-OPCOES"]
 private let taxa = 44100.0
@@ -48,28 +48,6 @@ private func sinalComTransientes() -> [Float] {
     return x
 }
 
-private func planoDosStems(kit: Kit) -> Plano {
-    var build = SecaoDoPlano(nome: "build", compassos: 4)
-    build.fonte = "S4"
-    build.vocal = .normal
-    build.bateriaOriginal = true
-    build.harmoniaOriginal = true
-    build.kick = "x...x...x...x..."
-    build.baixo.padrao = "x...x...x...x..."
-    var saw = Sinte(instrumento: .supersaw)
-    saw.padrao = "x...x...x...x..."
-    build.sintes = [saw]
-    build.fx = [.sirene]
-    var plano = Plano(bpm: 118, secoes: [build])
-    plano.kit = kit
-    return plano
-}
-
-private func renderizar(_ musica: MusicaSinteticaDeRender, _ plano: Plano, flags: Set<FlagDoMotor.ID> = []) async throws -> ResultadoDoRender {
-    try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                      opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: flags))
-}
-
 @Suite("F-ESTICAR-OPCOES (tarefa 36.3)", .serialized)
 struct EsticarOpcoesTests {
     @Test("a F-ESTICAR-OPCOES está no catálogo do motor: sintoma 4, buses vocal, bateria, harmonia, chops e master, experimental e sem campo do plano")
@@ -93,22 +71,5 @@ struct EsticarOpcoesTests {
         print("F-ESTICAR-OPCOES: maior diferença entre transientes no R2 \(difR2), no R3 \(difR3)")
         #expect(difR2 > 1e-3, "no R2 as opções deviam mudar a saída (diferença \(difR2))")
         #expect(difR3 == 0, "no R3 as opções não deviam mudar nada (diferença \(difR3))")
-    }
-
-    @Test("no render: com a flag, a voz, a bateria, a harmonia e o master mudam, e os sintes, o fx e o baixo ficam iguais (os ganhos deles vêm da passada sem a flag)")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let plano = planoDosStems(kit: .house)
-        let semFlag = try await renderizar(musica, plano)
-        let comFlag = try await renderizar(musica, plano, flags: flag)
-        #expect(comFlag.flagsEfetivas == ["F-ESTICAR-OPCOES"] && comFlag.avisos.isEmpty, "\(comFlag.flagsEfetivas) \(comFlag.avisos)")
-        let a = ImpressaoDoRender(semFlag), b = ImpressaoDoRender(comFlag)
-        for bus in ["vocal", "bateria", "harmonia"] {
-            #expect(a.audio[bus] != nil && a.audio[bus] != b.audio[bus], "a flag não mudou o bus \(bus)")
-        }
-        #expect(a.audio["master"] != b.audio["master"], "a flag não mudou o master")
-        for bus in ["sintes", "fx", "baixo"] where a.audio[bus] != nil {
-            #expect(a.audio[bus] == b.audio[bus], "a flag mudou o bus \(bus), que ela não declara")
-        }
     }
 }

@@ -15,7 +15,7 @@ public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
     public var terminal: Bool { self == .concluido || self == .erro || self == .cancelado }
 }
 
-/// O planejador da GUI web: automático (Gemini clássico se houver chave, senão regras; o v2 só entra no automático na Q5), Gemini clássico,
+/// O planejador do job: automático (Gemini clássico se houver chave, senão regras; o v2 só entra no automático na Q5), Gemini clássico,
 /// regras, o Gemini v2 com skills e ferramentas (tarefa 40.5) ou o Claude pelo Claude Code (tarefa 45, as mesmas skills e ferramentas do v2).
 public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
@@ -104,7 +104,7 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public init() {}
 }
 
-/// As faixas de progresso da GUI web; o progresso fino do motor anda dentro da faixa da etapa.
+/// As faixas de progresso de cada etapa; o progresso fino do motor anda dentro da faixa da etapa.
 public enum FaixaDeProgresso: Sendable, CaseIterable {
     case separacao, analise, planejamento, render, critica, revisao, gravacao
 
@@ -137,7 +137,7 @@ public enum FaixaDeProgresso: Sendable, CaseIterable {
 
 /// O que o pipeline conta à fila durante um job.
 public enum EventoDoJob: Sendable, Equatable {
-    /// Uma etapa nova (o `job.registrar` do Python): o texto vai para o log e o progresso salta para `fracao`.
+    /// Uma etapa nova: o texto vai para o log e o progresso salta para `fracao`.
     case etapa(String, fracao: Double)
     /// Progresso fino, já na escala do job inteiro.
     case progresso(Double)

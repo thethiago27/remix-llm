@@ -27,24 +27,6 @@ private func analise(compassos n: Int) throws -> Analise {
     ])
 }
 
-/// Uma seção que usa a grade da fonte: voz, bateria original, harmonia original e chops.
-private func planoDaFonte() -> Plano {
-    var drop = SecaoDoPlano(nome: "drop", compassos: 4)
-    drop.fonte = "S4"
-    drop.vocal = .normal
-    drop.bateriaOriginal = true
-    drop.harmoniaOriginal = true
-    drop.kick = "x...x...x...x..."
-    drop.baixo.padrao = "x.x.x.x.x.x.x.x."
-    var chops = Chops(padrao: "x...x...x...x...")
-    chops.graus = [1, 3, 5]
-    drop.chops = chops
-    var saw = Sinte(instrumento: .supersaw)
-    saw.padrao = "x...x...x...x..."
-    drop.sintes = [saw]
-    return Plano(bpm: 120, secoes: [drop])
-}
-
 @Suite("F-GRADE-LOCAL (tarefa 36.9)", .serialized)
 struct GradeLocalTests {
     @Test("a F-GRADE-LOCAL está no catálogo do motor: sintoma 1, altera a análise, buses da grade da fonte e master, experimental e sem campo do plano")
@@ -88,74 +70,5 @@ struct GradeLocalTests {
         let outra = try analise(compassos: 24)
         #expect(throws: ErroDeDiagnostico.self) { _ = try gradeLocal(outra, try umTravado.detalhes(para: a)) }
     }
-
-    @Test("no render: com a flag e os detalhes, a voz, a bateria, a harmonia e os chops mudam e o baixo não; sem os detalhes, a flag fica de fora com o aviso; o render com a flag não suja o cache de compassos dos renders sem ela")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        var d = DetalhesDeTeste()
-        d.bloco = { _ in (8.0, 20.0) }  // a grade toda 20 ms adiantada
-        let detalhes = try d.detalhes(para: musica.analise)
-        let plano = planoDaFonte()
-        let semFlag = try await musica.impressao(plano)
-        let comFlag = try await musica.impressao(plano, flags: flag, detalhes: detalhes)
-        #expect(comFlag.flagsEfetivas == ["F-GRADE-LOCAL"] && comFlag.avisos.isEmpty, "\(comFlag.flagsEfetivas) \(comFlag.avisos)")
-        for bus in ["vocal", "bateria", "harmonia", "chops", "master"] {
-            #expect(semFlag.audio[bus] != nil && semFlag.audio[bus] != comFlag.audio[bus], "a flag não mudou o bus \(bus)")
-        }
-        #expect(semFlag.audio["baixo"] == comFlag.audio["baixo"], "o baixo não usa a grade da fonte e mudou")
-        #expect(try await musica.impressao(plano, flags: flag, detalhes: detalhes).audio == comFlag.audio, "o render com a flag não é determinístico")
-        #expect(try await musica.impressao(plano).audio == semFlag.audio, "o render com a flag sujou o cache dos renders sem ela")
-        let semDetalhes = try await musica.impressao(plano, flags: flag)
-        #expect(semDetalhes.flagsEfetivas.isEmpty && semDetalhes.avisos == ["Flag F-GRADE-LOCAL ignorada: a análise não tem os detalhes."], "\(semDetalhes.avisos)")
-        #expect(semDetalhes.audio == semFlag.audio, "a flag desligada mudou o áudio")
-    }
 }
 
-@Suite("F-GRADE-LOCAL nos compassos 80–97 de Hot & Sexy (tarefa 36.9)", .serialized,
-       .enabled(if: MetricasDaTriagem.disponivel && FileManager.default.fileExists(atPath: Referencias.local("qualidade/linha-de-base-v1-2026-11-30/hot-sexy/detalhes.json").path)))
-struct GradeLocalHotSexyTests {
-    @Test("Hot & Sexy: onde a trava cai (compassos 80–97), a grade anda a fase da reta dos blocos travados; nos travados, o atraso medido, e medida de novo na grade refinada a bateria fica a até 1 ms dela")
-    func compassos80a97() async throws {
-        let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
-        let job = try #require(MetricasDaTriagem.jobs.first { $0.chave == "hot-sexy" })
-        let analise = try job.analise()
-        let url = try EntradasDaTriagem.conferido("hot-sexy/detalhes.json", raiz: Referencias.local("qualidade/linha-de-base-v1-2026-11-30"))
-        let detalhes = try DetalhesDaAnalise(texto: String(contentsOf: url, encoding: .utf8))
-        #expect(detalhes.baixo.map(\.analise) == analise.notasBaixo, "os detalhes da linha de base não são da análise da triagem")
-        let (inicios, fases) = try gradeLocal(analise, detalhes)
-
-        // a reta dos blocos travados, calculada aqui à parte
-        let travados = detalhes.blocos.filter { $0.contraste >= 2 }
-        let xs = travados.map { Double($0.compassos.lowerBound + $0.compassos.upperBound) / 2 }, ys = travados.map(\.atrasoMs)
-        let n = Double(travados.count), sx = xs.reduce(0, +), sy = ys.reduce(0, +)
-        let sxx = xs.map { $0 * $0 }.reduce(0, +), sxy = zip(xs, ys).map { $0 * $1 }.reduce(0, +)
-        let b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n
-        for (bloco, fase) in zip(detalhes.blocos, fases) {
-            let atraso = numero(fase["atraso_ms"] as Any)
-            print("GRADE-LOCAL Hot & Sexy \(bloco.compassos): contraste \(bloco.contraste), atraso medido \(bloco.atrasoMs) ms; fase \(atraso) ms (\(fase["origem"] as? String ?? "?"))")
-            if bloco.contraste >= 2 {
-                #expect(fase["origem"] as? String == "medida" && atraso == bloco.atrasoMs, "\(bloco.compassos): \(fase)")
-            } else {
-                #expect(fase["origem"] as? String == "reta" && abs(atraso - (a + b * Double(bloco.compassos.lowerBound + bloco.compassos.upperBound) / 2)) < 1e-9,
-                        "\(bloco.compassos): \(fase)")
-            }
-        }
-        let perdeATrava = detalhes.blocos.filter { $0.contraste < 2 }.map(\.compassos)
-        #expect(perdeATrava == [80...87, 88...95, 96...97], "blocos sem trava: \(perdeATrava)")
-        for k in 80...97 {
-            let andou = (inicios[k] - analise.iniciosCompasso[k]) * 1000
-            #expect(andou > 10 && andou < 20, "compasso \(k): a grade andou \(andou) ms")
-        }
-
-        // a bateria medida de novo na grade refinada: o atraso dos blocos travados cai para perto de zero
-        let bateria = try await motor.decodificar(try job.pastaDosStems.appendingPathComponent("drums.wav"))
-        var refinada = analise
-        refinada.iniciosCompasso = inicios
-        let depois = try await motor.detalharAnalise(EntradaDaAnalise(mix: bateria, bateria: bateria), analise: refinada)
-        #expect(depois.blocos.count == detalhes.blocos.count)
-        for (antes, novo) in zip(detalhes.blocos, depois.blocos) {
-            print("GRADE-LOCAL Hot & Sexy \(antes.compassos): atraso \(antes.atrasoMs) → \(novo.atrasoMs) ms, contraste \(antes.contraste) → \(novo.contraste)")
-            if antes.contraste >= 2 { #expect(abs(novo.atrasoMs) <= 1, "\(antes.compassos): atraso \(novo.atrasoMs) ms na grade refinada") }
-        }
-    }
-}

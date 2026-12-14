@@ -34,7 +34,7 @@ final class EstudioStore {
     /// A Letra Alinhada da Tela de Análise (feature da Letra), montada do cache + Letra Colada; `nil` quando não há.
     private(set) var letra: LetraAlinhada?
     private(set) var relatorio: RelatorioCritica?
-    /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo (os importados do Python).
+    /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo.
     private(set) var diagnostico: DiagnosticoDoRender?
     /// O relatório do verificador do render aberto (`verificador.json`, tarefa 33.7); `nil` quando o job não pediu a verificação.
     private(set) var relatorioDoVerificador: RelatorioDoVerificador?
@@ -724,19 +724,6 @@ final class EstudioStore {
 
     func limparCaches() {
         do { try caches.limparTudo() } catch { mostrar(error) }
-    }
-
-    /// Importa os dados do remix-llm em Python (a pasta `.stems`), só depois da confirmação na view.
-    func importarDadosDoPython(_ pasta: URL, confirmados: [String: Projeto.ID] = [:]) async -> ResultadoDaImportacao? {
-        let importacao = ImportacaoPython(stemsDoPython: pasta, repositorio: repositorio, caches: caches, motor: motor)
-        do {
-            let resultado = try await importacao.importar(confirmados: confirmados)
-            await recarregar()
-            return resultado
-        } catch {
-            mostrar(error)
-            return nil
-        }
     }
 
     func mostrar(_ erro: any Error) {

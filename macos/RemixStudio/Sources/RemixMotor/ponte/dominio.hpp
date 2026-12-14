@@ -1,5 +1,5 @@
 // Espelho C++20 do domínio (Modelo 6 de design.md): Analise, Plano e suas entidades.
-// Lido do mesmo JSON que o Swift e o Python (`Analise.de_dict` / `Plano.de_dict`), sem lógica de texto para LLM.
+// Lido do mesmo JSON que o Swift, sem lógica de texto para LLM.
 #pragma once
 
 #include <array>

@@ -1,5 +1,5 @@
 // rm_renderizar e o acesso ao resultado (tarefa 15.5): lê a análise, o plano e as opções, confere as invariantes mínimas e chama o
-// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde o Python usa `None`, mais as flags efetivas e
+// Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde não há valor, mais as flags efetivas e
 // os avisos delas (Modelo 7, tarefa 33.1).
 #include <cmath>
 #include <optional>

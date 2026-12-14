@@ -79,7 +79,7 @@ struct FilaDeJobsTests {
         #expect(fila.job(rodando)?.logs.last == "Cancelado.")
     }
 
-    @Test("um erro do pipeline vira o estado erro com a mensagem, no log como no Python, e a fila segue")
+    @Test("um erro do pipeline vira o estado erro com a mensagem, no log, e a fila segue")
     func erro() async {
         let fila = FilaDeJobs { job, _ in
             if job.acao == .completo { throw FalhaDeTeste() }
@@ -110,7 +110,7 @@ struct FilaDeJobsTests {
         #expect(job.estado == .concluido && job.progresso == 1.0)
     }
 
-    @Test("as faixas de progresso são as da GUI web e o progresso fino do motor fica dentro da faixa da etapa")
+    @Test("as faixas de progresso das etapas e o progresso fino do motor fica dentro da faixa da etapa")
     func faixas() {
         let esperado: [(FaixaDeProgresso, Double, Double)] = [
             (.separacao, 0.05, 0.35), (.analise, 0.35, 0.55), (.planejamento, 0.55, 0.72), (.render, 0.72, 0.84),

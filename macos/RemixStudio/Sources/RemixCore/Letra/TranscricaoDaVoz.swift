@@ -29,11 +29,11 @@ public struct PalavraTranscrita: Sendable, Equatable, Codable {
     public init?(json: JSONValor) {
         guard case .lista(let campos) = json, campos.count >= 3,
               case .texto(let texto) = campos[0],
-              let inicio = campos[1].comoDoublePython,
-              let fim = campos[2].comoDoublePython,
+              let inicio = campos[1].comoNumero,
+              let fim = campos[2].comoNumero,
               inicio.isFinite, fim.isFinite
         else { return nil }
-        let confianca = campos.count >= 4 ? campos[3].comoDoublePython : nil
+        let confianca = campos.count >= 4 ? campos[3].comoNumero : nil
         self.init(texto: texto, inicio: inicio, fim: fim, confianca: confianca)
     }
 }

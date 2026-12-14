@@ -1,5 +1,5 @@
-// Conversão float -> PCM como o libsndfile 1.2.2 do soundfile 0.14 (ver docs/spikes-da-fase-2.md): lrint(x * 2^31) saturado em int32 e
-// deslocamento aritmético para a profundidade. Medido contra `sf.write` em 900 mil amostras: 0 divergências.
+// Conversão float -> PCM como o libsndfile 1.2.2 (ver docs/spikes-da-fase-2.md): lrint(x * 2^31) saturado em int32 e
+// deslocamento aritmético para a profundidade. Medido contra o libsndfile em 900 mil amostras: 0 divergências.
 #pragma once
 
 #include <cmath>
@@ -18,7 +18,7 @@ inline std::int32_t float_para_int32(float x) {
 // O inteiro com sinal de `bits` bits (16 ou 24) que o libsndfile grava para `x`.
 inline std::int32_t float_para_pcm(float x, int bits) { return float_para_int32(x) >> (32 - bits); }
 
-// O float32 que o soundfile devolve ao ler de volta esse PCM (inteiro / 2^(bits-1), exato em float32).
+// O float32 que o libsndfile devolve ao ler de volta esse PCM (inteiro / 2^(bits-1), exato em float32).
 inline float pcm_para_float(std::int32_t k, int bits) { return static_cast<float>(k) / static_cast<float>(1 << (bits - 1)); }
 
 // O que acontece com um float depois de gravar em WAV de `bits` bits e ler de volta.

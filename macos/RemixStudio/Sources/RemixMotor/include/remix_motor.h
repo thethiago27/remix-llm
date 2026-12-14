@@ -25,7 +25,7 @@ typedef enum RMStatus {
     RM_OK = 0,
     RM_CANCELADO = 1,
     RM_ERRO_ENTRADA = 2,   // argumento ou JSON inválido (não deveria passar pela validação do Swift)
-    RM_ERRO_ANALISE = 3,   // equivale ao AnaliseError do Python
+    RM_ERRO_ANALISE = 3,   // a análise não tem como seguir
     RM_ERRO_ARQUIVO = 4,   // pesos, WAV ou MIDI
     RM_ERRO_MEMORIA = 5,   // std::bad_alloc
     RM_ERRO_INTERNO = 6    // qualquer outra exceção
@@ -130,7 +130,7 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
 // força do grave por tempo, afinação de referência e baixo com segundo estimador.
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                              const char *analise_json, RMTexto **detalhes_json, RMTexto **erro) RM_NOEXCEPT;
-// Métricas v2 de qualquer áudio (por exemplo, um remix.wav do Python numa sessão A/B):
+// Métricas v2 de qualquer áudio (por exemplo, um remix.wav de fora numa sessão A/B):
 // {"secoes": [{"nome": "drop_1", "compassos": 8}, ...], "grade": {"bpm": 120, "inicio_s": 0, "swing": 0},
 //  "metricas": ["lufs_integrado", "momentary", "short_term", "true_peak", "plr", "lra", "bandas", "impacto", "emendas", "ataques"]}.
 // Sem "metricas", só o LUFS integrado. A saída (ABI 3) é o metricas-v2.json do Modelo 8: {"versao": 1, "global": {...}, "secoes": [...]}.

@@ -11,7 +11,7 @@ struct Cancelado {};  // job cancelado: não é erro, vira RM_CANCELADO
 struct ErroDeEntrada : std::runtime_error {  // argumento ou JSON inválido
     using std::runtime_error::runtime_error;
 };
-struct ErroDeAnalise : std::runtime_error {  // equivale ao AnaliseError do Python; a mensagem é a do Python
+struct ErroDeAnalise : std::runtime_error {  // a análise não tem como seguir
     using std::runtime_error::runtime_error;
 };
 struct ErroDeArquivo : std::runtime_error {  // pesos, WAV ou MIDI

@@ -3,8 +3,8 @@ import PropertyBased
 import Testing
 @testable import RemixCore
 
-// Property 1 (tarefas 7.1 a 7.3): o JSON do Swift é o do Python. Fixtures do grupo "json_python" (json.loads/dumps, JSONDecodeError e repr do Python 3.11)
-// e os payloads de planejamento da tarefa 2.8 (schema, resumo, planos das regras).
+// Property 1 (tarefas 7.1 a 7.3): o leitor e o escritor de JSON. Mensagens de erro com posição, inteiro distinto de real, inteiros grandes,
+// NaN e Infinity, chave repetida, ordem das chaves e a ida e volta de valores e doubles pelo texto.
 
 private func lerJSON(_ texto: String) throws -> JSONValor { try LeitorJSON.ler(texto) }
 
@@ -25,7 +25,7 @@ private func inteiro(_ valor: JSONValor?) -> Int? {
     return nil
 }
 
-/// Tipos dos números na ordem em que aparecem, como o `_tipado` da captura.
+/// Tipos dos números na ordem em que aparecem.
 private func tipos(_ valor: JSONValor) -> [String] {
     switch valor {
     case .inteiro: ["inteiro"]
@@ -37,44 +37,11 @@ private func tipos(_ valor: JSONValor) -> [String] {
     }
 }
 
-@Suite("JSON compatível com o Python")
+@Suite("Leitor e escritor de JSON")
 struct JSONTests {
     // MARK: Leitor
 
-    @Test("válidos: o Python e o Swift concordam sobre os tipos e o texto escrito (indent=2 e compacto)")
-    func validos() throws {
-        let casos = try #require(lista(try lerJSON(Referencias.texto("json/validos.json"))))
-        #expect(casos.count > 100)
-        for caso in casos {
-            let c = try #require(objeto(caso)), entrada = try #require(texto(c["texto"]))
-            let valor: JSONValor
-            do { valor = try lerJSON(entrada) } catch { Issue.record("não leu \(reprPython(entrada)): \(error)"); continue }
-            let esperadoTipos = try #require(lista(c["tipos"])).compactMap(texto)
-            #expect(tipos(valor) == esperadoTipos, "tipos de \(reprPython(entrada))")
-            #expect(EscritorJSON.escrever(valor) == texto(c["indent2"]), "indent=2 de \(reprPython(entrada))")
-            #expect(EscritorJSON.escrever(valor, indentacao: nil) == texto(c["compacto"]), "compacto de \(reprPython(entrada))")
-        }
-    }
-
-    @Test("inválidos: motivo, posição, linha e coluna são os do json.JSONDecodeError")
-    func invalidos() throws {
-        let casos = try #require(lista(try lerJSON(Referencias.texto("json/invalidos.json"))))
-        #expect(casos.count >= 70)
-        for caso in casos {
-            let c = try #require(objeto(caso)), entrada = try #require(texto(c["texto"]))
-            let esperado = ErroDeJSON(motivo: try #require(texto(c["motivo"])), posicao: try #require(inteiro(c["pos"])),
-                                      linha: try #require(inteiro(c["linha"])), coluna: try #require(inteiro(c["coluna"])))
-            do {
-                _ = try lerJSON(entrada)
-                Issue.record("o Swift aceitou \(reprPython(entrada))")
-            } catch {
-                let obtido = error as? ErroDeJSON
-                #expect(obtido == esperado, "\(reprPython(entrada)): \(error) contra \(esperado)")
-            }
-        }
-    }
-
-    @Test("a mensagem do erro sai no formato do Python")
+    @Test("a mensagem do erro traz o motivo, a linha, a coluna e o caractere")
     func mensagem() {
         do { _ = try lerJSON("[1, 2") } catch { #expect("\(error)" == "Expecting ',' delimiter: line 1 column 6 (char 5)") }
         do { _ = try lerJSON("{\n  \"a\": ,\n}") } catch { #expect("\(error)" == "Expecting value: line 2 column 8 (char 9)") }
@@ -137,7 +104,7 @@ struct JSONTests {
         }
     }
 
-    @Test("propriedade: um double qualquer volta ao mesmo valor pelo texto do Python")
+    @Test("propriedade: um double qualquer volta ao mesmo valor pelo texto")
     func doublesVoltam() async {
         await propertyCheck(count: 2000, input: Gen.uint64(in: 0...UInt64.max)) { bits in
             let x = Double(bitPattern: bits)
@@ -145,114 +112,16 @@ struct JSONTests {
             let texto = EscritorJSON.escrever(.real(x), indentacao: nil)
             guard case .real(let y) = try LeitorJSON.ler(texto) else { Issue.record("\(texto) não voltou como real"); return }
             #expect(y.bitPattern == x.bitPattern, "\(texto)")
-            #expect(reprPython(x) == texto)
+            #expect(reprDoValor(x) == texto)
         }
     }
 
     // MARK: repr e formatos
 
-    @Test("reprPython de textos, floats e valores bate com o repr() do Python")
-    func reprs() throws {
-        let r = try #require(objeto(try lerJSON(Referencias.texto("json/reprs.json"))))
-        for caso in try #require(lista(r["textos"])) {
-            let c = try #require(objeto(caso)), original = try #require(texto(c["texto"]))
-            #expect(reprPython(original) == texto(c["repr"]), "repr de \(String(describing: texto(c["repr"])))")
-        }
-        for caso in try #require(lista(r["floats"])) {
-            let c = try #require(objeto(caso)), bits = try #require(texto(c["bits"]))
-            let x = try #require(Double(bits))  // float.hex é aceito por Double(_:)
-            #expect(reprPython(x) == texto(c["repr"]), "repr de \(bits)")
-            #expect(EscritorJSON.escrever(.real(x), indentacao: nil) == texto(c["json"]))
-        }
-        for caso in try #require(lista(r["valores"])) {
-            let c = try #require(objeto(caso)), python = try #require(texto(c["python"]))
-            let valor = try lerJSON(python)
-            #expect(reprPython(valor) == texto(c["repr"]), "repr de \(python)")
-        }
-    }
-
-    @Test("formatarComoPython: :.1f e :.0% batem com o Python (arredondamento exato do valor binário)")
-    func formatos() throws {
-        let r = try #require(objeto(try lerJSON(Referencias.texto("json/reprs.json"))))
-        for caso in try #require(lista(r["formato_1f"])) {
-            let c = try #require(objeto(caso)), bits = try #require(texto(c["bits"]))
-            let x = try #require(Double(bits))
-            #expect(formatarComoPython(x, casas: 1) == texto(c["texto"]), "\(x):.1f")
-        }
-        for caso in try #require(lista(r["formato_0pct"])) {
-            let c = try #require(objeto(caso)), bits = try #require(texto(c["bits"]))
-            let x = try #require(Double(bits))
-            #expect(formatarPercentualComoPython(x) == texto(c["texto"]), "\(x):.0%")
-        }
-    }
-
     // MARK: Payloads de referência (Requisito 4.6)
-
-    @Test("schema e resumo da tarefa 2.8: ler e escrever devolve os mesmos bytes UTF-8 do json.dumps(indent=2, ensure_ascii=False)")
-    func schemaEResumo() throws {
-        let linhas = try Referencias.linhas("planejamento/schema_e_resumo.jsonl")
-        #expect(linhas.count == 12)
-        for linha in linhas {
-            let registro = try #require(objeto(try lerJSON(linha)))
-            for campo in ["schema_texto", "resumo_texto"] {
-                let original = try #require(texto(registro[campo]))
-                let valor = try lerJSON(original)
-                #expect(Array(EscritorJSON.escrever(valor).utf8) == Array(original.utf8), "\(campo) de \(String(describing: texto(registro["analise"])))/\(String(describing: texto(registro["stems"])))")
-            }
-        }
-    }
-
-    @Test("planos das regras (120 linhas da 2.8): ida e volta e leitura estável do JSONL inteiro")
-    func planosDasRegras() throws {
-        let linhas = try Referencias.linhas("planejamento/regras.jsonl")
-        #expect(linhas.count == 120)
-        for linha in linhas {
-            let valor = try lerJSON(linha)
-            let compacto = EscritorJSON.escrever(valor, indentacao: nil)
-            #expect(try lerJSON(compacto) == valor)
-            let indentado = EscritorJSON.escrever(valor)
-            #expect(try lerJSON(indentado) == valor)
-            // o JSONL foi gravado com separadores compactos ("," e ":"): tirar os espaços de fora das strings reproduz a linha
-            #expect(compactoSemEspacos(compacto) == linha)
-        }
-    }
-
-    @Test("corpus de validação, bases e helpers da 2.8 passam pelo leitor e o texto escrito é estável (alguns trazem NaN, que não é igual a si mesmo)")
-    func demaisFixtures() throws {
-        func conferir(_ original: String, _ nome: String) throws {
-            let escrito = EscritorJSON.escrever(try lerJSON(original))
-            let relido = try lerJSON(escrito)
-            #expect(EscritorJSON.escrever(relido) == escrito, "\(nome)")
-        }
-        for (i, linha) in try Referencias.linhas("planejamento/validacao_corpus.jsonl").enumerated() { try conferir(linha, "validacao_corpus.jsonl:\(i + 1)") }
-        for arquivo in ["planejamento/helpers.json", "planejamento/validacao_bases.json", "planejamento/analise_demo.json", "planejamento/validacao_corpus_resumo.json"] {
-            try conferir(try Referencias.texto(arquivo), arquivo)
-        }
-    }
 }
 
 // MARK: - Apoio
-
-/// Tira os espaços depois de "," e ":" fora de strings (o JSONL da captura usa separadores compactos).
-private func compactoSemEspacos(_ texto: String) -> String {
-    var saida = String.UnicodeScalarView()
-    var dentro = false, escape = false
-    let escalares = Array(texto.unicodeScalars)
-    var i = 0
-    while i < escalares.count {
-        let c = escalares[i]
-        saida.append(c)
-        if dentro {
-            if escape { escape = false } else if c == "\\" { escape = true } else if c == "\"" { dentro = false }
-        } else if c == "\"" {
-            dentro = true
-        } else if (c == "," || c == ":"), i + 1 < escalares.count, escalares[i + 1] == " " {
-            i += 1
-        }
-        i += 1
-    }
-    return String(saida)
-}
 
 private struct SplitMix {
     var estado: UInt64

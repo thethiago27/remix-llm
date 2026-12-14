@@ -263,8 +263,8 @@ struct SeparadorCoreMLTests {
         #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil, "o CoreML devolveu os stems do htdemucs-cpp")
         #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems do htdemucs-cpp")
         try criarStems(caches.pastaStemsImportados(chave: chave))
-        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil, "o CoreML devolveu os stems importados do Python")
-        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems importados do Python")
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreML) == nil, "o CoreML devolveu os stems do htdemucs")
+        #expect(caches.buscarStems(chave: chave, separador: .demucsCoreMLPro) == nil, "o CoreML Pro devolveu os stems do htdemucs")
 
         try criarStems(caches.pastaStemsCoreML(chave: chave))
         let coreML = try #require(caches.buscarStems(chave: chave, separador: .demucsCoreML))

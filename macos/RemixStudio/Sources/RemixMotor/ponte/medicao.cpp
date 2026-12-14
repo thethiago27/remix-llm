@@ -1,4 +1,4 @@
-// rm_medir_audio (tarefas 9.4 e 30.3): mede um áudio qualquer, por exemplo um remix.wav do Python numa sessão A/B, e devolve o
+// rm_medir_audio (tarefas 9.4 e 30.3): mede um áudio qualquer, por exemplo um remix.wav de fora numa sessão A/B, e devolve o
 // `metricas-v2.json` do Modelo 8: {"versao": 1, "global": {...}, "secoes": [...]}, só com as métricas pedidas.
 // Opções: {"metricas": ["lufs_integrado", "momentary", "short_term", "true_peak", "plr", "lra", "bandas", "impacto", "emendas",
 // "ataques"], "secoes": [{"nome": "drop_1", "compassos": 8}, ...], "grade": {"bpm": 120, "inicio_s": 0, "swing": 0}}.

@@ -105,7 +105,7 @@ struct CatalogoGeminiTests {
             }
         }
 
-        // Mensagem idêntica à de `validar_modelo_gemini` do Python.
+        // A mensagem do modelo inválido.
         do {
             _ = try CatalogoGemini.validarModelo("gpt-5")
             Issue.record("esperava erro para modelo não-Gemini")

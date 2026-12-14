@@ -5,11 +5,11 @@ import Testing
 @testable import RemixCore
 
 // Tarefas 47.8 e 47.9 (design de 09/12/2026, Frentes C2 e E1): os modelos de verdade convertidos por tools/conversao-coreml (o HTDemucs e o
-// Beat This!), contra as referências do Python numa música real. Só roda com REMIX_MODELOS_REAIS=<a pasta com os .mlmodelc> e as referências
+// Beat This!), contra as referências do PyTorch numa música real. Só roda com REMIX_MODELOS_REAIS=<a pasta com os .mlmodelc> e as referências
 // locais (.stems), que não vão ao git:
 //   - os stems da música inteira pelo PyTorch, separados como o SeparacaoEmBlocos do Swift (o mesmo checkpoint 955717e8, em FP32), em
 //     .stems/referencias/guess/separacao-coreml, que o converter_htdemucs.py --referencia grava: a referência do limite da conversão;
-//   - os stems do demucs do Python em .stems/htdemucs/<música> (shifts=1, com o deslocamento sorteado, e cada stem dividido pelo pico): a
+//   - os stems do demucs (PyTorch) em .stems/htdemucs/<música> (shifts=1, com o deslocamento sorteado, e cada stem dividido pelo pico): a
 //     âncora independente, comparada pelo SI-SDR e com a folga da grade sorteada;
 //   - para o relatório, os stems do htdemucs-cpp, que sorteia outro deslocamento;
 //   - os beats e downbeats do beat_this (small0, Audio2Beats sem DBN) em .stems/referencias/guess/grade-neural/beat-this-small0.json, que o
@@ -22,17 +22,16 @@ private let pastaDosModelos: URL? = ProcessInfo.processInfo.environment["REMIX_M
 private let ligado = pastaDosModelos != nil && Referencias.locaisDisponiveis
 
 private let musica = Referencias.repositorio.appendingPathComponent(".stems/gui/sessoes/c62c221ec34e48c2/Guess_featuring_billie_eilish_-_Charli_XCX.mp3")
-private let stemsDoPython = Referencias.repositorio.appendingPathComponent(".stems/htdemucs/Guess_featuring_billie_eilish_-_Charli_XCX_5cda6c05",
+private let stemsDoDemucs = Referencias.repositorio.appendingPathComponent(".stems/htdemucs/Guess_featuring_billie_eilish_-_Charli_XCX_5cda6c05",
                                                                            isDirectory: true)
 /// O SDR mínimo do CoreML contra o PyTorch nos mesmos blocos, em cada stem.
 private let limiteContraOPyTorch = 30.0
-/// O SI-SDR mínimo do CoreML contra os stems do demucs do Python, a âncora independente do script (que copia a conta do Swift e repetiria um
+/// O SI-SDR mínimo do CoreML contra os stems do demucs em .stems/htdemucs, a âncora independente do script (que copia a conta do Swift e repetiria um
 /// erro dela, como a normalização que faltava): o demucs do PyTorch com shifts=0 (a grade começando no zero, como a do Swift) deu 25,3, 25,0,
 /// 15,2 e 20,6 dB contra esses stems, e o limite é 1,5 dB abaixo.
 private let limitesContraODemucs = ["drums": 23.8, "bass": 23.5, "other": 13.7, "vocals": 19.1]
 private let separacaoDoPyTorch = Referencias.locais.appendingPathComponent("guess/separacao-coreml", isDirectory: true)
-private let gradeDoPython = Referencias.locais.appendingPathComponent("guess/grade-neural/beat-this-small0.json")
-private let analiseDoPython = Referencias.locais.appendingPathComponent("guess/analise/analise.json")
+private let gradeDoBeatThis = Referencias.locais.appendingPathComponent("guess/grade-neural/beat-this-small0.json")
 
 /// A memória do processo (phys_footprint): a de agora e o pico desde o começo, em bytes.
 private func memoriaDoProcesso() -> (atual: UInt64, pico: UInt64) {
@@ -51,7 +50,7 @@ private func segundos(_ duracao: Duration) -> Double {
 }
 
 /// O SDR de `estimado` contra `referencia` (as duas cortadas no menor tamanho). Com `invarianteAEscala`, a referência ganha antes o ganho que
-/// melhor a aproxima do estimado (o SI-SDR): o demucs do Python grava cada stem dividido pelo próprio pico (`clip_mode="rescale"`; os quatro
+/// melhor a aproxima do estimado (o SI-SDR): o demucs grava cada stem dividido pelo próprio pico (`clip_mode="rescale"`; os quatro
 /// do Guess têm pico 0,9901 = 1/1,01), e sem isso o SDR mede o ganho e não a separação.
 private func sdr(_ referencia: [Float], _ estimado: [Float], invarianteAEscala: Bool = false) -> Double {
     let n = min(referencia.count, estimado.count)
@@ -98,7 +97,7 @@ private final class Relogio: @unchecked Sendable {
 
 @Suite("Os modelos reais em CoreML (REMIX_MODELOS_REAIS=<pasta>)", .serialized, .enabled(if: ligado))
 struct ModelosReaisTests {
-    @Test("o HTDemucs em CoreML separa a música inteira como o PyTorch nos mesmos blocos e perto do demucs do Python (normalização, blocos, sobreposição e conversão)")
+    @Test("o HTDemucs em CoreML separa a música inteira como o PyTorch nos mesmos blocos e perto do demucs em .stems/htdemucs (normalização, blocos, sobreposição e conversão)")
     func separacao() async throws {
         let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaSeparacao + ".mlmodelc", isDirectory: true)
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("modelos-reais-\(UUID().uuidString)", isDirectory: true)
@@ -135,16 +134,16 @@ struct ModelosReaisTests {
         var abaixoDoDemucs: [String] = []
         for nome in Stems.doDemucs {
             let pytorch = try await motor.decodificar(separacaoDoPyTorch.appendingPathComponent("\(nome).wav"))
-            let python = try await motor.decodificar(stemsDoPython.appendingPathComponent("\(nome).wav"))
+            let demucs = try await motor.decodificar(stemsDoDemucs.appendingPathComponent("\(nome).wav"))
             let doCoreML = try await motor.decodificar(coreml.caminho(nome))
             let doNativo = try await motor.decodificar(nativo.caminho(nome))
             #expect(doCoreML.amostras == pytorch.amostras && doCoreML.amostras == doNativo.amostras)
             #expect(doCoreML.canais == 2 && doCoreML.taxa == 44100)
             let coreML = doCoreML.copiarCanal(0) + doCoreML.copiarCanal(1), nativoMono = doNativo.copiarCanal(0) + doNativo.copiarCanal(1)
             let contraOPyTorch = sdr(pytorch.copiarCanal(0) + pytorch.copiarCanal(1), coreML)
-            let referencia = python.copiarCanal(0) + python.copiarCanal(1)
+            let referencia = demucs.copiarCanal(0) + demucs.copiarCanal(1)
             let contraODemucs = sdr(referencia, coreML, invarianteAEscala: true)
-            linhas.append(String(format: "%@: SDR CoreML x PyTorch nos mesmos blocos %.1f dB; SI-SDR x demucs do Python: CoreML %.1f dB, "
+            linhas.append(String(format: "%@: SDR CoreML x PyTorch nos mesmos blocos %.1f dB; SI-SDR x demucs: CoreML %.1f dB, "
                                     + "htdemucs-cpp %.1f dB; SDR CoreML x htdemucs-cpp %.1f dB",
                                  nome, contraOPyTorch, contraODemucs, sdr(referencia, nativoMono, invarianteAEscala: true), sdr(nativoMono, coreML)))
             piorContraOPyTorch = min(piorContraOPyTorch, contraOPyTorch)
@@ -160,14 +159,14 @@ struct ModelosReaisTests {
                 memória: \(mb(antes.atual)) antes, pico \(mb(depois.pico)) (pico antes \(mb(antes.pico)))
                 \(linhas.joined(separator: "\n    "))
               """)
-        // Dois limites. Contra o PyTorch nos mesmos blocos, que só muda pela conversão (o FP16) e pelo Swift. E contra os stems do demucs do
-        // Python, a âncora independente, com a folga da grade: o demucs sorteia o deslocamento (shifts=1), e quatro sementes do mesmo demucs
+        // Dois limites. Contra o PyTorch nos mesmos blocos, que só muda pela conversão (o FP16) e pelo Swift. E contra os stems do demucs
+        // em .stems/htdemucs, a âncora independente, com a folga da grade: o demucs sorteia o deslocamento (shifts=1), e quatro sementes do mesmo demucs
         // dão de 25,8 a 26,7 dB no bass. A distância do htdemucs-cpp sai no relatório, sem limite: ele sorteia outro deslocamento.
         #expect(piorContraOPyTorch >= limiteContraOPyTorch, "o CoreML ficou a \(piorContraOPyTorch) dB do PyTorch nos mesmos blocos")
-        #expect(abaixoDoDemucs.isEmpty, "abaixo do limite contra o demucs do Python: \(abaixoDoDemucs.joined(separator: ", "))")
+        #expect(abaixoDoDemucs.isEmpty, "abaixo do limite contra o demucs: \(abaixoDoDemucs.joined(separator: ", "))")
     }
 
-    @Test("o Beat This! em CoreML dá os beats e downbeats do beat_this do Python na música inteira (log-mel do Swift, janelas e picos)")
+    @Test("o Beat This! em CoreML dá os beats e downbeats do beat_this (PyTorch) na música inteira (log-mel do Swift, janelas e picos)")
     func grade() async throws {
         let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaGrade + ".mlmodelc", isDirectory: true)
         let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
@@ -187,22 +186,25 @@ struct ModelosReaisTests {
             outras.append(String(format: "%@ %.2f s", nome, segundos(inicio.duration(to: .now))))
         }
 
-        if let destino = ProcessInfo.processInfo.environment["REMIX_LOGITS_DA_GRADE"], !destino.isEmpty {  // para comparar com o Python
+        if let destino = ProcessInfo.processInfo.environment["REMIX_LOGITS_DA_GRADE"], !destino.isEmpty {  // para comparar com o PyTorch
             try JSONSerialization.data(withJSONObject: ["beat": beat.map(Double.init), "downbeat": downbeat.map(Double.init),
                                                          "mel": mel.map(Double.init)]).write(to: URL(fileURLWithPath: destino))
         }
-        let referencia = try JSONSerialization.jsonObject(with: Data(contentsOf: gradeDoPython)) as? [String: Any] ?? [:]
-        let beatsDoPython = referencia["beats"] as? [Double] ?? [], downbeatsDoPython = referencia["downbeats"] as? [Double] ?? []
+        let referencia = try JSONSerialization.jsonObject(with: Data(contentsOf: gradeDoBeatThis)) as? [String: Any] ?? [:]
+        let beatsDeReferencia = referencia["beats"] as? [Double] ?? [], downbeatsDeReferencia = referencia["downbeats"] as? [Double] ?? []
         let beats = AlinhamentoDaGradeNeural.picos(beat), downbeats = AlinhamentoDaGradeNeural.picos(downbeat)
-        let fBeats = medidaF(beatsDoPython, beats), fDownbeats = medidaF(downbeatsDoPython, downbeats)
+        let fBeats = medidaF(beatsDeReferencia, beats), fDownbeats = medidaF(downbeatsDeReferencia, downbeats)
 
-        let analise = try Analise(json: LeitorJSON.ler(String(contentsOf: analiseDoPython, encoding: .utf8)))
+        let analise = try await motor.analisar(EntradaDaAnalise(
+            mix: try await motor.decodificar(musica), vocal: try await motor.decodificar(stemsDoDemucs.appendingPathComponent("vocals.wav")),
+            base: try await motor.decodificar(stemsDoDemucs.appendingPathComponent("bass.wav")),
+            harmonia: try await motor.decodificar(stemsDoDemucs.appendingPathComponent("other.wav"))))
         let grade = AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: analise.iniciosCompasso, duracao: analise.duracao, beat: beat,
                                                      downbeat: downbeat, modelo: modelo.identificador)
         print("""
               grade de \(musica.lastPathComponent): \(quadros) quadros, \(String(format: "%.2f", segundos(tempo))) s no modelo (\(outras.joined(separator: ", ")))
-                beats: \(beats.count) no Swift, \(beatsDoPython.count) no Python, F \(String(format: "%.4f", fBeats))
-                downbeats: \(downbeats.count) no Swift, \(downbeatsDoPython.count) no Python, F \(String(format: "%.4f", fDownbeats))
+                beats: \(beats.count) no Swift, \(beatsDeReferencia.count) no PyTorch, F \(String(format: "%.4f", fBeats))
+                downbeats: \(downbeats.count) no Swift, \(downbeatsDeReferencia.count) no PyTorch, F \(String(format: "%.4f", fDownbeats))
                 grade alinhada: BPM \(grade.map { String(format: "%.2f", $0.bpm) } ?? "-") (análise \(String(format: "%.2f", analise.bpm))), \
               deslocamento \(grade?.deslocamentoTempos ?? -1), confiança \(grade.map { String(format: "%.2f", $0.confiancaDownbeat) } ?? "-")
               """)
@@ -262,7 +264,7 @@ struct ModelosReaisTests {
 
         // 2. Stem vocal real + benchmark de ComputeUnits
         let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
-        let vocalURL = stemsDoPython.appendingPathComponent("vocals.wav")
+        let vocalURL = stemsDoDemucs.appendingPathComponent("vocals.wav")
         let vocalMono = try await motor.converter(try await motor.decodificar(vocalURL), taxa: sr, canais: 1)
         let amostrasVocal = vocalMono.copiarCanal(0)
 
@@ -314,7 +316,7 @@ struct ModelosReaisTests {
         defer { try? FileManager.default.removeItem(at: raiz) }
         let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
         let caches = GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true))
-        let drumsURL = stemsDoPython.appendingPathComponent("drums.wav")
+        let drumsURL = stemsDoDemucs.appendingPathComponent("drums.wav")
 
         let antes = memoriaDoProcesso()
         let comeco = ContinuousClock.now

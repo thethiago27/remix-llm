@@ -1,14 +1,14 @@
 # Design Document: app-nativo-macos
 
-Remix LLM nativo para macOS: motor de áudio em C++20 e app em Swift 6 com SwiftUI, sem Python e sem CLI. A reescrita é fiel ao Python primeiro. As correções de qualidade, a camada nova do LLM (skills e ferramentas) e o teste A/B cego entram depois da paridade.
+Remix LLM nativo para macOS: motor de áudio em C++20 e app em Swift 6 com SwiftUI, sem CLI. A reescrita é fiel às referências primeiro. As correções de qualidade, a camada nova do LLM (skills e ferramentas) e o teste A/B cego entram depois da paridade.
 
 ## Overview
 
-Hoje o remix-llm é um pipeline em Python (cerca de 5.200 linhas em `remixer/`, mais `web_ui.html`, `scripts/` e 67 testes pytest). O LLM faz o papel de produtor: lê a análise da música e escreve um plano de arranjo em JSON. Um motor determinístico transforma esse plano em áudio, e o LLM nunca toca no áudio. Esta feature reescreve o sistema inteiro como um app nativo para macOS em Apple Silicon, de uso pessoal. O motor (separação, análise, render, chops, síntese, efeitos, métricas e MIDI) vira uma biblioteca C++20. Interface, planejamento (Gemini e regras), validação, schema, persistência e player ficam em Swift 6 com SwiftUI. No fim, o Python sai do repositório e não existe CLI. Cada opção da CLI e cada recurso da GUI web ganha um controle no app (ver "Inventário de capacidades").
+O LLM faz o papel de produtor: lê a análise da música e escreve um plano de arranjo em JSON. Um motor determinístico transforma esse plano em áudio, e o LLM nunca toca no áudio. O app é nativo para macOS em Apple Silicon, de uso pessoal. O motor (separação, análise, render, chops, síntese, efeitos, métricas e MIDI) vira uma biblioteca C++20. Interface, planejamento (Gemini e regras), validação, schema, persistência e player ficam em Swift 6 com SwiftUI. Não existe CLI: cada recurso ganha um controle no app (ver "Inventário de capacidades").
 
 O pipeline e os formatos não mudam: separação, análise, planejamento, validação (os erros voltam ao LLM), render, crítica e revisão opcional. O plano JSON, o schema dinâmico, o resumo da análise, os prompts e as mensagens de validação em português são preservados byte a byte, porque o LLM e os planos salvos dependem deles. A implementação nova reproduz o comportamento das bibliotecas atuais: librosa 0.11.0, scipy 1.17.1, NumPy 2.4.6 (inclusive o gerador PCG64), pedalboard 0.9.26 (Rubber Band 3.3.0 e efeitos do JUCE), pyloudnorm 0.2.0 e Demucs (via demucs.cpp). O Gemini passa a ser chamado direto pela REST da Interactions API (D12, revista nesta atualização e pendente de confirmação), a chave vai para o Keychain e projetos e caches ficam em `~/Library`.
 
-Como o Python será apagado, a Fase 1 captura referências da música sintética e das músicas reais já separadas em `.stems/`, tanto os resultados finais quanto os intermediários. Cada porta é aceita por tolerâncias explícitas contra essas referências. Ficam fora do escopo: UVR/MDX-Net (o caso de uso fica coberto por "stems prontos", ver D13), Vertex AI (só existia no construtor do planejador, sem uso na CLI nem na GUI), iOS e iPad, distribuição e App Store.
+A Fase 1 gravou referências da música sintética e das músicas reais já separadas em `.stems/`, tanto os resultados finais quanto os intermediários. Cada porta foi aceita por tolerâncias explícitas contra essas referências. Ficam fora do escopo: UVR/MDX-Net (o caso de uso fica coberto por "stems prontos", ver D13), Vertex AI (só existia no construtor do planejador, sem uso na CLI nem na GUI), iOS e iPad, distribuição e App Store.
 
 ### Qualidade depois da paridade
 
@@ -18,7 +18,7 @@ O trabalho de qualidade tem quatro partes:
 - **Motor v2.** O motor tem um perfil só: o motor portado mais um conjunto de flags, uma por correção (D22, Componente 12). O render sem flags é o motor portado, coberto pelos testes de paridade e pelas impressões do render de antes da Q2 (Propriedade 27), e é a linha de base do A/B de cada flag. Até 01/12/2026 havia um perfil `v1` congelado e um `v2` com as flags; o usuário tirou o `v1` nessa data (R9), porque o app não tem público. Neste documento, onde um trecho antigo ainda diz render `v1` como linha de base ou lado do ABX, leia render sem flags.
 - **LLM v2.** Um planejador novo, com skills de produção no formato `SKILL.md`, ferramentas para inspecionar a análise, um lint musical do plano, prévia renderizada com métricas e um verificador pós-render com laço de reparo (D24 a D26, Componentes 10 a 12). O planejador atual continua disponível como linha de base.
 - **Medição.** Métricas novas no motor (loudness Momentary e Short-term, redução de ganho do limiter, dono do grave, voz contra camadas em 1,6–4 kHz, emendas do esticamento, choque harmônico por compasso, deriva da grade) servem de diagnóstico e de portão, nunca de nota de qualidade (D28).
-- **A/B cego no app**, para um único ouvinte: ABX para aprovar a paridade ("soa igual ao Python") e preferência pareada repetida para aprovar cada correção (D27, Componente 13).
+- **A/B cego no app**, para um único ouvinte: ABX para aprovar a paridade ("soa igual à referência") e preferência pareada repetida para aprovar cada correção (D27, Componente 13).
 
 A ciência vem do material de pesquisa #[[file:docs/2026-11-23-transicoes-criativas-ciencia-manuais.md]], escrito para o automix, outro projeto do usuário, sobre transições de DJ entre duas faixas. As Seções 2 e 6 dele diagnosticam o código do automix e não se aplicam aqui. As Seções 3, 4 e 5 e a matriz de evidência foram mapeadas para uma música só, com as seções do remix e as camadas novas sobre a voz e a harmonia da original (seção "Qualidade: ciência aplicada ao remix-llm"). Todo número que vira limiar ou regra entra como heurística calibrável por audição, salvo quando a fonte valida aquele uso específico.
 
@@ -110,7 +110,7 @@ Regras de dependência:
 
 ### Estrutura do repositório
 
-Durante a migração, o pacote Swift convive com o Python na raiz (`remixer/`, `scripts/`, `tests/`). A estrutura final, depois da Fase 7, fica assim:
+A estrutura do repositório:
 
 ```text
 remix-llm/
@@ -307,7 +307,7 @@ sequenceDiagram
             PG->>PG: guarda o texto final e sai do loop
         else function_call (até 12 no total)
             alt obter_schema_plano
-                PG->>PG: schemaParaAnalise serializado como no Python
+                PG->>PG: schemaParaAnalise serializado
             else registrar_plano
                 PG->>V: validarPlano(plano_json)
                 V-->>PG: OK com avisos ou ERROS DE VALIDAÇÃO
@@ -425,7 +425,7 @@ stateDiagram-v2
 Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. Onde a escolha diverge das convenções do AutoMix Studio, o motivo está explícito.
 
 **D1. Local do pacote: `macos/RemixStudio/`.**
-- Contexto: o AutoMix usa `macos/AutoMixStudio`. O volume é APFS sem distinção de maiúsculas, então `Tests/` colidiria com o `tests/` do Python durante a migração.
+- Contexto: o AutoMix usa `macos/AutoMixStudio`. O volume é APFS sem distinção de maiúsculas, então um `Tests/` na raiz colidiria com qualquer `tests/`.
 - Alternativas: `Package.swift` na raiz com pastas de teste renomeadas, ou subpasta.
 - Escolha: subpasta, como no AutoMix. Não há colisão e nada precisa ser movido no fim.
 - Custo: os comandos rodam dentro de `macos/RemixStudio`. Os testes acham `exemplos/` por caminho relativo ao `#filePath`.
@@ -438,7 +438,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 
 **D3. Os modelos de domínio pertencem ao Swift.**
 - O Swift tem os modelos canônicos (`Codable`) e tudo o que gera texto para o LLM: validação, schema, regras, resumo da análise, prompts e o julgamento da crítica. O C++ tem espelhos internos só do que o motor consome, lidos do mesmo JSON.
-- A crítica se divide em duas partes. O C++ mede (LUFS por seção, pico, fração de vocal exposto). O Swift decide os problemas e escreve as frases, que são as mesmas de `critica.py`.
+- A crítica se divide em duas partes. O C++ mede (LUFS por seção, pico, fração de vocal exposto). O Swift decide os problemas e escreve as frases, as mesmas da referência.
 - O verificador v2 segue a mesma divisão: o C++ mede (métricas v2) e o Swift decide os portões, escreve os achados e propõe os reparos. O lint musical é Swift puro, porque só lê o plano, a análise e os detalhes da análise.
 - Alternativa descartada: modelos no C++ expostos ao Swift, que voltaria à interop direta (D2).
 
@@ -485,34 +485,34 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Alternativas:
   - (A) `generateContent` com loop próprio para os dois planejadores. Já estava desenhado. Cada requisição reenvia o histórico inteiro, inclusive trechos de áudio, e o cliente devolve as assinaturas de pensamento a cada turno.
   - (B) Interactions API com loop próprio para os dois planejadores. Com `store=true`, cada turno manda só as entradas novas e o `previous_interaction_id`, e o servidor guarda o histórico, o que também favorece o cache implícito. Com `store=false`, o cliente reenvia todos os passos do modelo sem alteração, como no (A). Ferramentas, instrução de sistema e configuração de geração vão em toda requisição nos dois modos. A tabela de modelos consultada não lista o `gemini-3.7-flash`, mas ele responde pela Interactions API: confirmado em 29/11 pela 23.3.
-  - (C) Reaproveitar o `localharness` do SDK Antigravity. Ele já traz skills `SKILL.md`, subagentes e orçamento. Mas é um binário Go de 126 MB, de um SDK em Alpha, com protocolo privado (stdin/stdout e WebSocket local em protobuf) e cliente só em Python, que o app elimina. A licença do binário não foi verificada.
-- Escolha: (B) para o planejador clássico e para o v2, atrás do protocolo `TransporteGemini`. O transporte não faz parte da linha de base: o Python usava o binário do Antigravity, que contém pacotes da Interactions API, então nenhuma das opções reproduz o transporte de hoje. O que define o planejador clássico são os prompts, as ferramentas, os textos de resposta e os limites, e isso não muda.
+  - (C) Reaproveitar o `localharness` do SDK Antigravity. Ele já traz skills `SKILL.md`, subagentes e orçamento. Mas é um binário Go de 126 MB, de um SDK em Alpha, com protocolo privado (stdin/stdout e WebSocket local em protobuf) e sem cliente em Swift. A licença do binário não foi verificada.
+- Escolha: (B) para o planejador clássico e para o v2, atrás do protocolo `TransporteGemini`. O transporte não faz parte da linha de base: o binário do Antigravity contém pacotes da Interactions API, e nenhuma das opções reproduz o transporte dele. O que define o planejador clássico são os prompts, as ferramentas, os textos de resposta e os limites, e isso não muda.
 - `store=false` é o padrão, porque o plano, a análise e, no modo experimental, trechos de música ficariam no servidor por até 55 dias. `store=true` fica como opção em Ajustes, com o prazo de retenção explicado na tela.
 - O `generateContent` só é implementado se algum modelo do catálogo não responder pela Interactions API (o candidato é o `gemini-3.7-flash`). O corpo e as regras dele continuam descritos no Componente 5. O `gemini-3.7-flash` respondeu pela Interactions API, confirmado em 29/11 pela 23.3, e o `generateContent` não foi implementado.
 - O loop é nosso em qualquer transporte: orçamentos, critério de parada, execução local das ferramentas e registro de cada passo ficam no Swift. Os passos do modelo voltam sem alteração quando o histórico é do cliente, porque as assinaturas de pensamento são obrigatórias no function calling dos modelos Gemini 3 e 4.
-- Ferramentas do planejador clássico iguais às do Python: `obter_schema_plano()` e `registrar_plano(plano_json: string)`. O parâmetro em string evita as limitações do campo `parameters`, que aceita um subconjunto do OpenAPI e rejeita `additionalProperties` e enums numéricos, e mantém o protocolo de erros que o LLM já conhece.
+- Ferramentas do planejador clássico: `obter_schema_plano()` e `registrar_plano(plano_json: string)`. O parâmetro em string evita as limitações do campo `parameters`, que aceita um subconjunto do OpenAPI e rejeita `additionalProperties` e enums numéricos, e mantém o protocolo de erros que o LLM já conhece.
 - Escolha de ferramenta automática (o modo `AUTO` do `generateContent`). Forçar uma chamada em toda resposta faria o loop nunca terminar. Limites do clássico: 8 chamadas de modelo e 12 de ferramenta, como o `BudgetConfig` atual. O v2 tem orçamento próprio (Componente 11).
 - O nível de raciocínio é sempre validado contra os níveis que o modelo aceita.
 
 **D13. Separação: demucs.cpp com o BLAS do Accelerate. UVR não migra.**
 - Modelo `htdemucs` com 4 stems e pesos ggml f16. A inferência é segmentada em paralelo, como o `threaded_inference.hpp` das cli-apps.
 - Patches locais, registrados em `VENDOR.md`: (1) semente fixa para o deslocamento aleatório `rand() % max_shift` do `shift_inference`, para que a mesma música gere os mesmos stems; (2) cancelamento por exceção lançada do callback de progresso, que o `src/` não captura.
-- Pesos baixados uma vez do dataset `Retrobear/demucs.cpp` no Hugging Face e conferidos por SHA-256 fixado no código. Como garantia, a Fase 1 gera os pesos localmente com `scripts/convert-pth-to-ggml.py` do demucs.cpp, usando a `.venv` atual (torch 2.15.0, demucs 4.1.0), antes que ela seja apagada.
+- Pesos baixados uma vez do dataset `Retrobear/demucs.cpp` no Hugging Face e conferidos por SHA-256 fixado no código. Como garantia, a Fase 1 gerou os pesos localmente com o conversor do demucs.cpp (torch 2.15.0, demucs 4.1.0).
 - UVR/MDX-Net: hoje é opcional e o `audio-separator` não está instalado. Portá-lo exigiria ONNX Runtime ou uma conversão para Core ML. O caso de uso (vocal mais limpo e instrumental) fica coberto por "stems prontos": o usuário separa em outra ferramenta e importa `vocals.wav` + `instrumental.wav`. A harmonia sai por HPSS do instrumental, como em `Stems.carregar_harmonia`. O protocolo `Separador` continua, então um separador novo entra sem mexer no resto.
 
 **D14. Análise: porta fiel do librosa 0.11.0 em C++.**
 - Alternativas: o framework MusicUnderstanding do macOS 27 (usado no AutoMix; dá rhythm, key, loudness e structure, mas não dá acordes, baixo por compasso nem pYIN), Essentia e allin1.
-- Motivo: todos os limiares de `analise.py` foram calibrados nos números do librosa (limiar de novidade, margem da terça de 0,03, percentis, 85% na desambiguação de oitava etc.).
+- Motivo: todos os limiares da análise foram calibrados nos números do librosa (limiar de novidade, margem da terça de 0,03, percentis, 85% na desambiguação de oitava etc.).
 - O MusicUnderstanding pode servir de verificação cruzada opcional de BPM e compassos nos testes locais.
 
 **D15. Persistência em `~/Library`.**
 - `~/Library/Application Support/RemixStudio/` guarda projetos e pesos, que não são caches baratos de refazer.
 - `~/Library/Caches/RemixStudio/` guarda stems separados e análises, que podem ser recalculados.
-- A chave da música é a mesma do Python (`_chave_cache`), para importar `.stems/htdemucs/*` sem separar de novo.
+- A chave da música é estável (o nome sem a extensão e o hash das pontas), para reaproveitar `.stems/htdemucs/*` sem separar de novo.
 
-**D16. JSON no Swift: leitor e escritor próprios, compatíveis com o `json` do Python.**
+**D16. JSON no Swift: leitor e escritor próprios, com a ordem e os tipos preservados.**
 - O leitor preserva inteiro e real como valores distintos (`8` não é `8.0`, como em `_eh_int`), guarda o lexema de inteiros que não cabem em Int64, aceita `NaN`, `Infinity` e `-Infinity`, faz a última chave duplicada vencer e produz as mensagens do `json.JSONDecodeError` (motivo, linha e coluna) que `registrar_plano` devolve ao LLM.
-- O escritor reproduz `json.dumps(ensure_ascii=False, indent=2)` com a ordem de inserção das chaves e a representação de floats do Python.
+- O escritor usa indentação de 2, sem escapar o que não é ASCII, com a ordem de inserção das chaves e cada float no menor texto que volta ao mesmo double.
 - Motivo: `JSONSerialization` e `JSONDecoder` perdem a distinção entre inteiro e real e reordenam objetos, o que mudaria as mensagens de validação e os textos enviados ao LLM.
 
 **D17. Quem grava arquivos de saída.**
@@ -521,7 +521,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 
 **D18. Player: AVAudioPlayer.** Dois players (remix e original) que trocam mantendo a posição, forma de onda calculada com vDSP sobre o buffer do motor e marcos do render desenhados sobre ela. O AVAudioEngine não é necessário, porque não há mixagem em tempo real.
 
-**D19. Música de teste: porta do gerador da GUI.** O app porta `web._gerar_musica_demo`, não `scripts/gerar_musica_teste.py`, porque os dois divergem: o script sorteia um ruído novo a cada caixa e chimbal, e a GUI reusa um único som de cada. As referências versionadas usam o gerador da GUI.
+**D19. Música de teste: porta do gerador da GUI.** O app porta o gerador da GUI, que reusa um único som de cada caixa e chimbal, e não o do script, que sorteava um ruído novo a cada um. As referências versionadas usam o gerador da GUI.
 
 **D20. Empacotamento: `swift run RemixStudio`, como no AutoMix.** Um script opcional que monta e assina um `.app` só entra se os pedidos de acesso ao Keychain depois de cada rebuild incomodarem (R8).
 
@@ -573,10 +573,10 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 - Uma skill só afirma algo como fato quando a fonte está marcada como `conferida` em `FONTES.md`, isto é, alguém abriu a fonte primária e anotou página, tabela ou figura. O material tem números que precisam dessa conferência antes de virar texto de skill. Exemplo: o "F(1,55, 1,47)" atribuído a Solberg & Dibben (N = 24, três seções). Com a correção de Greenhouse-Geisser, o segundo grau de liberdade seria perto de 23 × 1,55 ≈ 35,7, e não 1,47 (cálculo do design). O resumo oficial do artigo confirma só o resultado qualitativo: o drop teve resposta de condutância da pele maior que as outras seções da rotina. Conferido na R14 (`FONTES.md`, F36): o "F(1.55, 1.47)" está impresso assim no artigo (p. 381), e o ηp² = 0,197 publicado só bate com N = 24, com (2, 46) ou (1,55, 35,7) graus de liberdade; o 1,47 é erro de impressão do artigo, e as skills usam só o resultado qualitativo.
 - Custo: a conferência das fontes vira uma tarefa explícita da fase Q4, antes de qualquer skill sair do rascunho.
 
-**D29. A remoção do Python fica logo depois da paridade.**
+**D29. A limpeza do repositório fica logo depois da paridade.**
 - Alternativas: (A) remover depois da Fase 6 e das aprovações por ABX, como no plano original; (B) esperar o fim das fases de qualidade.
-- Escolha: (A). Depois da paridade, o render nativo sem flags é a linha de base de qualquer música nova, e as fases de qualidade comparam cada flag contra ele, sem precisar do Python. As referências e os WAV do Python ficam em `.stems/referencias/`, e a tag `python-referencia` permite recriar a `.venv` pelo `uv.lock` se faltar algum intermediário. Os scripts da triagem de 28/11 entram na captura da Fase 1, para que os números deles fiquem guardados como referência local.
-- Custo: experimentos rápidos em Python, como a triagem de 28/11, deixam de existir sem voltar à tag. Depois da Fase 7, eles são feitos com o motor nativo e as flags.
+- Escolha: (A). Depois da paridade, o render nativo sem flags é a linha de base de qualquer música nova, e as fases de qualidade comparam cada flag contra ele. As referências ficam em `.stems/referencias/`, com as saídas da triagem de 28/11 guardadas como referência local.
+- Custo: experimentos rápidos, como a triagem de 28/11, passam a ser feitos com o motor nativo e as flags.
 - Ordem de execução (decisão do usuário em 2026-11-29, às 16:50): a Q1 e a Q2 vêm antes da Fase 7, logo depois do checkpoint 24 e das tarefas 25.1 a 25.8, sem esperar o checkpoint 26; a Fase 7 vem depois da Q2, da 25.9 e do 26, e a Q3 a Q5 vêm depois dela. A escolha (A) continua valendo para o que a remoção exige; só a posição dela no plano mudou. O `tasks.md` registra a ordem na nota "Ordem de execução" e no grafo de dependências. Os requisitos não mudam.
 
 ## Qualidade: triagem dos remixes atuais
@@ -612,7 +612,7 @@ Cada decisão registra o contexto, as alternativas, a escolha e o custo dela. On
 | 808 a meio tom da classe mais forte da voz, por compasso | 5% | 15% |
 | Esticamento por compasso: queda mediana do envelope da voz a ±6 ms das emendas, contra esticar a seção inteira | −6,8 contra −6,7 dB (11 emendas, S4) | −8,3 contra −2,1 dB (15 emendas, S2) |
 | Opções de transiente do vocal no motor R3 | sem efeito (saída idêntica) | sem efeito (saída idêntica) |
-| Tempo do render curto em Python (informativo) | 3,7 s para 16 compassos | 4,2 s para 20 compassos |
+| Tempo do render curto (informativo) | 3,7 s para 16 compassos | 4,2 s para 20 compassos |
 
 Medido nos planos:
 - "Guess": seções de `[8, 8, 4, 12, 8, 4, 16, 4, 12, 8]` compassos, 5 fora de múltiplos de 8. Os três builds empilham `filtro_fechando`, `riser`, `sirene` e `pausa_antes_do_drop` (um deles com `rolo_de_caixa`). `harmonia_original` aparece em 8 de 10 seções, inclusive builds e break. O 808 segue o baixo original nos drops com volume 1,45, 1,5 e 1,5. O padrão do kick é igual ao do 808 em 5 seções. A fonte S4 aparece em 4 seções. O `build_1` combina rolo de kick em semicolcheias com `pausa_antes_do_drop`. O plano corrige o tom para Dó menor.
@@ -621,13 +621,13 @@ Medido nos planos:
 
 ### Diagnóstico por sintoma
 
-Cada tabela traz as hipóteses do sintoma, o código Python que as produz, a situação, a forma de medir no app e onde a correção fica no motor nativo. As flags estão no Componente 12, as regras de lint no Componente 11 e as skills no Componente 10.
+Cada tabela traz as hipóteses do sintoma, o código de origem que as produzia, a situação, a forma de medir no app e onde a correção fica no motor nativo. As flags estão no Componente 12, as regras de lint no Componente 11 e as skills no Componente 10.
 
 #### Sintoma 1: vocal fora do tempo da batida
 
 Etapas candidatas: análise (grade), esticamento, render (swing e cortes), master (bombeamento) e planejamento (groove).
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
 | A grade usa um período e uma fase para a música inteira e deriva ou perde a trava em trechos | `analise._grade_de_semicolcheias`, `analise._semicolcheia_do_um` | Medido: deriva de cerca de 11 ms ("Guess") e 18 ms ("Hot & Sexy"); "Hot & Sexy" perde a trava nos compassos 80–97, onde está S6, a fonte do `drop_3`. Nenhum erro de colcheia ou de tempo inteiro | Contraste e atraso da grade por bloco de 8 compassos, com envelope de ataque no domínio do tempo | `F-GRADE-LOCAL`: fase refinada por bloco onde a trava cai, e confiança exposta ao LLM |
 | O swing atrasa só as partes novas; a voz esticada continua reta | `render._Grade.passo` | Hipótese. Os planos usam 0,06 e 0,12, ou 7,5 e 15 ms a 120 BPM (cálculo) | Ataques da voz renderizada contra a grade nova, com e sem swing; A/B com swing 0 | `F-SWING-VOCAL` e regra de lint para swing com voz reta |
@@ -639,7 +639,7 @@ Etapas candidatas: análise (grade), esticamento, render (swing e cortes), maste
 
 Etapas candidatas: análise (tom, acordes e baixo), planejamento (`tom` e graus), render (808 `seguir_original`, sintes e chops) e esticamento (afinação dos chops).
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
 | A nota do baixo por compasso erra quinta ou meio tom: o croma começa em Mi1 (41,2 Hz), e um baixo em Dó1 (32,7 Hz) fica abaixo do primeiro bin, deixando o terceiro harmônico vencer | `analise._notas_do_baixo` | Medido em parte: o 808 bate com o pYIN do stem de baixo em 45% e 48% dos compassos dos drops; em S7 de "Guess", a análise diz Sol onde o pYIN diz Dó em 11 de 16 compassos. O mecanismo do harmônico é hipótese | Segundo estimador de fundamental no stem de baixo e concordância por compasso | `F-BAIXO-ROBUSTO`: fundamental com teste de série harmônica e confiança; o 808 recua para tônica ou quinta quando a confiança é baixa |
 | O 808 alto e saturado amplifica qualquer nota errada | `sintese.nota_808` (tanh com drive 3,5), `render._pegada_de_funk` (Distortion de 6 dB) | Medido: o 808 fica cerca de 8 dB acima do kick abaixo de 120 Hz | Choque por compasso entre o 808 e a voz | Regra de lint para volume alto com baixo de baixa confiança |
@@ -652,7 +652,7 @@ Etapas candidatas: análise (tom, acordes e baixo), planejamento (`tom` e graus)
 
 Etapas candidatas: render (síntese do kick e do 808, pegada de funk, sidechain), master e planejamento (padrões iguais e volumes altos).
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
 | Kick e 808 no mesmo padrão e sem exclusão mútua: no kit funk o 808 não passa pelo sidechain | `render.Renderizador.renderizar_com_buses` (o ramo funk chama `_pegada_de_funk` no lugar de `_sidechain`); `PROMPT_SISTEMA` pede o 808 no padrão do kick | Medido: kick e 808 juntos em 24% das janelas; a soma abaixo de 120 Hz fica só 0,8 a 1,1 dB acima do 808 sozinho, ou seja, o kick some no grave | Dono do grave por janela e soma contra componentes | `F-GRAVE-DUCK` e campo v2 `secoes[].grave` |
 | Saturação em cascata no sub: tanh na nota, Distortion no bus, compressor e limiter no master | `sintese.nota_808`, `render._pegada_de_funk`, `render._masterizar` | Hipótese (intermodulação não medida) | Distorção e intermodulação com sinais de teste no grave | `F-GRAVE-SAT-MULTIBANDA`: saturação só acima do crossover, em paralelo |
@@ -663,7 +663,7 @@ Etapas candidatas: render (síntese do kick e do 808, pegada de funk, sidechain)
 
 Etapas candidatas: separação, esticamento, render (cortes, stutter e chops), mix e master.
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
 | Cada compasso é esticado sozinho e emendado com rampas lineares de 6 ms; as bordas de cada trecho processado afundam o envelope | `render.Renderizador._compasso_esticado`, `CROSSFADE`, `_aplicar_fades` | Medido: em "Hot & Sexy" a queda mediana nas emendas com voz foi −8,3 dB, contra −2,1 dB esticando a seção inteira; em "Guess", sem diferença. Não houve estalo | Queda do envelope nas emendas | `F-ESTICAR-CONTINUO`: uma passada do Rubber Band por região, com mapa de quadros-chave nos inícios de compasso, ou emenda de potência complementar ajustada à correlação |
 | As opções por stem não têm efeito no R3 | `render._opcoes_time_stretch` | Medido: transiente e detector do vocal não mudam nada no R3; no R2 mudam | Diferença de saída por opção e motor | `F-ESTICAR-OPCOES`: escolher motor e opções por stem com A/B |
@@ -675,20 +675,20 @@ Etapas candidatas: separação, esticamento, render (cortes, stutter e chops), m
 
 Etapas candidatas: planejamento (LLM e prompt), validação e schema, render (efeitos), master e crítica.
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
-| O LLM empilha os mesmos efeitos em todo build e repete fontes | prompt e loop de `planejamento/antigravity.py` | Medido nos planos | Distância entre os conjuntos de efeitos e padrões dos builds; contagem de fontes | Lint e skill `tensao-e-drop` |
+| O LLM empilha os mesmos efeitos em todo build e repete fontes | prompt e loop do planejador clássico | Medido nos planos | Distância entre os conjuntos de efeitos e padrões dos builds; contagem de fontes | Lint e skill `tensao-e-drop` |
 | Seções de 4 e 12 compassos | `validacao._validar_secao` e `schema` (aceitam múltiplos de 4) | Medido: 5 e 3 seções fora de múltiplos de 8 | Contagem | Lint e skill `forma-e-fraseado` |
 | O master iguala a loudness das seções: builds tão altos ou mais altos que os drops | `render._masterizar`, `render._aplicar_efeitos` (riser, sirene e filtro no build) | Medido: em 4 de 6 transições o fim do build fica 1,0 a 1,4 LU acima do começo do drop, apesar do grave subir; LRA de 2,2 e 4,9 LU | Salto de Momentary e Short-term, fluxo espectral e grave no downbeat do drop | `F-MASTER-DINAMICO`; métrica de impacto no verificador |
 | Rolo de kick em semicolcheias e `pausa_antes_do_drop` no mesmo build | `render._programar_bateria`, `render._aplicar_efeitos` | Medido no `build_1` de "Guess" | Regra sobre o plano | Lint |
 | A crítica só compara a loudness de drop e break, e a revisão "reforçou" os drops com mais camadas | `critica.analisar_render` | Medido no código e na justificativa do plano revisado | Métricas v2 no verificador | Verificador (Componente 12) |
-| Nada no schema nem na validação aponta esses padrões | `validacao.py`, `planejamento/schema.py` | Medido no código | Não se aplica | Lint, que avisa sem bloquear |
+| Nada no schema nem na validação aponta esses padrões | a validação e o schema | Medido no código | Não se aplica | Lint, que avisa sem bloquear |
 
 #### Sintoma 6: mixagem com voz sumida, tudo alto ou sem espaço
 
 Etapas candidatas: render (ganhos relativos e camadas), master e planejamento (`harmonia_original` em todo lugar e volumes).
 
-| Hipótese | Código Python | Situação | Como medir | Correção (v2) |
+| Hipótese | Código de origem | Situação | Como medir | Correção (v2) |
 |---|---|---|---|---|
 | O ganho da voz é um só para o remix inteiro, calculado por LUFS integrado contra a música inteira | `render.Renderizador.renderizar_com_buses` (`_ganho_relativo` com `VOCAL_RELATIVO_LUFS`) | Medido: no render curto de "Guess", o bus vocal fica em −7,7 LUFS no build e −9,6 no drop | Voz menos música por seção, em Short-term | `F-VOZ-POR-SECAO` |
 | A faixa de presença da voz disputa com sintes, efeitos, harmonia e chops | `render._tratar_sintes`, `render._aplicar_efeitos` | Medido: voz só +2,8 e +4,3 dB acima do resto em 1,6–4 kHz (medianas nos drops) | SMR por compasso | `F-VOZ-POR-SECAO`, com desmascaramento dinâmico das camadas novas |
@@ -766,7 +766,7 @@ typedef enum RMStatus {
     RM_OK = 0,
     RM_CANCELADO = 1,
     RM_ERRO_ENTRADA = 2,   // argumento ou JSON inválido (não deveria passar pela validação do Swift)
-    RM_ERRO_ANALISE = 3,   // equivale ao AnaliseError do Python
+    RM_ERRO_ANALISE = 3,   // a análise não tem como seguir
     RM_ERRO_ARQUIVO = 4,   // pesos, WAV ou MIDI
     RM_ERRO_MEMORIA = 5,   // std::bad_alloc
     RM_ERRO_INTERNO = 6    // qualquer outra exceção
@@ -846,7 +846,7 @@ RMStatus rm_diagnostico(RMMotor *motor, const char *primitiva, const char *param
 // força do grave por tempo, afinação de referência e baixo com segundo estimador.
 RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise *entrada,
                              const char *analise_json, RMTexto **detalhes_json, RMTexto **erro);
-// Métricas v2 de qualquer áudio (por exemplo, um remix.wav do Python numa sessão A/B):
+// Métricas v2 de qualquer áudio (por exemplo, um remix.wav de fora numa sessão A/B):
 // {"secoes": [...], "grade": {"bpm": 120, "inicio_s": 0}, "metricas": ["momentary", "short_term", ...]}
 RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
                         RMTexto **metricas_json, RMTexto **erro);
@@ -866,7 +866,7 @@ RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const 
 - Saídas parciais não existem. Arquivos são gravados num temporário e renomeados, e um job cancelado não deixa handles nem arquivos pela metade.
 - `opcoes_json` do render aceita também `flags` (lista de identificadores) e `metricas` (`true`, `false` ou `"v2"`). Sem esses campos, o render sai sem flags, com as métricas v1, igual ao de antes da Q2 (Propriedade 27). Desde a ABI 5 (R9) o motor tem um perfil só, e `perfil` no `opcoes_json` é `RM_ERRO_ENTRADA`. O `render.json` registra as flags efetivas e os avisos.
 - Desde a ABI 6 (R13, tarefa 36.11, decisão do condutor), o `opcoes_json` do render e o do `rm_exportar_midi` aceitam `detalhes`, o objeto do `detalhes.json` da mesma análise, que só as flags que o leem usam (36.9, 36.11, 36.13 e 36.15); e o MIDI recebe as mesmas `flags` do render, resolvidas do mesmo jeito. Sem flags, o render e o MIDI saem iguais aos de antes.
-- `rm_detalhar_analise` e `rm_medir_audio` só leem. Os detalhes da análise ficam num JSON à parte, então o JSON da análise v1 e o cache dela continuam iguais aos do Python.
+- `rm_detalhar_analise` e `rm_medir_audio` só leem. Os detalhes da análise ficam num JSON à parte, então o JSON da análise v1 e o cache dela continuam iguais aos da referência.
 - `rm_diagnostico` aceita nomes como `"onset_strength"`, `"chroma_cqt"`, `"pyin"`, `"butter_sosfiltfilt"`, `"pcg64_normal"`, `"time_stretch"`, `"compressor"`, `"lufs"` e `"eco_plano"`. A tabela fica em `diagnostico/`, e cada entrada tem uma fixture correspondente.
 
 ### Componente 2: ponte Swift (`RemixCore/Motor`)
@@ -934,20 +934,20 @@ public actor MotorNativo {
 
 ### Componente 3: motor C++ (`RemixMotor`)
 
-**Purpose**: reproduzir o comportamento numérico do pipeline Python.
+**Purpose**: o comportamento numérico do motor, fiel às referências.
 
 | Módulo | Porta de | Responsabilidades |
 |---|---|---|
 | `comum/` | NumPy | `Audio` planar com alocação alinhada em 64 bytes, `Pcg64`, soma pareada igual à do `np.sum`, `linspace`, `percentile` linear, mediana, `round` meio-para-par, pool de threads, `Cancelamento` |
 | `dsp/` | scipy, NumPy, libsoxr | FFT real e complexa com vDSP, STFT/ISTFT (Hann periódica, `center=True`, `pad_mode="constant"`), `np.hanning` simétrica, `butter` (pré-distorção, bilinear, `zpk2sos`), `sosfilt`, `sosfiltfilt` (`padtype="odd"`, `sosfilt_zi`), `lfilter`, filtro de mediana com `mode="reflect"`, `find_peaks`, `np.convolve` (`same` e `valid`), reamostragem soxr |
 | `librosa/` | librosa 0.11.0 | `onset_strength` (mel, `power_to_db`, lag 1, preenchimento de centragem), `onset_detect`/`peak_pick`, `onset_backtrack`/`match_events`, `beat_track` (tempo por tempograma com prior log-normal, programação dinâmica, aparo), `autocorrelate`, `vqt`/`cqt`/`chroma_cqt` (filtros, `sparsify_rows` com quantil 0,01, decimação soxr), `estimate_tuning`/`piptrack`/`pitch_tuning`, `melspectrogram`, `mfcc` (DCT-II ortonormal), `effects.harmonic` (HPSS com máscara suave), `pyin` (YIN, beta, Boltzmann, HMM e Viterbi), conversões de frames, tempo, notas e Hz |
-| `analise/` | `analise.py` | `analisar` inteiro: grade de compassos, BPM pelo compasso, pente de semicolcheias, seções por novidade, rótulos, energia, vocal, baixo, acordes e tom (Krumhansl-Kessler). Nas fases de qualidade, também os detalhes da análise (Modelo 8), que não têm equivalente no Python |
+| `analise/` | análise de referência | `analisar` inteiro: grade de compassos, BPM pelo compasso, pente de semicolcheias, seções por novidade, rótulos, energia, vocal, baixo, acordes e tom (Krumhansl-Kessler). Nas fases de qualidade, também os detalhes da análise (Modelo 8), que são novos |
 | `efeitos/` | pedalboard 0.9.26, JUCE `ddaa091` | Compressor, Reverb, LadderFilter, IIR de 1ª ordem, Delay, Distortion, Gain, BrickwallLimiter, Oversampling, `CadeiaOffline` (blocos de 8.192, reset e latência) |
-| `sintese/` | `sintese.py`, `instrumentos.py` | Kits house e funk, `nota_808`, `nota_de_baixo`, `nota_slap`, supersaw (PolyBLEP), pluck, piano, órgão, `caixa_de_rolo`, `impacto`, `sirene`, `ruido_branco` |
-| `render/` | `render.py` | `Grade`, `DetectorDePausas`, `Renderizador` (vocal, bateria original, harmonia, bateria programada, rolo de caixa, baixo, sintes, chops, sidechain, efeitos de seção, tratamento do vocal, master), `resolver_nota_baixo`, `resolver_notas_camada`, condução de vozes. Com flags, os pontos de desvio delas (Componente 12) |
-| `chops/` | `chops.py` | `BancoDeSilabas` (pYIN numa passagem, `fundamental` contra erro de oitava, afinação com Rubber Band e formantes) |
-| `metricas/` | pyloudnorm 0.2.0, `critica.py` | `lufsIntegrado`, LUFS por seção (mix, vocal, base), pico em dBFS, fração de vocal exposto. Métricas v2 (Modelo 8): Momentary e Short-term com o mesmo filtro K, true peak sobreamostrado, LRA, redução de ganho do limiter, dono do grave, voz contra o resto em 1,6–4 kHz, queda nas emendas, ataques da voz contra a grade, choque por compasso e impacto do drop |
-| `midi/` | `midi.py` | SMF formato 1, TPQN 480, mesma ordem de eventos e de faixas |
+| `sintese/` | síntese de referência | Kits house e funk, `nota_808`, `nota_de_baixo`, `nota_slap`, supersaw (PolyBLEP), pluck, piano, órgão, `caixa_de_rolo`, `impacto`, `sirene`, `ruido_branco` |
+| `render/` | render de referência | `Grade`, `DetectorDePausas`, `Renderizador` (vocal, bateria original, harmonia, bateria programada, rolo de caixa, baixo, sintes, chops, sidechain, efeitos de seção, tratamento do vocal, master), `resolver_nota_baixo`, `resolver_notas_camada`, condução de vozes. Com flags, os pontos de desvio delas (Componente 12) |
+| `chops/` | chops de referência | `BancoDeSilabas` (pYIN numa passagem, `fundamental` contra erro de oitava, afinação com Rubber Band e formantes) |
+| `metricas/` | pyloudnorm 0.2.0, crítica de referência | `lufsIntegrado`, LUFS por seção (mix, vocal, base), pico em dBFS, fração de vocal exposto. Métricas v2 (Modelo 8): Momentary e Short-term com o mesmo filtro K, true peak sobreamostrado, LRA, redução de ganho do limiter, dono do grave, voz contra o resto em 1,6–4 kHz, queda nas emendas, ataques da voz contra a grade, choque por compasso e impacto do drop |
+| `midi/` | MIDI de referência | SMF formato 1, TPQN 480, mesma ordem de eventos e de faixas |
 | `separacao/` | demucs.cpp | Carregar e validar os pesos, inferência segmentada em paralelo, cancelamento, semente fixa |
 | `teste/` | `web._gerar_musica_demo` | Música de teste de 118 BPM em Lá menor, com anacruse, mix e 4 stems |
 | `ponte/`, `diagnostico/` | | Implementação da ABI, JSON (nlohmann/json 3.12.0) e tabela de primitivas |
@@ -1004,14 +1004,14 @@ Audio timeStretch(const Audio& entrada, double taxa, double fator, double semito
 
 **Responsibilities**:
 - Usar em cada operação a mesma precisão do NumPy: buffers em float32 e cálculo em float64 onde o NumPy promove (síntese, envelopes, `sosfiltfilt`, LUFS).
-- Somar buses e camadas na mesma ordem do Python (por exemplo, as camadas de sinte seguem a ordem de inserção do `dict`), sem contêineres desordenados nos caminhos de saída.
-- Reproduzir o arredondamento do Python: `round`/`np.round` com `std::nearbyint` (meio-para-par) e `int()` com truncamento.
+- Somar buses e camadas na mesma ordem da referência (por exemplo, as camadas de sinte seguem a ordem de inserção do `dict`), sem contêineres desordenados nos caminhos de saída.
+- Arredondamento: `round`/`np.round` com `std::nearbyint` (meio-para-par) e `int()` com truncamento.
 - Respeitar `Cancelamento` e publicar `Progresso` nos pontos de verificação.
 - Sem flags, nenhum caminho novo é executado. Os desvios das flags ficam em funções separadas, chamadas só quando a flag está ligada.
 
 ### Componente 4: planejamento (`RemixCore/Planejamento`)
 
-**Purpose**: gerar e conferir planos, com o mesmo comportamento observável do Python.
+**Purpose**: gerar e conferir planos, com o comportamento observável da referência.
 
 **Interface**:
 
@@ -1025,7 +1025,7 @@ public protocol PlanejadorRevisor: Planejador {
                  relatorio: JSONValor, stems: Set<String>?) async throws -> JSONValor
 }
 
-public struct PlanejadorPorRegras: Planejador {        // porta de regras.py
+public struct PlanejadorPorRegras: Planejador {        // presets por estilo
     public static let estilos = ["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage"]
     public init(bpmAlvo: Double = 124, estilo: String = "house") throws
 }
@@ -1060,11 +1060,11 @@ public struct PlanoInvalido: Error, Sendable { public let erros: [String] }
 ```
 
 **Responsibilities**:
-- `validarPlano` opera sobre o JSON cru, nunca sobre o `Plano` decodificado, para que um plano malformado vire uma lista de erros legíveis em vez de uma exceção. As mensagens são as mesmas de `validacao.py`, inclusive as que embutem `repr()` do Python (`(recebi 'oito')`, `None`, `True`, `8.0`) e formatos como `{bpm_original:.1f}` e `{fonte.vocal:.0%}`. Por isso existem `reprPython` e `formatarComoPython` em `Utils/`.
-- `schemaParaAnalise` e `resumoParaLLM` constroem `JSONValor` com a mesma ordem de chaves do Python. O `round(x, 1)` é reproduzido por formatação decimal correta (`"%.1f"`) e nova leitura, que é o que o `round` de float do Python faz.
+- `validarPlano` opera sobre o JSON cru, nunca sobre o `Plano` decodificado, para que um plano malformado vire uma lista de erros legíveis em vez de uma exceção. As mensagens são as da referência, inclusive as que embutem a forma literal dos valores (`(recebi 'oito')`, `None`, `True`, `8.0`) e formatos como `{bpm_original:.1f}` e `{fonte.vocal:.0%}`. Por isso existem `reprDoValor` e `formatarComCasas` em `Utils/`.
+- `schemaParaAnalise` e `resumoParaLLM` constroem `JSONValor` com a mesma ordem de chaves da referência. O `round(x, 1)` é reproduzido por formatação decimal correta (`"%.1f"`) e nova leitura, como o `round` de float meio-para-par.
 - Prompts (`PROMPT_SISTEMA`, as instruções de ferramentas e os modelos de prompt de `planejar` e `revisar`) ficam em `Recursos/Prompts/` como texto, sem alteração.
-- O planejador clássico e o v2 convivem. O clássico mantém prompts, ferramentas, textos e limites do Python e é a linha de base do A/B. O v2 usa `PROMPT_SISTEMA_V2`, que reaproveita a descrição do formato do plano do `PROMPT_SISTEMA` e acrescenta o fluxo de trabalho com ferramentas e o catálogo de skills.
-- `validarPlano` continua sendo a única regra que bloqueia. Para planos `"formato": 2`, ela valida também os campos v2 (Modelo 9); para planos sem `formato`, o resultado é idêntico ao do Python.
+- O planejador clássico e o v2 convivem. O clássico mantém prompts, ferramentas, textos e limites de sempre e é a linha de base do A/B. O v2 usa `PROMPT_SISTEMA_V2`, que reaproveita a descrição do formato do plano do `PROMPT_SISTEMA` e acrescenta o fluxo de trabalho com ferramentas e o catálogo de skills.
+- `validarPlano` continua sendo a única regra que bloqueia. Para planos `"formato": 2`, ela valida também os campos v2 (Modelo 9); para planos sem `formato`, o resultado é idêntico ao da referência.
 - `julgarCritica` reproduz `analisar_render` a partir das métricas: limiares de −5,5 LU e +6,5 LU para voz/base, 35% de vocal exposto, choque harmônico (40% das notas meio tom acima de uma nota do acorde), dinâmica do drop contra o break (0,5 LU) e distância do alvo (2,5 LU). Também gera `paraDict()` (igual a `para_dict()`) e `resumoTexto()` (igual a `resumo_texto()`).
 
 ### Componente 5: cliente Gemini (`RemixCore/API`)
@@ -1152,7 +1152,7 @@ public enum ErroGemini: Error, Sendable {
 | `gemini-3.7-flash` | low, medium, high | medium |
 | `gemini-3.5-flash-lite` | minimal e outros (a tabela consultada foi cortada) | minimal |
 
-Hoje o Python oferece os cinco níveis para qualquer modelo, mas a documentação diz que `minimal` não vale para os Gemini 4 nem para o `gemini-3.8-flash`, e que `xhigh` só vale para o `neon` e o `hydrogen`. O app só oferece os níveis aceitos. "Padrão do modelo" envia o nível padrão explicitamente, porque a documentação descreve o `thinkingLevel` como obrigatório no Gemini 4. Para um ID digitado à mão, o app oferece todos os níveis e deixa a API validar.
+A documentação diz que `minimal` não vale para os Gemini 4 nem para o `gemini-3.8-flash`, e que `xhigh` só vale para o `neon` e o `hydrogen`. O app só oferece os níveis aceitos. "Padrão do modelo" envia o nível padrão explicitamente, porque a documentação descreve o `thinkingLevel` como obrigatório no Gemini 4. Para um ID digitado à mão, o app oferece todos os níveis e deixa a API validar.
 
 A tabela de modelos da Interactions API consultada em 28/11 lista `gemini-4-carbon`, `gemini-4-argon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.1-pro-preview` e `gemini-3.5-flash-lite`. O `gemini-3.7-flash` não aparece. A Fase 5 confirma com uma chamada real: se ele não responder, ou entra o `TransporteGenerateContent` só para ele, ou o usuário decide tirá-lo do catálogo. Ele respondeu com plano válido e fica no catálogo com a Interactions API: confirmado em 29/11 pela 23.3.
 
@@ -1206,7 +1206,7 @@ Nas requisições seguintes com `store=false`, `input` leva o histórico inteiro
 }
 ```
 
-Respostas às ferramentas do planejador clássico, com os mesmos textos de `antigravity.py`:
+Respostas às ferramentas do planejador clássico:
 
 | Situação | Texto devolvido (bloco `text` do `function_result`, ou `functionResponse.response.result` no `generateContent`) |
 |---|---|
@@ -1214,7 +1214,7 @@ Respostas às ferramentas do planejador clássico, com os mesmos textos de `anti
 | plano válido | `OK: plano válido registrado com sucesso.` e, se houver avisos, `\nAvisos (opcionais):\n- ...` |
 | plano inválido | `ERROS DE VALIDAÇÃO (corrija todos e chame registrar_plano novamente):\n- ...` |
 | JSON malformado | `ERRO: JSON malformado — JSON inválido: <motivo> (linha L, coluna C).` |
-| `plano_json` enviado como objeto | aceito direto, como no Python |
+| `plano_json` enviado como objeto | aceito direto |
 | nome de ferramenta desconhecido | `ERRO: ferramenta desconhecida.` (no SDK, a política `deny_all` bloqueava) |
 
 Política de erros HTTP:
@@ -1312,7 +1312,7 @@ Telas:
   - Coluna de configuração: **Fonte** (música, stems prontos, kit de bateria, separação, "Recalcular análise"), **Direção** (6 chips de estilo, pedido principal, prompt extra), **Planejador** (Automático, Gemini ou Regras; estilo e BPM alvo nas regras; modelo e raciocínio no Gemini) e **Saída** (preview parcial, loop de crítica, exportar MIDI, exportar stems).
   - Coluna de resultados: **Progresso** (etapa, porcentagem, log e Cancelar), **Player** (remix ou original, forma de onda com marcos, justificativa), **Análise** (BPM, tom com Camelot, compassos, duração, stems disponíveis, timeline de seções com rótulo, energia, vocal e acordes), **Crítica** (situação, LUFS integrado e alvo, pico, problemas, tabela por seção, "Copiar relatório como texto") e **Plano** (timeline clicável que monta o preview parcial, editor JSON com Formatar, Validar e "Aplicar e renderizar", histórico de versões).
 - **Barra de ferramentas e menu Remix**: Gerar remix completo (⌘R), Só analisar, Só planejar, Renderizar (⌘⇧R), Cancelar (⌘.) e Exportar (remix WAV, MIDI, plano JSON, stems do remix).
-- **Ajustes** (`Settings`): Gemini (chave no Keychain: definir, substituir, remover, importar de `.env` e testar com `GET /v1beta/models`; modelo e raciocínio padrão), Separação (pesos: situação, baixar, verificar, apagar; número de threads) e Armazenamento (pastas, tamanho dos caches, limpar caches, importar dados do remix-llm em Python).
+- **Ajustes** (`Settings`): Gemini (chave no Keychain: definir, substituir, remover, importar de `.env` e testar com `GET /v1beta/models`; modelo e raciocínio padrão), Separação (pesos: situação, baixar, verificar, apagar; número de threads) e Armazenamento (pastas, tamanho dos caches, limpar caches).
 - **Qualidade** (fases Q, Componentes 10 a 13):
   - Coluna de configuração: o Planejador ganha "Gemini v2 (skills e ferramentas)", e a Saída ganha a lista de flags, cada uma com o sintoma-alvo e o estado (`experimental`, `aprovada`, `padrão do v2`), sem seletor de perfil.
   - Painel **Diagnóstico**: métricas v2 por seção e por compasso sobre a forma de onda, achados do lint com link para a skill, relatório do verificador com os reparos aplicados, skills carregadas e consumo do orçamento do LLM.
@@ -1356,7 +1356,7 @@ Telas:
 | Sessões em memória e jobs em `.stems/gui` | GUI | Projetos persistentes e importação de `.stems` |
 | Vertex AI (`vertex`, `project`, `location`) | só no construtor | Não migra (sem uso) |
 
-**Capacidades novas** (fases de qualidade, sem equivalente no Python):
+**Capacidades novas** (fases de qualidade):
 
 | Capacidade | No app | Fase |
 |---|---|---|
@@ -1387,7 +1387,7 @@ Locais:
 └── Modelos/ggml-model-htdemucs-4s-f16.bin
 ~/Library/Caches/RemixStudio/
 ├── stems/htdemucs-cpp/<chave>/ # separação nativa (float32)
-├── stems/htdemucs/<chave>/     # stems importados do Python (PCM_16)
+├── stems/htdemucs/<chave>/     # stems do Demucs (PCM_16)
 ├── analises/<stem>_<assinatura>.json
 └── detalhes/<stem>_<assinatura>.json   # detalhes da análise (Modelo 8), mesma assinatura da análise
 ```
@@ -1409,15 +1409,13 @@ public protocol RepositorioDeProjetos: Sendable {
 public func chaveDaMusica(_ url: URL) throws -> String
 
 /// "nativo-v1" + nome, tamanho, 64 KiB iniciais e 64 KiB finais de mix, vocal, base e harmonia.
-/// A versão difere da v2 do Python para não confundir análises nativas com as do librosa.
+/// O prefixo "nativo-v1" separa as análises nativas de outras gravadas na mesma pasta.
 public func assinaturaDaAnalise(mix: URL, vocal: URL?, base: URL?, harmonia: URL?) throws -> String
 ```
 
 **Responsibilities**:
 - Ordem de busca dos stems: projeto (stems prontos), depois `htdemucs-cpp/<chave>`, depois `htdemucs/<chave>`. "Separar de novo" força a separação nativa.
 - Keychain: item `kSecClassGenericPassword` com serviço `RemixStudio.Gemini` e conta `GEMINI_API_KEY`, no keychain de login.
-- Importação dos dados Python (Ajustes ▸ Armazenamento, com confirmação): copia `.stems/htdemucs/*` para `stems/htdemucs/` e transforma cada sessão de `.stems/gui/sessoes` com música em um projeto, trazendo os `plano.json` dos jobs como versões "importado". As análises do Python não são reaproveitadas pelo app, porque a assinatura nativa é outra. Elas servem como referência nos testes.
-- A importação traz também os `remix.wav` dos jobs como renders "Python (linha de base)", ligados à versão do plano e ao projeto da música certa. Os dois jobs de 27/11 viram a primeira linha de base do A/B (Componente 13): `5be1a1ff214444f2` no projeto de "Guess" e `e1358f4eed6c4985` no de "Hot & Sexy". Quando o job não diz a música, a importação compara um trecho do render salvo com um render curto do plano em cada candidata, como na triagem, e pede confirmação.
 - Cada versão do plano guarda, além da origem, o planejador, o transporte, o modelo e as skills usadas (nome, versão e hash). Cada render guarda as flags efetivas.
 
 ### Componente 9: separação e pesos (`RemixCore/Audio`, `RemixMotor/separacao`)
@@ -1461,9 +1459,9 @@ O tamanho e o SHA-256 vêm da API do Hugging Face (`lfs.oid` do arquivo no datas
 
 **Responsibilities**:
 - Na primeira separação sem pesos, pedir confirmação ("Baixar os pesos do htdemucs, 84 MB, do Hugging Face?"), baixar com `URLSession` para um temporário, verificar o SHA-256 com CryptoKit lendo em blocos e mover para `Modelos/`. Os pesos só são abertos pelo demucs.cpp depois de verificados.
-- Converter a música para 44.100 Hz estéreo (soxr) antes da inferência. Gravar os stems em float32 (diferença registrada: o Demucs em Python gravava PCM_16 com `--clip-mode rescale`).
+- Converter a música para 44.100 Hz estéreo (soxr) antes da inferência. Gravar os stems em float32 (diferença registrada: os stems de antes eram PCM_16 com `--clip-mode rescale`).
 - Rodar os segmentos em paralelo com junção sobreposta, como `threaded_inference.hpp`, e reportar progresso por segmento.
-- `PastaDeStems` exige `vocals.wav`, com a mesma mensagem do Python: "Falta …/vocals.wav (drums.wav é opcional)".
+- `PastaDeStems` exige `vocals.wav`, com a mensagem "Falta …/vocals.wav (drums.wav é opcional)".
 
 ### Componente 10: skills de produção (`RemixCore/Qualidade/Skills`, `Recursos/Skills`)
 
@@ -1566,7 +1564,7 @@ public enum ErroDeSkill: Error, Sendable, Equatable {
 - Gerar o resumo do catálogo sempre na mesma ordem e com os mesmos bytes para a mesma versão do bundle.
 - Escrever o conteúdo é tarefa da fase Q4 (Plano de migração): rascunho a partir das Seções 3 a 5 do material, conferência das fontes, adaptação ao vocabulário do plano, exemplos reais e revisão por A/B. Regras que não ajudam no A/B saem ou viram `heurística` com aviso.
 
-**Feito na R14 (tarefa 38, 03/12/2026).** Detalhes em `.kiro/reports/q4-r14-relatorio.md`:
+**Feito na R14 (tarefa 38, 03/12/2026).** Detalhes:
 - Marca de evidência: `[nível · transferência · referências]` no fim da linha. O nível é `validado`, `formalizado`, `manual` ou `heurística`; a transferência (`direta` ou `a validar`) é obrigatória menos na `heurística`; as referências são `F<n>`, separadas por vírgula, e `calibrável: L-…`. Toda linha de lista de "O que fazer" e "O que evitar", e de cada referência `.md`, leva uma marca. `validado` e `formalizado` só citam fontes `conferida`.
 - A regra dos números: um algarismo numa regra (fora de trechos de código e de datas como 27/11) pede um limiar `calibrável`, salvo quando a regra é `direta` e só cita fontes `conferida` (a fonte valida aquele uso, como a janela de 3 s do Short-term). Em "O que fazer", uma regra com número que cita um limiar do tipo `skill` mostra o valor dele no texto, para o texto não divergir do `limiares.json`. Nas referências, os números descrevem as fontes e não pedem limiar.
 - `limiares.json` ganhou o tipo `skill` (18 limiares, todos "a validar"), com os nomes que o lint da Q4 usa (`L-FRASE-COMPASSOS`, `L-DROP-MIN`, `L-FX-POR-BUILD`, `L-FONTE-MAX`, `L-808-VOL`, `L-HARM-FRAC`, `L-SWING-MAX`, `L-ESTICAMENTO-MIN` e `-MAX`, e os de gênero). O lint pode citar os limiares que já existiam no lugar dos nomes do Algoritmo 9: `L-BAIXO-CONFIANCA-MIN` no lugar de `L-BAIXO-CONF` e `L-GRADE-LOCAL-CONTRASTE-MIN` no lugar de `L-GRADE-CONTRASTE`.
@@ -1645,7 +1643,7 @@ public struct ResultadoDeFerramenta: Sendable {
 - Registrar cada chamada, argumento resumido, resultado resumido, consumo do orçamento e tempo em `sessao-llm.jsonl` no render.
 - Recusar argumentos inválidos com uma mensagem que diga o formato esperado, sem lançar erro para o loop.
 
-**Feito na R15 (tarefas 39 e 40, 03 e 04/12/2026).** Detalhes em `.kiro/reports/q4-r15-relatorio.md`:
+**Feito na R15 (tarefas 39 e 40, 03 e 04/12/2026).** Detalhes:
 - Lint: o papel da seção sai do nome, porque o plano não tem campo de tipo ("breque" antes de "break"; "build", "subida" e "pre_drop" antes de "drop"). `L-TOM-SEM-MARGEM` é achado do plano inteiro, com `secoes` vazio. Três limiares novos do tipo `skill`, "a validar": `L-BUILDS-IGUAIS-MIN` (2), `L-ROLO-SEMICOLCHEIAS` (4) e `L-KICK-808-COINCIDENCIA` (1). `L-KICK-808` dispara quando toda nota do 808 cai sob um kick, com os dois padrões em 32 passos, e não roda com `F-GRAVE-DUCK` nem com `grave.dono` igual a kick, 808 ou baixo.
 - `carregar_skill` recusa o `fluxo-do-produtor`, que já vai inteiro na instrução de sistema. `verificar_plano` renderiza o plano inteiro dentro da sessão, no MotorNativo do job.
 - `ouvir_previa` manda um WAV PCM16 mono de 16 kHz como bloco `{"type": "audio", "data", "mime_type": "audio/wav"}` dentro de `function_result.result`. O veredito é o texto do turno do modelo seguinte e só vai ao registro e ao Diagnóstico. O 400 que cita o áudio (Error Scenario 19) tira os blocos de áudio do histórico e reenvia; a nova tentativa conta como chamada de modelo.
@@ -1756,8 +1754,8 @@ public struct Verificador: Sendable {
 **Purpose**: decidir paridade e qualidade pelo ouvido de um único ouvinte, com cegueira e controles (D27).
 
 **Tipos de sessão**:
-- **ABX (paridade)**: para cada música e versão, X é sorteado entre A (render do Python) e B (render nativo sem flags). O ouvinte diz se X é A ou B. Aprovação: o número de acertos não é significativamente maior que o acaso (binomial unilateral, α = 0,05). Como "não distinguiu" não prova igualdade, a paridade também exige as tolerâncias numéricas.
-- **Preferência pareada (qualidade)**: A é a linha de base (o render sem flags ou o Python) e B é a candidata (uma flag, o planejador v2, uma versão de skill). Cada ensaio mostra X e Y, com lados sorteados. O ouvinte escolhe o melhor no geral e dá uma nota comparativa por sintoma, de −2 (X muito melhor) a +2 (Y muito melhor), com 0 para sem diferença.
+- **ABX (paridade)**: para cada música e versão, X é sorteado entre A (render de referência) e B (render nativo sem flags). O ouvinte diz se X é A ou B. Aprovação: o número de acertos não é significativamente maior que o acaso (binomial unilateral, α = 0,05). Como "não distinguiu" não prova igualdade, a paridade também exige as tolerâncias numéricas.
+- **Preferência pareada (qualidade)**: A é a linha de base (o render sem flags ou o de referência) e B é a candidata (uma flag, o planejador v2, uma versão de skill). Cada ensaio mostra X e Y, com lados sorteados. O ouvinte escolhe o melhor no geral e dá uma nota comparativa por sintoma, de −2 (X muito melhor) a +2 (Y muito melhor), com 0 para sem diferença.
 
 **Preparo**:
 - Trechos: com o mesmo plano, a mesma faixa de amostras nas duas versões (por exemplo, o último build e os 8 primeiros compassos do drop seguinte). Com planos diferentes, trechos do mesmo papel (último build e começo do drop, break), com a mesma duração.
@@ -1845,7 +1843,7 @@ public struct Analise: Codable, Hashable, Sendable {
 - `iniciosCompasso` é estritamente crescente e tem pelo menos 2 valores.
 - As seções são contíguas: a primeira começa no compasso 0, cada `compassoInicio` é o fim da anterior e a última termina em `nCompassos`. A primeira seção pode ter menos de 4 compassos (anacruse).
 - `notasBaixo` e `acordes` têm `nCompassos` itens quando não estão vazios. `notasBaixo` contém -1 ou um valor de 0 a 11.
-- Formato JSON: exatamente o de `Analise.para_dict()`, então o cache do Python e o nativo têm o mesmo formato (por exemplo, `"acordes": [[5, "5"], [5, "maior"], [2, "menor"]]`).
+- Formato JSON: o de sempre, com as chaves numa ordem fixa (por exemplo, `"acordes": [[5, "5"], [5, "maior"], [2, "menor"]]`).
 
 ### Modelo 2: plano (`Plano`)
 
@@ -1890,10 +1888,10 @@ public struct Plano: Codable, Hashable, Sendable {
 ```
 
 **Validation Rules**:
-- O `Plano` só é decodificado depois de `validarPlano` aprovar o JSON cru. A decodificação segue `Plano.de_dict`, inclusive a semântica do `or` do Python: `fonte` nula vira `""`, `baixo` nulo vira `{}`, `baixo.graus` vazio ou nulo vira `[1]`, `chops.graus` vazio vira `[1]`, `sintes[].graus` nulo vira `[]` e `tom.tonica` passa por `classeDaNota` (aceita "Dó#", "Réb", "Do#", "C#"...).
+- O `Plano` só é decodificado depois de `validarPlano` aprovar o JSON cru. A decodificação segue `Plano.de_dict`, inclusive a semântica do `or`: `fonte` nula vira `""`, `baixo` nulo vira `{}`, `baixo.graus` vazio ou nulo vira `[1]`, `chops.graus` vazio vira `[1]`, `sintes[].graus` nulo vira `[]` e `tom.tonica` passa por `classeDaNota` (aceita "Dó#", "Réb", "Do#", "C#"...).
 - O decodificador aceita `bpm` inteiro ou real (os exemplos têm os dois), ignora chaves desconhecidas e decodifica todos os planos de `exemplos/` e os `plano.json` gerados pela GUI (9 arquivos hoje: 75 seções, com e sem `tom`, `swing`, `kit`, `chops`, `sintes`, `perc`, `loop_compassos` e `bateria_original`).
-- O plano salvo é o JSON cru como foi recebido ou editado, formatado como `json.dumps(dados, ensure_ascii=False, indent=2)`, exatamente o que o Python grava hoje.
-- Os limites da validação são os de `validacao.py`: `compassos` múltiplo de 4 entre 4 e 32; total de até 160; BPM entre 0,8× e 1,25× o original, com aviso fora de 0,9×–1,12×; `transpor_semitons` entre -3 e 3; `swing` entre 0 e 0,4; padrões `^([xo.]{16}|[xo.]{32})?$`; `volume` entre 0,2 e 1,5; `oitava` entre -2 e 2; graus de 1 a 7 no baixo e de 1 a 14 em chops e sintes.
+- O plano salvo é o JSON cru como foi recebido ou editado, formatado com indentação de 2 e sem escapar o que não é ASCII.
+- Os limites da validação: `compassos` múltiplo de 4 entre 4 e 32; total de até 160; BPM entre 0,8× e 1,25× o original, com aviso fora de 0,9×–1,12×; `transpor_semitons` entre -3 e 3; `swing` entre 0 e 0,4; padrões `^([xo.]{16}|[xo.]{32})?$`; `volume` entre 0,2 e 1,5; `oitava` entre -2 e 2; graus de 1 a 7 no baixo e de 1 a 14 em chops e sintes.
 
 ### Modelo 3: JSON cru (`JSONValor`)
 
@@ -1907,8 +1905,8 @@ public indirect enum JSONValor: Hashable, Sendable {
     case nulo
     case booleano(Bool)
     case inteiro(Int64)
-    case inteiroGrande(String)   // lexema de inteiro fora de Int64, como o int do Python
-    case real(Double)            // inclui NaN e ±Infinity, aceitos pelo json do Python
+    case inteiroGrande(String)   // lexema de inteiro fora de Int64, guardado sem perda
+    case real(Double)            // inclui NaN e ±Infinity, aceitos pelo leitor
     case texto(String)
     case lista([JSONValor])
     case objeto(ObjetoJSON)
@@ -1919,14 +1917,14 @@ public enum LeitorJSON {
     public static func ler(_ texto: String) throws(ErroDeJSON) -> JSONValor
 }
 public enum EscritorJSON {
-    /// Igual a json.dumps(v, ensure_ascii=False, indent=2), com repr de float do Python.
+    /// Indentação de 2, sem escapar o que não é ASCII, cada float no menor texto que volta ao mesmo double.
     public static func escrever(_ valor: JSONValor, indentacao: Int? = 2) -> String
 }
 ```
 
 **Validation Rules**:
 - Um número sem fração e sem expoente vira `.inteiro` (ou `.inteiroGrande`). Caso contrário vira `.real`, como no `json.loads`.
-- Chave duplicada: vale a última, na posição da primeira, como no `dict` do Python.
+- Chave duplicada: vale a última, na posição da primeira.
 - `ObjetoJSON` implementa `Hashable` comparando a sequência de pares.
 
 ### Modelo 4: contratos na fronteira C
@@ -1957,7 +1955,7 @@ public enum EscritorJSON {
 }
 ```
 
-As métricas são números brutos (`null` onde o Python usa `None`). O arredondamento e os problemas ficam no `julgarCritica`, em Swift, que monta o mesmo `para_dict()` de `RelatorioCritica` enviado ao LLM na revisão.
+As métricas são números brutos (`null` onde não há valor). O arredondamento e os problemas ficam no `julgarCritica`, em Swift, que monta o mesmo `para_dict()` de `RelatorioCritica` enviado ao LLM na revisão.
 
 ### Modelo 5: projeto em disco
 
@@ -2057,7 +2055,7 @@ Posições de frase e pausa são pares `[compasso, tempo]`, com o tempo contado 
 
 **Validation Rules**:
 - Unidades no nome do campo; `null` quando a métrica não se aplica (por exemplo, LRA com menos de 1 minuto ou SMR sem voz).
-- As métricas v2 nunca substituem as v1: o `render.json` continua trazendo as métricas v1 que a crítica do Python usava.
+- As métricas v2 nunca substituem as v1: o `render.json` continua trazendo as métricas v1 que a crítica usa.
 - Os exemplos acima juntam números medidos na triagem (Seção "Qualidade: triagem") com campos ainda sem medição nativa, que aparecem como ilustração do formato.
 
 ### Modelo 9: plano formato 2
@@ -2149,14 +2147,14 @@ Os algoritmos estão em C++20 (motor) e Swift 6 (app), as linguagens do pedido. 
 ### Algoritmo 1: grade de tempo e arredondamento
 
 ```cpp
-// Equivale a render._Grade e às contas de tick de midi.py.
+// A grade do render e as contas de tick do MIDI.
 struct Grade {
     double bpm;
     int sr;
     double swing = 0.0;  // fração de semicolcheia que as semicolcheias pares atrasam
 
     int64_t amostra(double compasso) const {
-        // Python: int(round(compasso * 240.0 / self.bpm * self.sr)). round() é meio-para-par,
+        // trunc(arredondar_par(compasso * 240 / bpm * sr)). round() é meio-para-par,
         // como std::nearbyint no modo FE_TONEAREST. A ordem das operações é a mesma.
         return static_cast<int64_t>(std::nearbyint(compasso * 240.0 / bpm * sr));
     }
@@ -2172,7 +2170,7 @@ struct Grade {
 **Postconditions:**
 - `amostra` é não decrescente em `compasso`.
 - `passo(c, i)` com `i` par não depende de `swing`. Com `i` ímpar, `passo(c, i) == amostra(c + (i + swing) / 16)`.
-- Resultados idênticos aos do Python para os mesmos argumentos (Propriedade 6).
+- Resultados idênticos aos da referência para os mesmos argumentos (Propriedade 6).
 
 **Loop Invariants:** N/A.
 
@@ -2229,7 +2227,7 @@ AudioEstereo Renderizador::esticarCompasso(const ChaveDeCompasso& k) const {
 ### Algoritmo 3: orquestração do render
 
 ```cpp
-// Estrutura de Renderizador.renderizar_com_buses. Os detalhes de cada passo seguem render.py linha a linha.
+// A estrutura do render com os buses.
 ResultadoRender Renderizador::renderizar(const Plano& plano, const OpcoesDeRender& opcoes, Contexto& ctx) {
     const Grade grade{plano.bpm, sr_, plano.swing};
     tom_ = plano.tom.value_or(analise_.tonalidade);
@@ -2265,7 +2263,7 @@ ResultadoRender Renderizador::renderizar(const Plano& plano, const OpcoesDeRende
 
     for (const auto& t : resolverSobreposicoes(std::move(trechos), pausas_, grade.amostra(1) - grade.amostra(0), sr_))
         somar(vocal, t.posicao, t.audio);
-    // Daqui em diante, na mesma ordem de render.py: sidechain do baixo, pegada de funk ou sidechain do 808,
+    // Daqui em diante, nesta ordem: sidechain do baixo, pegada de funk ou sidechain do 808,
     // soma da base, harmonia (passa-alta de 4ª ordem em 180 Hz com sosfiltfilt, sidechain e ganho relativo
     // de -6 ou -9 LU), chops tratados (-1 LU), sintes tratados (-2 LU), efeitos de seção, ganho do fx
     // (-6 LU, limitado a 0,35–2), vocal tratado (+1 ou 0 LU) e master (passa-alta de 28 Hz, compressor,
@@ -2320,7 +2318,7 @@ std::optional<double> lufsIntegrado(const Audio& x) {              // nullopt eq
 
 **Postconditions:**
 - Igual ao pyloudnorm 0.2.0 dentro de 0,01 LU nas referências.
-- Silêncio devolve `nullopt`, que equivale ao `-inf` do Python.
+- Silêncio devolve `nullopt`, que equivale a `-inf`.
 - Multiplicar o sinal por um ganho `g` soma `20·log10(g)` ao resultado (Propriedade 15).
 
 **Loop Invariants:** depois da iteração `j`, `z[0...j]` e `l[0...j]` contêm a média quadrática filtrada e o loudness de cada bloco já visitado. O bloco `j` cobre `[a, b)` com `a` não decrescente.
@@ -2462,7 +2460,7 @@ Analise analisar(const Audio& mix, const Audio* vocal, const Audio* base, const 
     const auto presenca = etapa("vocal", [&] { return vocal ? presencaVocal(*vocal, inicios) : zeros(inicios.size() - 1); });
     const auto segm = etapa("segmentacao", [&] { return segmentar(features, energiaDb, presenca); });
     const auto harmBase = etapa("hpss_base", [&] { return harmonico(base ? converter(*base, 22050, 1) : y, 3.0); });
-    // hpss_acordes, notas_baixo, acordes e tonalidade seguem a mesma ordem de analise.py, reaproveitando o HPSS
+    // hpss_acordes, notas_baixo, acordes e tonalidade seguem a ordem da referência, reaproveitando o HPSS
     // quando base e harmonia são o mesmo arquivo, como o cache local _harmonico.
     return montar(bpm, inicios, segm, energiaDb, presenca /* , notas, acordes, tonalidade */);
 }
@@ -2475,7 +2473,7 @@ Analise analisar(const Audio& mix, const Audio* vocal, const Audio* base, const 
 - A análise respeita as regras do Modelo 1.
 - Na música sintética, as saídas discretas (compassos, seções, rótulos, acordes, baixo e tom) são iguais às da referência, salvo os empates registrados.
 
-**Loop Invariants:** as etapas rodam na ordem de `analise.py`, e cada uma só lê resultados de etapas anteriores, o que permite comparar a cascata etapa por etapa.
+**Loop Invariants:** as etapas rodam na ordem da referência, e cada uma só lê resultados de etapas anteriores, o que permite comparar a cascata etapa por etapa.
 
 ### Algoritmo 8: loop do planejador v2
 
@@ -2759,7 +2757,7 @@ public func schemaParaAnalise(_ analise: Analise, stems: Set<String>?) -> JSONVa
 **Preconditions:** `analise.bpm > 0` e `analise.secoes` não vazia.
 
 **Postconditions:**
-- `bpm.minimum == round(bpm × 0,8, 1)` e `bpm.maximum == round(bpm × 1,25, 1)`, com o arredondamento do Python.
+- `bpm.minimum == round(bpm × 0,8, 1)` e `bpm.maximum == round(bpm × 1,25, 1)`, com o arredondamento meio-para-par.
 - O `enum` de `fonte` (da seção e dos chops) é `[""]` seguido dos ids das seções.
 - Sem `drums` entre os stems, `bateria_original.enum == [false]`. Sem nenhum stem de harmonia, `harmonia_original.enum == [false]`. Com `stems == nil`, nada é restringido.
 - A serialização com `EscritorJSON` é idêntica à de `json.dumps(schema_para_analise(...), ensure_ascii=False, indent=2)`.
@@ -2792,7 +2790,7 @@ public func revisar(_ analise: Analise, pedido: String, planoAtual: JSONValor,
 **Preconditions:** a chave existe no Keychain ou no ambiente. `relatorio` é o `paraDict()` de `julgarCritica`.
 
 **Postconditions:**
-- Os prompts são idênticos aos do Python. `planejar` envia "Pedido do usuário: …" (com o pedido padrão quando vazio), a análise em bloco `json` e a instrução final. `revisar` envia o pedido original, a análise, o plano atual e o relatório em blocos `json`, com o mesmo texto de correção.
+- Os prompts são idênticos aos da referência. `planejar` envia "Pedido do usuário: …" (com o pedido padrão quando vazio), a análise em bloco `json` e a instrução final. `revisar` envia o pedido original, a análise, o plano atual e o relatório em blocos `json`, com o mesmo texto de correção.
 - Devolve um plano aprovado por `validarPlano`, ou lança `PlanoInvalido` com os últimos erros, `ErroGemini` ou `CancellationError`.
 - Respeita as pós-condições do Algoritmo 5.
 
@@ -2808,7 +2806,7 @@ public func chaveDaMusica(_ url: URL) throws -> String
 
 **Postconditions:**
 - O resultado é `"\(stem)_\(hex8)"`, em que `hex8` são os 8 primeiros caracteres hexadecimais de `sha256(String(tamanho) + 64 KiB iniciais + 64 KiB finais)`. Os 64 KiB finais só entram quando o arquivo passa de 64 KiB, como em `_chave_cache`.
-- O resultado é igual ao do Python para o mesmo arquivo (Propriedade 20).
+- O resultado é igual ao da referência para o mesmo arquivo (Propriedade 20).
 
 **Loop Invariants:** N/A.
 
@@ -2823,7 +2821,7 @@ public func filtrarSecoes(_ selecao: String) throws -> Plano
 **Postconditions:**
 - Os tokens são separados por vírgula, sem espaços nas pontas e comparados em minúsculas. Uma seção é escolhida se o seu índice (contando de 1) ou o seu nome estiver entre os tokens.
 - Sem tokens, devolve o próprio plano.
-- Sem nenhuma seção escolhida, lança erro com a mensagem do Python: "Nenhuma seção corresponde a '…'. Disponíveis: 1:intro, 2:build, …".
+- Sem nenhuma seção escolhida, lança erro com a mensagem "Nenhuma seção corresponde a '…'. Disponíveis: 1:intro, 2:build, …".
 - O resultado preserva a ordem original e os campos globais (`bpm`, `kit`, `tom`, `swing`, `transpor_semitons` e `justificativa`).
 
 **Loop Invariants:** N/A.
@@ -3018,7 +3016,7 @@ let id = store.fila.enfileirar(.prepararAB, projeto: projeto.id, opcoes: .init(p
 
 ## Correctness Properties
 
-Cada propriedade é universal e vira um teste baseado em propriedades (PropertyBased) ou um teste dourado sobre todas as entradas de referência. "Referência" quer dizer o valor capturado do Python na Fase 1. As propriedades 1 a 11 tratam de formato, JSON e domínio; as 12 a 19, do motor; as 20 a 26, de persistência, planejamento e app; as 27 a 36, das fases de qualidade. Os cabeçalhos usam "Property N" porque o formato de spec exige, e o resto do documento as chama de Propriedade N.
+Cada propriedade é universal e vira um teste baseado em propriedades (PropertyBased) ou um teste dourado sobre todas as entradas de referência. "Referência" quer dizer o valor esperado gravado na Fase 1. As propriedades 1 a 11 tratam de formato, JSON e domínio; as 12 a 19, do motor; as 20 a 26, de persistência, planejamento e app; as 27 a 36, das fases de qualidade. Os cabeçalhos usam "Property N" porque o formato de spec exige, e o resto do documento as chama de Propriedade N.
 
 ### Property 1: Ida e volta do JSON
 
@@ -3034,13 +3032,13 @@ Para todo plano válido `p` (gerado ou de referência), o plano que o C++ devolv
 
 ### Property 3: Decodificação dos planos existentes
 
-Para todo arquivo em `exemplos/*.json` e todo `plano.json` gerado pela GUI, `validarPlano` com a análise da referência correspondente devolve o mesmo resultado do Python e, quando aprovado, `Plano(json:)` não lança erro e sua forma normalizada é igual a `Plano.de_dict(dados).para_dict()`.
+Para todo arquivo em `exemplos/*.json` e todo `plano.json` gerado pela GUI, `validarPlano` com a análise da referência correspondente devolve o mesmo resultado da referência e, quando aprovado, `Plano(json:)` não lança erro e sua forma normalizada é igual a `Plano.de_dict(dados).para_dict()`.
 
 **Validates: Requirements 23.1, 23.2**
 
 ### Property 4: Paridade da validação
 
-Para todo caso do corpus de mutações (plano base, mutações, conjunto de stems), `validarPlano` devolve `erros` e `avisos` idênticos aos do Python, mesmo texto e mesma ordem. Para todo `JSONValor` gerado aleatoriamente, `validarPlano` termina sem lançar erro e `ok == erros.isEmpty`.
+Para todo caso do corpus de mutações (plano base, mutações, conjunto de stems), `validarPlano` devolve `erros` e `avisos` idênticos aos da referência, mesmo texto e mesma ordem. Para todo `JSONValor` gerado aleatoriamente, `validarPlano` termina sem lançar erro e `ok == erros.isEmpty`.
 
 **Validates: Requirements 19.1, 19.2, 19.3**
 
@@ -3052,7 +3050,7 @@ Para toda análise gerada (1 a 12 seções contíguas, energias e vocais em [0, 
 
 ### Property 6: Grade
 
-Para todo BPM em [40, 240], todo `swing` em [0, 0,4] e todo compasso `c` em [0, 160]: `amostra` é não decrescente; `amostra(c + 1) − amostra(c)` difere de `240·sr/bpm` em no máximo 1 amostra; `passo(c, i)` não depende de `swing` para `i` par; e, nos pontos de referência, os valores são iguais aos do Python.
+Para todo BPM em [40, 240], todo `swing` em [0, 0,4] e todo compasso `c` em [0, 160]: `amostra` é não decrescente; `amostra(c + 1) − amostra(c)` difere de `240·sr/bpm` em no máximo 1 amostra; `passo(c, i)` não depende de `swing` para `i` par; e, nos pontos de referência, os valores são iguais aos da referência.
 
 **Validates: Requirements 8.1, 8.2**
 
@@ -3064,7 +3062,7 @@ Para todo padrão `p` de 32 passos e todo compasso `k`, `padraoDoCompasso(p, k)`
 
 ### Property 8: Notas
 
-Para toda análise, plano válido, seção e compasso: `resolverNotaBaixo` fica em [28, 39] (Mi1 a Ré#2) mesmo com transposição; com `seguir_original`, a classe da nota é a nota do baixo da origem (ou do acorde, ou do recuo de até 3 compassos), como no Python. A condução de vozes preserva o conjunto de classes de altura do acorde e mantém cada nota em `[48 + 12·oitava, 76 + 12·oitava]` sempre que existe candidata nessa faixa.
+Para toda análise, plano válido, seção e compasso: `resolverNotaBaixo` fica em [28, 39] (Mi1 a Ré#2) mesmo com transposição; com `seguir_original`, a classe da nota é a nota do baixo da origem (ou do acorde, ou do recuo de até 3 compassos). A condução de vozes preserva o conjunto de classes de altura do acorde e mantém cada nota em `[48 + 12·oitava, 76 + 12·oitava]` sempre que existe candidata nessa faixa.
 
 **Validates: Requirements 12.6, 12.7**
 
@@ -3130,13 +3128,13 @@ Para todo efeito e configuração usados pelo render e todo sinal de referência
 
 ### Property 19: Análise
 
-Para toda entrada de referência, a análise nativa respeita as regras do Modelo 1. Na música sintética, compassos, seções, rótulos, acordes, notas do baixo e tom são iguais aos da referência, e os inícios de compasso diferem em no máximo 1 ms. Nas músicas reais, valem as metas de concordância da seção "Fidelidade". Para todo áudio silencioso ou com menos de 1 s, `rm_analisar` devolve `RM_ERRO_ANALISE` com a mensagem do Python.
+Para toda entrada de referência, a análise nativa respeita as regras do Modelo 1. Na música sintética, compassos, seções, rótulos, acordes, notas do baixo e tom são iguais aos da referência, e os inícios de compasso diferem em no máximo 1 ms. Nas músicas reais, valem as metas de concordância da seção "Fidelidade". Para todo áudio silencioso ou com menos de 1 s, `rm_analisar` devolve `RM_ERRO_ANALISE` com a mensagem de erro da análise.
 
 **Validates: Requirements 7.2, 7.3, 7.5**
 
 ### Property 20: Chave de cache
 
-Para todo arquivo, `chaveDaMusica` é igual à `_chave_cache` do Python. Para todos os bytes gerados, alterar um byte dos 64 KiB iniciais ou dos 64 KiB finais, ou o tamanho, muda a chave, e dois arquivos com o mesmo conteúdo e o mesmo nome têm a mesma chave.
+Para todo arquivo, `chaveDaMusica` é igual à da referência. Para todos os bytes gerados, alterar um byte dos 64 KiB iniciais ou dos 64 KiB finais, ou o tamanho, muda a chave, e dois arquivos com o mesmo conteúdo e o mesmo nome têm a mesma chave.
 
 **Validates: Requirements 32.5, 32.6**
 
@@ -3166,7 +3164,7 @@ Para todo banco de sílabas, todo grau e toda transposição, a sílaba escolhid
 
 ### Property 24: Crítica
 
-Para todas as métricas e todo plano, `julgarCritica` só gera os problemas previstos em `critica.py`. `vocal_exposto_frac` fica em [0, 1]. `lufs_mix` é `nil` se e somente se o trecho tem menos de 0,45 s ou é silencioso. Para todo render de referência, o conjunto de problemas é igual ao do Python, salvo os empates registrados.
+Para todas as métricas e todo plano, `julgarCritica` só gera os problemas previstos na crítica. `vocal_exposto_frac` fica em [0, 1]. `lufs_mix` é `nil` se e somente se o trecho tem menos de 0,45 s ou é silencioso. Para todo render de referência, o conjunto de problemas é igual ao da referência, salvo os empates registrados.
 
 **Validates: Requirements 14.1, 14.4**
 
@@ -3242,30 +3240,13 @@ Para toda sessão do planejador v2, o resultado dos portões do verificador, os 
 
 **Validates: Requirements 43.3**
 
-## Fidelidade ao Python e referências
+## Fidelidade e referências
 
-### O que a Fase 1 captura
+### O que a Fase 1 grava
 
-Um script temporário, `scripts/capturar_referencias.py`, roda com a `.venv` atual e grava tudo abaixo. Ele não lê o `.env`, não chama `tem_chave_gemini()` e não usa a rede. Para gravar os intermediários, o script refaz a sequência de `analisar()` chamando as funções privadas na mesma ordem, e envolve as funções do librosa no namespace onde elas são chamadas (por exemplo, `estimate_tuning` dentro de `librosa.feature.spectral`) para registrar entradas e saídas.
+As referências de paridade foram gravadas na Fase 1, com as versões de numpy 2.4.6, scipy 1.17.1, librosa 0.11.0, soxr 1.1.0 (libsoxr 0.1.3-14-ga66f3ee), pedalboard 0.9.26, pyloudnorm 0.2.0, libsndfile 1.2.2 e demucs 4.1.0 no manifesto: música sintética, decodificação, análise etapa por etapa, chops, DSP, PCG64, síntese, render, planejamento, o corpus de validação (cerca de 600 casos), MIDI e as linhas de base de desempenho e de qualidade. Foram gravadas duas vezes; o que mudou entre as duas ficou registrado como não determinismo e deixou de ser comparado com tolerância zero.
 
-| Grupo | Conteúdo | Onde fica |
-|---|---|---|
-| Ambiente | Python 3.11, numpy 2.4.6, scipy 1.17.1, librosa 0.11.0, soxr 1.1.0 (libsoxr 0.1.3-14-ga66f3ee), pedalboard 0.9.26, pyloudnorm 0.2.0, soundfile 0.14.0 (libsndfile 1.2.2), demucs 4.1.0, torch 2.15.0, commit do repositório | `manifesto.json` (versionado) |
-| Música sintética | Hash do mix e dos 4 stems em PCM_16, RMS por compasso e três trechos de 0,5 s por stem | versionado |
-| Decodificação | Número de amostras e os 2 s iniciais de cada MP3 real decodificado pelo libsndfile | local |
-| Análise, etapa por etapa | Sinal a 22.050 Hz (hash e RMS por compasso); `onset_strength` (hops 512, 256, 128 e 64); tempo do tracker; batidas das duas chamadas; autocorrelação e pico do BPM pelo compasso; teste de andamento estável; ataques e forças; período e fase do pente; pontuação das 16 semicolcheias e o "1"; `inicios_compasso`; `tuning` de cada `chroma_cqt`; features por compasso; energia; presença vocal; novidade, nitidez, limiar e limites de cada deslocamento; seções; RMS por compasso dos HPSS; croma do baixo e dos acordes por compasso; notas do baixo; acordes; correlações das 24 tonalidades | sintética versionada; reais locais |
-| Chops | Sinal da seção a 22.050 Hz, envelope, picos, ataques, `f0` e `voiced` do pYIN, candidatas e sílabas finais, decisões de `fundamental` e saídas de `tocar` para alguns ajustes | idem |
-| DSP | Para impulso, ruído com semente 7, varredura logarítmica, senoide de 1 kHz a −20 dBFS e 2 s do vocal sintético: cada `butter` com os parâmetros que o código usa (registrados interceptando `scipy.signal.butter` durante um render e uma análise) com `sosfilt` e `sosfiltfilt`; cada configuração de efeito do render (filtros de 1ª ordem de 150, 200 e 2.500 Hz; os cinco compressores; os reverbs do vocal, dos sintes e dos chops; o delay pontuado; distorções; ganhos; LadderFilter LPF24, HPF24 e HPF12 com as varreduras de `_varrer_filtro_com_cauda`; BrickwallLimiter); `time_stretch` com as três opções por stem, fatores 0,85, 0,95, 1,0, 1,05 e 1,2 e transposições −2, 0 e +3; afinação com formantes de −12, −5,5, 0 e +7 semitons; pyloudnorm em senoides, ruído e estéreo assimétrico | versionado (sinais curtos) |
-| PCG64 | Primeiros 4.096 valores de `standard_normal` e `random()` para cada semente usada no código (1, 2, 3, 4, 7, 11, 12, 13, 14, 21, 22, 23, as de `ruido_branco` dos risers e as do supersaw e do piano) | versionado |
-| Síntese | Kits house e funk, `nota_808` (todas as notas de 28 a 39, seca ou não, com três durações), `nota_de_baixo`, `nota_slap`, `tocar` para cada instrumento com notas soltas e acordes, `caixa_de_rolo` nas 5 afinações, `impacto`, `sirene` | versionado |
-| Render | Para a música sintética e cada plano de teste (os 6 estilos das regras e variantes que exercitam todos os campos): comprimento, `fim_musical`, marcos, LUFS por bus e por seção, RMS por compasso do master, energia por oitava em cada seção, relatório (`para_dict`) e posições dos cortes do vocal. Para as músicas reais, os mesmos resumos e os WAV completos | resumos versionados; WAV locais |
-| Planejamento | Saídas das regras (6 estilos × análises de referência × BPM alvo de 90, 118, 124, 130 e 174); `schema_para_analise` e `resumo_para_llm` com várias combinações de stems; prompts de `planejar` e `revisar` (capturados com uma fábrica de agente falsa, como nos testes atuais); casos de `_extrair_json_texto`, `montar_pedido`, `classe_da_nota`, `camelot` e `filtrar_secoes` | versionado |
-| Corpus de validação | Cerca de 600 casos descritos como plano base, mutações (caminho e valor) e stems, com `erros` e `avisos` do Python. As mutações trocam tipos, saem das faixas, apagam chaves, usam enums inválidos, `NaN`, booleanos no lugar de números e números reais no lugar de inteiros | versionado (`.jsonl`) |
-| MIDI | Bytes de `exportar_midi` para cada plano de teste com a análise sintética e para os planos de `exemplos/` e da GUI com as análises reais compatíveis | sintética versionada; reais locais |
-| Linha de base | Tempo e pico de memória do Python para separação, análise e render da música sintética e de uma música real | versionado (`linha-de-base-python.json`) |
-| Linha de base de qualidade | Os scripts da triagem de 28/11 (métricas dos dois `remix.wav`, trava da grade, margem do tom, afinação, 808 contra o pYIN do baixo, emendas do esticamento e render curto com buses), rodados de novo e com as saídas guardadas; o `remix.wav`, o `plano.json` e o `arranjo.mid` dos dois jobs de 27/11, com hash; a análise de "Hot & Sexy" refeita | local (`.stems/referencias/qualidade/`) |
-
-O script roda duas vezes. Qualquer diferença entre as duas execuções é registrada no manifesto como não determinismo do Python, e esse campo deixa de ser comparado com tolerância zero.
+Em 2026-12-14, as fixtures da Fase 1 saíram do repositório junto com os testes que as liam. Ficaram as referências gravadas depois, pelos conversores e pelo treino de `tools/` (`espacial-atmos`, `grade-neural`, `saturacao-neural`, `saturacao-neural-v2`, `separacao-coreml`, `pitch-vocal` e `roformer`), e o registro dos pesos ggml.
 
 ### Formato e local
 
@@ -3301,12 +3282,12 @@ As metas abaixo são iniciais. Na primeira porta de cada primitiva, o erro obser
 2. **Corrigir a porta.** Diferenças de parâmetro, janela, preenchimento, ordem de soma ou arredondamento são defeitos da porta.
 3. **Registrar empates.** Se uma decisão discreta muda porque um valor está a menos de ε de um limiar (por exemplo, a margem da terça de 0,03 ou o limiar de novidade) e a referência está do outro lado, o caso entra em `empates.json` (música, compasso, etapa, valores e limiar). O teste aceita os dois resultados só para os casos registrados.
 4. **Trocar a implementação antes do limiar.** Uma divergência sistemática que a porta não resolve, como a energia de croma deslocada por outro reamostrador, leva primeiro a trocar a implementação (por exemplo, voltar ao soxr), não a mexer no limiar.
-5. **Mudar um limiar só com registro.** Um limiar muda apenas com uma entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior que a anterior em todas elas e aprovação do usuário por audição. Os números do Python continuam sendo a referência.
-6. **Não corrigir defeito herdado na porta.** Se a porta reproduz um comportamento ruim do Python (por exemplo, as quedas nas emendas do esticamento ou o 808 sem sidechain no funk), isso é paridade, não defeito. A correção vira uma flag (D22), e o render sem flags continua igual ao Python.
+5. **Mudar um limiar só com registro.** Um limiar muda apenas com uma entrada em `docs/decisoes-limiares.md`, reprocessamento de todas as referências, concordância igual ou maior que a anterior em todas elas e aprovação do usuário por audição. Os números da referência continuam valendo.
+6. **Não corrigir defeito herdado na porta.** Se a porta reproduz um comportamento ruim da referência (por exemplo, as quedas nas emendas do esticamento ou o 808 sem sidechain no funk), isso é paridade, não defeito. A correção vira uma flag (D22), e o render sem flags continua igual à referência.
 
 ### Aprovação por audição na porta fiel
 
-Aprovar a porta fiel quer dizer "soa igual ao Python", não "soa bem". Os critérios de audição das Fases 3, 4 e 6 usam o ABX da tela A/B (Componente 13): para cada música real e cada versão de plano escolhida, o ouvinte compara o render do Python com o render nativo sem flags do mesmo plano. A etapa passa quando o ouvinte não distingue os dois acima do acaso e as tolerâncias numéricas da tabela acima também passam. Se o ouvinte distingue, a diferença é tratada como defeito da porta e investigada pela cascata, mesmo que o nativo pareça melhor. Melhorar é trabalho das fases de qualidade.
+Aprovar a porta fiel quer dizer "soa igual à referência", não "soa bem". Os critérios de audição das Fases 3, 4 e 6 usam o ABX da tela A/B (Componente 13): para cada música real e cada versão de plano escolhida, o ouvinte compara o render de referência com o render nativo sem flags do mesmo plano. A etapa passa quando o ouvinte não distingue os dois acima do acaso e as tolerâncias numéricas da tabela acima também passam. Se o ouvinte distingue, a diferença é tratada como defeito da porta e investigada pela cascata, mesmo que o nativo pareça melhor. Melhorar é trabalho das fases de qualidade.
 
 ### Conflito com o `.gitignore`
 
@@ -3314,7 +3295,7 @@ O `.gitignore` ignora `*.wav`, `*.mp3` e `.stems/`. As fixtures versionadas não
 
 ## Error Handling
 
-Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GUI) e no log do job. As mensagens de domínio são as do Python. As mensagens novas, sobre Keychain, pesos e formatos, são em português e dizem o que fazer.
+Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GUI) e no log do job. As mensagens de domínio são as de sempre. As mensagens novas, sobre Keychain, pesos e formatos, são em português e dizem o que fazer.
 
 ### Error Scenario 1: formato de áudio não suportado ou arquivo corrompido
 
@@ -3331,7 +3312,7 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 ### Error Scenario 3: stems prontos incompletos ou incoerentes
 
 **Condition**: falta `vocals.wav`; o plano usa `bateria_original` sem `drums.wav`; ou usa `harmonia_original` sem nenhum stem de harmonia.
-**Response**: "Falta …/vocals.wav (drums.wav é opcional)" e os erros de validação do Python, como "usa bateria_original, mas não há drums.wav disponível (o separador UVR não separa bateria)". O texto é mantido mesmo sem o UVR, porque vale também para stems prontos de vocal e instrumental.
+**Response**: "Falta …/vocals.wav (drums.wav é opcional)" e os erros de validação, como "usa bateria_original, mas não há drums.wav disponível (o separador UVR não separa bateria)". O texto é mantido mesmo sem o UVR, porque vale também para stems prontos de vocal e instrumental.
 **Recovery**: o usuário completa os stems ou o LLM corrige o plano no loop de ferramentas.
 
 ### Error Scenario 4: pesos do Demucs ausentes, corrompidos ou indisponíveis
@@ -3349,7 +3330,7 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 ### Error Scenario 6: o LLM não produz um plano válido
 
 **Condition**: os limites de 8 chamadas de modelo ou 12 de ferramenta acabam sem plano aprovado, e o texto final não contém JSON válido.
-**Response**: `PlanoInvalido`, com o texto do Python: "O LLM não conseguiu gerar um plano válido:" seguido dos últimos erros. O log mostra os erros de cada tentativa.
+**Response**: `PlanoInvalido`, com o texto "O LLM não conseguiu gerar um plano válido:" seguido dos últimos erros. O log mostra os erros de cada tentativa.
 **Recovery**: o usuário ajusta o pedido, troca o modelo ou o nível, ou parte do plano das regras e edita.
 
 ### Error Scenario 7: plano editado inválido
@@ -3361,7 +3342,7 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 ### Error Scenario 8: falha na revisão
 
 **Condition**: `revisar` lança erro ou devolve um plano reprovado.
-**Response**: como no Python, o render inicial é mantido e o log mostra "Revisão automática ignorada (<erro>); mantido render inicial.".
+**Response**: o render inicial é mantido e o log mostra "Revisão automática ignorada (<erro>); mantido render inicial.".
 **Recovery**: nenhuma ação necessária.
 
 ### Error Scenario 9: memória insuficiente
@@ -3394,11 +3375,9 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 **Response**: "Não foi possível ler a chave do Gemini no Keychain (<código>)." Com o binário assinado ad hoc, o sistema pode pedir permissão de novo depois de cada rebuild (R8).
 **Recovery**: autorizar ("Permitir sempre") ou definir a chave de novo em Ajustes.
 
-### Error Scenario 14: dados importados do Python incompletos
+### Error Scenario 14: dados importados incompletos (removido)
 
-**Condition**: uma sessão de `.stems/gui` sem música, um job sem `plano.json` ou um plano reprovado pela análise nativa.
-**Response**: a importação continua e lista o que foi pulado, com o motivo.
-**Recovery**: nenhuma ação necessária.
+Removido em 2026-12-14, com a importação.
 
 ### Error Scenario 15: skill inválida ou ausente
 
@@ -3447,9 +3426,8 @@ Os erros aparecem no painel de progresso (faixa de erro, como o `errorBox` da GU
 ### Unit Testing Approach
 
 - Framework: Swift Testing (`import Testing`), rodando com `swift test` em `macos/RemixStudio` (D5).
-- `RemixCoreTests` cobre o código Swift puro: leitor e escritor JSON, `reprPython` e `formatarComoPython`, `classeDaNota`, `camelot`, `montarPedido`, `filtrarSecoes`, `validarPlano`, `schemaParaAnalise`, `resumoParaLLM`, regras, `julgarCritica`, chave de cache, persistência, catálogo do Gemini e o loop de ferramentas com um `TransporteGemini` simulado.
+- `RemixCoreTests` cobre o código Swift puro: leitor e escritor JSON, `reprDoValor` e `formatarComCasas`, `classeDaNota`, `camelot`, `montarPedido`, `filtrarSecoes`, `validarPlano`, `schemaParaAnalise`, `resumoParaLLM`, regras, `julgarCritica`, chave de cache, persistência, catálogo do Gemini e o loop de ferramentas com um `TransporteGemini` simulado.
 - `RemixMotorTests` cobre o C++ pela ABI: comparações com as referências via `rm_diagnostico`, ida e volta de WAV (motor grava, AVFoundation lê), cancelamento, ciclo de vida dos handles e determinismo.
-- Cada um dos 67 testes pytest atuais ganha um equivalente ou uma justificativa por escrito para não ter, numa tabela de rastreio na Fase 7. Exemplos: `test_validacao_aponta_cada_erro` vira um teste de paridade; `test_antigravity_*` vira testes do loop com transporte simulado; `test_gui_*` vira testes do `Pipeline` e da persistência.
 - Fases de qualidade, em `RemixCoreTests`:
   - Lint: cada regra tem casos que disparam e que não disparam, e os dois planos de 27/11 são casos dourados (Propriedade 30).
   - Skills: frontmatter, nomes, orçamento, manifesto, referências e política de evidência (Propriedade 31), mais um retrato do resumo do catálogo.
@@ -3477,11 +3455,11 @@ Os testes de propriedade do motor usam sinais curtos (até 2 s) para caber no te
 ### Integration Testing Approach
 
 - **Pipeline sintético** (sempre ligado): gera a música de teste, analisa, planeja com as regras nos 6 estilos, renderiza, julga a crítica e exporta MIDI, comparando com as referências versionadas.
-- **Referências locais** (ligado quando existe `.stems/referencias`): análise nativa e render das músicas reais contra as referências do Python, com as metas de concordância.
-- **Separação** (`REMIX_TESTES_LENTOS=1` e pesos presentes): separa a música sintética e uma música real e compara com os stems do Python por SNR. A meta é calibrada na Fase 6, porque o demucs.cpp não é idêntico ao PyTorch.
+- **Referências locais** (ligado quando existe `.stems/referencias`): análise nativa e render das músicas reais contra as referências, com as metas de concordância.
+- **Separação** (`REMIX_TESTES_LENTOS=1` e pesos presentes): separa a música sintética e uma música real e compara com os stems de referência por SNR. A meta é calibrada na Fase 6, porque o demucs.cpp não é idêntico ao PyTorch.
 - **Gemini real** (`REMIX_TESTE_GEMINI=1`, desligado por padrão, usa a chave do Keychain): uma sessão de `planejar` e uma de `revisar` por família de modelo (Gemini 4 e Gemini 3 Flash), conferindo só que o plano final é válido.
-- **Audição** (`REMIX_AUDICAO=1`): grava em `~/Library/Caches/RemixStudio/audicao/` os renders nativo e Python lado a lado, para escuta livre. Não é o critério de aprovação: as Fases 3, 4 e 6 aprovam por ABX na tela A/B ("Aprovação por audição na porta fiel").
-- **Medição** (`REMIX_MEDIR=1`): registra tempo e pico de memória (`phys_footprint` do `task_vm_info`) de separação, análise, render completo, preview e re-render com cache quente, e compara com a linha de base do Python. Nos primeiros ciclos não há asserção sobre os números.
+- **Audição** (`REMIX_AUDICAO=1`): grava em `~/Library/Caches/RemixStudio/audicao/` os renders nativo e de referência lado a lado, para escuta livre. Não é o critério de aprovação: as Fases 3, 4 e 6 aprovam por ABX na tela A/B ("Aprovação por audição na porta fiel").
+- **Medição** (`REMIX_MEDIR=1`): registra tempo e pico de memória (`phys_footprint` do `task_vm_info`) de separação, análise, render completo, preview e re-render com cache quente. Nos primeiros ciclos não há asserção sobre os números.
 - **Triagem reproduzida** (ligado quando existe `.stems/referencias/qualidade`): as métricas v2 nativas sobre os dois `remix.wav` de 27/11 e sobre os renders curtos reproduzem os números da triagem dentro das tolerâncias fixadas na fase Q1 (Propriedade 35). Diferenças de implementação (filtros e janelas) são medidas e registradas antes de fixar a tolerância.
 - **Planejador v2 real** (`REMIX_TESTE_GEMINI=1`): uma sessão por família de modelo, conferindo que o plano final é válido, que o orçamento foi respeitado e que o registro da sessão está completo. Não há asserção sobre a qualidade do plano: isso é papel do A/B.
 - **A/B de qualidade**: não é teste automatizado. Cada flag e cada versão do planejador v2 passa pelo protocolo do Componente 13, e o resumo da sessão fica guardado com o projeto.
@@ -3492,19 +3470,19 @@ Não há números de desempenho do app neste design, porque nada foi medido aind
 
 Pontos quentes e estratégia:
 - **Separação**: o demucs.cpp foi desenhado para pouca memória, ao custo de velocidade. O autor publicou, num Ryzen 5950X, cerca de 10 min para uma música de 4 min no programa de uma thread (com BLAS multithread) e cerca de 4 min no programa com 4 threads ([PERFORMANCE.md](https://github.com/sevagh/demucs.cpp/blob/main/.github/PERFORMANCE.md)). No Apple Silicon com Accelerate, o número é desconhecido. A estratégia é segmentar em paralelo e ajustar o número de segmentos e de threads do BLAS medindo, e cachear o resultado por chave da música. Separar é a etapa mais rara: uma vez por música.
-- **Esticamento de compassos**: no Python é sequencial, um `pb.time_stretch` por compasso. No C++ é paralelo (Algoritmo 2) e o cache de compassos fica no `RMMotor` entre renders, com orçamento em MB e despejo LRU. Assim, re-renderizar depois de editar o plano só estica os compassos novos. O Python só reaproveitava esse cache dentro de um mesmo job (no `--revisar`).
-- **Análise**: as portas do librosa rodam em C++ com vDSP. O HPSS (filtros de mediana de 31 pontos sobre o espectrograma) e o CQT dominam. O HPSS é reaproveitado quando base e harmonia são o mesmo arquivo, como no `_harmonico` do Python. A análise fica em cache em disco.
+- **Esticamento de compassos**: paralelo (Algoritmo 2) e o cache de compassos fica no `RMMotor` entre renders, com orçamento em MB e despejo LRU. Assim, re-renderizar depois de editar o plano só estica os compassos novos.
+- **Análise**: as portas do librosa rodam em C++ com vDSP. O HPSS (filtros de mediana de 31 pontos sobre o espectrograma) e o CQT dominam. O HPSS é reaproveitado quando base e harmonia são o mesmo arquivo. A análise fica em cache em disco.
 - **Build**: o C++ compila com `-O2` também no debug (o Eigen em `-O0` inviabiliza os testes). O probe compilou o `src/` do demucs.cpp em cerca de 4 s de parede em 8 processos, e o `RubberBandSingle.cpp` em cerca de 2,6 s. Os tempos do pacote inteiro serão medidos na Fase 2.
 - **Sem `-ffast-math`**: preserva o determinismo, o comportamento de NaN e a fidelidade numérica. O custo de desempenho é aceito.
 
 Memória (contas exatas, sem medição):
 - Um stem estéreo de 4 min a 44,1 kHz em float32 ocupa 240 × 44.100 × 2 × 4 = 84,7 MB. Mix, quatro stems e a harmonia somam cerca de 508 MB.
 - Um bus do remix ocupa `2 × 4 × (amostra(total) + CAUDA)` bytes. Com 160 compassos a 120 BPM (320 s mais 2,5 s de cauda), são 113,8 MB por bus. Quando o BPM pelo compasso fica na faixa de `_bpm_pelo_compasso` (75 a 185), o remix tem no mínimo 60 BPM, e 160 compassos a 60 BPM ocupam 226,7 MB por bus.
-- O render do Python mantém até 12 buses de trabalho e 7 exportáveis ao mesmo tempo. O C++ libera cada bus de trabalho assim que ele é somado e só guarda os buses pedidos para exportação e os dois que a crítica usa (vocal e soma dos instrumentais). A estimativa prévia (Error Scenario 9) usa essas contas.
+- O render tem até 12 buses de trabalho e 7 exportáveis ao mesmo tempo. O C++ libera cada bus de trabalho assim que ele é somado e só guarda os buses pedidos para exportação e os dois que a crítica usa (vocal e soma dos instrumentais). A estimativa prévia (Error Scenario 9) usa essas contas.
 - O Swift nunca copia o áudio inteiro. A decodificação escreve direto no buffer do motor, a forma de onda lê por ponteiro e os WAV são gravados pelo C++.
 
 Fases de qualidade:
-- **Prévias do v2**: cada `previa_secoes` é um render parcial de até 32 compassos com métricas v2. Na triagem, o Python levou 3,7 s para 16 compassos e 4,2 s para 20 nesta máquina, com o cache de compassos frio; é só uma referência da linha de base, não uma meta do nativo. O cache de compassos do `RMMotor` é compartilhado entre as prévias e o render final, então uma prévia aquece o render seguinte. O tempo nativo é medido em M4.
+- **Prévias do v2**: cada `previa_secoes` é um render parcial de até 32 compassos com métricas v2. Na triagem, o render curto levou 3,7 s para 16 compassos e 4,2 s para 20 nesta máquina, com o cache de compassos frio; é só uma referência, não uma meta. O cache de compassos do `RMMotor` é compartilhado entre as prévias e o render final, então uma prévia aquece o render seguinte. O tempo nativo é medido em M4.
 - **Verificador**: até 3 renders inteiros por job (o original e 2 reparos). Os reparos mexem em poucas seções, e o cache de compassos evita esticar de novo o que não mudou.
 - **Tokens do v2**: o catálogo e o `fluxo-do-produtor` vão em toda requisição; com `store=false`, o histórico inteiro também. Áudio custa 32 tokens por segundo, então o orçamento padrão de 3 trechos de 15 s soma 1.440 tokens de áudio por sessão (cálculo). O consumo real por sessão é medido em M5 e define o orçamento definitivo.
 - **A/B**: o preparo renderiza só as versões que faltam e grava os trechos igualados; a tela toca arquivos prontos, sem processamento em tempo real.
@@ -3528,12 +3506,12 @@ Fases de qualidade:
 ```mermaid
 flowchart LR
     F1["Fase 1: commit inicial e referências"] --> F2["Fase 2: pacote, C++ e base de DSP"]
-    F2 --> F3["Fase 3: render nativo com a análise do Python"]
+    F2 --> F3["Fase 3: render nativo com a análise de referência"]
     F3 --> F4["Fase 4: análise nativa"]
     F2 --> F5["Fase 5: app SwiftUI e planejamento em Swift"]
     F4 --> F6["Fase 6: separação com demucs.cpp"]
     F5 --> F6
-    F6 --> F7["Fase 7: remoção do Python e README"]
+    F6 --> F7["Fase 7: limpeza do repositório e README"]
     F3 --> Q1["Q1: métricas v2 e linha de base A/B"]
     F5 --> Q1
     Q1 --> Q2["Q2: motor v2 de grave, mix e master"]
@@ -3545,19 +3523,19 @@ flowchart LR
     Q4 --> Q5
 ```
 
-A Fase 5 só depende da Fase 2 e pode andar em paralelo com as Fases 3 e 4, porque planejamento, validação e UI são Swift puro. Até a Fase 6, o app aceita stems prontos, como o `--stems` de hoje, e usa as análises e os stems importados do Python.
+A Fase 5 só depende da Fase 2 e pode andar em paralelo com as Fases 3 e 4, porque planejamento, validação e UI são Swift puro. Até a Fase 6, o app aceita stems prontos.
 
 As fases de qualidade (Q1 a Q5) começam assim que a etapa que cada uma corrige está em paridade, como o usuário escolheu: a melhora aparece no meio da reescrita, nunca antes da paridade daquela etapa. A Fase 7 não espera as fases Q (D29). A tela A/B é a primeira entrega da Fase 5, porque as aprovações por ABX das Fases 3, 4 e 6 dependem dela.
 
 | Fase | Entregas | Critério de saída |
 |---|---|---|
-| **1. Commit inicial e referências** | Commit do Python como está (o repositório não tem commits) e tag `python-referencia`; `scripts/capturar_referencias.py`; fixtures versionadas e referências locais; pesos ggml gerados localmente com o conversor do demucs.cpp e comparados com o SHA-256 do Hugging Face; linha de base de desempenho do Python | Os 67 testes pytest passam. A captura roda duas vezes com resultado igual (ou com as diferenças registradas). O manifesto lista versões e hashes. O orçamento de tamanho das fixtures é respeitado. O usuário confirmou o commit, que não inclui `.env`, `.claude/settings.local.json` nem `.stems/` |
-| **2. Pacote, C++ e base de DSP** | `macos/RemixStudio` com todos os alvos; Rubber Band 3.3.0 e libsoxr vendorizados; ABI C mínima; `Audio`, PCG64, soma pareada, arredondamento; FFT vDSP, STFT, `butter`, `sosfilt`, `sosfiltfilt`, `lfilter`; LUFS; gravador WAV; leitor `.npy`; leitor e escritor JSON compatíveis com o Python; PropertyBased | `swift build` e `swift test` passam num clone limpo, sem rede além da resolução do PropertyBased. As fixtures de PCG64, filtros, LUFS e síntese passam nas tolerâncias. O spike responde R3 (soxr), R10 (scanner do SwiftPM) e o efeito de `-O2` no debug. Leitura de MP3 pelo AVFoundation comparada com a referência do libsndfile (R2) |
-| **3. Render nativo com a análise do Python** | Efeitos (JUCE e pedalboard), BrickwallLimiter, wrapper do Rubber Band, síntese completa, render, chops (com onset, pYIN e reamostragem já portados), métricas, MIDI, `rm_renderizar`, `rm_exportar_midi`; testes de audição | Na música sintética e em todos os planos de teste: MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais. Propriedades 13, 14, 17 e 18 passam. No ABX, o usuário não distingue o render do Python do render nativo sem flags em duas músicas reais renderizadas com as análises do Python, incluindo os dois planos de 27/11. Isso aprova "soa igual ao Python", não "soa bem" |
+| **1. Commit inicial e referências** | Primeiro commit; fixtures versionadas e referências locais; pesos ggml gerados localmente com o conversor do demucs.cpp e comparados com o SHA-256 do Hugging Face; linha de base de desempenho | As referências gravadas duas vezes com resultado igual (ou com as diferenças registradas). O manifesto lista versões e hashes. O orçamento das fixtures é respeitado |
+| **2. Pacote, C++ e base de DSP** | `macos/RemixStudio` com todos os alvos; Rubber Band 3.3.0 e libsoxr vendorizados; ABI C mínima; `Audio`, PCG64, soma pareada, arredondamento; FFT vDSP, STFT, `butter`, `sosfilt`, `sosfiltfilt`, `lfilter`; LUFS; gravador WAV; leitor `.npy`; leitor e escritor JSON; PropertyBased | `swift build` e `swift test` passam num clone limpo, sem rede além da resolução do PropertyBased. As fixtures de PCG64, filtros, LUFS e síntese passam nas tolerâncias. O spike responde R3 (soxr), R10 (scanner do SwiftPM) e o efeito de `-O2` no debug. Leitura de MP3 pelo AVFoundation comparada com a referência do libsndfile (R2) |
+| **3. Render nativo com a análise de referência** | Efeitos (JUCE e pedalboard), BrickwallLimiter, wrapper do Rubber Band, síntese completa, render, chops (com onset, pYIN e reamostragem já portados), métricas, MIDI, `rm_renderizar`, `rm_exportar_midi`; testes de audição | Na música sintética e em todos os planos de teste: MIDI com bytes iguais, marcos e comprimentos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais. Propriedades 13, 14, 17 e 18 passam. No ABX, o usuário não distingue o render de referência do render nativo sem flags em duas músicas reais renderizadas com as análises de referência, incluindo os dois planos de 27/11. Isso aprova "soa igual à referência", não "soa bem" |
 | **4. Análise nativa** | Portas do librosa restantes (beat e tempo, CQT e croma, tuning, MFCC, HPSS, autocorrelação), `rm_analisar`, `rm_harmonia_do_instrumental`, cache de análise | Na música sintética, as saídas discretas são iguais às da referência (Propriedade 19). Nas músicas reais, as metas de concordância são atingidas ou os empates estão registrados. Nenhum limiar mudou sem uma entrada em `docs/decisoes-limiares.md`. O render com a análise nativa passa nos critérios da Fase 3, inclusive o ABX |
-| **5. App SwiftUI e planejamento em Swift** | Primeiro a tela A/B com ABX (Componente 13); depois modelos, `validarPlano`, `schemaParaAnalise`, `resumoParaLLM`, regras, `julgarCritica`, cliente Gemini pela Interactions API (D12), Keychain, `Pipeline`, `FilaDeJobs`, projetos, player, todas as telas, música de teste, importação dos dados do Python (com os `remix.wav` dos jobs como linha de base) | Toda linha do inventário de capacidades está implementada. Paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24). Uma sessão real com o Gemini gera um plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e o loop de revisão funciona. O `gemini-3.7-flash` responde pela Interactions API ou tem decisão registrada (D12). A estatística do ABX passa nos testes (Propriedade 34) |
-| **6. Separação com demucs.cpp** | `CDemucs` com os patches, `rm_separar`, `GerenciadorDePesos`, paralelismo por segmentos, cancelamento | A música sintética e duas músicas reais são separadas, com SNR contra os stems do Python acima da meta calibrada. O pipeline completo funciona offline depois do download dos pesos. Tempo e memória medidos e registrados. No ABX, o usuário não distingue o remix com stems do Python do remix com stems nativos, no mesmo plano |
-| **7. Remoção do Python** | Remoção de `remixer/`, `scripts/`, `tests/`, `pyproject.toml`, `requirements.txt`, `uv.lock`, `remix_llm.egg-info/`, `.venv/`, `.pytest_cache/`, `.ruff_cache/` e de todos os `__pycache__/`; limpeza da seção Python do `.gitignore`; README reescrito em pt-BR | Ver o critério abaixo. Cada remoção é confirmada pelo usuário na hora de executar |
+| **5. App SwiftUI e planejamento em Swift** | Primeiro a tela A/B com ABX (Componente 13); depois modelos, `validarPlano`, `schemaParaAnalise`, `resumoParaLLM`, regras, `julgarCritica`, cliente Gemini pela Interactions API (D12), Keychain, `Pipeline`, `FilaDeJobs`, projetos, player, todas as telas, música de teste | Toda linha do inventário de capacidades está implementada. Paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24). Uma sessão real com o Gemini gera um plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, e o loop de revisão funciona. O `gemini-3.7-flash` responde pela Interactions API ou tem decisão registrada (D12). A estatística do ABX passa nos testes (Propriedade 34) |
+| **6. Separação com demucs.cpp** | `CDemucs` com os patches, `rm_separar`, `GerenciadorDePesos`, paralelismo por segmentos, cancelamento | A música sintética e duas músicas reais são separadas, com SNR contra os stems de referência acima da meta calibrada. O pipeline completo funciona offline depois do download dos pesos. Tempo e memória medidos e registrados. No ABX, o usuário não distingue o remix com stems de referência do remix com stems nativos, no mesmo plano |
+| **7. Limpeza do repositório** | Remoção do que a paridade tornou desnecessário; limpeza do `.gitignore`; README reescrito em pt-BR | Ver o critério abaixo. Cada remoção é confirmada pelo usuário na hora de executar |
 
 Fases de qualidade. "Melhora em A/B" quer dizer a regra de decisão do Componente 13: no sintoma-alvo, a candidata vence com p ≤ 0,05 (binomial exata unilateral) nas N músicas e R repetições (padrão 4 e 3), nenhum outro sintoma piora com p ≤ 0,05 e o ouvinte confirma ao ver o resumo.
 
@@ -3569,20 +3547,9 @@ Fases de qualidade. "Melhora em A/B" quer dizer a regra de decisão do Component
 | **Q4. LLM v2** | Q1 e F5; as ferramentas que leem detalhes v2 entram quando a Q3 os entrega | Conferência das fontes (`FONTES.md`) antes de qualquer skill sair do rascunho; as 12 skills; `PROMPT_SISTEMA_V2`; ferramentas do Componente 11; lint; `PlanejadorGeminiV2`; áudio experimental (opcional) | Toda regra das skills passa na política de evidência (Propriedade 31). Propriedades 30, 32 e 36 passam. No A/B entre o planejador clássico e o v2, com as mesmas flags do motor, o v2 melhora o sintoma 5 sem piora nos outros. O resumo mostra a concordância dos vereditos de áudio do LLM com o ouvinte, se o modo experimental foi usado |
 | **Q5. Consolidação** | Q2, Q3 e Q4 | A/B do render com todas as flags aprovadas juntas, e do conjunto flags aprovadas + planejador v2, contra o render sem flags com o planejador clássico; revisão dos limiares; decisão do modo Automático | O conjunto melhora em A/B cada sintoma que as flags aprovadas tratam, sem piora nos outros. Só então as flags aprovadas ficam ligadas por padrão e o modo Automático passa a usar o planejador v2. Desligar as flags e o planejador clássico continuam possíveis para A/B |
 
-### Critério para apagar o Python
+### Critério da Fase 7
 
-Todos os itens precisam ser verdadeiros:
-
-1. As Fases 1 a 6 cumpriram seus critérios de saída.
-2. Todas as linhas do inventário de capacidades funcionam no app, conferidas pelo usuário.
-3. A tabela de rastreio dos 67 testes pytest está completa.
-4. Existem fora da `.venv`, e com cópia de segurança (por exemplo, Time Machine), as referências locais em `.stems/referencias/` e os pesos ggml (baixados e gerados localmente).
-5. A tag `python-referencia` existe e aponta para o commit com o Python e as fixtures.
-6. O ABX passou em pelo menos duas músicas reais, com análise e separação nativas: o usuário não distinguiu o remix nativo sem flags do remix do Python no mesmo plano. Isso aprova "soa igual ao Python", não "soa bem"; a qualidade é das fases Q.
-7. A linha de base de qualidade (os dois jobs de 27/11 e as saídas dos scripts da triagem) está em `.stems/referencias/qualidade/`, com cópia de segurança.
-8. O usuário confirmou a remoção.
-
-`.stems/` (dados do usuário), `exemplos/` e `.env` não fazem parte da remoção. O app sugere apagar o `.env` depois de importar a chave, mas quem decide é o usuário.
+As Fases 1 a 6 cumpriram seus critérios de saída, o ABX passou em pelo menos duas músicas reais com análise e separação nativas, a linha de base de qualidade está em `.stems/referencias/qualidade/` e o usuário confirmou cada remoção. `.stems/` (dados do usuário), `exemplos/` e `.env` ficam fora.
 
 ## Riscos e itens a medir
 
@@ -3601,9 +3568,9 @@ Todos os itens precisam ser verdadeiros:
 | R11 | Determinismo: vDSP e BLAS multithread, contração FMA, ordem de soma | Renders diferentes entre execuções | Propriedade 13, buffers alinhados, `-ffp-contract=off` no motor e somas em ordem fixa. No PCG64, a contração FMA precisa casar com a do binário do NumPy, e o teste dourado decide | Fases 2 e 3 |
 | R12 | Suporte a OGG e Opus no AVFoundation | Formatos que a GUI aceitava deixam de abrir | Testar no macOS 27. Se faltar e for necessário, vendorizar um decodificador | Fase 5 |
 | R13 | GPL do Rubber Band e do código portado | O app não pode ser distribuído sob outros termos | Uso pessoal, registrado no README | Fase 7 |
-| R14 | O próprio Python pode não ser determinístico em algum ponto | Referências instáveis | A captura roda duas vezes e registra as diferenças | Fase 1 |
-| R15 | O demucs.cpp não é idêntico ao PyTorch, e o Python gravava os stems em PCM_16 com rescale | Stems novos um pouco diferentes dos antigos | Os stems importados do Python continuam válidos no cache. Comparar por SNR | Fase 6 |
-| M1 | Tempo e memória de separação, análise, render completo, preview e re-render com cache quente, contra a linha de base do Python | | `REMIX_MEDIR=1` | Fases 3, 4 e 6 |
+| R14 | A referência pode não ser determinística em algum ponto | Referências instáveis | As referências são gravadas duas vezes e as diferenças, registradas | Fase 1 |
+| R15 | O demucs.cpp não é idêntico ao PyTorch, e os stems de antes eram PCM_16 com rescale | Stems novos um pouco diferentes dos antigos | Os stems de antes continuam válidos no cache. Comparar por SNR | Fase 6 |
+| M1 | Tempo e memória de separação, análise, render completo, preview e re-render com cache quente | | `REMIX_MEDIR=1` | Fases 3, 4 e 6 |
 | M2 | Latência do Gemini por modelo e nível (informativo) | | Log do uso de tokens e do tempo de cada chamada | Fase 5 |
 | M3 | Tamanho final das fixtures e tempo do `swift test` | | Teste de orçamento e tempo do `swift test` | Fases 2 e 3 |
 | R16 | Conteúdo das skills errado ou sem fonte conferida | O LLM aprende regra falsa e repete o erro com confiança | Política de evidência (D28), conferência como tarefa da Q4, Propriedade 31 e revisão por A/B | Q4 |
@@ -3635,7 +3602,6 @@ Todos os itens precisam ser verdadeiros:
 | pedalboard | 0.9.26 | GPL-3.0 | Referência para o wrapper do time-stretch, a cadeia offline e o BrickwallLimiter | Não é vendorizado: só o código portado |
 | librosa, scipy, NumPy | 0.11.0, 1.17.1, 2.4.6 | ISC, BSD-3, BSD-3 | Referência das portas (as tabelas do zigurate vêm do NumPy) | Não é vendorizado: só o código portado, com atribuição |
 | pyloudnorm | 0.2.0 | MIT | Referência da porta do LUFS | Idem |
-| Python e a `.venv` atual | Até a Fase 7 | | Captura de referências, geração local dos pesos e os scripts da triagem de 28/11 | Removidos na Fase 7 |
 | API Gemini: Interactions API | `v1beta/interactions`, consultada em 28/11/2026 | Termos da API | Transporte dos dois planejadores (D12) | REST direta com `URLSession` |
 | Especificação Agent Skills | Versão publicada em agentskills.io, consultada em 28/11/2026 | | Formato das skills (D24) | Só o formato; a validação é nossa, nos testes |
 | Material de pesquisa | `docs/2026-11-23-transicoes-criativas-ciencia-manuais.md` | | Ciência das fases de qualidade, com as conferências pendentes (D28) | Referência no repositório |
@@ -3664,7 +3630,7 @@ Avaliados e não adotados agora: Rubber Band 4.0.0 e Signalsmith Stretch (mudari
 - Entendimento de áudio: formatos aceitos, 32 tokens por segundo, redução para um canal e reamostragem. [Audio understanding](https://aistudio.google.com/docs/audio)
 - Especificação Agent Skills: estrutura de diretório, frontmatter, revelação progressiva e limites recomendados. [Specification](https://agentskills.io/specification)
 - Solberg & Dibben (2019), resumo oficial na *Music Perception*, usado só para conferir o resultado qualitativo citado em D28. [Peak Experiences with Electronic Dance Music](https://online.ucpress.edu/mp/article/36/4/371/62966/Peak-Experiences-with-Electronic-Dance)
-- SDK Antigravity 0.1.24 instalado na `.venv` (lido localmente): `connections/local/local_connection.py`, `types.py` (`InlineSkill`, configurações de skills por subagente) e o binário `bin/localharness`.
+- SDK Antigravity 0.1.24 (lido localmente): o cliente da conexão local, os tipos (`InlineSkill`, configurações de skills por subagente) e o binário `bin/localharness`.
 - Triagem de 28/11/2026: scripts e saídas em `/tmp/kiro-triagem/` (fora do repositório; entram na captura da Fase 1).
 
 O conteúdo das fontes foi reformulado para cumprir as restrições de licenciamento.

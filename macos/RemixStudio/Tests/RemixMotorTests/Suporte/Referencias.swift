@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// Onde ficam as referências capturadas do Python (Fase 1). As versionadas moram em `Tests/Referencias/`; as de músicas reais, em
+/// Onde ficam as referências. As versionadas moram em `Tests/Referencias/`; as de músicas reais, em
 /// `.stems/referencias/<musica>/` (ignorado pelo git), ou onde `REMIX_REFERENCIAS_LOCAIS` apontar. Os dois caminhos saem do `#filePath`.
 enum Referencias {
     /// `<repo>/macos/RemixStudio/Tests/RemixMotorTests/Suporte/Referencias.swift`
@@ -35,12 +35,5 @@ enum Referencias {
     /// B1: para os testes que uma variável de ambiente pediu, faltar as referências locais reprova alto em vez de pular.
     static func exigirLocais() throws {
         try #require(locaisDisponiveis, "referências locais ausentes em \(locais.path) (sem manifesto-local.json): a variável pediu testes que precisam delas")
-    }
-
-    /// A tolerância definitiva de uma primitiva, fixada no manifesto pela tarefa de porta (critério 47.2).
-    static func toleranciaDefinitiva(_ primitiva: String) throws -> Double {
-        let manifesto = try manifesto()
-        let todas = try #require((manifesto["tolerancias_definitivas"] as? [String: Any])?["primitivas"] as? [String: [String: Any]])
-        return try #require(todas[primitiva]?["definitiva"] as? Double)
     }
 }

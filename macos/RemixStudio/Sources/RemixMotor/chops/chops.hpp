@@ -1,4 +1,4 @@
-// Banco de sílabas vocais (`remixer/chops.py`): extração com onset + pYIN em passagem única,
+// Banco de sílabas vocais: extração com onset + pYIN em passagem única,
 // correção de oitava (`fundamental`), passa-alta de 4ª ordem, afinação com Rubber Band e formantes,
 // escolha por zona de tecla e toque com envelope de ataque/soltura.
 #pragma once

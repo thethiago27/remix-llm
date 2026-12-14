@@ -4,7 +4,7 @@
 namespace remix::diagnostico {
 
 void registrar_lufs(Registro &r) {
-    // O áudio de entrada é o `entrada` (1 a 5 canais). {} -> {"lufs": número ou null (o -inf do Python)}
+    // O áudio de entrada é o `entrada` (1 a 5 canais). {} -> {"lufs": número ou null (-inf)}
     r["lufs"] = [](Contexto &c) {
         if (!c.entrada) throw ErroDeEntrada("lufs: falta o áudio de entrada.");
         const auto valor = lufs_integrado(*c.entrada);

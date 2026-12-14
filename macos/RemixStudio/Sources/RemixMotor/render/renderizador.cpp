@@ -46,7 +46,7 @@ constexpr double PAUSA_DE_PALAVRA_S = 0.05;
 
 using Pausa = std::pair<std::int64_t, std::int64_t>;  // [início, fim) em frames
 
-std::int64_t inteiro(double v) { return static_cast<std::int64_t>(v); }  // int(v) do Python
+std::int64_t inteiro(double v) { return static_cast<std::int64_t>(v); }  // trunca em direção ao zero
 
 std::int64_t divisaoPiso(std::int64_t a, std::int64_t b) {
     std::int64_t q = a / b;
@@ -690,7 +690,7 @@ ResultadoDoRender Renderizador::executar() {
             baixoNotasComFlags = estereoZerado(n);
             baixo808NotasComFlags = estereoZerado(n);
         }
-        std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção, como o dict do Python
+        std::vector<std::pair<Instrumento, Audio>> camadas;  // ordem de inserção
         // tarefa 48.1: os aéreos acompanhados. A bateria original que vai à saída é a da segunda passada quando o esticamento com a flag ou as
         // peças montam outra; senão, a desta passada.
         const bool bateriaOriginalDaSegundaPassada = esticarFlag || bateriaPecasAtivo;

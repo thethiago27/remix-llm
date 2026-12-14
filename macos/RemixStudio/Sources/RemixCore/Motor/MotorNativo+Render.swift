@@ -1,7 +1,7 @@
 import Foundation
 internal import RemixMotor
 
-/// Um marco do remix (`MarcoDoRemix` do Python): onde cada seção começa no áudio final.
+/// Um marco do remix: onde cada seção começa no áudio final.
 public struct MarcoDoRemix: Sendable, Equatable {
     public let nome: String
     public let inicioS: Double
@@ -92,17 +92,17 @@ public struct RelatorioMasterEstudio: Sendable, Equatable {
     public init?(json: JSONValor) {
         guard case .objeto(let o) = json,
               case .texto(let perfil)? = o["perfil"],
-              let largura = o["largura"]?.comoDoublePython,
-              let cola = o["cola"]?.comoDoublePython,
-              let fatorSpread = o["fator_spread"]?.comoDoublePython,
-              let correlacaoAntes = o["correlacao_antes"]?.comoDoublePython,
-              let correlacaoDepois = o["correlacao_depois"]?.comoDoublePython,
+              let largura = o["largura"]?.comoNumero,
+              let cola = o["cola"]?.comoNumero,
+              let fatorSpread = o["fator_spread"]?.comoNumero,
+              let correlacaoAntes = o["correlacao_antes"]?.comoNumero,
+              let correlacaoDepois = o["correlacao_depois"]?.comoNumero,
               case .lista(let listaGanhos)? = o["ganhos_match_eq_db"],
-              let releaseEstagio2Ms = o["release_estagio2_ms"]?.comoDoublePython,
-              let reducaoPicoDb = o["reducao_pico_db"]?.comoDoublePython else {
+              let releaseEstagio2Ms = o["release_estagio2_ms"]?.comoNumero,
+              let reducaoPicoDb = o["reducao_pico_db"]?.comoNumero else {
             return nil
         }
-        let ganhos = listaGanhos.compactMap(\.comoDoublePython)
+        let ganhos = listaGanhos.compactMap(\.comoNumero)
         guard ganhos.count == listaGanhos.count else { return nil }
         self.init(perfil: perfil, largura: largura, cola: cola, fatorSpread: fatorSpread, correlacaoAntes: correlacaoAntes,
                   correlacaoDepois: correlacaoDepois, ganhosMatchEqDb: ganhos, releaseEstagio2Ms: releaseEstagio2Ms,
@@ -213,7 +213,7 @@ extension MotorNativo {
         let texto = String(cString: rm_render_json(render))
         let json: JSONValor
         do { json = try LeitorJSON.ler(texto) } catch { throw ErroDoMotor.interno("rm_renderizar devolveu um JSON inválido: \(error)") }
-        guard case .objeto(let objeto) = json, let fim = objeto["fim_musical"]?.comoDoublePython, let alvo = objeto["lufs_alvo"]?.comoDoublePython,
+        guard case .objeto(let objeto) = json, let fim = objeto["fim_musical"]?.comoNumero, let alvo = objeto["lufs_alvo"]?.comoNumero,
               case .lista(let listaDeMarcos)? = objeto["marcos"], case .lista(let nomes)? = objeto["buses"],
               case .lista(let efetivas)? = objeto["flags_efetivas"], case .lista(let avisos)? = objeto["avisos"] else {
             throw ErroDoMotor.interno("O render.json do motor está incompleto.")
@@ -221,8 +221,8 @@ extension MotorNativo {
         func textos(_ lista: [JSONValor]) -> [String] { lista.compactMap { if case .texto(let t) = $0 { t } else { nil } } }
         var marcos: [MarcoDoRemix] = []
         for item in listaDeMarcos {
-            guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoDoublePython,
-                  let compassos = m["compassos"]?.comoDoublePython, case .texto(let fonte)? = m["fonte"], case .texto(let vocal)? = m["vocal"] else {
+            guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoNumero,
+                  let compassos = m["compassos"]?.comoNumero, case .texto(let fonte)? = m["fonte"], case .texto(let vocal)? = m["vocal"] else {
                 throw ErroDoMotor.interno("Um marco do render.json está incompleto.")
             }
             marcos.append(MarcoDoRemix(nome: nome, inicioS: inicio, compassos: Int(compassos), fonte: fonte, vocal: vocal))

@@ -53,8 +53,8 @@ extension MotorNativo {
             throw error
         }
         if url.pathExtension.lowercased() == "mp3" && lidas > Self.atrasoDoDecodificadorMP3 {
-            // O AVFoundation já descarta o atraso do decodificador MP3 e o libsndfile (que o Python usa) o mantém: 529 amostras de silêncio no
-            // começo e as 529 últimas descartadas dão o mesmo alinhamento do Python, e os inícios de compasso da análise batem (docs/spikes-da-fase-2.md, R2).
+            // O AVFoundation já descarta o atraso do decodificador MP3 e o libsndfile o mantém: 529 amostras de silêncio no começo e as 529
+            // últimas descartadas dão o alinhamento do libsndfile, e os inícios de compasso da análise batem (docs/spikes-da-fase-2.md, R2).
             for c in 0..<canais {
                 guard let p = rm_audio_canal_mutavel(handle, Int32(c)) else { continue }
                 let atraso = Self.atrasoDoDecodificadorMP3

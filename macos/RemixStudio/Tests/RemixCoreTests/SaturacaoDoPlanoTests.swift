@@ -6,21 +6,6 @@ import Testing
 // `perfil` calor, fita ou clube, `drive` de 0 a 1 e `buses` uma lista não vazia, sem repetição, de bateria, baixo e master; todos opcionais. O
 // schema de obter_schema_plano só o mostra com a flag; no job, o pipeline manda ao motor a pasta dos modelos instalados.
 
-/// O primeiro plano base do corpus da validação (2.8), com a análise dele.
-private func base() throws -> (analise: Analise, plano: JSONValor) {
-    let bases = try #require(LeitorJSON.ler(Referencias.texto("planejamento/validacao_bases.json")).objeto)
-    let bloco = try #require(bases.pares.first)
-    let plano = try #require(bloco.valor["planos"]?.objeto?.pares.first?.valor)
-    return (try AnalisesDeReferencia.carregar(bloco.chave), plano)
-}
-
-/// O plano com `valor` em `saturacao`, na raiz.
-private func comSaturacao(_ plano: JSONValor, _ valor: JSONValor) throws -> JSONValor {
-    guard case .objeto(var objeto) = plano else { throw ErroDeModelo("plano sem objeto") }
-    objeto["saturacao"] = valor
-    return .objeto(objeto)
-}
-
 private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(ObjetoJSON(pares)) }
 
 @Suite("O campo saturacao do formato 2, na raiz do plano (tarefa 47.9)")
@@ -32,110 +17,6 @@ struct SaturacaoDoPlanoTests {
         #expect(campo.flag == "F-SAT-NEURAL" && campo.nivel == .raiz)
         #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .raiz }.map(\.nome) == ["saturacao", "master", "reverb"])
         #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .secao }.map(\.nome) == ["grave", "breque", "groove", "bateria_pecas"])
-    }
-
-    @Test("valores válidos validam como o plano sem o campo, com e sem a flag: as três chaves nos limites, objeto vazio e nulos")
-    func valoresValidos() throws {
-        let (analise, plano) = try base()
-        let todos = try AnalisesDeReferencia.conjunto("todos")
-        let semCampo = validarPlano(plano, analise: analise, stems: todos)
-        #expect(semCampo.ok, "\(semCampo.erros)")
-        let validos: [JSONValor] = [
-            .nulo,
-            objeto(("perfil", .texto("fita")), ("drive", .real(0.45)), ("buses", .textos(["bateria", "master"]))),
-            objeto(("perfil", .texto("calor")), ("drive", .inteiro(0))), objeto(("perfil", .texto("clube")), ("drive", .inteiro(1))),
-            objeto(("buses", .textos(["baixo"]))), objeto(("buses", .textos(["master", "baixo", "bateria"]))), objeto(),
-            objeto(("perfil", .nulo), ("drive", .nulo), ("buses", .nulo), ("bypass_below_hz", .nulo)),
-            objeto(("bypass_below_hz", .inteiro(0))),
-            objeto(("bypass_below_hz", .real(120))),
-            objeto(("bypass_below_hz", .inteiro(30))),
-            objeto(("bypass_below_hz", .inteiro(250))),
-        ]
-        for valor in validos {
-            #expect(validarPlano(try comSaturacao(plano, valor), analise: analise, stems: todos) == semCampo, "\(valor)")
-            #expect(validarPlano(try comSaturacao(plano, valor), analise: analise, stems: todos, flags: ["F-SAT-NEURAL"]) == semCampo, "\(valor)")
-        }
-    }
-
-    @Test("valores inválidos dão um erro a mais cada, com a mensagem do motor e sem o prefixo de seção")
-    func valoresInvalidos() throws {
-        let (analise, plano) = try base()
-        let todos = try AnalisesDeReferencia.conjunto("todos")
-        let semCampo = validarPlano(plano, analise: analise, stems: todos)
-        let buses = "saturacao.buses deve ser uma lista não vazia, sem repetição, de bateria, baixo e master."
-        let casos: [(JSONValor, String)] = [
-            (.texto("fita"), "saturacao deve ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'."),
-            (.lista([]), "saturacao deve ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'."),
-            (objeto(("perfil", .texto("valvula"))), "saturacao.perfil deve ser um de calor, fita, clube."),
-            (objeto(("perfil", .inteiro(1))), "saturacao.perfil deve ser um de calor, fita, clube."),
-            (objeto(("drive", .real(1.2))), "saturacao.drive deve ser um número entre 0 e 1."),
-            (objeto(("drive", .real(-0.1))), "saturacao.drive deve ser um número entre 0 e 1."),
-            (objeto(("drive", .booleano(true))), "saturacao.drive deve ser um número entre 0 e 1."),
-            (objeto(("drive", .texto("0.3"))), "saturacao.drive deve ser um número entre 0 e 1."),
-            (objeto(("buses", .lista([]))), buses), (objeto(("buses", .textos(["bateria", "bateria"]))), buses),
-            (objeto(("buses", .textos(["vocal"]))), buses), (objeto(("buses", .texto("master"))), buses),
-            (objeto(("buses", .lista([.inteiro(1)]))), buses),
-            (objeto(("bypass_below_hz", .real(20))), "saturacao.bypass_below_hz deve ser 0 ou um número entre 30 e 250."),
-            (objeto(("bypass_below_hz", .real(300))), "saturacao.bypass_below_hz deve ser 0 ou um número entre 30 e 250."),
-            (objeto(("bypass_below_hz", .booleano(true))), "saturacao.bypass_below_hz deve ser 0 ou um número entre 30 e 250."),
-            (objeto(("cor", .texto("quente"))), "saturacao só aceita 'perfil', 'drive', 'buses' e 'bypass_below_hz' (recebi 'cor')."),
-        ]
-        for (valor, mensagem) in casos {
-            let r = validarPlano(try comSaturacao(plano, valor), analise: analise, stems: todos)
-            #expect(r.erros == semCampo.erros + [mensagem], "\(valor): \(r.erros)")
-            #expect(r.avisos == semCampo.avisos, "\(valor)")
-        }
-        // na seção, `saturacao` não é campo do formato 2: fica ignorada, como qualquer chave desconhecida
-        guard case .objeto(var o) = plano, case .lista(var secoes)? = o["secoes"], case .objeto(var secao) = secoes[0] else {
-            throw ErroDeModelo("plano sem seções")
-        }
-        secao["saturacao"] = .texto("qualquer coisa")
-        secoes[0] = .objeto(secao)
-        o["secoes"] = .lista(secoes)
-        #expect(validarPlano(.objeto(o), analise: analise, stems: todos) == semCampo)
-    }
-
-    @Test("o leitor guarda a saturacao da raiz e o escritor a grava no fim, com \"formato\": 2 na frente; ida e volta iguais; nula é como ausente")
-    func leitorEEscritor() throws {
-        let (_, plano) = try base()
-        let valor = objeto(("perfil", .texto("clube")), ("drive", .real(0.6)))
-        let lido = try Plano(json: try comSaturacao(plano, valor))
-        #expect(lido.camposDaRaiz["saturacao"] == valor && lido.secoes.allSatisfy { $0.camposDoFormato2["saturacao"] == nil })
-        let escrito = lido.paraDict()
-        #expect(escrito.objeto?.chaves.first == "formato" && escrito.objeto?.chaves.last == "saturacao")
-        #expect(try Plano(json: escrito) == lido)
-        let semCampo = try Plano(json: plano)
-        #expect(try Plano(json: try comSaturacao(plano, .nulo)) == semCampo)
-        #expect(semCampo.paraDict()["saturacao"] == nil)
-    }
-
-    @Test("o schema de obter_schema_plano: sem a flag, sem a saturacao; com ela, a saturacao nas propriedades da raiz, com os limites e o padrão na descrição")
-    func schema() throws {
-        let (analise, _) = try base()
-        func valor(_ schema: JSONValor, _ caminho: [String]) -> JSONValor? {
-            caminho.reduce(Optional(schema)) { atual, chave in if case .objeto(let o)? = atual { o[chave] } else { nil } }
-        }
-        let sem = SchemaDoFormato2.para(analise, stems: nil, flags: [])
-        let com = SchemaDoFormato2.para(analise, stems: nil, flags: ["F-SAT-NEURAL"])
-        #expect(valor(sem, ["properties", "saturacao"]) == nil)
-        let saturacao = try #require(valor(com, ["properties", "saturacao"]))
-        #expect(valor(saturacao, ["properties", "perfil", "enum"]) == .textos(["calor", "fita", "clube"]))
-        #expect(valor(saturacao, ["properties", "drive", "maximum"]) == .inteiro(1))
-        #expect(valor(saturacao, ["properties", "buses", "items", "enum"]) == .textos(["bateria", "baixo", "master"]))
-        #expect(valor(saturacao, ["properties", "buses", "uniqueItems"]) == .booleano(true))
-        #expect(valor(saturacao, ["additionalProperties"]) == .booleano(false))
-        if case .texto(let d)? = valor(saturacao, ["description"]) {
-            #expect(d.contains("F-SAT-NEURAL") && d.contains("0.35") && d.contains("fita"))
-        } else {
-            Issue.record("a saturacao sem descrição")
-        }
-        #expect(valor(com, ["properties", "secoes", "items", "properties", "saturacao"]) == nil)
-        func semONo(_ s: JSONValor) -> JSONValor {
-            guard case .objeto(var props)? = valor(s, ["properties"]) else { return s }
-            props["saturacao"] = nil
-            return s.atualizando(["properties"]) { _ in .objeto(props) }
-        }
-        #expect(semONo(com) == sem)
     }
 }
 

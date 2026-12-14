@@ -1,6 +1,6 @@
-// Porta de web._gerar_musica_demo: a faixa sintética de demonstração (118 BPM, Lá menor, anacruse de 2 tempos, Am-F-C-G, um único som de
-// cada instrumento, default_rng(3)), com mix e os 4 stems. O mix e os stems saem já quantizados em PCM_16, porque o Python grava WAV de 16
-// bits e depois lê de volta: é o que o resto do pipeline enxerga.
+// A faixa sintética de demonstração (118 BPM, Lá menor, anacruse de 2 tempos, Am-F-C-G, um único som de
+// cada instrumento, default_rng(3)), com mix e os 4 stems. O mix e os stems saem já quantizados em PCM_16, como um WAV de 16
+// bits gravado e lido de volta: é o que o resto do pipeline enxerga.
 #pragma once
 
 #include <array>

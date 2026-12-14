@@ -30,7 +30,7 @@ private let analiseDeExemplo = Analise(
 
 @Suite("Cache da análise nativa")
 struct CacheDeAnaliseTests {
-    @Test("a assinatura é o SHA-256 de nativo-v1, nome, tamanho e 64 KiB iniciais e finais, como o _assinatura_analise do Python")
+    @Test("a assinatura é o SHA-256 de nativo-v1, nome, tamanho e 64 KiB iniciais e finais")
     func formaDaAssinatura() throws {
         let dir = try pasta()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -91,7 +91,7 @@ struct CacheDeAnaliseTests {
         #expect(try cache.ler(mix: mix) == analiseDeExemplo)
         let arquivos = try FileManager.default.contentsOfDirectory(atPath: cache.pasta.path)
         #expect(arquivos == [destino.lastPathComponent], "sobrou algo na pasta: \(arquivos)")
-        // o texto é o json.dumps do Python (separadores ", " e ": ")
+        // o texto compacto, com os separadores ", " e ": "
         #expect(try String(contentsOf: destino, encoding: .utf8).hasPrefix(#"{"bpm": 118.02257974030807, "tonalidade": {"tonica": 0, "modo": "maior"}"#))
     }
 
@@ -105,25 +105,6 @@ struct CacheDeAnaliseTests {
         try Data("{ não é json".utf8).write(to: destino)
         #expect(try cache.ler(mix: mix) == nil)
         try Data(#"{"bpm": "x"}"#.utf8).write(to: destino)
-        #expect(try cache.ler(mix: mix) == nil)
-    }
-
-    @Test("uma análise do Python na mesma pasta nunca é reaproveitada: a assinatura do Python tem outro prefixo")
-    func pythonNaoEReaproveitado() throws {
-        let dir = try pasta()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let mix = try arquivo("m.mp3", em: dir, bytes: 1_000)
-        // a assinatura que o Python calcularia (prefixo "v2") para os mesmos arquivos
-        var hasher = SHA256()
-        hasher.update(data: Data("v2".utf8))
-        hasher.update(data: Data("m.mp3:1000:".utf8))
-        hasher.update(data: try Data(contentsOf: mix))
-        for _ in 0..<3 { hasher.update(data: Data("<none>".utf8)) }
-        let assinaturaDoPython = String(hasher.finalize().map { String(format: "%02x", $0) }.joined().prefix(12))
-        let cache = CacheDeAnalise(pasta: dir.appending(path: "analises", directoryHint: .isDirectory))
-        try FileManager.default.createDirectory(at: cache.pasta, withIntermediateDirectories: true)
-        try Data(EscritorJSON.escrever(analiseDeExemplo.paraDict(), indentacao: nil).utf8).write(to: cache.pasta.appending(path: "m_\(assinaturaDoPython).json"))
-        #expect(try CacheDeAnalise.assinaturaDaAnalise(mix: mix) != assinaturaDoPython)
         #expect(try cache.ler(mix: mix) == nil)
     }
 }

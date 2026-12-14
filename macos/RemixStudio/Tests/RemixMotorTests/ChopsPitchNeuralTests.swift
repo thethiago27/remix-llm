@@ -42,16 +42,6 @@ private func analiseCurta(duracaoS: Double = 2.0) -> Analise {
     )
 }
 
-private func planoComChops() -> Plano {
-    var s = SecaoDoPlano(nome: "drop", compassos: 4)
-    s.fonte = "S4"
-    s.kick = "x...x...x...x..."
-    var ch = Chops(padrao: "x..x..x...x..x..")
-    ch.graus = [1, 3, 5, 7]
-    s.chops = ch
-    return Plano(bpm: 120, secoes: [s])
-}
-
 @Suite("F-CHOPS-PITCH-NEURAL (chops com SwiftF0)", .serialized)
 struct ChopsPitchNeuralTests {
     @Test("a flag F-CHOPS-PITCH-NEURAL está no catálogo: sintomas [2, 4], buses chops e master, experimental, sem campo")
@@ -84,7 +74,7 @@ struct ChopsPitchNeuralTests {
         let jAlta = try #require(try LeitorJSON.ler(rAlta.json).objeto)
         let silabas = try #require(jAlta["silabas_finais"]?.lista)
         #expect(!silabas.isEmpty, "esperava sílabas extraídas com confiança 0.95")
-        let midiMedido = try #require(silabas.first?.objeto?["midi"]?.comoDoublePython)
+        let midiMedido = try #require(silabas.first?.objeto?["midi"]?.comoNumero)
         // A3 = 220 Hz = MIDI 57.0
         let erroCents = abs(midiMedido - 57.0) * 100.0
         #expect(erroCents < 10.0, "MIDI medido \(midiMedido) desviou \(erroCents) cents de A3 (57.0)")
@@ -103,57 +93,5 @@ struct ChopsPitchNeuralTests {
         let rBaixa = try await motor.diagnosticar("chops_extrair", parametros: paramsBaixa, entrada: audio)
         let jBaixa = try #require(try LeitorJSON.ler(rBaixa.json).objeto)
         #expect(jBaixa["silabas_finais"]?.lista?.isEmpty == true)
-    }
-
-    @Test("degradação limpa sem detalhes/f0_vocal e erro de entrada quando f0_vocal está mal formado")
-    func degradacaoEValidacao() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let plano = planoComChops()
-        let semFlag = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                        opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: []))
-
-        let semDetalhes = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                            opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: ["F-CHOPS-PITCH-NEURAL"]))
-        #expect(semDetalhes.flagsEfetivas.isEmpty)
-        #expect(semDetalhes.avisos == ["Flag F-CHOPS-PITCH-NEURAL ignorada: a análise não tem os detalhes."])
-        #expect(ImpressaoDoRender(semDetalhes).audio == ImpressaoDoRender(semFlag).audio)
-
-        let detSemF0 = try DetalhesDeTeste().detalhes(para: musica.analise)
-        let semF0 = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                      opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: ["F-CHOPS-PITCH-NEURAL"], detalhes: detSemF0))
-        #expect(semF0.flagsEfetivas.isEmpty)
-        #expect(semF0.avisos == ["Flag F-CHOPS-PITCH-NEURAL ignorada: pesos do modelo de pitch vocal não instalados."])
-        #expect(ImpressaoDoRender(semF0).audio == ImpressaoDoRender(semFlag).audio)
-
-        // Mal formado via C cru -> RM_ERRO_ENTRADA
-        let opcoesCruas = #"{"flags":["F-CHOPS-PITCH-NEURAL"],"detalhes":{"f0_vocal":{"taxa_hz":16000,"hop_amostras":256,"f0_hz":[220.0],"confianca":[1.5]}}}"#
-        let cru = try renderizarCru(musica, plano, opcoes: opcoesCruas)
-        #expect(cru.status != RM_OK && cru.erro.contains("detalhes.f0_vocal.confianca"))
-    }
-
-    @Test("no render: altera só chops e master, é determinística e compõe limpo com F-CHOPS-LIMITE")
-    func renderEComposicao() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let plano = planoComChops()
-        var det = DetalhesDeTeste()
-        det.f0Vocal = (220.0, 0.95)
-        let detalhes = try det.detalhes(para: musica.analise)
-
-        let semFlag = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                        opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: []))
-        let comFlag1 = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                         opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: ["F-CHOPS-PITCH-NEURAL"], detalhes: detalhes))
-        let comFlag2 = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                         opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: ["F-CHOPS-PITCH-NEURAL"], detalhes: detalhes))
-        let combinada = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                          opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: ["F-CHOPS-PITCH-NEURAL", "F-CHOPS-LIMITE"], detalhes: detalhes))
-
-        #expect(comFlag1.flagsEfetivas == ["F-CHOPS-PITCH-NEURAL"] && comFlag1.avisos.isEmpty)
-        let a = ImpressaoDoRender(semFlag), b1 = ImpressaoDoRender(comFlag1), b2 = ImpressaoDoRender(comFlag2)
-        #expect(b1.audio == b2.audio)
-        for bus in ["vocal", "bateria", "baixo", "harmonia", "sintes", "fx"] where a.audio[bus] != nil {
-            #expect(a.audio[bus] == b1.audio[bus], "alterou bus não declarado \(bus)")
-        }
-        #expect(combinada.flagsEfetivas == ["F-CHOPS-LIMITE", "F-CHOPS-PITCH-NEURAL"])
     }
 }

@@ -67,7 +67,7 @@ final class CadeiaDeBiquads {
 }
 
 /// O loudness integrado de `canais` canais em streaming. O total de amostras é dado antes, porque os blocos de 400 ms do pyloudnorm dependem
-/// dele; abaixo de 0,4 s, ou em silêncio, não há valor (o `-inf` do Python).
+/// dele; abaixo de 0,4 s, ou em silêncio, não há valor (`-inf`).
 final class MedidorDeLoudness {
     /// L, R, C, Ls, Rs.
     static let pesos51: [Double] = [1, 1, 1, 1.41, 1.41]

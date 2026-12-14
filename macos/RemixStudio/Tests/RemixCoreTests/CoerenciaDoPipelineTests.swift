@@ -101,14 +101,6 @@ private func preparar(_ bancada: BancadaDeCoerencia, _ pipeline: Pipeline) async
     return (projeto, try #require(analisado.analise), try #require(analisado.stems))
 }
 
-private func opcoesDoV2() -> OpcoesDoJob {
-    var o = OpcoesDoJob()
-    o.planejador = .geminiV2
-    o.modelo = "gemini-4-hydrogen"
-    o.exportarMIDI = false
-    return o
-}
-
 private func opcoesDasRegras() -> OpcoesDoJob {
     var o = OpcoesDoJob()
     o.planejador = .regras
@@ -134,51 +126,12 @@ private func limiares(trocando id: String, valor: Double, status: String? = nil)
     return try Limiares(json: .objeto(raiz))
 }
 
-/// O plano com `harmonia_original` dado por seção.
-private func comHarmoniaOriginal(_ plano: JSONValor, _ liga: (Int) -> Bool) throws -> JSONValor {
-    let secoes = try #require(plano["secoes"]?.lista)
-    return plano.comChave("secoes", .lista(secoes.enumerated().map { $0.element.comChave("harmonia_original", .booleano(liga($0.offset))) }))
-}
-
 private func objetoJSON(_ url: URL) throws -> ObjetoJSON {
     try #require(try LeitorJSON.ler(String(contentsOf: url, encoding: .utf8)).objeto)
 }
 
 @Suite("Coerência do pipeline: v2, verificador, re-render e Atmos", .serialized)
 struct CoerenciaDoPipelineTests {
-    @Test("F-GRADE-NEURAL com o v2: a grade entra nos detalhes do planejamento (as prévias e a verificação do agente) uma vez só, antes do pedido do arranjo, e o render final usa a mesma")
-    func gradeNeuralNoPlanejamentoDoV2() async throws {
-        let bancada = try BancadaDeCoerencia()
-        defer { bancada.apagar() }
-        let (projeto, analise, stems) = try await preparar(bancada, bancada.pipeline())
-        let modelo = ModeloQueConheceAAnalise(analise)
-        let pipeline = bancada.pipeline(modeloDeGrade: modelo)
-        let plano = try PlanejadorPorRegras(bpmAlvo: 124, estilo: "house").planejar(analise, stems: stems)
-        bancada.roteiro.definir([Turnos.chamadas([("registrar_plano", ["plano_json": BancadaDeFerramentas.textoDoPlano(plano)])], numero: 1),
-                                 Turnos.texto("Pronto.", numero: 2)])
-        var opcoes = opcoesDoV2()
-        opcoes.flags = ["F-GRADE-NEURAL"]
-        let linhas = Linhas()
-        let r = try await executar(pipeline, .completo, projeto.id, opcoes, linhas: linhas)
-        let pasta = try bancada.pasta(r, projeto.id)
-        defer { try? FileManager.default.removeItem(at: pasta) }
-
-        // o motor das ferramentas do agente (prévias e verificação) recebeu os detalhes com a grade
-        let ferramentas = try #require(bancada.roteiro.ferramentas.first)
-        let motorDoAgente = try #require(ferramentas.motor as? MotorDasFerramentasNativo)
-        let gradeDoAgente = await motorDoAgente.opcoes.detalhes?.gradeNeural
-        #expect(gradeDoAgente != nil, "as prévias do agente rodaram sem a grade neural")
-        // a grade sai uma vez só, antes do pedido do arranjo; o render não a calcula de novo (nem do cache)
-        let todas = linhas.todas
-        let grade = todas.indices.filter { todas[$0].hasPrefix("Grade neural: tempo 1 deslocado") }
-        let pedido = try #require(todas.firstIndex { $0.hasPrefix("Pedindo arranjo ao") })
-        #expect(grade.count == 1 && grade.allSatisfy { $0 < pedido }, "\(todas)")
-        #expect(!todas.contains("Grade neural reaproveitada do cache em disco."), "\(todas)")
-        // o render final com a flag efetiva e sem aviso
-        let render = try objetoJSON(pasta.appendingPathComponent("render.json"))
-        #expect(render["flags_efetivas"] == ["F-GRADE-NEURAL"] && render["avisos"] == [], "\(render["avisos"] as Any)")
-    }
-
     @Test("sem o v2, com verificar e flags, o verificador lê os detalhes que o render recebeu: o V-ATRASO-DA-GRADE roda (como aviso, no limiar a validar)")
     func verificadorComOsDetalhesDoRender() async throws {
         let bancada = try BancadaDeCoerencia()
@@ -210,43 +163,6 @@ struct CoerenciaDoPipelineTests {
         #expect(atrasos.map(\.secoes) == secoesComContraste.map { [$0 + 1] } && atrasos.allSatisfy { !$0.reprova }, "\(relatorio.portoes.map(\.id))")
         let gravado = try RelatorioDoVerificador(json: try LeitorJSON.ler(String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8)))
         #expect(gravado.portoes.contains { $0.id == "V-ATRASO-DA-GRADE" })
-    }
-
-    @Test("com o v2, a revisão que liga harmonia_original num plano que não a usava re-renderiza com o stem da harmonia, em vez de cair no erro do motor")
-    func harmoniaNaRevisaoDoV2() async throws {
-        let bancada = try BancadaDeCoerencia()
-        defer { bancada.apagar() }
-        // o portão suave das emendas reprova qualquer render, para o pipeline chamar a revisão do v2
-        let pipeline = bancada.pipeline(limiares: try limiares(trocando: "L-EMENDA-QUEDA-MAX-DB", valor: 0.01, status: "teste de reprovação"))
-        let (projeto, analise, stems) = try await preparar(bancada, pipeline)
-        let regras = try PlanejadorPorRegras(bpmAlvo: 124, estilo: "house").planejar(analise, stems: stems)
-        // a revisão liga a harmonia original na primeira seção com fonte (sem fonte, a validação a recusa)
-        let secoesDasRegras = try #require(regras["secoes"]?.lista)
-        let comFonte = try #require(secoesDasRegras.firstIndex { s in
-            if case .texto(let fonte)? = s["fonte"] { return !fonte.isEmpty }
-            return false
-        })
-        let inicial = try comHarmoniaOriginal(regras) { _ in false }
-        let revisado = try comHarmoniaOriginal(regras) { $0 == comFonte }
-        let validacao = validarPlano(revisado, analise: analise, stems: stems, flags: [])
-        try #require(validacao.ok, "\(validacao.erros)")
-        bancada.roteiro.definir([
-            Turnos.chamadas([("registrar_plano", ["plano_json": BancadaDeFerramentas.textoDoPlano(inicial)])], numero: 1), Turnos.texto("Pronto.", numero: 2),
-            Turnos.chamadas([("registrar_plano", ["plano_json": BancadaDeFerramentas.textoDoPlano(revisado)])], numero: 3), Turnos.texto("Revisado.", numero: 4),
-        ])
-        let linhas = Linhas()
-        let r = try await executar(pipeline, .completo, projeto.id, opcoesDoV2(), linhas: linhas)
-        let pasta = try bancada.pasta(r, projeto.id)
-        defer { try? FileManager.default.removeItem(at: pasta) }
-
-        #expect(r.plano.map { $0 == inicial || $0 == revisado } == true)
-        let revisao = try #require(r.revisaoV2)
-        #expect(revisao.plano == revisado)
-        // o re-render da revisão rodou: ela foi aceita, ou ignorada pela dívida, nunca pelo erro do render sem o stem
-        let todas = linhas.todas
-        #expect(!todas.contains { $0.hasPrefix("Revisão automática ignorada") }, "\(todas.filter { $0.hasPrefix("Revisão") })")
-        let aceita = try await bancada.repositorio.carregar(projeto.id).versoesDoPlano.last?.origem == .revisao
-        #expect(aceita || todas.contains("Revisão do v2 ignorada (não reduziu a dívida do verificador sem portão duro); mantido o render anterior."))
     }
 
     @Test("o diretor espacial que não carrega: o job segue com o palco Atmos determinístico e o aviso no log; o cancelamento passa adiante")

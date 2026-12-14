@@ -1,5 +1,4 @@
 // Algoritmo 1 (design.md): grade de tempo com arredondamento meio-para-par e padrões de 16/32 passos.
-// Equivale a `render._Grade` e `render._padrao_do_compasso` do Python.
 #pragma once
 
 #include <cstdint>

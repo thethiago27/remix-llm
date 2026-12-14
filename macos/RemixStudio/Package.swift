@@ -42,10 +42,10 @@ let package = Package(
         .target(
             name: "CRubberBand", path: "Vendor/rubberband-3.3.0",
             sources: ["single/RubberBandSingle.cpp"], publicHeadersPath: "rubberband",
-            cxxSettings: [  // as mesmas defines que o setup.py do pedalboard 0.9.26 usa no macOS
+            cxxSettings: [  // as defines do build do Rubber Band no macOS
                 .define("ALREADY_CONFIGURED"), .define("USE_BQRESAMPLER", to: "1"), .define("NO_THREADING"),
                 .define("HAVE_VDSP", to: "1"), .define("MACOS", to: "1"), .define("NOMINMAX"),
-                // NDEBUG vem dos CFLAGS do Python no build do pedalboard e desliga o Profiler do Rubber Band (NO_TIMING), que
+                // NDEBUG desliga o Profiler do Rubber Band (NO_TIMING), que
                 // grava em mapas estáticos sem mutex quando há NO_THREADING: sem ele, esticar em paralelo é corrida de dados.
                 .define("NDEBUG"),
                 .unsafeFlags(["-O2", "-w"]),  // -w: avisos de código de terceiros não são nossos

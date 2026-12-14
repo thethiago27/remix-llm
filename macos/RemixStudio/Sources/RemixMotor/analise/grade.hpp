@@ -1,4 +1,4 @@
-// Etapas "batidas" e "grade" do Algoritmo 7 (remixer/analise.py: _batidas, _bpm_pelo_compasso, _grade_de_compassos e auxiliares).
+// Etapas "batidas" e "grade" do Algoritmo 7: batidas, BPM pelo compasso e grade de compassos.
 #pragma once
 
 #include <optional>
@@ -24,7 +24,7 @@ struct Grade {
     double bpm = 0.0;
 };
 
-// _grade_de_compassos. Lança ErroDeAnalise com as mensagens do Python.
+// A grade de compassos. Lança ErroDeAnalise quando não há como montá-la.
 Grade grade_de_compassos(const std::vector<float> &y, const std::vector<double> &batidas, double duracao,
                          std::optional<double> bpm_compasso, Rastro *rastro = nullptr);
 

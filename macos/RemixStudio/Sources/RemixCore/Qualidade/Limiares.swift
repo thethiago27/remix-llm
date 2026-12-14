@@ -26,7 +26,7 @@ public struct Limiares: Sendable, Equatable {
         public let valor: Double
         public let unidade: String
         public let tipo: Tipo
-        /// "herdado do Python", "definição da Q1" ou "a validar".
+        /// "herdado", "definição da Q1" ou "a validar".
         public let status: String
         public let origem: String
         public let data: String
@@ -43,14 +43,14 @@ public struct Limiares: Sendable, Equatable {
     public let entradas: [Entrada]
 
     public init(json: JSONValor) throws {
-        guard case .objeto(let raiz) = json, let versao = raiz["versao"]?.comoDoublePython, case .lista(let itens)? = raiz["limiares"] else {
+        guard case .objeto(let raiz) = json, let versao = raiz["versao"]?.comoNumero, case .lista(let itens)? = raiz["limiares"] else {
             throw ErroDosLimiares.invalido("falta 'versao' ou 'limiares'")
         }
         self.versao = Int(versao)
         var entradas: [Entrada] = []
         for item in itens {
             guard case .objeto(let o) = item, case .texto(let id)? = o["id"] else { throw ErroDosLimiares.invalido("entrada sem 'id'") }
-            guard let valor = o["valor"]?.comoDoublePython, valor.isFinite else { throw ErroDosLimiares.invalido("\(id): sem 'valor' numérico") }
+            guard let valor = o["valor"]?.comoNumero, valor.isFinite else { throw ErroDosLimiares.invalido("\(id): sem 'valor' numérico") }
             func texto(_ chave: String) throws -> String {
                 guard case .texto(let t)? = o[chave], !t.isEmpty else { throw ErroDosLimiares.invalido("\(id): sem '\(chave)'") }
                 return t

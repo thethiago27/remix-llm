@@ -1,6 +1,6 @@
 // Base compartilhada dos efeitos de áudio: porta do pedalboard 0.9.26 e do JUCE ddaa091 (6.1.4).
 //
-// A referência é o binário arm64 do pedalboard em que as fixtures foram capturadas, e não o código-fonte lido em abstrato. Duas
+// A referência é o binário arm64 do pedalboard, e não o código-fonte lido em abstrato. Duas
 // consequências valem para todos os efeitos (conferidas bit a bit na tarefa 13.6):
 // - o pedalboard compila com o clang sem -ffp-contract, e o clang funde `a * b + c` de uma mesma expressão num FMA. O motor
 //   compila com -ffp-contract=off, então cada fusão do pedalboard aparece aqui explícita, com `mul_soma_fundida`;

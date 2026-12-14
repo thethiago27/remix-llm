@@ -129,7 +129,7 @@
         "timestamp": 1795909739625
       }
     ],
-    "14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)": [
+    "14.4 Instrumentos sintéticos (`Sources/RemixMotor/sintese/instrumentos.*`)": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -581,7 +581,7 @@
         "timestamp": 1795909741229
       }
     ],
-    "21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)": [
+    "21.3 Importação de dados antigos (removida em 2026-12-14)": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -857,7 +857,7 @@
         "timestamp": 1795909742347
       }
     ],
-    "27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)": [
+    "27.1 Rastreio dos testes antigos para o Swift": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -869,7 +869,7 @@
         "timestamp": 1795909742391
       }
     ],
-    "27.2 Conferência do critério para apagar o Python": [
+    "27.2 Conferência do critério da Fase 7": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -905,7 +905,7 @@
         "timestamp": 1795909742531
       }
     ],
-    "28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`": [
+    "28.1 **Parada para o usuário:** remover as pastas antigas": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -917,7 +917,7 @@
         "timestamp": 1795909742574
       }
     ],
-    "28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`": [
+    "28.2 **Parada para o usuário:** remover os arquivos de dependências antigos": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -929,7 +929,7 @@
         "timestamp": 1795909742622
       }
     ],
-    "28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`": [
+    "28.3 **Parada para o usuário:** remover os ambientes e caches locais antigos": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",
@@ -941,7 +941,7 @@
         "timestamp": 1795909742667
       }
     ],
-    "28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`": [
+    "28.4 **Parada para o usuário:** limpar o `.gitignore`": [
       {
         "executionId": "9c35b9d8-2fe5-4be1-9984-736cce266801",
         "chatSessionId": "sess_08ea2dba-adb9-4106-96b6-51393c5ed7a6",

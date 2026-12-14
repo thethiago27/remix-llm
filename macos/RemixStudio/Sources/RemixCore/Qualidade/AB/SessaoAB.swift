@@ -5,31 +5,28 @@ import Foundation
 
 public enum TipoDeSessaoAB: String, Codable, Sendable { case abx, preferencia }
 
-/// De onde vem um estímulo: as flags do render nativo (e o perfil, nas sessões de antes da R9) ou o render do Python (id do job).
+/// De onde vem um estímulo: as flags do render nativo (e o perfil, nas sessões de antes da R9).
 public struct OrigemAB: Codable, Hashable, Sendable {
     public var perfil: String?
     public var flags: [String]?
-    public var python: String?
     /// Quando a comparação é entre versões de plano com as mesmas flags (tarefa 31.2): o rótulo do plano, igual em todas as músicas da sessão.
     public var plano: String?
 
-    public init(perfil: String? = nil, flags: [String]? = nil, python: String? = nil, plano: String? = nil) {
+    public init(perfil: String? = nil, flags: [String]? = nil, plano: String? = nil) {
         self.perfil = perfil
         self.flags = flags.map { $0.sorted() }  // a ordem das flags não identifica a origem
-        self.python = python
         self.plano = plano
     }
 
-    /// "sem flags", "F-GRAVE-DUCK", "v2 + F-GRAVE-DUCK" ou "Python 5be1a1ff…", com ", plano <rótulo>" quando há, para o resumo (nunca para a
+    /// "sem flags", "F-GRAVE-DUCK" ou "v2 + F-GRAVE-DUCK", com ", plano <rótulo>" quando há, para o resumo (nunca para a
     /// tela dos ensaios). As sessões de antes da R9 dizem o perfil ("v1" ou "v2"); as novas dizem só as flags, porque o perfil v1 saiu.
     public var descricao: String {
-        if let python { return "Python (\(python))" }
         var partes = perfil.map { [$0] } ?? []
         if let flags, !flags.isEmpty { partes += flags } else if perfil == nil { partes.append("sem flags") }
         return partes.joined(separator: " + ") + (plano.map { ", plano \($0)" } ?? "")
     }
 
-    enum CodingKeys: String, CodingKey { case perfil, flags, python, plano }
+    enum CodingKeys: String, CodingKey { case perfil, flags, plano }
 }
 
 public struct ComparacaoAB: Codable, Hashable, Sendable {

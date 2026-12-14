@@ -1,8 +1,8 @@
 import Foundation
 
-// Porta de `remixer/validacao.py`. Opera sobre o JSON cru (do LLM ou de um arquivo editado à mão), nunca sobre o `Plano` decodificado, para que um
-// plano malformado vire uma lista de erros legíveis em vez de uma exceção. É total (nenhum JSON a derruba), não tem efeitos colaterais e reproduz as
-// mensagens do Python, inclusive as que embutem `repr()` (`(recebi 'oito')`, `None`, `True`, `8.0`) e os formatos `:.1f`, `:.0f` e `:.0%`.
+// A validação do plano. Opera sobre o JSON cru (do LLM ou de um arquivo editado à mão), nunca sobre o `Plano` decodificado, para que um
+// plano malformado vire uma lista de erros legíveis em vez de uma exceção. É total (nenhum JSON a derruba), não tem efeitos colaterais, e as
+// mensagens embutem a forma literal dos valores (`(recebi 'oito')`, `None`, `True`, `8.0`) e os formatos `:.1f`, `:.0f` e `:.0%`.
 
 public struct ResultadoValidacao: Sendable, Equatable {
     public var erros: [String] = []
@@ -14,7 +14,7 @@ public struct ResultadoValidacao: Sendable, Equatable {
     }
 }
 
-/// Os limites e as listas de `validacao.py`.
+/// Os limites e as listas da validação.
 public enum LimitesDoPlano {
     public static let modosDeVocal = ["normal", "loop", "stutter", "nenhum"]
     public static let efeitos = ["filtro_abrindo", "filtro_fechando", "riser", "virada", "pausa_antes_do_drop", "reverb_no_vocal", "sirene", "rolo_de_caixa", "impacto"]
@@ -69,7 +69,7 @@ private struct Validador {
     let analise: Analise
     let stems: Set<String>?
     /// Formato 2 (tarefa 33.5, padrão desde a R9): um plano sem `formato` já é do formato 2, e os planos de antes, sem nenhum destes campos,
-    /// validam como no Python.
+    /// validam como antes.
     let camposDoFormato2: [CampoDoFormato2]
     /// A `F-PALETA-2` está entre as flags do job (tarefa 46.8)
     let paleta2: Bool
@@ -99,7 +99,7 @@ private struct Validador {
             return
         }
         if let formato = plano["formato"], formato != .inteiro(2) {
-            erro("formato deve ser o inteiro 2 (recebi \(reprPython(formato))); sem 'formato', o plano já é do formato 2.")
+            erro("formato deve ser o inteiro 2 (recebi \(reprDoValor(formato))); sem 'formato', o plano já é do formato 2.")
         }
         validarBPM(plano["bpm"])
 
@@ -116,7 +116,7 @@ private struct Validador {
             if !valido { erro(#"tom deve ser {"tonica": "Dó" | "Dó#" | "Réb" | ..., "modo": "maior" | "menor"}."#) }
         }
         let swing = plano["swing"] ?? .real(0)
-        if !(swing.ehNumeroFinitoPython && Self.dentro(swing, 0, 0.4)) { erro("swing deve ser um número entre 0 (reto) e 0.4.") }
+        if !(swing.ehNumeroFinito && Self.dentro(swing, 0, 0.4)) { erro("swing deve ser um número entre 0 (reto) e 0.4.") }
 
         let transpor = plano["transpor_semitons"] ?? .inteiro(0)
         if !Self.inteiroEntre(transpor, -LimitesDoPlano.transposicaoMaxima, LimitesDoPlano.transposicaoMaxima) {
@@ -145,18 +145,18 @@ private struct Validador {
     }
 
     mutating func validarBPM(_ bpm: JSONValor?) {
-        guard let bpm, bpm.ehNumeroFinitoPython, let valor = bpm.comoDoublePython else {
+        guard let bpm, bpm.ehNumeroFinito, let valor = bpm.comoNumero else {
             erro("bpm precisa ser um número.")
             return
         }
         let original = analise.bpm
         let minimo = original * LimitesDoPlano.razaoDoBPM.minimo, maximo = original * LimitesDoPlano.razaoDoBPM.maximo
         if !(minimo <= valor && valor <= maximo) {
-            erro("bpm \(bpm.strPython) está longe demais do original (\(formatarComoPython(original, casas: 1))); use entre \(formatarComoPython(minimo, casas: 0)) e \(formatarComoPython(maximo, casas: 0)).")
+            erro("bpm \(bpm.textoDoValor) está longe demais do original (\(formatarComCasas(original, casas: 1))); use entre \(formatarComCasas(minimo, casas: 0)) e \(formatarComCasas(maximo, casas: 0)).")
         } else {
             let razao = valor / original
             if !(LimitesDoPlano.razaoConfortavelDoBPM.minimo <= razao && razao <= LimitesDoPlano.razaoConfortavelDoBPM.maximo) {
-                aviso("Esticar de \(formatarComoPython(original, casas: 1)) para \(bpm.strPython) BPM pode deixar o vocal com artefatos.")
+                aviso("Esticar de \(formatarComCasas(original, casas: 1)) para \(bpm.textoDoValor) BPM pode deixar o vocal com artefatos.")
             }
         }
     }
@@ -182,12 +182,12 @@ private struct Validador {
         if case .inteiro(let c)? = bruto, (4...32).contains(c), c % 4 == 0 {
             compassos = Int(c)
         } else {
-            erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(bruto.map(reprPython) ?? "None")).")
+            erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(bruto.map(reprDoValor) ?? "None")).")
         }
 
         let vocal = s["vocal"] ?? .texto("nenhum")
         if !Self.pertence(vocal, LimitesDoPlano.modosDeVocal) {
-            erro("\(prefixo): vocal '\(vocal.strPython)' inválido; use um de \(LimitesDoPlano.modosDeVocal.joined(separator: ", ")).")
+            erro("\(prefixo): vocal '\(vocal.textoDoValor)' inválido; use um de \(LimitesDoPlano.modosDeVocal.joined(separator: ", ")).")
         }
         let vocalPresente = vocal != .texto("nenhum")
 
@@ -207,11 +207,11 @@ private struct Validador {
         if case .texto(let id)? = fonteBruta { fonte = analise.secao(id) }
         let precisaFonte = vocalPresente || usaBateriaOriginal || usaHarmoniaOriginal
         if let fonteBruta, fonte == nil {
-            erro("\(prefixo): fonte '\(fonteBruta.strPython)' não existe; as seções da original são \(analise.secoes.map(\.id).joined(separator: ", ")).")
+            erro("\(prefixo): fonte '\(fonteBruta.textoDoValor)' não existe; as seções da original são \(analise.secoes.map(\.id).joined(separator: ", ")).")
         } else if precisaFonte && fonte == nil {
             erro("\(prefixo): usa vocal, bateria ou harmonia da original, então precisa de uma 'fonte'.")
         } else if let fonte, vocalPresente, fonte.vocal < 0.3 {
-            aviso("\(prefixo): a fonte \(fonte.id) quase não tem vocal (\(formatarPercentualComoPython(fonte.vocal)) dos compassos).")
+            aviso("\(prefixo): a fonte \(fonte.id) quase não tem vocal (\(formatarPercentual(fonte.vocal)) dos compassos).")
         }
 
         if vocal == .texto("loop") {
@@ -265,7 +265,7 @@ private struct Validador {
                 if case .texto(let id)? = idDaFonteDoChop { fonteDoChop = analise.secao(id) }
                 if let fonteDoChop {
                     if temChops && fonteDoChop.vocal < 0.3 {
-                        aviso("\(prefixo): a fonte \(fonteDoChop.id) dos chops quase não tem vocal (\(formatarPercentualComoPython(fonteDoChop.vocal)) dos compassos).")
+                        aviso("\(prefixo): a fonte \(fonteDoChop.id) dos chops quase não tem vocal (\(formatarPercentual(fonteDoChop.vocal)) dos compassos).")
                     }
                 } else {
                     erro("\(prefixo): chops precisam de uma seção com vocal para tirar as sílabas ('fonte').")
@@ -297,7 +297,7 @@ private struct Validador {
             erro("\(prefixo): fx deve ser uma lista com itens de \(efeitos.joined(separator: ", ")).")
         }
 
-        // campos do formato 2: nulo é como ausente, e uma chave fora do catálogo segue ignorada, como no Python
+        // campos do formato 2: nulo é como ausente, e uma chave fora do catálogo segue ignorada
         for campo in camposDoFormato2 where campo.nivel == .secao {
             guard let valor = s[campo.nome], valor != .nulo else { continue }
             for mensagem in campo.validar(valor, s, prefixo) { erro(mensagem) }
@@ -359,8 +359,8 @@ private struct Validador {
 
     mutating func validarVolume(_ prefixo: String, _ nome: String, _ volume: JSONValor) {
         let faixa = LimitesDoPlano.faixaDoVolume
-        if !(volume.ehNumeroFinitoPython && Self.dentro(volume, faixa.minimo, faixa.maximo)) {
-            erro("\(prefixo): '\(nome)' deve ser um número entre \(reprPython(faixa.minimo)) e \(reprPython(faixa.maximo)).")
+        if !(volume.ehNumeroFinito && Self.dentro(volume, faixa.minimo, faixa.maximo)) {
+            erro("\(prefixo): '\(nome)' deve ser um número entre \(reprDoValor(faixa.minimo)) e \(reprDoValor(faixa.maximo)).")
         }
     }
 
@@ -375,14 +375,14 @@ private struct Validador {
             erros.append("espacial só aceita 'abertura', 'movimento' e 'altura' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
         }
         for chave in EspacialDoPlano.chaves {
-            if let numero = espacial[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && dentro(numero, 0, 1)) {
+            if let numero = espacial[chave], numero != .nulo, !(numero.ehNumeroFinito && dentro(numero, 0, 1)) {
                 erros.append("espacial.\(chave) deve ser um número entre 0 e 1.")
             }
         }
         return erros
     }
 
-    // MARK: Predicados com a semântica do Python
+    // MARK: Predicados
 
     /// `valor in (a, b, c)` para uma tupla de strings: só um texto igual pertence.
     static func pertence(_ valor: JSONValor?, _ opcoes: [String]) -> Bool {
@@ -391,7 +391,7 @@ private struct Validador {
     }
 
     static func dentro(_ valor: JSONValor, _ minimo: Double, _ maximo: Double) -> Bool {
-        guard let x = valor.comoDoublePython else { return false }
+        guard let x = valor.comoNumero else { return false }
         return minimo <= x && x <= maximo
     }
 
@@ -407,7 +407,7 @@ private struct Validador {
         return l.allSatisfy { inteiroEntre($0, valores.lowerBound, valores.upperBound) }
     }
 
-    /// `re.match(r"^([xo.]{16}|[xo.]{32})?$", padrao)`: 16 ou 32 caracteres de `x`, `o` e `.`, ou vazio. O `$` do Python também casa antes de um `\n` final.
+    /// `re.match(r"^([xo.]{16}|[xo.]{32})?$", padrao)`: 16 ou 32 caracteres de `x`, `o` e `.`, ou vazio. O `$` também casa antes de um `\n` final.
     static func padraoValido(_ valor: JSONValor) -> Bool {
         guard case .texto(let t) = valor else { return false }
         var escalares = Array(t.unicodeScalars)
@@ -460,7 +460,7 @@ extension CampoDoFormato2 {
             erros.append("\(prefixo): groove só aceita 'variacao', 'fills', 'humanizar' e 'transicoes_baixo' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
         }
         for chave in ["variacao", "humanizar"] {
-            if let numero = groove[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && Validador.dentro(numero, 0, 1)) {
+            if let numero = groove[chave], numero != .nulo, !(numero.ehNumeroFinito && Validador.dentro(numero, 0, 1)) {
                 erros.append("\(prefixo): groove.\(chave) deve ser um número entre 0 e 1.")
             }
         }
@@ -489,7 +489,7 @@ extension CampoDoFormato2 {
         if let perfil = saturacao["perfil"], perfil != .nulo, !Validador.pertence(perfil, ["calor", "fita", "clube"]) {
             erros.append("saturacao.perfil deve ser um de calor, fita, clube.")
         }
-        if let drive = saturacao["drive"], drive != .nulo, !(drive.ehNumeroFinitoPython && Validador.dentro(drive, 0, 1)) {
+        if let drive = saturacao["drive"], drive != .nulo, !(drive.ehNumeroFinito && Validador.dentro(drive, 0, 1)) {
             erros.append("saturacao.drive deve ser um número entre 0 e 1.")
         }
         if let buses = saturacao["buses"], buses != .nulo {
@@ -505,7 +505,7 @@ extension CampoDoFormato2 {
             if !valido { erros.append("saturacao.buses deve ser uma lista não vazia, sem repetição, de bateria, baixo e master.") }
         }
         if let bypass = saturacao["bypass_below_hz"], bypass != .nulo {
-            let valido = bypass.ehNumeroFinitoPython && ((bypass.comoDoublePython == 0) || Validador.dentro(bypass, 30, 250))
+            let valido = bypass.ehNumeroFinito && ((bypass.comoNumero == 0) || Validador.dentro(bypass, 30, 250))
             if !valido { erros.append("saturacao.bypass_below_hz deve ser 0 ou um número entre 30 e 250.") }
         }
         return erros
@@ -528,11 +528,11 @@ extension CampoDoFormato2 {
         if let sala = rev["sala"], sala != .nulo, !Validador.pertence(sala, salasDeReverb) {
             erros.append("reverb.sala deve ser um de \(salasDeReverb.joined(separator: ", ")).")
         }
-        if let preDelay = rev["pre_delay_ms"], preDelay != .nulo, !(preDelay.ehNumeroFinitoPython && Validador.dentro(preDelay, 0, 80)) {
+        if let preDelay = rev["pre_delay_ms"], preDelay != .nulo, !(preDelay.ehNumeroFinito && Validador.dentro(preDelay, 0, 80)) {
             erros.append("reverb.pre_delay_ms deve ser um número entre 0 e 80.")
         }
         if let monoMaker = rev["mono_maker_hz"], monoMaker != .nulo {
-            let valido = monoMaker.ehNumeroFinitoPython && ((monoMaker.comoDoublePython == 0) || Validador.dentro(monoMaker, 40, 250))
+            let valido = monoMaker.ehNumeroFinito && ((monoMaker.comoNumero == 0) || Validador.dentro(monoMaker, 40, 250))
             if !valido { erros.append("reverb.mono_maker_hz deve ser 0 ou um número entre 40 e 250.") }
         }
         return erros
@@ -554,7 +554,7 @@ extension CampoDoFormato2 {
             erros.append("master.perfil deve ser um de \(perfisDeMaster.joined(separator: ", ")).")
         }
         for chave in ["largura", "cola"] {
-            if let numero = master[chave], numero != .nulo, !(numero.ehNumeroFinitoPython && Validador.dentro(numero, 0, 1)) {
+            if let numero = master[chave], numero != .nulo, !(numero.ehNumeroFinito && Validador.dentro(numero, 0, 1)) {
                 erros.append("master.\(chave) deve ser um número entre 0 e 1.")
             }
         }
@@ -562,8 +562,8 @@ extension CampoDoFormato2 {
     }
 
     /// `secoes[].grave` (Modelo 9, Requisito 37.3, tarefa 34.1), que só a F-GRAVE-DUCK honra: `dono` é kick, 808, baixo ou compartilhado (o
-    /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo e não tem o Python
-    /// para copiar, então uma chave fora dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.
+    /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo, então uma chave fora
+    /// dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.
     public static let grave = CampoDoFormato2(nome: "grave", flag: "F-GRAVE-DUCK") { valor, _, prefixo in
         guard case .objeto(let grave) = valor else { return ["\(prefixo): grave deve ser um objeto com 'dono' e, se quiser, 'ducking'."] }
         var erros: [String] = []
@@ -575,7 +575,7 @@ extension CampoDoFormato2 {
         let dono = grave["dono"].flatMap { $0 == .nulo ? nil : $0 }
         if let dono, !Validador.pertence(dono, donos) { erros.append("\(prefixo): grave.dono deve ser um de \(donos.joined(separator: ", ")).") }
         if let ducking = grave["ducking"], ducking != .nulo {
-            if !(ducking.ehNumeroFinitoPython && Validador.dentro(ducking, 0, 1)) {
+            if !(ducking.ehNumeroFinito && Validador.dentro(ducking, 0, 1)) {
                 erros.append("\(prefixo): grave.ducking deve ser um número entre 0 e 1.")
             } else if !Validador.pertence(dono, ["kick", "808", "baixo"]) {
                 erros.append("\(prefixo): grave.ducking só vale com grave.dono kick, 808 ou baixo.")

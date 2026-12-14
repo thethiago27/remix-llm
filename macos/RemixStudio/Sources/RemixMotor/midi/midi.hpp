@@ -1,5 +1,4 @@
-// Exportação MIDI (remixer/midi.py): Standard MIDI File formato 1, TPQN 480, bateria no canal 10 (GM), com os mesmos eventos, na mesma
-// ordem, do `exportar_midi` do Python. Usa as mesmas funções de notas do render (`resolverNotaBaixo` e `resolverNotasCamada`).
+// Exportação MIDI: Standard MIDI File formato 1, TPQN 480, bateria no canal 10 (GM), com os eventos numa ordem fixa. Usa as mesmas funções de notas do render (`resolverNotaBaixo` e `resolverNotasCamada`).
 #pragma once
 
 #include <cstdint>

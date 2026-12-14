@@ -2,7 +2,7 @@ import Combine
 import RemixCore
 import SwiftUI
 
-/// Progresso: etapa, porcentagem (nas faixas da GUI web), log e Cancelar.
+/// Progresso: etapa, porcentagem (nas faixas de cada etapa), log e Cancelar.
 struct ProgressoView: View {
     @Environment(EstudioStore.self) private var estudio
 

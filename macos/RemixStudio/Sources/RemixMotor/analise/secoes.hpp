@@ -1,5 +1,4 @@
-// Features, energia, vocal e seções (remixer/analise.py: _features_por_compasso, _rms_db_por_compasso, _presenca_vocal,
-// _segmentar e _montar_secoes).
+// Features, energia, vocal e seções: features e RMS por compasso, presença vocal, segmentação e montagem das seções.
 #pragma once
 
 #include <vector>

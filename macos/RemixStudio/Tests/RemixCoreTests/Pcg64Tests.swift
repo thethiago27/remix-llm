@@ -7,46 +7,6 @@ import Testing
 
 @Suite("PCG64 em Swift")
 struct Pcg64Tests {
-    private func sementes(_ arquivo: String) throws -> [UInt64] {
-        let manifesto = try Referencias.manifesto()
-        let entrada = try #require((manifesto["arquivos"] as? [String: [String: Any]])?[arquivo])
-        return try #require(entrada["sementes"] as? [Int]).map(UInt64.init)
-    }
-
-    @Test("random() das sementes fixas bate bit a bit com o NumPy (4.096 valores por semente)")
-    func randomDasSementesFixas() throws {
-        let npy = try ArrayNPY(url: Referencias.versionada("pcg64/sementes_fixas.npy"))
-        let bits = npy.bitsDeDouble()
-        let lista = try sementes("pcg64/sementes_fixas.npy")
-        #expect(npy.forma == [lista.count, 2, 4096])
-        for (k, semente) in lista.enumerated() {
-            var g = Pcg64(semente: semente)
-            let obtido = (0..<4096).map { _ in g.random().bitPattern }
-            #expect(obtido == Array(bits[(k * 2 + 1) * 4096..<(k * 2 + 2) * 4096]), "semente \(semente)")
-        }
-    }
-
-    @Test("random() das sementes do supersaw (1000 + 10·nota + índice) bate com o NumPy")
-    func supersaw() throws {
-        let npy = try ArrayNPY(url: Referencias.versionada("pcg64/supersaw_random.npy"))
-        let bits = npy.bitsDeDouble()
-        for (k, semente) in try sementes("pcg64/supersaw_random.npy").enumerated() {
-            var g = Pcg64(semente: semente)
-            #expect((0..<16).map { _ in g.random().bitPattern } == Array(bits[k * 16..<(k + 1) * 16]), "semente \(semente)")
-        }
-    }
-
-    @Test("o estado e o incremento depois de semear (128 bits) são os do NumPy")
-    func estadoDepoisDeSemear() throws {
-        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: Referencias.versionada("pcg64/pcg64.json"))) as! [String: Any]
-        let estados = json["estado_depois_de_semear"] as! [String: [String: String]]
-        #expect(estados.count == 12)
-        for (semente, esperado) in estados {
-            let g = Pcg64(semente: UInt64(semente)!)
-            #expect(String(g.estadoInterno.estado) == esperado["state"], "state, semente \(semente)")
-            #expect(String(g.estadoInterno.incremento) == esperado["inc"], "inc, semente \(semente)")
-        }
-    }
 
     @Test("propriedade: mesma semente, mesma sequência; random() fica em [0, 1); sementes vizinhas divergem")
     func determinismo() async {

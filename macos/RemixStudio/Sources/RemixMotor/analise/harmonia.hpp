@@ -1,4 +1,4 @@
-// Baixo, acordes e tom (remixer/analise.py: _notas_do_baixo, _acordes e _estimar_tonalidade).
+// Baixo, acordes e tom: notas do baixo, acordes e estimativa da tonalidade.
 #pragma once
 
 #include <array>

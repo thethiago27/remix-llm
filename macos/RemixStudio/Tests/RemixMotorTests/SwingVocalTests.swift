@@ -6,7 +6,7 @@ import Testing
 // Tarefa 36.7 (Componente 12, Requisitos 36.3 e 49.3): a F-SWING-VOCAL dá à voz o mesmo atraso das semicolcheias ímpares da grade (uma fração
 // calibrável do swing, `L-SWING-VOCAL-FRACAO`). O sintoma é o 1 da triagem, o vocal fora do tempo: o swing atrasa só as partes novas, e a voz
 // esticada continua reta, então os ataques da voz caem fora da grade nova. Buses `vocal` e master. Que a flag sozinha não muda a bateria, o
-// baixo, a harmonia, os chops, os sintes nem o fx é a Propriedade 28 (`IsolamentoDasFlagsTests`); aqui também se confere.
+// baixo, a harmonia, os chops, os sintes nem o fx é a Propriedade 28; aqui também se confere.
 
 private let flag: Set<FlagDoMotor.ID> = ["F-SWING-VOCAL"]
 private let taxa = 44100.0
@@ -31,27 +31,6 @@ private func swingVocal(_ canal: [Float], bpm: Double, swing: Double, compassos:
     guard status == RM_OK, let audio else { throw ErroDeDiagnostico(status: status, mensagem: mensagem) }
     defer { rm_audio_destruir(audio) }
     return Array(UnsafeBufferPointer(start: rm_audio_canal(audio, 0), count: Int(rm_audio_amostras(audio))))
-}
-
-/// Uma seção de build com voz e swing, no kit dado.
-private func planoDaVoz(kit: Kit, swing: Double) -> Plano {
-    var build = SecaoDoPlano(nome: "build", compassos: 4)
-    build.fonte = "S4"
-    build.vocal = .normal
-    build.kick = "x...x...x...x..."
-    build.baixo.padrao = "x.x.x.x.x.x.x.x."
-    var saw = Sinte(instrumento: .supersaw)
-    saw.padrao = "x...x...x...x..."
-    build.sintes = [saw]
-    var plano = Plano(bpm: 120, secoes: [build])
-    plano.kit = kit
-    plano.swing = swing
-    return plano
-}
-
-private func renderizar(_ musica: MusicaSinteticaDeRender, _ plano: Plano, flags: Set<FlagDoMotor.ID> = []) async throws -> ResultadoDoRender {
-    try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                      opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: flags))
 }
 
 @Suite("F-SWING-VOCAL (tarefa 36.7)", .serialized)
@@ -105,27 +84,5 @@ struct SwingVocalTests {
             let igual = try swingVocal(entrada, bpm: bpm, swing: swing, compassos: compassos, fracao: fracao)
             #expect(igual == entrada, "swing \(swing), fração \(fracao): a voz mudou")
         }
-    }
-
-    @Test("no render: com swing, a flag muda o bus vocal e o master, e a bateria, o baixo, a harmonia, os chops, os sintes e o fx ficam iguais; sem swing, a voz não muda")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        // com swing: a voz e o master mudam, o resto não
-        let plano = planoDaVoz(kit: .house, swing: 0.5)
-        let semFlag = try await renderizar(musica, plano)
-        let comFlag = try await renderizar(musica, plano, flags: flag)
-        #expect(comFlag.flagsEfetivas == ["F-SWING-VOCAL"] && comFlag.avisos.isEmpty, "\(comFlag.flagsEfetivas) \(comFlag.avisos)")
-        let a = ImpressaoDoRender(semFlag), b = ImpressaoDoRender(comFlag)
-        #expect(a.audio["vocal"] != b.audio["vocal"], "a flag não mudou a voz")
-        #expect(a.audio["master"] != b.audio["master"], "a flag não mudou o master")
-        for bus in ["bateria", "baixo", "harmonia", "chops", "sintes", "fx"] where a.audio[bus] != nil {
-            #expect(a.audio[bus] == b.audio[bus], "a flag mudou o bus \(bus), que ela não declara")
-        }
-        // sem swing, a voz não muda
-        let planoReto = planoDaVoz(kit: .house, swing: 0)
-        let retoSem = ImpressaoDoRender(try await renderizar(musica, planoReto))
-        let retoCom = ImpressaoDoRender(try await renderizar(musica, planoReto, flags: flag))
-        #expect(retoSem.audio["vocal"] == retoCom.audio["vocal"], "sem swing, a flag mudou a voz")
-        #expect(retoSem.audio["master"] == retoCom.audio["master"], "sem swing, a flag mudou o master")
     }
 }

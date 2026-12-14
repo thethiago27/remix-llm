@@ -2,7 +2,7 @@ internal import RemixMotor
 
 extension MotorNativo {
     /// A música de teste (118 BPM, Lá menor, anacruse de 2 tempos): o mix e os 4 stems, mono a 44.100 Hz, já quantizados em PCM_16
-    /// como o Python os lê dos WAV (tarefa 6.10).
+    /// como saem lidos dos WAV (tarefa 6.10).
     public func gerarMusicaDeTeste(progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> (mix: AudioNativo, stems: StemsSeparados) {
         try await noMotor(progresso: progresso) { job in
             var mix: OpaquePointer?

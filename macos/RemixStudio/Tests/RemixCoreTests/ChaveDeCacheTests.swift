@@ -36,32 +36,7 @@ private func criarStems(_ nomes: [String], em pasta: URL) throws {
 
 @Suite("Chave de cache e gerenciador de caches (11.8 / 11.9)")
 struct ChaveDeCacheTests {
-    @Test("paridade exata com helpers.json (0, 1, 1000, 65535, 65536, 65537, 131071, 131072, 131073 e 300000 bytes)")
-    func paridadeComHelpersJSON() throws {
-        let pasta = try pastaTemporariaCache()
-        defer { try? FileManager.default.removeItem(at: pasta) }
-
-        let helpers = try #require(LeitorJSON.ler(Referencias.texto("planejamento/helpers.json")).objeto)
-        let secao = try #require(helpers["chave_cache_e_assinatura"]?.objeto)
-        let arquivos = try #require(secao["arquivos"]?.lista)
-        #expect(arquivos.count == 10)
-
-        for entrada in arquivos {
-            let obj = try #require(entrada.objeto)
-            let tamanho = try #require(obj["tamanho"]?.inteiro)
-            let semente = try #require(obj["semente_do_conteudo"]?.inteiro)
-            let nome = try #require(obj["nome"]?.texto)
-            let esperado = try #require(obj["chave_cache"]?.texto)
-
-            let arquivo = pasta.appending(path: nome)
-            try bytesDoNumPy(semente: UInt64(semente), tamanho: Int(tamanho)).write(to: arquivo)
-
-            let obtido = try chaveDaMusica(arquivo)
-            #expect(obtido == esperado, "tamanho \(tamanho): obtido \(obtido), esperado \(esperado)")
-        }
-    }
-
-    @Test("casos de borda do Path.stem do Python e erros de arquivo inválido")
+    @Test("casos de borda do nome sem extensão e erros de arquivo inválido")
     func casosDeBordaDoStemEErros() throws {
         let pasta = try pastaTemporariaCache()
         defer { try? FileManager.default.removeItem(at: pasta) }
@@ -81,7 +56,7 @@ struct ChaveDeCacheTests {
             ("a...mp3", "a.."),
         ]
         for (nome, esperado) in paresStem {
-            #expect(stemEstiloPython(nome) == esperado, "stem de '\(nome)'")
+            #expect(nomeSemExtensao(nome) == esperado, "stem de '\(nome)'")
         }
 
         // Arquivo inexistente e pasta devem falhar.
@@ -194,34 +169,6 @@ struct ChaveDeCacheTests {
         try caches.limparTudo()
         #expect(caches.tamanhoTotal() == 0)
         #expect(caches.tamanhoPorCategoria() == [.stems: 0, .analises: 0, .detalhes: 0])
-    }
-}
-
-@Suite("Chave de cache contra músicas reais locais", .enabled(if: Referencias.locaisDisponiveis, "sem .stems/referencias nesta máquina"))
-struct ChaveDeCacheRealTests {
-    @Test("chaveDaMusica bate exatamente com .stems/referencias/*/planejamento/chave_cache.json")
-    func musicasReaisLocais() throws {
-        let sessoes = Referencias.repositorio.appendingPathComponent(".stems/gui/sessoes", isDirectory: true)
-        let pastaSessoes = try FileManager.default.contentsOfDirectory(atPath: sessoes.path(percentEncoded: false)).sorted()
-        var comparados = 0
-
-        for musica in try FileManager.default.contentsOfDirectory(atPath: Referencias.locais.path(percentEncoded: false)).sorted() {
-            let arquivoRef = Referencias.locais.appendingPathComponent("\(musica)/planejamento/chave_cache.json")
-            guard FileManager.default.fileExists(atPath: arquivoRef.path(percentEncoded: false)) else { continue }
-            let ref = try #require(LeitorJSON.ler(String(contentsOf: arquivoRef, encoding: .utf8)).objeto)
-            let nomeMp3 = try #require(ref["mp3"]?.texto)
-            let chaveEsperada = try #require(ref["chave_cache"]?.texto)
-
-            guard let mp3 = pastaSessoes
-                .map({ sessoes.appendingPathComponent($0).appendingPathComponent(nomeMp3) })
-                .first(where: { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
-            else { continue }
-
-            let obtida = try chaveDaMusica(mp3)
-            #expect(obtida == chaveEsperada, "\(musica): obtida \(obtida), esperada \(chaveEsperada)")
-            comparados += 1
-        }
-        #expect(comparados >= 2)
     }
 }
 

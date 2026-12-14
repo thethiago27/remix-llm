@@ -1,8 +1,8 @@
 import Foundation
 
 // Tarefa 11.5 — Planejador Gemini clássico (Algoritmo 5, Função 7, Componente 4 e 5, Reqs 21.3–21.4, 25.1–25.8).
-// Substitui `PlanejadorAntigravity` usando `TransporteGemini` (Interactions API por padrão), preservando
-// exatamente os prompts, nomes/descrições/respostas das ferramentas e limites de orçamento do Python.
+// Usa o `TransporteGemini` (Interactions API por padrão), com os prompts, os nomes, as descrições e as respostas das ferramentas e os
+// limites de orçamento de `Recursos/Prompts/`.
 
 /// Eventos estruturados de log emitidos pelo `PlanejadorGemini`, sempre sanitizados para nunca expor a chave.
 public enum EventoDoPlanejadorGemini: Sendable, Equatable {
@@ -378,7 +378,7 @@ public struct PlanejadorGemini: PlanejadorRevisor {
                     )
                 }
             } else {
-                // `plano_json` enviado como objeto (ou outro valor JSON) é aceito direto, como no Python.
+                // `plano_json` enviado como objeto (ou outro valor JSON) é aceito direto.
                 dados = valorBruto
             }
 
@@ -408,10 +408,9 @@ public struct PlanejadorGemini: PlanejadorRevisor {
         }
     }
 
-    // MARK: - Extração de JSON do texto final (fiel a `_extrair_json_texto` em `antigravity.py`)
+    // MARK: - Extração de JSON do texto final
 
-    /// Reproduz exatamente `_extrair_json_texto` de `remixer/planejamento/antigravity.py`:
-    /// procura blocos ```` ```(?:json)?\s*(\{.*?\})\s*``` ```` (case-sensitive, dot-all, não-guloso) e depois `texto.strip()`,
+    /// Procura blocos ```` ```(?:json)?\s*(\{.*?\})\s*``` ```` (case-sensitive, dot-all, não-guloso) e depois `texto.strip()`,
     /// retornando o primeiro candidato que decodifica como objeto JSON (`dict`).
     public static func extrairJSONDoTexto(_ texto: String) -> JSONValor? {
         guard !texto.isEmpty else { return nil }

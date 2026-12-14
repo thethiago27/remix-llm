@@ -1,6 +1,6 @@
-/// Escritor de JSON que reproduz `json.dumps(valor, ensure_ascii=False, indent=2)` do Python: ordem de inserção das chaves, `repr` de float do
-/// Python (`1.0`, `1e-05`, `1e+16`), `NaN`/`Infinity`/`-Infinity` e só o escape que o `json` faz (`"`, `\`, `\n`, `\r`, `\t`, `\b`, `\f` e `\u00XX`
-/// para os demais controles abaixo de 0x20). Sem `indentacao`, usa os separadores padrão do Python (", " e ": ").
+/// Escritor de JSON com indentação de 2 e sem escapar o que não é ASCII: ordem de inserção das chaves, float no menor texto que volta ao
+/// mesmo double (`1.0`, `1e-05`, `1e+16`), `NaN`/`Infinity`/`-Infinity` e só o escape necessário (`"`, `\`, `\n`, `\r`, `\t`, `\b`, `\f` e `\u00XX`
+/// para os demais controles abaixo de 0x20). Sem `indentacao`, usa os separadores ", " e ": ".
 public enum EscritorJSON {
     public static func escrever(_ valor: JSONValor, indentacao: Int? = 2) -> String {
         var saida = ""
@@ -55,7 +55,7 @@ public enum EscritorJSON {
     static func textoDoFloat(_ x: Double) -> String {
         if x.isNaN { return "NaN" }
         if x.isInfinite { return x < 0 ? "-Infinity" : "Infinity" }
-        return reprPython(x)
+        return reprDoValor(x)
     }
 
     private static func escreverTexto(_ texto: String, em saida: inout String) {

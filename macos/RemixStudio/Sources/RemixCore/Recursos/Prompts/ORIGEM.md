@@ -1,21 +1,19 @@
 # Prompts do planejador clássico
 
-Texto copiado, sem alteração, de `remixer/planejamento/` (Python), conferido byte a byte contra as fixtures da tarefa 2.8:
-
-| Arquivo | Origem |
+| Arquivo | O que é |
 |---|---|
-| `sistema.txt` | `PROMPT_SISTEMA` de `llm.py` |
-| `fluxo_de_ferramentas.txt` | o sufixo de `_INSTRUCOES_AGENTE` em `antigravity.py` (depois do prompt do sistema e de uma linha em branco) |
-| `planejar.txt`, `revisar.txt` | os prompts de `PlanejadorAntigravity.planejar` e `.revisar`, com `{pedido}`, `{resumo}`, `{plano}` e `{relatorio}` no lugar dos f-strings |
+| `sistema.txt` | o prompt do sistema |
+| `fluxo_de_ferramentas.txt` | as instruções do fluxo de ferramentas, que vêm depois do prompt do sistema e de uma linha em branco |
+| `planejar.txt`, `revisar.txt` | os pedidos de planejar e de revisar, com `{pedido}`, `{resumo}`, `{plano}` e `{relatorio}` |
 | `pedido_padrao.txt` | o pedido usado quando o texto vem vazio |
-| `ferramenta_obter_schema_plano.txt`, `ferramenta_registrar_plano.txt` | as docstrings das ferramentas, que o SDK mandava como descrição |
-| `schema_plano.json` | `SCHEMA_PLANO` de `schema.py`, antes da especialização por música |
+| `ferramenta_obter_schema_plano.txt`, `ferramenta_registrar_plano.txt` | as descrições das ferramentas |
+| `schema_plano.json` | o schema do plano, antes da especialização por música |
 
-Os arquivos não terminam em quebra de linha: o conteúdo é exatamente o texto do Python.
+Os arquivos não terminam em quebra de linha.
 
 # Prompts do planejador v2 (tarefa 40.1)
 
-Não vêm do Python: são do app, e o planejador clássico não os usa.
+O planejador clássico não os usa.
 
 | Arquivo | O que é |
 |---|---|

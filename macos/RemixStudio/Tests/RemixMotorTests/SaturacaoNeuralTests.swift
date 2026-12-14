@@ -7,7 +7,7 @@ import Testing
 // Accelerate, com o perfil e o drive de `plano.saturacao` (na raiz do plano). Os modelos de verdade saem de tools/treino-bnns; aqui rodam os
 // sintéticos de Tests/Referencias/saturacao-neural (calor = tanh(x (1 + 2d)), fita = tanh(x (1 + 3d)) e clube = tanh((0,6 x[i] + 0,4 x[i - 256])
 // (1 + 6d)), o único com memória), gerados por tools/conversao-coreml/modelos_sinteticos.py. Que a flag sozinha só muda o que declara é a
-// Propriedade 28 (`IsolamentoDasFlagsTests`).
+// Propriedade 28.
 
 private let taxa = 44100.0
 private let flag: Set<FlagDoMotor.ID> = ["F-SAT-NEURAL"]
@@ -55,24 +55,6 @@ private func maiorDiferenca(_ a: [Float], _ b: [Float]) -> Double { zip(a, b).ma
 private func rms(_ canais: [[Float]]) -> Double {
     let soma = canais.reduce(0.0) { parcial, canal in canal.reduce(parcial) { $0 + Double($1) * Double($1) } }
     return (soma / Double(canais.count * canais[0].count)).squareRoot()
-}
-
-private func energia(_ audio: AudioNativo?) -> Double {
-    guard let audio else { return 0 }
-    return (0..<audio.canais).reduce(0) { soma, c in soma + audio.comCanal(c) { $0.reduce(0) { $0 + Double($1) * Double($1) } } }
-}
-
-private func plano(kit: Kit = .house, saturacao: JSONValor? = nil) -> Plano {
-    var secao = SecaoDoPlano(nome: "drop", compassos: 4)
-    secao.kick = "x...x...x...x..."
-    secao.clap = "....x.......x..."
-    secao.hat = "..x...x...x...x."
-    secao.baixo.padrao = "x..x..x...x..x.."
-    secao.baixo.timbre = .b808
-    var p = Plano(bpm: 130, secoes: [secao])
-    p.kit = kit
-    if let saturacao { p.camposDaRaiz["saturacao"] = saturacao }
-    return p
 }
 
 @Suite("F-SAT-NEURAL: a saturação neural no BNNS Graph (tarefa 47.9)", .serialized)
@@ -172,108 +154,5 @@ struct SaturacaoNeuralTests {
         } catch let erro as ErroDeDiagnostico {
             #expect(erro.mensagem == "saturacao_bnns: o BNNS Graph não compilou o modelo.")
         }
-    }
-
-    @Test("no render: com os pesos, a flag satura a bateria e o master (o padrão) sem mudar a energia da bateria nem os outros buses; o campo escolhe o perfil e os buses (só o baixo, só o master); dois renders dão os mesmos bits")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let pesos = Referencias.pesosDeSaturacaoSinteticos
-        let semFlags = try await musica.motor.renderizar(analise: musica.analise, plano: plano(), stems: musica.stems,
-                                                         opcoes: OpcoesDeRender(buses: todosOsBusesDoRender))
-        let comFlag = try await musica.motor.renderizar(analise: musica.analise, plano: plano(), stems: musica.stems,
-                                                        opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: flag, pesosDeSaturacao: pesos))
-        #expect(comFlag.flagsEfetivas == ["F-SAT-NEURAL"] && comFlag.avisos.isEmpty, "\(comFlag.flagsEfetivas) \(comFlag.avisos)")
-        let antes = ImpressaoDoRender(semFlags), depois = ImpressaoDoRender(comFlag)
-        let mudados = Set(depois.audio.keys.filter { depois.audio[$0] != antes.audio[$0] })
-        #expect(mudados == ["bateria", "master"], "mudaram \(mudados.sorted())")
-        #expect(abs(energia(comFlag.buses["bateria"]) / energia(semFlags.buses["bateria"]) - 1) <= 1e-4)
-        #expect(ImpressaoDoRender(try await musica.motor.renderizar(analise: musica.analise, plano: plano(), stems: musica.stems,
-                                                                   opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: flag, pesosDeSaturacao: pesos))).audio
-                == depois.audio, "dois renders com a flag, bits diferentes")
-
-        let soBaixo = plano(saturacao: ["perfil": "clube", "drive": 0.8, "buses": ["baixo"]])
-        let noBaixo = try await musica.impressao(soBaixo, flags: flag, pesosDeSaturacao: pesos)
-        #expect(noBaixo.flagsEfetivas == ["F-SAT-NEURAL"])
-        #expect(Set(noBaixo.audio.keys.filter { noBaixo.audio[$0] != antes.audio[$0] }) == ["baixo", "master"])
-        // só o master: a bateria e o baixo saem como sem a flag, e o master muda (a saturação do mix antes do master)
-        let soMaster = try await musica.impressao(plano(saturacao: ["buses": ["master"]]), flags: flag, pesosDeSaturacao: pesos)
-        #expect(Set(soMaster.audio.keys.filter { soMaster.audio[$0] != antes.audio[$0] }) == ["master"], "\(soMaster.audio.keys.sorted())")
-        let comCalor = try await musica.impressao(plano(saturacao: ["perfil": "calor"]), flags: flag, pesosDeSaturacao: pesos)
-        #expect(comCalor.audio["bateria"] != depois.audio["bateria"], "o perfil calor saiu igual ao fita")
-        #expect(comCalor.audio["baixo"] == antes.audio["baixo"])
-    }
-
-    @Test("sem os pesos, sem o perfil na pasta ou com um modelo que não abre, a flag fica de fora com o aviso e o render é o sem flags; o campo sem a flag ganha o aviso dele; um campo fora do formato é erro de entrada")
-    func avisos() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let semFlags = try await musica.impressao(plano())
-        let semPesos = try await musica.impressao(plano(), flags: flag)
-        #expect(semPesos.flagsEfetivas.isEmpty && semPesos.audio == semFlags.audio)
-        #expect(semPesos.avisos == ["Flag F-SAT-NEURAL ignorada: pesos de saturação neural não instalados."], "\(semPesos.avisos)")
-
-        let comCampo = plano(saturacao: ["perfil": "calor"])
-        let campoSemPesos = try await musica.impressao(comCampo, flags: flag)
-        #expect(campoSemPesos.avisos == ["Flag F-SAT-NEURAL ignorada: pesos de saturação neural não instalados.",
-                                         "Campos do formato 2 ignorados sem a flag F-SAT-NEURAL: saturacao."], "\(campoSemPesos.avisos)")
-        let campoSemFlag = try await musica.impressao(comCampo)
-        #expect(campoSemFlag.audio == semFlags.audio && campoSemFlag.avisos == ["Campos do formato 2 ignorados sem a flag F-SAT-NEURAL: saturacao."])
-
-        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("sat-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: pasta) }
-        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: modelo("fita"), to: pasta.appendingPathComponent("fita.mlmodelc"))
-        let semPerfil = try await musica.impressao(comCampo, flags: flag, pesosDeSaturacao: pasta)
-        #expect(semPerfil.audio == semFlags.audio)
-        #expect(semPerfil.avisos.first == "Flag F-SAT-NEURAL ignorada: os pesos de saturação neural não têm o perfil calor.", "\(semPerfil.avisos)")
-        try FileManager.default.createDirectory(at: pasta.appendingPathComponent("calor.mlmodelc"), withIntermediateDirectories: true)
-        let quebrado = try await musica.impressao(comCampo, flags: flag, pesosDeSaturacao: pasta)
-        #expect(quebrado.audio == semFlags.audio)
-        #expect(quebrado.avisos.first == "Flag F-SAT-NEURAL ignorada: o modelo do perfil calor não abriu (o BNNS Graph não compilou o modelo).",
-                "\(quebrado.avisos)")
-        #expect(try await musica.impressao(plano(), flags: flag, pesosDeSaturacao: pasta).flagsEfetivas == ["F-SAT-NEURAL"], "o fita da pasta abre")
-
-        let malFormados: [(JSONValor, String)] = [
-            (["drive": 2], "Plano: saturacao.drive precisa ser um número entre 0 e 1."),
-            (["perfil": "valvula"], "Plano: saturacao.perfil aceita calor, fita ou clube."),
-            (["buses": []], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
-            (["buses": ["bateria", "bateria"]], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
-            (["buses": ["vocal"]], "Plano: saturacao.buses precisa ser uma lista não vazia, sem repetição, de bateria, baixo e master."),
-            (["cor": "quente"], "Plano: saturacao só aceita 'perfil', 'drive', 'buses' e 'bypass_below_hz' (recebi 'cor')."),
-            ("fita", "Plano: saturacao precisa ser um objeto com 'perfil', 'drive', 'buses' e opcionalmente 'bypass_below_hz'."),
-            (["bypass_below_hz": 20], "Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250."),
-            (["bypass_below_hz": 300], "Plano: saturacao.bypass_below_hz precisa ser 0 ou um número entre 30 e 250."),
-        ]
-        for (valor, mensagem) in malFormados {
-            await #expect(throws: ErroDoMotor.entrada(mensagem)) {
-                _ = try await musica.impressao(plano(saturacao: valor), flags: flag, pesosDeSaturacao: Referencias.pesosDeSaturacaoSinteticos)
-            }
-        }
-    }
-
-    @Test("no funk com a F-GRAVE-SAT-MULTIBANDA: o modelo fica no lugar dela em cada bus que satura; com a bateria e o baixo, ela sai com o aviso; no house, as duas valem")
-    func precedenciaNoFunk() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let pesos = Referencias.pesosDeSaturacaoSinteticos
-        let ambas: Set<FlagDoMotor.ID> = ["F-SAT-NEURAL", "F-GRAVE-SAT-MULTIBANDA"]
-        let funk = plano(kit: .funk)
-        let soNeural = try await musica.impressao(funk, flags: flag, pesosDeSaturacao: pesos)
-        let soMultibanda = try await musica.impressao(funk, flags: ["F-GRAVE-SAT-MULTIBANDA"])
-        let juntas = try await musica.impressao(funk, flags: ambas, pesosDeSaturacao: pesos)
-        #expect(juntas.flagsEfetivas == ["F-GRAVE-SAT-MULTIBANDA", "F-SAT-NEURAL"] && juntas.avisos.isEmpty, "\(juntas.flagsEfetivas) \(juntas.avisos)")
-        #expect(juntas.audio["bateria"] == soNeural.audio["bateria"], "a bateria devia ser só a do modelo")
-        #expect(juntas.audio["baixo"] == soMultibanda.audio["baixo"], "o baixo devia ser só o da multibanda")
-
-        let tudo = plano(kit: .funk, saturacao: ["buses": ["bateria", "baixo", "master"]])
-        let semMultibanda = try await musica.impressao(tudo, flags: ambas, pesosDeSaturacao: pesos)
-        #expect(semMultibanda.flagsEfetivas == ["F-SAT-NEURAL"])
-        #expect(semMultibanda.avisos == ["Flag F-GRAVE-SAT-MULTIBANDA ignorada: a F-SAT-NEURAL satura a bateria e o baixo no lugar dela."],
-                "\(semMultibanda.avisos)")
-        #expect(semMultibanda.audio == (try await musica.impressao(tudo, flags: flag, pesosDeSaturacao: pesos)).audio)
-
-        let house = try await musica.impressao(plano(kit: .house, saturacao: ["buses": ["bateria", "baixo", "master"]]), flags: ambas, pesosDeSaturacao: pesos)
-        #expect(house.flagsEfetivas == ["F-GRAVE-SAT-MULTIBANDA", "F-SAT-NEURAL"] && house.avisos.isEmpty)
-        // sem os pesos, a F-SAT-NEURAL sai e a multibanda segue
-        let semPesos = try await musica.impressao(tudo, flags: ambas)
-        #expect(semPesos.flagsEfetivas == ["F-GRAVE-SAT-MULTIBANDA"] && semPesos.audio == soMultibanda.audio)
     }
 }

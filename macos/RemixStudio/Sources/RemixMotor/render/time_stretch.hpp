@@ -23,7 +23,7 @@ struct OpcoesTimeStretch {
     bool preservarFormantes = true;                // preserve_formants
 };
 
-// Opções do Rubber Band por tipo de stem: remixer/render.py:_opcoes_time_stretch.
+// Opções do Rubber Band por tipo de stem.
 OpcoesTimeStretch opcoesTimeStretchPorStem(TipoDeStem tipo) noexcept;
 
 // As flags de RubberBandStretcher::Options que pedalboard/TimeStretch.h monta para essas opções.
@@ -38,8 +38,8 @@ int opcoesDoRubberBand(const OpcoesTimeStretch &opcoes) noexcept;
 // transposição fora de [-72, 72] semitons (o limite do pedalboard).
 Audio timeStretch(const Audio &entrada, double taxa, double fator, double semitons, const OpcoesTimeStretch &opcoes = {});
 
-// Afinação com formantes de remixer/chops.py: time_stretch(trecho, sr, stretch_factor=1.0, pitch_shift_in_semitones=semitons,
-// preserve_formants=True), com as outras opções no padrão.
+// Afinação com formantes dos chops: fator de esticamento 1, deslocamento de `semitons` e formantes preservados,
+// com as outras opções no padrão.
 Audio afinarComFormantes(const Audio &entrada, double taxa, double semitons);
 
 }  // namespace remix

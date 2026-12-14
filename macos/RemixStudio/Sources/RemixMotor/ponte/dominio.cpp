@@ -50,7 +50,7 @@ const json *buscar(const json &obj, std::string_view chave) {
     return it == obj.end() ? nullptr : &(*it);
 }
 
-// `bool(x)` do Python para valores JSON.
+// A leitura de um valor JSON como verdade: nulo, falso, zero, texto, lista e objeto vazios são falsos.
 bool ehVerdadeiro(const json &v) {
     if (v.is_null()) return false;
     if (v.is_boolean()) return v.get<bool>();
@@ -62,7 +62,7 @@ bool ehVerdadeiro(const json &v) {
     return false;
 }
 
-std::string reprFloatPython(double x) {
+std::string reprFloat(double x) {
     if (std::isnan(x)) return "nan";
     if (std::isinf(x)) return x < 0 ? "-inf" : "inf";
     if (x == 0.0) return std::signbit(x) ? "-0.0" : "0.0";
@@ -109,7 +109,7 @@ std::string reprFloatPython(double x) {
            digitos.substr(static_cast<std::size_t>(decpt));
 }
 
-std::string reprTextoPython(std::string_view s) {
+std::string reprTexto(std::string_view s) {
     const bool temSimples = s.find('\'') != std::string_view::npos;
     const bool temDupla = s.find('"') != std::string_view::npos;
     const char aspa = (temSimples && !temDupla) ? '"' : '\'';
@@ -139,18 +139,18 @@ std::string reprTextoPython(std::string_view s) {
     return saida;
 }
 
-std::string reprPython(const json &v) {
+std::string reprDoValor(const json &v) {
     if (v.is_null()) return "None";
     if (v.is_boolean()) return v.get<bool>() ? "True" : "False";
     if (v.is_number_unsigned()) return std::to_string(v.get<std::uint64_t>());
     if (v.is_number_integer()) return std::to_string(v.get<std::int64_t>());
-    if (v.is_number_float()) return reprFloatPython(v.get<double>());
-    if (v.is_string()) return reprTextoPython(v.get_ref<const std::string &>());
+    if (v.is_number_float()) return reprFloat(v.get<double>());
+    if (v.is_string()) return reprTexto(v.get_ref<const std::string &>());
     if (v.is_array()) {
         std::string saida = "[";
         for (std::size_t i = 0; i < v.size(); ++i) {
             if (i > 0) saida += ", ";
-            saida += reprPython(v[i]);
+            saida += reprDoValor(v[i]);
         }
         saida += "]";
         return saida;
@@ -161,7 +161,7 @@ std::string reprPython(const json &v) {
         for (const auto &[k, val] : v.items()) {
             if (!primeiro) saida += ", ";
             primeiro = false;
-            saida += reprTextoPython(k) + ": " + reprPython(val);
+            saida += reprTexto(k) + ": " + reprDoValor(val);
         }
         saida += "}";
         return saida;
@@ -169,9 +169,9 @@ std::string reprPython(const json &v) {
     return v.dump();
 }
 
-std::string strPython(const json &v) {
+std::string textoDoValor(const json &v) {
     if (v.is_string()) return v.get<std::string>();
-    return reprPython(v);
+    return reprDoValor(v);
 }
 
 // Conversões de `Analise.init(json:)` (não aceitam bool como número/inteiro).
@@ -205,7 +205,7 @@ std::string lerTextoAnalise(const json *v, const std::string &campo) {
     throw ErroDeEntrada("Análise: '" + campo + "' precisa ser um texto.");
 }
 
-// Conversões de `Plano.init(json:)` / `Plano.de_dict` (com semântica de `int()`, `float()` e `x or default` do Python).
+// Conversões de `Plano.init(json:)` (com a semântica de `int()`, `float()` e `x or padrao`).
 int lerInteiroPlano(const json *v, std::optional<int> padrao, const std::string &campo) {
     if (!v) {
         if (padrao) return *padrao;
@@ -242,12 +242,12 @@ double lerNumeroPlano(const json *v, double padrao, const std::string &campo) {
 
 std::string lerTextoPlano(const json *v) {
     if (!v || v->is_null()) return "";
-    return strPython(*v);
+    return textoDoValor(*v);
 }
 
 std::string lerTextoOuVazioPlano(const json *v) {
     if (!v || !ehVerdadeiro(*v)) return "";
-    return strPython(*v);
+    return textoDoValor(*v);
 }
 
 std::vector<int> lerListaDeInteirosPlano(const json *v, const std::string &campo) {
@@ -358,9 +358,9 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
     secao.fonte = lerTextoOuVazioPlano(buscar(item, "fonte"));
 
     if (const auto *v = buscar(item, "vocal")) {
-        if (!v->is_string()) throw ErroDeEntrada(rotulo + ": vocal " + strPython(*v) + " desconhecido.");
+        if (!v->is_string()) throw ErroDeEntrada(rotulo + ": vocal " + textoDoValor(*v) + " desconhecido.");
         const auto modo = lerModoVocal(v->get_ref<const std::string &>());
-        if (!modo) throw ErroDeEntrada(rotulo + ": vocal " + strPython(*v) + " desconhecido.");
+        if (!modo) throw ErroDeEntrada(rotulo + ": vocal " + textoDoValor(*v) + " desconhecido.");
         secao.vocal = *modo;
     }
 
@@ -387,9 +387,9 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
         auto graus = lerListaDeInteirosPlano(buscar(*b, "graus"), rotulo + ": baixo.graus");
         secao.baixo.graus = graus.empty() ? std::vector<int>{1} : std::move(graus);
         if (const auto *t = buscar(*b, "timbre")) {
-            if (!t->is_string()) throw ErroDeEntrada(rotulo + ": baixo.timbre " + strPython(*t) + " desconhecido.");
+            if (!t->is_string()) throw ErroDeEntrada(rotulo + ": baixo.timbre " + textoDoValor(*t) + " desconhecido.");
             const auto timbre = lerTimbreDoBaixo(t->get_ref<const std::string &>());
-            if (!timbre) throw ErroDeEntrada(rotulo + ": baixo.timbre " + strPython(*t) + " desconhecido.");
+            if (!timbre) throw ErroDeEntrada(rotulo + ": baixo.timbre " + textoDoValor(*t) + " desconhecido.");
             secao.baixo.timbre = *timbre;
         }
         if (const auto *seg = buscar(*b, "seguir_original")) secao.baixo.seguirOriginal = ehVerdadeiro(*seg);
@@ -399,9 +399,9 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
     if (const auto *fx = buscar(item, "fx"); fx && fx->is_array()) {
         secao.fx.reserve(fx->size());
         for (const auto &e : *fx) {
-            if (!e.is_string()) throw ErroDeEntrada(rotulo + ": efeito " + strPython(e) + " desconhecido.");
+            if (!e.is_string()) throw ErroDeEntrada(rotulo + ": efeito " + textoDoValor(e) + " desconhecido.");
             const auto efeito = lerEfeito(e.get_ref<const std::string &>());
-            if (!efeito) throw ErroDeEntrada(rotulo + ": efeito " + strPython(e) + " desconhecido.");
+            if (!efeito) throw ErroDeEntrada(rotulo + ": efeito " + textoDoValor(e) + " desconhecido.");
             secao.fx.push_back(*efeito);
         }
     }
@@ -434,18 +434,18 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
             Sinte sinte;
             sinte.instrumento = *instrumento;
             if (const auto *p = buscar(o, "papel")) {
-                if (!p->is_string()) throw ErroDeEntrada(rotulo + ": papel " + strPython(*p) + " desconhecido.");
+                if (!p->is_string()) throw ErroDeEntrada(rotulo + ": papel " + textoDoValor(*p) + " desconhecido.");
                 const auto papel = lerPapel(p->get_ref<const std::string &>());
-                if (!papel) throw ErroDeEntrada(rotulo + ": papel " + strPython(*p) + " desconhecido.");
+                if (!papel) throw ErroDeEntrada(rotulo + ": papel " + textoDoValor(*p) + " desconhecido.");
                 sinte.papel = *papel;
             }
             sinte.padrao = lerTextoPlano(buscar(o, "padrao"));
             sinte.graus = lerListaDeInteirosPlano(buscar(o, "graus"), rotulo + ": sintes[" + std::to_string(j) + "].graus");
             sinte.oitava = lerInteiroPlano(buscar(o, "oitava"), 0, rotulo + ": sintes[" + std::to_string(j) + "].oitava");
             if (const auto *vo = buscar(o, "voicing")) {
-                if (!vo->is_string()) throw ErroDeEntrada(rotulo + ": voicing " + strPython(*vo) + " desconhecido.");
+                if (!vo->is_string()) throw ErroDeEntrada(rotulo + ": voicing " + textoDoValor(*vo) + " desconhecido.");
                 const auto voicing = lerVoicing(vo->get_ref<const std::string &>());
-                if (!voicing) throw ErroDeEntrada(rotulo + ": voicing " + strPython(*vo) + " desconhecido.");
+                if (!voicing) throw ErroDeEntrada(rotulo + ": voicing " + textoDoValor(*vo) + " desconhecido.");
                 sinte.voicing = *voicing;
             }
             if (const auto *seg = buscar(o, "seguir_original")) {
@@ -720,9 +720,9 @@ Plano lerPlano(const json &dados) {
     plano.justificativa = lerTextoPlano(buscar(dados, "justificativa"));
 
     if (const auto *k = buscar(dados, "kit")) {
-        if (!k->is_string()) throw ErroDeEntrada("Plano: kit " + strPython(*k) + " desconhecido.");
+        if (!k->is_string()) throw ErroDeEntrada("Plano: kit " + textoDoValor(*k) + " desconhecido.");
         const auto kit = lerKit(k->get_ref<const std::string &>());
-        if (!kit) throw ErroDeEntrada("Plano: kit " + strPython(*k) + " desconhecido.");
+        if (!kit) throw ErroDeEntrada("Plano: kit " + textoDoValor(*k) + " desconhecido.");
         plano.kit = *kit;
     }
 

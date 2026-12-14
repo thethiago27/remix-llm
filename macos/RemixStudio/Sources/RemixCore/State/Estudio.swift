@@ -2,7 +2,7 @@ import Foundation
 
 // Regras das telas do estúdio (Componente 7) que não dependem do SwiftUI, para os testes alcançarem.
 
-/// Um chip da Direção: preenche pedido, estilo e BPM com os mesmos textos da GUI web.
+/// Um chip da Direção: preenche pedido, estilo e BPM com textos prontos.
 public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
     public let rotulo: String
     public let estilo: String
@@ -95,14 +95,14 @@ extension OpcoesDoJob {
 }
 
 extension RelatorioCritica {
-    /// Lê o `relatorio.json` gravado pelo pipeline (o `paraDict()`, já arredondado como no Python).
+    /// Lê o `relatorio.json` gravado pelo pipeline (o `paraDict()`, já arredondado).
     public init(json: JSONValor) throws {
-        guard case .objeto(let o) = json, let alvo = o["lufs_alvo"]?.comoDoublePython, let pico = o["pico_dbfs"]?.comoDoublePython,
+        guard case .objeto(let o) = json, let alvo = o["lufs_alvo"]?.comoNumero, let pico = o["pico_dbfs"]?.comoNumero,
               case .lista(let secoes)? = o["secoes"], case .lista(let problemas)? = o["problemas"] else {
             throw ErroDeModelo("relatorio.json incompleto")
         }
-        func numero(_ s: ObjetoJSON, _ chave: String) -> Double? { s[chave]?.comoDoublePython }
-        self.init(lufsIntegrado: o["lufs_integrado"]?.comoDoublePython, lufsAlvo: alvo, picoDBFS: pico,
+        func numero(_ s: ObjetoJSON, _ chave: String) -> Double? { s[chave]?.comoNumero }
+        self.init(lufsIntegrado: o["lufs_integrado"]?.comoNumero, lufsAlvo: alvo, picoDBFS: pico,
                   secoes: try secoes.map { item in
                       guard case .objeto(let s) = item, case .texto(let nome)? = s["nome"] else { throw ErroDeModelo("seção do relatório sem nome") }
                       return MetricaSecao(nome: nome, compassos: Int(numero(s, "compassos") ?? 0), inicioS: numero(s, "inicio_s") ?? 0,
@@ -119,8 +119,8 @@ extension MarcoDoRemix {
     public static func lista(renderJSON json: JSONValor) -> [MarcoDoRemix] {
         guard case .objeto(let o) = json, case .lista(let marcos)? = o["marcos"] else { return [] }
         return marcos.compactMap { item in
-            guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoDoublePython,
-                  let compassos = m["compassos"]?.comoDoublePython, case .texto(let fonte)? = m["fonte"], case .texto(let vocal)? = m["vocal"] else { return nil }
+            guard case .objeto(let m) = item, case .texto(let nome)? = m["nome"], let inicio = m["inicio_s"]?.comoNumero,
+                  let compassos = m["compassos"]?.comoNumero, case .texto(let fonte)? = m["fonte"], case .texto(let vocal)? = m["vocal"] else { return nil }
             return MarcoDoRemix(nome: nome, inicioS: inicio, compassos: Int(compassos), fonte: fonte, vocal: vocal)
         }
     }

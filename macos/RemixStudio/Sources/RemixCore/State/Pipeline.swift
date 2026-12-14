@@ -1,6 +1,6 @@
 import Foundation
 
-// Componente 6: o pipeline do estúdio, com as regras de `_rodar_pipeline` da GUI web (remixer/web.py) e as faixas de progresso dela.
+// Componente 6: o pipeline do estúdio, com as regras de cada etapa e as faixas de progresso.
 
 public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
     case semMusica
@@ -31,7 +31,7 @@ public enum ErroDoPipeline: Error, Equatable, Sendable, LocalizedError {
     }
 }
 
-/// `PastaDeStems.separar` do Python: a pasta de stems prontos precisa de `vocals.wav`.
+/// A pasta de stems prontos precisa de `vocals.wav`.
 public struct ErroDeStemsProntos: Error, Equatable, Sendable, LocalizedError {
     public let pasta: URL
     public init(pasta: URL) { self.pasta = pasta }
@@ -703,7 +703,7 @@ public struct Pipeline: Sendable {
         try criarPasta(pasta.appendingPathComponent("fonte", isDirectory: true))
         try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))
         let fonte = pasta.appendingPathComponent("fonte/musica_teste.wav")
-        try await motor.gravarWAV(mix, em: fonte, bits: 16)  // os stems já vêm quantizados em PCM_16, como o Python os grava
+        try await motor.gravarWAV(mix, em: fonte, bits: 16)  // os stems já vêm quantizados em PCM_16
         for (nome, audio) in [("drums", stems.drums), ("bass", stems.bass), ("other", stems.other), ("vocals", stems.vocals)] {
             try await motor.gravarWAV(audio, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 16)
         }
@@ -1079,7 +1079,7 @@ public struct Pipeline: Sendable {
         case .hpssDoInstrumental:
             let instrumental = try await carregarEstereo(stems.pasta.appendingPathComponent("instrumental.wav"))
             let harmonia = try await motor.harmoniaDoInstrumental(instrumental)
-            try await motor.gravarWAV(harmonia, em: stems.pasta.appendingPathComponent("harmonia.wav"), bits: 16)  // em cache, PCM_16 como o sf.write do Python
+            try await motor.gravarWAV(harmonia, em: stems.pasta.appendingPathComponent("harmonia.wav"), bits: 16)  // em cache, PCM_16
             return harmonia
         case nil: return nil
         }

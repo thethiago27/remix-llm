@@ -55,7 +55,7 @@ struct LimiaresTests {
         let doMotor = Dictionary(uniqueKeysWithValues: limiares.doMotor.map { ($0.id, $0.valor) })
         #expect(Set(usados.chaves) == Set(doMotor.keys), "ids do motor \(usados.chaves.sorted()) contra os do JSON \(doMotor.keys.sorted())")
         for (id, valor) in doMotor {
-            let usado = try #require(usados[id]?.comoDoublePython, "\(id): o motor não devolveu o valor")
+            let usado = try #require(usados[id]?.comoNumero, "\(id): o motor não devolveu o valor")
             #expect(usado == valor, "\(id): o motor usa \(usado) e o limiares.json diz \(valor)")
         }
     }
@@ -76,7 +76,7 @@ struct LimiaresTests {
             #expect(Set(d.chaves) == Set(r.distribuicao.keys), "\(r.regra.id): músicas \(d.chaves)")
             for (musica, medidas) in r.distribuicao {
                 let o = try #require(d[musica]?.objeto, "\(r.regra.id) \(musica)")
-                for (chave, valor) in medidas { #expect(abs((o[chave]?.comoDoublePython ?? .nan) - valor) < 1e-9, "\(r.regra.id) \(musica).\(chave)") }
+                for (chave, valor) in medidas { #expect(abs((o[chave]?.comoNumero ?? .nan) - valor) < 1e-9, "\(r.regra.id) \(musica).\(chave)") }
             }
         }
     }

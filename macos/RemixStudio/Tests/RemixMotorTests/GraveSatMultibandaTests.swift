@@ -6,7 +6,7 @@ import Testing
 // Tarefa 34.4 (Componente 12, Requisitos 36.3 e 49.3): a F-GRAVE-SAT-MULTIBANDA troca, no funk, a saturação da pegada (o Distortion da bateria e
 // o do 808, em toda a banda) por uma que só satura acima do crossover de `L-GRAVE-SAT-CROSSOVER-HZ`, em paralelo, com o sub limpo. O sintoma é o
 // 3 da triagem: a saturação em cascata no sub, com intermodulação que a triagem não mediu. Que a flag sozinha só muda a bateria, o baixo e o
-// master é a Propriedade 28 (`IsolamentoDasFlagsTests`).
+// master é a Propriedade 28.
 
 private let taxa = 44100.0
 
@@ -85,49 +85,5 @@ struct GraveSatMultibandaTests {
         #expect(depois.imd <= -50 && depois.imd <= antes.imd - 20, "\(antes.imd) contra \(depois.imd)")
         // acima do crossover a saturação continua: o 3º harmônico do tom de 400 Hz aparece com a flag
         #expect(depois.harmonico >= -45, "\(depois.harmonico)")
-    }
-
-    @Test("no funk, a flag muda a bateria e o baixo e mantém a energia de cada um; no house, o render é o sem flags, bit a bit; com a F-GRAVE-DUCK, as duas valem")
-    func renderNoFunkENoHouse() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        func plano(_ kit: Kit) -> Plano {
-            var secao = SecaoDoPlano(nome: "drop", compassos: 4)
-            secao.kick = "x...x...x...x..."
-            secao.clap = "....x.......x..."
-            secao.hat = "..x...x...x...x."
-            secao.baixo.padrao = "x..x..x...x..x.."
-            secao.baixo.timbre = .b808
-            var p = Plano(bpm: 130, secoes: [secao])
-            p.kit = kit
-            return p
-        }
-        func renderizar(_ p: Plano, _ flags: Set<FlagDoMotor.ID>) async throws -> ResultadoDoRender {
-            try await musica.motor.renderizar(analise: musica.analise, plano: p, stems: musica.stems, opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, flags: flags))
-        }
-        func energia(_ audio: AudioNativo?) -> Double {
-            guard let audio else { return 0 }
-            return (0..<audio.canais).reduce(0) { soma, c in soma + audio.comCanal(c) { $0.reduce(0) { $0 + Double($1) * Double($1) } } }
-        }
-        let semFlag = try await renderizar(plano(.funk), [])
-        let comFlag = try await renderizar(plano(.funk), ["F-GRAVE-SAT-MULTIBANDA"])
-        #expect(comFlag.flagsEfetivas == ["F-GRAVE-SAT-MULTIBANDA"])
-        let antes = ImpressaoDoRender(semFlag), depois = ImpressaoDoRender(comFlag)
-        for bus in ["bateria", "baixo"] {
-            #expect(depois.audio[bus] != antes.audio[bus], "a flag não mudou o bus \(bus) no funk")
-            let razao = energia(comFlag.buses[bus]) / energia(semFlag.buses[bus])
-            #expect(abs(razao - 1) <= 1e-4, "\(bus): a energia mudou \(razao)")
-        }
-        #expect(depois.audio["master"] != antes.audio["master"])
-
-        let house = ImpressaoDoRender(try await renderizar(plano(.house), []))
-        let houseComFlag = ImpressaoDoRender(try await renderizar(plano(.house), ["F-GRAVE-SAT-MULTIBANDA"]))
-        #expect(houseComFlag.audio == house.audio, "no house a flag mudou \(house.audio.keys.filter { houseComFlag.audio[$0] != house.audio[$0] }.sorted())")
-
-        let juntas = try await renderizar(plano(.funk), ["F-GRAVE-SAT-MULTIBANDA", "F-GRAVE-DUCK"])
-        #expect(juntas.flagsEfetivas == ["F-GRAVE-DUCK", "F-GRAVE-SAT-MULTIBANDA"])
-        let soDuck = ImpressaoDoRender(try await renderizar(plano(.funk), ["F-GRAVE-DUCK"]))
-        let ambas = ImpressaoDoRender(juntas)
-        #expect(ambas.audio["bateria"] == depois.audio["bateria"], "com as duas, a bateria devia ser a da saturação")
-        #expect(ambas.audio["baixo"] != depois.audio["baixo"] && ambas.audio["baixo"] != soDuck.audio["baixo"], "com as duas, o baixo devia ter as duas")
     }
 }

@@ -33,7 +33,7 @@ bool mesmo_audio(const Audio *a, const Audio *b) {
     return true;
 }
 
-// repr() do Python para float: o menor texto que volta ao mesmo double, em notação fixa entre 1e-4 e 1e16.
+// Float no menor texto que volta ao mesmo double, em notação fixa entre 1e-4 e 1e16.
 std::string repr_float(double x) {
     if (std::isnan(x) || std::isinf(x)) return std::isnan(x) ? "NaN" : (x > 0 ? "Infinity" : "-Infinity");
     if (x == 0.0) return std::signbit(x) ? "-0.0" : "0.0";
@@ -133,7 +133,7 @@ Analise analisar(const EntradaDeAnalise &entrada, const ContextoDaAnalise &ctx, 
     }
     const auto segm = etapa("segmentacao", [&] { return segmentar(features, energia_db, vocal, rastro); });
 
-    // HPSS reaproveitado quando duas entradas são o mesmo áudio (o `_harmonico` do Python, no UVR em que base == harmonia)
+    // HPSS reaproveitado quando duas entradas são o mesmo áudio (no UVR, em que base == harmonia)
     struct Guardado {
         const Audio *origem;
         std::vector<float> harmonico;
@@ -183,7 +183,7 @@ Analise analisar(const EntradaDeAnalise &entrada, const ContextoDaAnalise &ctx, 
     return a;
 }
 
-std::string analiseParaTextoPython(const Analise &a) {
+std::string analiseParaTexto(const Analise &a) {
     std::string s = "{\"bpm\": " + repr_float(a.bpm) + ", \"tonalidade\": {\"tonica\": " + std::to_string(a.tonalidade.tonica) +
                     ", \"modo\": " + texto_json(a.tonalidade.modo == Modo::maior ? "maior" : "menor") + "}, \"inicios_compasso\": [";
     for (std::size_t i = 0; i < a.iniciosCompasso.size(); ++i) s += (i ? ", " : "") + repr_float(a.iniciosCompasso[i]);

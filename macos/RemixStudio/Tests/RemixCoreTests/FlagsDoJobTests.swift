@@ -99,11 +99,11 @@ struct FlagsDoJobTests {
         }
     }
 
-    @Test("o render nativo diz \"v2\"; um render antigo com \"perfil\": \"v1\" ou sem \"perfil\" abre como v2, e o do Python continua \"python\"")
+    @Test("o render nativo diz \"v2\"; um render antigo com \"perfil\": \"v1\" ou sem \"perfil\" abre como v2, e um perfil de fora continua o mesmo")
     func renderDoProjeto() throws {
         let (_, decodificador) = codificadores()
         #expect(RenderDoProjeto(job: "a1", pasta: "renders/a1", versaoDoPlano: 1).perfil == "v2")
-        for (perfil, lido) in [(#""perfil": "v1", "#, "v2"), ("", "v2"), (#""perfil": "python", "#, "python")] {
+        for (perfil, lido) in [(#""perfil": "v1", "#, "v2"), ("", "v2"), (#""perfil": "importado", "#, "importado")] {
             let json = #"{"job": "c1a2", "pasta": "renders/c1a2", "versao_do_plano": 1, \#(perfil)"arquivos": ["remix.wav"]}"#
             #expect(try decodificador.decode(RenderDoProjeto.self, from: Data(json.utf8)).perfil == lido, Comment(rawValue: json))
         }

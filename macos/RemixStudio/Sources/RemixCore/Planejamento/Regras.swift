@@ -1,8 +1,7 @@
 import Foundation
 
-// Porta de `remixer/planejamento/regras.py`: o planejador determinístico com presets por estilo. Serve para rodar sem chave de API, para testes
-// reproduzíveis e como referência do que o LLM deve devolver. O resultado é o JSON cru do plano, com as chaves na mesma ordem do Python, para que a
-// serialização seja idêntica byte a byte.
+// O planejador determinístico com presets por estilo. Serve para rodar sem chave de API, para testes reproduzíveis e como referência do que o
+// LLM deve devolver. O resultado é o JSON cru do plano, com as chaves numa ordem fixa, para que a serialização seja estável byte a byte.
 
 public enum EstiloDeRegras: String, Sendable, CaseIterable {
     case house, brazilianBass = "brazilian_bass", pianoHouse = "piano_house", bigRoom = "big_room", funk, garage
@@ -32,12 +31,12 @@ public struct PlanejadorPorRegras: Planejador {
         self.init(bpmAlvo: bpmAlvo, estilo: estilo)
     }
 
-    /// Conformidade com `Planejador`: delega ao `planejar(_:stems:)` síncrono (`pedido` é ignorado, como no Python).
+    /// Conformidade com `Planejador`: delega ao `planejar(_:stems:)` síncrono (`pedido` é ignorado).
     public func planejar(_ analise: Analise, pedido: String, stems: Set<String>?) async throws -> JSONValor {
         planejar(analise, stems: stems)
     }
 
-    /// `planejar` do Python: o plano do estilo para a análise. `stems` diz se há harmonia (`harmonia_original` só entra com `other`, `harmonia` ou `instrumental`).
+    /// O plano do estilo para a análise. `stems` diz se há harmonia (`harmonia_original` só entra com `other`, `harmonia` ou `instrumental`).
     public func planejar(_ analise: Analise, stems: Set<String>?) -> JSONValor {
         let refrao = Self.escolherRefrao(analise)
         let verso = Self.escolherVerso(analise, refrao)
@@ -59,9 +58,9 @@ public struct PlanejadorPorRegras: Planejador {
     func bpmAjustado(_ original: Double) -> Double {
         let minimo = original * LimitesDoPlano.razaoConfortavelDoBPM.minimo, maximo = original * LimitesDoPlano.razaoConfortavelDoBPM.maximo
         let limitado = min(max(bpmAlvo, minimo), maximo)
-        var arredondado = limitado.rounded(.toNearestOrEven)  // `round()` do Python é meio-para-par
+        var arredondado = limitado.rounded(.toNearestOrEven)  // meio-para-par
         if arredondado < minimo { arredondado = minimo.rounded(.up) } else if arredondado > maximo { arredondado = maximo.rounded(.down) }
-        return minimo <= arredondado && arredondado <= maximo ? arredondado : arredondarPython(limitado, casas: 1)
+        return minimo <= arredondado && arredondado <= maximo ? arredondado : arredondarEmCasas(limitado, casas: 1)
     }
 
     /// A seção de maior energia entre as que têm vocal (>= 0,5); empata pela que mais se repete. Em empate total vale a primeira.

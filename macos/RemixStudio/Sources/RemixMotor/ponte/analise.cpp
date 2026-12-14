@@ -29,7 +29,7 @@ std::string analisarParaTexto(RMJob *job, const RMEntradaAnalise *entrada, remix
         }
         const auto analise = remix::analise::analisar(e, ctx, rastro);
         if (job) job->cancelamento.verificar();
-        return remix::analise::analiseParaTextoPython(analise);
+        return remix::analise::analiseParaTexto(analise);
     }
 }
 

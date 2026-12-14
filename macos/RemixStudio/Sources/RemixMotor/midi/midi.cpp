@@ -141,7 +141,7 @@ int programaDoInstrumento(std::string_view nome) {
     if (nome == "acid") return 38;  // Synth Bass 1, o do baixo
     if (nome == "sino") return 14;  // Tubular Bells
     if (nome == "guitarra") return 30;  // Distortion Guitar
-    return 80;  // pluck e o padrão do Python
+    return 80;  // pluck e o padrão
 }
 
 }  // namespace
@@ -160,7 +160,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
     std::vector<NotaMidi> bateria, baixo, chops;
     std::vector<std::pair<std::int64_t, int>> programasDoBaixo;
     int programaAtualDoBaixo = -1;
-    std::map<std::string, std::vector<NotaMidi>> sintes;  // por nome, como o `sorted` do Python
+    std::map<std::string, std::vector<NotaMidi>> sintes;  // por nome, em ordem
     const std::array<int, 4> NOTAS_BATERIA = plano.kit == Kit::rock ? std::array<int, 4>{36, 38, 42, 49}
                                                                       : std::array<int, 4>{36, 39, 42, 64};  // rock: kick, snare, hat, crash
     constexpr int NOTA_CAIXA_ROLO = 38;
@@ -223,7 +223,7 @@ std::vector<std::uint8_t> montarMidi(const Plano &plano, const Analise &analise,
             }
         }
 
-        // Baixo. O programa da primeira seção com baixo vai no tick 0, como no Python (um plano sem o baixo elétrico dá os bytes de sempre);
+        // Baixo. O programa da primeira seção com baixo vai no tick 0 (um plano sem o baixo elétrico dá os bytes de sempre);
         // depois, um evento de programa no começo de cada seção que troca de timbre, na mesma faixa.
         if (!secao.baixo.padrao.empty()) {
             const int programa = secao.baixo.timbre == TimbreDoBaixo::baixoEletrico ? 34 : 38;  // Electric Bass (pick) ou Synth Bass 1
