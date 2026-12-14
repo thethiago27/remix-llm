@@ -1,9 +1,9 @@
 import Foundation
 
-/// Os nomes das 12 classes de altura (Dó = 0) e o reconhecimento de nomes de nota, como `dominio.py`.
+/// Os nomes das 12 classes de altura (Dó = 0) e o reconhecimento de nomes de nota.
 public enum Notas {
     public static let nomes = ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"]
-    /// Os bemóis que o schema aceita em `tom.tonica`, na ordem de `BEMOIS` do Python.
+    /// Os bemóis que o schema aceita em `tom.tonica`, nesta ordem.
     public static let bemois = ["Réb", "Mib", "Solb", "Láb", "Sib"]
 
     static let classesDosBemois: [String: Int] = ["Réb": 1, "Mib": 3, "Solb": 6, "Láb": 8, "Sib": 10]

@@ -1,4 +1,4 @@
-// Algoritmo 3 (design.md): `Renderizador.renderizar_com_buses` de remixer/render.py. Determinístico: o mesmo plano com os mesmos
+// Algoritmo 3 (design.md): o render com os buses. Determinístico: o mesmo plano com os mesmos
 // stems dá os mesmos bits, com qualquer número de threads (só o esticamento roda em paralelo, e cada compasso é independente).
 #pragma once
 

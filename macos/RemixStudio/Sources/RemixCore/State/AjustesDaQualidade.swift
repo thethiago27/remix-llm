@@ -10,7 +10,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var orcamentoV2 = OrcamentoV2.padrao
     /// O usuário pediu o áudio experimental; só vale com `audioConfirmado`.
     public var audioExperimental = false
-    /// O usuário confirmou o aviso de privacidade (Requisito 50.5). Fica guardado: o aviso é pedido na primeira vez que o áudio é ligado.
+    /// O usuário confirmou o aviso de privacidade (Requisito 50.3). Fica guardado: o aviso é pedido na primeira vez que o áudio é ligado.
     public var audioConfirmado = false
     /// Os ids das interações guardadas no servidor pelos jobs com o `store`, na ordem, para apagar em Ajustes ▸ Qualidade (Requisito 53.3).
     public var interacoesGuardadas: [String] = []

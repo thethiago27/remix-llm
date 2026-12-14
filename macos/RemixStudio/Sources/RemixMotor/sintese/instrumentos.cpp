@@ -11,7 +11,7 @@
 #include "dsp/filtros.hpp"
 #include "efeitos/ladder.hpp"
 
-// Cada expressão segue a ordem de avaliação do Python e do NumPy (esquerda para a direita, `2 * np.pi` antes do resto) e o
+// Cada expressão segue a ordem de avaliação do NumPy (esquerda para a direita, `2 * np.pi` antes do resto) e o
 // projeto compila com -ffp-contract=off, então os produtos e somas arredondam como os do NumPy.
 
 namespace remix::sintese {
@@ -87,7 +87,7 @@ Vetor serra(double freq, std::int64_t n, double sr, double fase) {
             const double x = t / passo;
             o -= x + x - x * x - 1;
         }
-        if (t > limite) {  // onda[fim] -= x * x + x + x + 1, depois da correção do início, como no Python
+        if (t > limite) {  // onda[fim] -= x * x + x + x + 1, depois da correção do início
             const double x = (t - 1) / passo;
             o -= x * x + x + x + 1;
         }
@@ -180,7 +180,7 @@ Estereo piano(double midi, std::int64_t n, double sr, int indice) {
             som[i] += acumulado;
         }
     }
-    // seed_martelo = 7 + abs(int(round(midi * 10))) + indice * 31: round do Python arredonda o meio para o par
+    // seed_martelo = 7 + abs(int(round(midi * 10))) + indice * 31: round arredonda o meio para o par
     const std::int64_t semente = 7 + std::llabs(truncar(arredondar_par(midi * 10))) + static_cast<std::int64_t>(indice) * 31;
     auto martelo = normais(static_cast<std::uint64_t>(semente), t.size());
     martelo = dsp::sosfilt(dsp::butter(2, {1500.0, 5000.0}, "bandpass", sr), martelo.data(), martelo.size());
@@ -324,7 +324,7 @@ Audio impacto(std::int64_t n, double sr) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Paleta 2 (F-PALETA-2, tarefa 46.8). Sem Python: as contas não precisam seguir a ordem do NumPy, só ser determinísticas.
+// Paleta 2 (F-PALETA-2, tarefa 46.8): as contas não precisam seguir a ordem do NumPy, só ser determinísticas.
 namespace {
 
 // Serra com PolyBLEP e frequência por amostra (o glide do lead). A fase anda antes de cada amostra, como em `serra`.

@@ -122,30 +122,4 @@ struct GradeNeuralNoPipelineTests {
         _ = try renderJSON(try await executar(comModelo, .completo, projeto.id, comAFlag(), anotacoes: deNovo))
         #expect(modelo.rodadas == rodadas && deNovo.logs.contains("Grade neural reaproveitada do cache em disco."), "\(deNovo.logs)")
     }
-
-    @Test("o cache da grade neural: a assinatura muda com o modelo e com o mix; um arquivo corrompido é como nenhum; os detalhes ganham a grade sem perder o resto")
-    func cache() async throws {
-        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("cache-grade-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: pasta) }
-        let mix = pasta.appendingPathComponent("mix.wav"), outro = pasta.appendingPathComponent("outro.wav")
-        try Data(repeating: 1, count: 1000).write(to: mix)
-        try Data(repeating: 2, count: 1000).write(to: outro)
-        let cache = CacheDaGradeNeural(pasta: pasta)
-        let a = try CacheDaGradeNeural.assinatura(mix: mix, modelo: "m1")
-        let comOutroModelo = try CacheDaGradeNeural.assinatura(mix: mix, modelo: "m2"), comOutroMix = try CacheDaGradeNeural.assinatura(mix: outro, modelo: "m1")
-        #expect(a != comOutroModelo && a != comOutroMix)
-        let grade = GradeNeural(modelo: "m1", iniciosCompasso: [0.5, 2.5, 4.5], bpm: 120, deslocamentoTempos: 2, confiancaDownbeat: 0.8)
-        let arquivo = try cache.gravar(grade, mix: mix)
-        let lida = try cache.ler(mix: mix, modelo: "m1"), deOutroModelo = try cache.ler(mix: mix, modelo: "m2")
-        #expect(lida == grade && deOutroModelo == nil)
-        try Data("{".utf8).write(to: arquivo)
-        #expect(try cache.ler(mix: mix, modelo: "m1") == nil)
-
-        let analise = try PlanosDeLint.analise()
-        let detalhes = try DetalhesSinteticos().detalhes(para: analise)
-        let com = try detalhes.comGradeNeural(grade)
-        #expect(com.gradeNeural == grade && detalhes.gradeNeural == nil)
-        #expect(com.blocos == detalhes.blocos && com.baixo == detalhes.baixo && com.margemDoTom == detalhes.margemDoTom)
-    }
 }

@@ -1,4 +1,4 @@
-// Notas da programação do render: porta de `resolver_nota_baixo`, `resolver_notas_camada`, `_conduzir_vozes` e `_ciclo` de render.py.
+// Notas da programação do render: a nota do baixo, as notas das camadas, a condução de vozes e o ciclo dos acordes.
 // O render de áudio e a exportação MIDI usam as mesmas funções, para os dois soarem a mesma harmonia.
 #pragma once
 

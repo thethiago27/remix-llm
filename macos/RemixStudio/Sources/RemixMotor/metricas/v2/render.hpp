@@ -1,6 +1,6 @@
 // Métricas v2 (tarefas 30.2 e 30.3, Modelo 8): o `metricas-v2.json` de um áudio qualquer (`rm_medir_audio`) e do render com
-// `"metricas": "v2"`. São sempre adicionais: as métricas v1 do `render.json` (as da crítica do Python) não mudam. Os métodos seguem os
-// scripts da triagem de 28/11 (`m1_remixes.py`, `m6_esticamento.py` e `m7_render_curto.py`), para a Propriedade 35 comparar número
+// `"metricas": "v2"`. São sempre adicionais: as métricas v1 do `render.json` (as da crítica) não mudam. Os métodos seguem as
+// medições da triagem de 28/11 (remixes, esticamento e render curto), para a Propriedade 35 comparar número
 // com número; o que a triagem não mediu (fluxo espectral, ataques da voz contra a grade e choque por compasso) está definido aqui.
 #pragma once
 

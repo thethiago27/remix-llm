@@ -34,15 +34,15 @@ public struct PitchVocalNeural: Sendable, Equatable {
     public init?(json: JSONValor) {
         guard case .objeto(let o) = json,
               case .texto(let modelo)? = o["modelo"],
-              let taxaHz = o["taxa_hz"]?.comoDoublePython, taxaHz.isFinite, taxaHz > 0,
+              let taxaHz = o["taxa_hz"]?.comoNumero, taxaHz.isFinite, taxaHz > 0,
               case .inteiro(let hop)? = o["hop_amostras"], hop > 0,
               case .lista(let f0Lista)? = o["f0_hz"],
               case .lista(let confLista)? = o["confianca"],
               !f0Lista.isEmpty, f0Lista.count == confLista.count
         else { return nil }
 
-        let f0 = f0Lista.compactMap(\.comoDoublePython)
-        let conf = confLista.compactMap(\.comoDoublePython)
+        let f0 = f0Lista.compactMap(\.comoNumero)
+        let conf = confLista.compactMap(\.comoNumero)
         guard f0.count == f0Lista.count,
               conf.count == confLista.count,
               f0.allSatisfy({ $0.isFinite && $0 >= 0 }),

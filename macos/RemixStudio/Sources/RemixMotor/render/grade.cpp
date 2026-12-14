@@ -6,7 +6,7 @@
 namespace remix {
 
 std::int64_t Grade::amostra(double compasso) const {
-    // Python: int(round(compasso * 240.0 / self.bpm * self.sr)).
+    // trunc(arredondar_par(compasso * 240 / bpm * sr)).
     // round() é meio-para-par, como std::nearbyint em FE_TONEAREST; ordem das operações idêntica.
     return static_cast<std::int64_t>(std::nearbyint(compasso * 240.0 / bpm * sr));
 }

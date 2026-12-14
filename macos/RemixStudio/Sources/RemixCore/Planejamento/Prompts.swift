@@ -1,7 +1,6 @@
 import Foundation
 
-/// Os textos do planejador clássico, copiados de `remixer/planejamento/` sem alteração para `Recursos/Prompts/` (ver `ORIGEM.md` lá) e
-/// conferidos byte a byte contra as fixtures da tarefa 2.8.
+/// Os textos do planejador clássico, em `Recursos/Prompts/` (ver `ORIGEM.md` lá).
 public enum Prompts {
     static func texto(_ nome: String, extensao: String = "txt") -> String {
         guard let url = Bundle.module.url(forResource: nome, withExtension: extensao, subdirectory: "Prompts"),

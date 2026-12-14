@@ -1,4 +1,4 @@
-// Análise nativa (Algoritmo 7): a mesma cascata de etapas do remixer/analise.py, com um Rastro opcional.
+// Análise nativa (Algoritmo 7): a cascata de etapas, com um Rastro opcional.
 #pragma once
 
 #include <string>
@@ -23,11 +23,11 @@ struct ContextoDaAnalise {
     Progresso *progresso = nullptr;
 };
 
-// analise.analisar. Lança ErroDeAnalise com as mensagens do Python.
+// Lança ErroDeAnalise quando uma etapa não tem como seguir.
 Analise analisar(const EntradaDeAnalise &entrada, const ContextoDaAnalise &ctx = {}, Rastro *rastro = nullptr);
 
-// Analise.para_dict + json.dumps(ensure_ascii=False): os mesmos bytes que o Python escreve para os mesmos valores.
-std::string analiseParaTextoPython(const Analise &analise);
+// O JSON da análise, com as chaves numa ordem fixa e sem escapar o que não é ASCII.
+std::string analiseParaTexto(const Analise &analise);
 
 // Stems.carregar_harmonia: HPSS com margem 4 em cada canal do instrumental, na taxa do próprio áudio.
 Audio harmonia_do_instrumental(const Audio &instrumental, const ContextoDaAnalise &ctx = {});

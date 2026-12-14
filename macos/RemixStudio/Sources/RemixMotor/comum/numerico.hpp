@@ -94,7 +94,7 @@ T percentil(std::vector<T> v, double q) {
     proximo = std::clamp<std::int64_t>(proximo, 0, n - 1);
     const T a = v[static_cast<std::size_t>(anterior)], b = v[static_cast<std::size_t>(proximo)];
     // _lerp do NumPy: a + (b - a) * t, e b - (b - a) * (1 - t) quando t >= 0.5
-    // _lerp do NumPy 2.4 com q escalar do Python ("weak_q"): gama vira um float do Python, que adota o tipo do vetor ao
+    // _lerp do NumPy 2.4 com q escalar ("weak_q"): gama adota o tipo do vetor ao
     // multiplicar. Em float32, o produto é em float32 com gama arredondado; `1 - gama` é calculado em float64 e só então
     // arredondado. Em float64, tudo é float64.
     const T t = static_cast<T>(gama);
@@ -104,9 +104,9 @@ T percentil(std::vector<T> v, double q) {
     return res;
 }
 
-// np.round(x) / round() do Python 3: meio-para-par.
+// np.round(x): meio-para-par.
 inline double arredondar_par(double x) { return std::nearbyint(x); }
-// int(x) do Python: trunca em direção ao zero.
+// Trunca em direção ao zero.
 inline std::int64_t truncar(double x) { return static_cast<std::int64_t>(x); }
 
 }  // namespace remix

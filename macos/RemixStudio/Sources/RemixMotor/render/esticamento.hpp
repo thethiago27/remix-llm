@@ -1,5 +1,4 @@
 // Algoritmo 2 (design.md): compassos esticados em paralelo, com cache LRU compartilhado no RMMotor.
-// Equivale a Renderizador._compasso_esticado, _ajustar_tamanho e _aplicar_fades de remixer/render.py.
 #pragma once
 
 #include <array>
@@ -64,7 +63,7 @@ struct ContextoDeEsticamento {
     double progressoFaixa = 1.0;
 };
 
-// Helpers de fatia, ajuste de tamanho e rampas lineares (paridade com remixer/render.py e NumPy).
+// Helpers de fatia, ajuste de tamanho e rampas lineares (fatias com a semântica do NumPy).
 Audio fatiarComoNumPy(const Audio &audio, std::int64_t inicio, std::int64_t fim);
 Audio ajustarTamanho(Audio audio, std::int64_t n);
 void aplicarFades(Audio &audio, std::int64_t n);

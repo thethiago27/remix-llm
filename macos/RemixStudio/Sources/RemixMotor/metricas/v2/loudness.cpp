@@ -17,7 +17,7 @@ constexpr double GATE_ABSOLUTO_LUFS = -70.0;
 constexpr double GATE_RELATIVO_DO_LRA_LU = -20.0;
 constexpr int SOBREAMOSTRAGEM = 4;
 
-std::int64_t amostrasDe(double segundos, double taxa) { return static_cast<std::int64_t>(segundos * taxa); }  // int() do Python
+std::int64_t amostrasDe(double segundos, double taxa) { return static_cast<std::int64_t>(segundos * taxa); }  // trunca em direção ao zero
 
 // I0 de Bessel pela série de potências (converge rápido para o beta 5 da janela de Kaiser).
 double besselI0(double x) {

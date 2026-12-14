@@ -1,7 +1,7 @@
 // Detalhes da análise (tarefa 30.5, Modelo 8, Função 11): o que a análise v1 calcula e joga fora, ou nem calcula, para as fases de qualidade.
-// Não muda nada da análise v1 nem do cache dela. Os métodos seguem os scripts da triagem de 28/11, para comparar número com número:
-// tom e classes fortes (`m2_grade_tom.py`), afinação de referência (estimate_tuning com 60 bins por oitava), blocos de grade de 8 compassos e
-// força do grave por tempo (`m2b_alinhamento.py`) e baixo por compasso com o pYIN como segundo estimador (`m4_choque.py`). As frases e
+// Não muda nada da análise v1 nem do cache dela. Os métodos seguem as medições da triagem de 28/11, para comparar número com número:
+// tom e classes fortes, afinação de referência (estimate_tuning com 60 bins por oitava), blocos de grade de 8 compassos e
+// força do grave por tempo, e baixo por compasso com o pYIN como segundo estimador. As frases e
 // pausas da voz são definidas aqui: o envelope de 10 ms e o limiar de -24 dB do `_DetectorDePausas` do render, com pausas de pelo menos 120 ms.
 #pragma once
 

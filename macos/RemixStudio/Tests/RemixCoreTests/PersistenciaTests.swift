@@ -94,9 +94,9 @@ private func gerarProjetoAleatorio(semente: UInt64) -> Projeto {
             versaoDoPlano: max(1, min(max(1, versoes.count), idx + 1)),
             secoes: g.escolher(["", "intro,drop", "build"]),
             arquivos: arquivos,
-            perfil: g.escolher(["v2", "python"]),  // "v1" abre como "v2" desde a R9, então não volta igual
+            perfil: g.escolher(["v2", "importado"]),  // "v1" abre como "v2" desde a R9, então não volta igual
             flagsEfetivas: flags,
-            rotulo: g.escolher([nil, "Python (linha de base)", "v2 teste"]),
+            rotulo: g.escolher([nil, "Linha de base", "v2 teste"]),
             criadoEm: g.sorte(0.6) ? dataUTC() : nil
         )
     }

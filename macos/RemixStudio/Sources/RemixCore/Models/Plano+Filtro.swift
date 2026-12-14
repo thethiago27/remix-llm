@@ -1,6 +1,6 @@
 import Foundation
 
-/// A seleção não bateu com nenhuma seção. A mensagem é a do Python.
+/// A seleção não bateu com nenhuma seção.
 public struct ErroDeSelecao: Error, Equatable, Sendable, LocalizedError {
     public let mensagem: String
     public var errorDescription: String? { mensagem }

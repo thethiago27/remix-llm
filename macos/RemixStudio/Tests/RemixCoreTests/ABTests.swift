@@ -414,7 +414,7 @@ struct Property34Tests {
                 #expect(visao.botoes.map(\.rotulo) == (abx ? ["A", "B", "X"] : ["X", "Y"]))
                 #expect(visao.total == sessao.ensaios.count)
                 let texto = String(describing: visao)
-                for vazamento in ["v1", "v2", "F-GRAVE", "python", "Música", "linha_de_base", "candidata", "lufs", "ganho"] {
+                for vazamento in ["v1", "v2", "F-GRAVE", "Música", "linha_de_base", "candidata", "lufs", "ganho"] {
                     #expect(!texto.localizedCaseInsensitiveContains(vazamento), "a visão mostra '\(vazamento)': \(texto)")
                 }
                 #expect(visao.trocaSincronizada)  // trechos de 30 s a 38 s nos dois lados

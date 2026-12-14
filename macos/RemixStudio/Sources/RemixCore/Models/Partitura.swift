@@ -325,7 +325,7 @@ private struct LeitorDaPartitura {
         default: nil
         }
         if origem != modo {
-            erro("'origem' deve ser \"\(modo.rawValue)\" nesta partitura (recebi \(raiz["origem"].map(reprPython) ?? "None")).")
+            erro("'origem' deve ser \"\(modo.rawValue)\" nesta partitura (recebi \(raiz["origem"].map(reprDoValor) ?? "None")).")
         }
 
         let conceito = Self.texto(raiz["conceito"], limite: Partitura.limiteDoConceito)
@@ -404,7 +404,7 @@ private struct LeitorDaPartitura {
 
         var compassos = 0
         if case .inteiro(let c)? = s["compassos"], (4...32).contains(c), c % 4 == 0 { compassos = Int(c) }
-        else { erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(s["compassos"].map(reprPython) ?? "None")).") }
+        else { erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(s["compassos"].map(reprDoValor) ?? "None")).") }
 
         var fonte = ""
         switch s["fonte"] {

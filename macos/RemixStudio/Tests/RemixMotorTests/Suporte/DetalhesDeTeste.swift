@@ -19,8 +19,6 @@ struct DetalhesDeTeste {
     /// detalhes saem sem o campo, como os de antes da 47.3.
     var meioCompasso: ((_ metade: Int) -> (tonica: Int, qualidade: String))?
     var tomViterbi: (tonica: Int, modo: String, confianca: Double) = (9, "menor", 0.6)
-    /// Smart Tempo nos detalhes sintéticos (para F-SMART-TEMPO em CombinacaoDeFlagsTests).
-    var incluirSmartTempo = false
     /// A grade neural (tarefa 47.8): os inícios dos compassos a partir dos da análise, o deslocamento do tempo 1 e a confiança. Nula, os
     /// detalhes saem sem o campo, como os de quem não instalou o modelo.
     var gradeNeural: ((_ iniciosDaAnalise: [Double]) -> [Double])?
@@ -28,25 +26,6 @@ struct DetalhesDeTeste {
     var confiancaNeural = 0.9
     /// O contorno f0_vocal da F-CHOPS-PITCH-NEURAL (Frente 2). Nulo, os detalhes saem sem o campo.
     var f0Vocal: (f0Hz: Double, confianca: Double)? = nil
-
-    /// Os detalhes que forçam as flags harmônicas a mudar a música sintética (Propriedade 28): o tom sem margem, com o Si bemol forte (o grau 7
-    /// de Dó maior vira Si bemol), a afinação de referência 20 cents acima, a grade sem trava e o baixo com confiança zero, ora com um segundo
-    /// estimador de que a nota da análise é a quinta (o baixo toca a fundamental), ora sem relação (o baixo recua para a tônica ou a quinta).
-    static var quePedemCorrecao: DetalhesDeTeste {
-        var d = DetalhesDeTeste()
-        d.margem = 0.0
-        d.candidatos = [(0, "maior", 0.6), (0, "menor", 0.6), (5, "maior", 0.3)]
-        d.fortesDaHarmonia = [0, 10, 3]
-        d.fortesDaVoz = [7, 8, 5]
-        d.afinacaoCents = 20  // acima de L-AFINACAO-REFERENCIA-CENTS: a síntese sobe 0,2 semitom
-        d.bloco = { _ in (1.2, 0.0) }
-        d.baixo = { k, a in a < 0 ? (-1, nil) : (k % 2 == 0 ? ((a + 5) % 12, 0.0) : ((a + 1) % 12, 0.0)) }
-        // a F-HARMONIA-VITERBI (47.4): acordes que não são os da análise, com troca no meio do compasso e metades sem harmonia
-        d.meioCompasso = { w in w % 6 == 5 ? (-1, "") : ((w * 5) % 12, w % 2 == 0 ? "maior" : "menor") }
-        d.incluirSmartTempo = true
-        d.f0Vocal = (220.0, 0.95)
-        return d
-    }
 
     func detalhes(para analise: Analise) throws -> DetalhesDaAnalise {
         let compassos = analise.iniciosCompasso.count - 1
@@ -83,18 +62,6 @@ struct DetalhesDeTeste {
             }
             let tomV = ObjetoJSON([("tonica", .inteiro(Int64(tomViterbi.tonica))), ("modo", .texto(tomViterbi.modo)), ("confianca", .real(tomViterbi.confianca))])
             raiz["harmonia_viterbi"] = .objeto(ObjetoJSON([("tom", .objeto(tomV)), ("acordes_meio_compasso", .lista(acordes))]))
-        }
-        if incluirSmartTempo {
-            let inicios: [JSONValor] = analise.iniciosCompasso.map { .real($0) }
-            raiz["smart_tempo"] = .objeto(ObjetoJSON([
-                ("bpm_original", .real(analise.bpm)),
-                ("bpm_ajustado", .real(round(analise.bpm))),
-                ("bpm_snapped", .booleano(true)),
-                ("deslocamento_tempos", .inteiro(0)),
-                ("confianca_downbeat", .real(0.8)),
-                ("pontuacao_por_tempo", .lista([.real(1.0), .real(0.4), .real(0.5), .real(0.4)])),
-                ("inicios_compasso_s", .lista(inicios)),
-            ]))
         }
         if let gradeNeural {
             raiz["grade_neural"] = .objeto(ObjetoJSON([

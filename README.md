@@ -164,7 +164,7 @@ Especificação e tarefas em [`.kiro/specs/letra-da-musica/`](.kiro/specs/letra-
 - **Meta**: chave no Keychain (`RemixStudio.Meta`, ou `MODEL_API_KEY`/`META_API_KEY` do ambiente, com importação de `.env`), modelo principal e modelo de revisão do catálogo Muse Wonder/Ember e o esforço de raciocínio de cada um.
 - **Separação**: gestão dos pesos do `htdemucs` (baixar, verificar, apagar, apontar arquivo local) e número de threads.
 - **Modelos opcionais**: baixar (com confirmação), verificar, usar arquivo local e apagar os pacotes CoreML/BNNS das releases `modelos-v1`, `modelos-v2` e `modelos-v3`, com o estado de cada um (instalado e verificado, ausente ou corrompido) — e, na mesma tela, o modelo Whisper de transcrição da letra (~1,6 GB).
-- **Armazenamento**: caminhos, tamanho/limpeza de caches e importação de projetos/stems do antigo pipeline Python.
+- **Armazenamento**: caminhos e tamanho/limpeza de caches.
 - **Qualidade**: transporte e retenção (`store`) do Gemini (com exclusão de interações no servidor), detecção/configuração da CLI do **Claude Code**, orçamento por sessão do planejador v2, controle opt-in do áudio experimental (`ouvir_previa`) e a chave que liga/desliga o envio da letra ao planejador.
 
 ## Onde ficam os dados
@@ -220,23 +220,13 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 | `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 13 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise` com painel `Letra`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
-| `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests`, fixtures versionadas e [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md) |
+| `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests` e fixtures versionadas |
 | `tools/conversao-coreml/` | pipeline offline (MIT, fora do SwiftPM) para converter HTDemucs FP16, Beat This! FP32, SwiftF0, Mel-Band RoFormer e DrumSep para CoreML e gerar fixtures sintéticas |
 | `tools/treino-bnns/` | pipeline offline (MIT, fora do SwiftPM) para treinar e exportar as redes causais (`calor`, `fita`, `clube`) para BNNS Graph nos contratos v1 (TCN overlap-save, `--v1`; zip publicado `sat-bnns-v1`) e v2 (WaveNet stateful streaming, padrão) |
 | `tools/treino-espacial/` | pipeline offline (MIT, fora do SwiftPM) para treinar e exportar o diretor espacial Atmos para CoreML e conferir o ADM do app (`adm_ref.py --conferir`) |
 | `docs/superpowers/specs/` | especificações de evoluções arquiteturais (ex.: [design de 09/12/2026](docs/superpowers/specs/2026-12-09-evolucoes-arquiteturais-design.md), [efeitos de estúdio (MADSP) de 13/12/2026](docs/superpowers/specs/2026-12-13-efeitos-estudio-madsp-design.md)) |
-| `.kiro/specs/app-nativo-macos/`, `.kiro/specs/letra-da-musica/` e `.kiro/reports/` | especificações detalhadas, tarefas e relatórios técnicos por fase |
+| `.kiro/specs/app-nativo-macos/` e `.kiro/specs/letra-da-musica/` | especificações detalhadas e tarefas por fase |
 | `PRODUCT.md`, `DESIGN.md` e `site/` | diretrizes de produto/design do app e site estático |
-
-## O Python antigo
-
-O projeto nasceu como um pipeline em Python e foi migrado integralmente para Swift + C++20 na Fase 7 (com rastreio completo dos 67 testes pytest em [`RASTREIO-PYTEST.md`](macos/RemixStudio/Tests/RASTREIO-PYTEST.md)). A tag `python-referencia` preserva o Python original e suas fixtures; o último commit antes da remoção é `e0c0ac7`:
-
-```bash
-git worktree add ../remix-llm-python python-referencia
-cd ../remix-llm-python
-uv sync
-```
 
 ## Licenças e uso pessoal
 

@@ -1,5 +1,5 @@
-// Porta de remixer/sintese.py: os kits de bateria house e funk, mais o kit rock sintético; o 808, baixos e efeitos.
-// Cálculo em float64 como o NumPy; as saídas são float32 mono, como no Python.
+// Síntese de bateria e grave: os kits de bateria house e funk, mais o kit rock sintético; o 808, baixos e efeitos.
+// Cálculo em float64 como o NumPy; as saídas são float32 mono.
 #pragma once
 
 #include <cstdint>

@@ -6,7 +6,7 @@
 
 namespace remix::calibraveis {
 
-// Detector de pausas da voz (`_DetectorDePausas` do Python, usado nos detalhes da análise): limiar abaixo do P95 do envelope de 10 ms e pausa mínima.
+// Detector de pausas da voz (usado nos detalhes da análise): limiar abaixo do P95 do envelope de 10 ms e pausa mínima.
 inline constexpr double LIMIAR_DA_VOZ_DB = -24.0;
 inline constexpr double PAUSA_MINIMA_S = 0.12;
 // A faixa de presença da voz: o SMR por compasso e a banda `presenca_1600_4000`.
@@ -32,7 +32,7 @@ inline constexpr double GRAVE_SAT_CROSSOVER_HZ = 120.0;
 inline constexpr double MASTER_DINAMICO_REDUCAO_MAX_DB = 3.0;
 inline constexpr double MASTER_DINAMICO_LUFS_FUNK = -8.0;
 // F-VOZ-POR-SECAO (tarefa 34.8): a voz menos a música de cada seção, em Short-term, por kit; começam nos alvos do ganho único do render sem
-// flags (0 LU no funk e +1 LU no house, VOCAL_RELATIVO_LUFS do render.py). E quanto a presença (1,6–4 kHz) das camadas novas abaixa com a voz
+// flags (0 LU no funk e +1 LU no house). E quanto a presença (1,6–4 kHz) das camadas novas abaixa com a voz
 // ativa: a triagem mediu a voz só 2,8 a 4,3 dB acima do resto na presença, e o ótimo de Vega & Janer é 10 dB. O A/B da 34.9 decide os três.
 inline constexpr double VOZ_POR_SECAO_ALVO_FUNK_LU = 0.0;
 inline constexpr double VOZ_POR_SECAO_ALVO_HOUSE_LU = 1.0;

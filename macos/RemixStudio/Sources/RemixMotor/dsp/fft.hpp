@@ -1,5 +1,5 @@
 // FFT real e complexa em float32 com o vDSP do Accelerate, no formato do NumPy (rfft/irfft/fft/ifft): bins 0..n/2, sem o empacotamento nem o
-// fator 2 que o vDSP usa. `n` precisa ser potência de 2 (o que o código Python usa: 512 a 8192 nas STFT, 2^k nos filtros do CQT).
+// fator 2 que o vDSP usa. `n` precisa ser potência de 2 (512 a 8192 nas STFT, 2^k nos filtros do CQT).
 #pragma once
 
 #include <complex>

@@ -90,8 +90,8 @@ void rodarEmThreads(std::vector<Tarefa> &tarefas, std::atomic<bool> &abortar) {
     }
 }
 
-// O desvio-padrão que o `demucs_inference` usa para normalizar. Ele divide por esse valor sem o 1e-8 do Python
-// (`ref.std() + 1e-8`), então áudio silencioso (ou constante) daria NaN: nesse caso a saída é zero, o que o Python também dá.
+// O desvio-padrão que o `demucs_inference` usa para normalizar. Ele divide por esse valor sem somar 1e-8,
+// então áudio silencioso (ou constante) daria NaN: nesse caso a saída é zero.
 bool temVariancia(const Eigen::MatrixXf &audio) {
     if (audio.cols() < 2) return false;
     const Eigen::VectorXf media0 = audio.colwise().mean();

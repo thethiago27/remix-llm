@@ -40,6 +40,42 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
   seção da letra (Whisper, letra colada, `ler_letra`, chave em Ajustes ▸ Qualidade), o campo `reverb` do Formato 2,
   as variáveis `REMIX_TESTE_META`, `REMIX_TESTE_FALA` e `REMIX_TESTE_LETRA` e a dependência `WhisperKit` no build.
 
+### Removido
+
+- **As últimas referências à implementação antiga em Python** (o código já tinha saído na Fase 7; ficam só os scripts vivos
+  de `tools/`, o Python de terceiros citado como referência de algoritmo e as entradas antigas deste arquivo).
+  - **Importação dos dados antigos**: `ImportacaoPython.swift`, a seção de Ajustes ▸ Armazenamento que a chamava,
+    `EstudioStore.importarDadosDoPython` e a origem `python` das sessões A/B (`OrigemAB`). Projetos e sessões já
+    gravados continuam abrindo: um render importado mantém o `perfil` `"python"` como texto, e o lado `python` de uma
+    sessão A/B antiga passa a aparecer como "sem flags" no resumo.
+  - **Fixtures capturadas na Fase 1** (`Tests/Referencias/{analise,chops,dsp,json,librosa_fase4,midi,musica,pcg64,
+    planejamento,reamostragem,render,sintese,stft}`, `linha-de-base-python.json`), `Tests/RASTREIO-PYTEST.md` e os testes
+    que as liam: de 1010 testes para 541 (núcleo 594 → 343, motor 416 → 198). O `manifesto.json` ficou com as 51
+    referências vivas (`espacial-atmos`, `grade-neural`, `saturacao-neural`, `saturacao-neural-v2`, `separacao-coreml`,
+    `pitch-vocal` e `roformer`) e o registro dos pesos ggml.
+  - **Cobertura que saiu com essas fixtures** (o código C++ e Swift continua, sem o teste de paridade): primitivas de DSP
+    (filtros, FFT/STFT, reamostragem, loudness, time-stretch, PCG64), síntese e instrumentos, análise e chops, MIDI,
+    a paridade do render sem flags e o isolamento das flags (Propriedades 27 e 28), MADSP e Paleta 2 em parte, breque,
+    espacial, grave, saturação, groove, master, reverb e Viterbi, e os loops dos planejadores (Gemini v2, Claude Code,
+    Meta e lint).
+  - **`.kiro/reports/`** (os relatórios de fase). O spec `.kiro/specs/app-nativo-macos/` fica: a Fase 1 e a Fase 7
+    viraram resumos, o Requisito 34 (importação) saiu, e os Requisitos 46 e 50 foram reescritos e renumerados
+    (o aviso de privacidade do áudio experimental passou de 50.5 para 50.3).
+
+### Alterado
+
+- **Nomes pelo comportamento, sem "Python"**: `reprPython` → `reprDoValor`, `formatarComoPython` → `formatarComCasas`,
+  `formatarPercentualComoPython` → `formatarPercentual`, `strPython` → `textoDoValor`, `comoDoublePython` → `comoNumero`,
+  `ehInteiroPython` → `ehInteiro`, `ehNumeroFinitoPython` → `ehNumeroFinito`, `arredondarPython` → `arredondarEmCasas`,
+  `stemEstiloPython` → `nomeSemExtensao`, e no motor `analiseParaTextoPython`, `reprTextoPython`, `reprFloatPython` e
+  `moduloPython` → `analiseParaTexto`, `reprTexto`, `reprFloat` e `moduloPositivo`. `ReprPython.swift` e
+  `SemanticaPython.swift` viraram `ReprDosValores.swift` e `SemanticaDosValores.swift`. O comportamento não muda: os
+  nomes dos caches e as mensagens de validação saem com os mesmos bytes.
+- **`ModelosReaisTests`** (`REMIX_MODELOS_REAIS`) alinha a grade neural sobre a análise nativa da música, em vez da
+  análise antiga gravada em `.stems/referencias/guess/analise/`.
+- Os comentários, o `limiares.json`, o `ORIGEM.md` dos prompts, o `docs/` e o README descrevem o comportamento em vez de
+  citar o `remixer/`, o `pytest` ou "o Python".
+
 ### Corrigido
 
 - **RAG local: índice FTS5 coerente com a tabela e vetores que se repetem**

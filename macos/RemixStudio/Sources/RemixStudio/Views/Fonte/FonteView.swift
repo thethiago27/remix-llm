@@ -52,7 +52,7 @@ struct FonteView: View {
             }
             if estudio.opcoes.separador != .stemsProntos {
                 HStack {
-                    Text("Usa os stems do cache quando já existem (separados antes ou importados do Python).")
+                    Text("Usa os stems do cache quando já existem (separados antes).")
                         .font(Tema.legenda).foregroundStyle(.secondary)
                     Spacer()
                     Button("Separar de novo") { estudio.executar(.separar, separarDeNovo: true) }

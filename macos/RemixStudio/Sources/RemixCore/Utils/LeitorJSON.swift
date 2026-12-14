@@ -1,15 +1,14 @@
-/// Erro de leitura no formato do `json.JSONDecodeError` do Python 3.11: motivo, posição em caracteres (pontos de código), linha e coluna (base 1).
+/// Erro de leitura: motivo, posição em caracteres (pontos de código), linha e coluna (base 1).
 public struct ErroDeJSON: Error, Equatable, Sendable, CustomStringConvertible {
     public let motivo: String
     public let posicao: Int
     public let linha: Int
     public let coluna: Int
-    /// "Expecting ',' delimiter: line 1 column 6 (char 5)", a mensagem do Python.
+    /// "Expecting ',' delimiter: line 1 column 6 (char 5)".
     public var description: String { "\(motivo): line \(linha) column \(coluna) (char \(posicao))" }
 }
 
-/// Leitor de JSON que reproduz o `json.loads` do Python 3.11 (o scanner em C do CPython): mesmas mensagens e posições de erro, `NaN`/`Infinity`/
-/// `-Infinity` aceitos, inteiro distinto de real, inteiros fora de Int64 como `inteiroGrande`, e chave repetida valendo a última na posição da primeira.
+/// Leitor de JSON: mensagens e posições de erro em inglês ("Expecting value"), `NaN`/`Infinity`/`-Infinity` aceitos, inteiro distinto de real, inteiros fora de Int64 como `inteiroGrande`, e chave repetida valendo a última na posição da primeira.
 public enum LeitorJSON {
     public static func ler(_ texto: String) throws(ErroDeJSON) -> JSONValor {
         var leitor = Leitor(Array(texto.unicodeScalars))
@@ -52,7 +51,7 @@ private struct Leitor {
         return valor
     }
 
-    /// `scan_once`: o valor que começa em `i` e o índice logo depois dele. Falha com "Expecting value" em `i` (o StopIteration do CPython).
+    /// `scan_once`: o valor que começa em `i` e o índice logo depois dele. Falha com "Expecting value" em `i`.
     func valor(em i: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
         guard i < n else { throw erro("Expecting value", i) }
         switch s[i] {
@@ -77,7 +76,7 @@ private struct Leitor {
         return (0..<escalares.count).allSatisfy { s[i + $0] == escalares[$0] }
     }
 
-    /// `_match_number_unicode` do CPython.
+    /// Um número JSON (inteiro, fração e expoente).
     func numero(_ inicio: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
         var i = inicio
         let ultimo = n - 1
@@ -114,7 +113,7 @@ private struct Leitor {
         return (.inteiroGrande(texto), i)
     }
 
-    /// `scanstring_unicode` do CPython: `i` é o índice logo depois da aspa de abertura.
+    /// Uma string JSON: `i` é o índice logo depois da aspa de abertura.
     func escanearTexto(_ comeco: Int) throws(ErroDeJSON) -> (String, Int) {
         let aberta = comeco - 1
         var saida = String.UnicodeScalarView()
@@ -175,7 +174,7 @@ private struct Leitor {
                 }
                 if segundo >= 0xDC00 && segundo <= 0xDFFF { codigo = 0x10000 + ((codigo - 0xD800) << 10) + (segundo - 0xDC00) } else { fim -= 6 }
             }
-            // Substituto solto: o Python o guarda num str, o Swift não tem como; vira U+FFFD.
+            // Substituto solto: a String do Swift não tem como guardá-lo; vira U+FFFD.
             saida.append(Unicode.Scalar(codigo) ?? "\u{FFFD}")
             i = fim
         }

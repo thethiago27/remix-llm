@@ -38,7 +38,7 @@ extension FerramentasV2 {
             var pedidas: [String] = []
             for item in itens {
                 guard case .texto(let id) = item, analise.secao(id) != nil else {
-                    return .recusa(args.recusa("a seção \(item.strPython) não existe; as seções da original são \(ids).").texto)
+                    return .recusa(args.recusa("a seção \(item.textoDoValor) não existe; as seções da original são \(ids).").texto)
                 }
                 pedidas.append(id)
             }

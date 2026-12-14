@@ -1,4 +1,4 @@
-// Auxiliares numéricos da análise, com a semântica do NumPy que o analise.py usa.
+// Auxiliares numéricos da análise, com a semântica do NumPy.
 #pragma once
 
 #include <algorithm>
@@ -67,14 +67,14 @@ inline double percentil(std::vector<double> x, double q) {
     return x[baixo] + (x[alto] - x[baixo]) * frac;
 }
 
-// round(x, 2) do Python: arredonda o valor binário exato (printf é exato) e devolve o double mais próximo do texto.
+// round(x, 2): arredonda o valor binário exato (printf é exato) e devolve o double mais próximo do texto.
 inline double arredondar(double x, int casas = 2) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.*f", casas, x);
     return std::strtod(buf, nullptr);
 }
 
-// np.mod / operador % do Python para double: o resultado tem o sinal do divisor
+// np.mod para double: o resultado tem o sinal do divisor
 inline double modulo(double a, double b) {
     double r = std::fmod(a, b);
     if (r != 0.0 && ((r < 0) != (b < 0))) r += b;

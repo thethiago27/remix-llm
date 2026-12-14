@@ -125,7 +125,7 @@ void registrar_analise(Registro &r) {
 
     r["analise_para_texto"] = [](Contexto &c) {
         const auto analise = lerAnalise(c.parametros.at("analise"));
-        c.saida["texto"] = analise::analiseParaTextoPython(analise);
+        c.saida["texto"] = analise::analiseParaTexto(analise);
     };
     r["beat_track"] = [](Contexto &c) {
         const auto y = sinal(c);

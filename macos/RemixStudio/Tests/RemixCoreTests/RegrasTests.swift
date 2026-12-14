@@ -3,7 +3,7 @@ import PropertyBased
 import Testing
 @testable import RemixCore
 
-// Tarefas 10.9 e 10.10 — Property 5: o planejador por regras produz exatamente os mesmos planos do Python (byte a byte) e sempre gera um plano válido
+// Tarefas 10.9 e 10.10 — Property 5: o planejador por regras sempre gera um plano válido
 // com BPM na faixa confortável [0,9×, 1,12×] do original.
 
 private func gerarAnalise(_ g: inout GeradorAleatorio) -> Analise {
@@ -44,58 +44,7 @@ private func gerarAnalise(_ g: inout GeradorAleatorio) -> Analise {
 
 @Suite("Planejador por regras (Property 5)")
 struct RegrasTests {
-    @Test("paridade byte a byte com o Python nas 120 linhas de planejamento/regras.jsonl")
-    func paridadeVersionada() async throws {
-        let analises = ["sintetica": try AnalisesDeReferencia.carregar("sintetica"), "demo": try AnalisesDeReferencia.carregar("demo")]
-        let linhas = try Referencias.linhas("planejamento/regras.jsonl")
-        #expect(linhas.count == 120)
-        for (idx, linha) in linhas.enumerated() {
-            let caso = try #require(LeitorJSON.ler(linha).objeto)
-            let nomeAnalise = try #require(caso["analise"]?.texto)
-            let analise = try #require(analises[nomeAnalise])
-            let estilo = try #require(caso["estilo"]?.texto)
-            let bpmAlvo = try #require(caso["bpm_alvo"]?.comoDoublePython)
-            let stems = try AnalisesDeReferencia.conjunto(try #require(caso["stems"]?.texto))
-            let esperado = try #require(caso["plano"])
-            let validoEsperado = caso["valido"] == .booleano(true)
-
-            let planejador = try PlanejadorPorRegras(bpmAlvo: bpmAlvo, estilo: estilo)
-            let obtido = planejador.planejar(analise, stems: stems)
-            #expect(EscritorJSON.escrever(obtido) == EscritorJSON.escrever(esperado), "linha \(idx) (\(nomeAnalise)/\(estilo)/\(bpmAlvo))")
-            #expect(validarPlano(obtido, analise: analise, stems: stems).ok == validoEsperado)
-            #expect(validoEsperado)
-
-            // Verifica conformidade assíncrona com o protocolo Planejador
-            let comoProtocolo: any Planejador = planejador
-            let assincrono = try await comoProtocolo.planejar(analise, pedido: "ignorado", stems: stems)
-            #expect(assincrono == obtido)
-        }
-    }
-
-    @Test("paridade byte a byte com o Python nas músicas reais (referências locais)", .enabled(if: Referencias.locaisDisponiveis))
-    func paridadeLocal() throws {
-        var totalLinhas = 0
-        for musica in Referencias.musicasLocais() {
-            let arqRegras = Referencias.locais.appendingPathComponent("\(musica)/planejamento/regras.jsonl")
-            guard FileManager.default.fileExists(atPath: arqRegras.path) else { continue }
-            let analise = try Analise(json: LeitorJSON.ler(String(contentsOf: Referencias.locais.appendingPathComponent("\(musica)/analise/analise.json"), encoding: .utf8)))
-            let linhas = try String(contentsOf: arqRegras, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            for (idx, linha) in linhas.enumerated() {
-                let caso = try #require(LeitorJSON.ler(linha).objeto)
-                let estilo = try #require(caso["estilo"]?.texto)
-                let bpmAlvo = try #require(caso["bpm_alvo"]?.comoDoublePython)
-                let stems = try AnalisesDeReferencia.conjunto(try #require(caso["stems"]?.texto))
-                let esperado = try #require(caso["plano"])
-                let obtido = try PlanejadorPorRegras(bpmAlvo: bpmAlvo, estilo: estilo).planejar(analise, stems: stems)
-                #expect(EscritorJSON.escrever(obtido) == EscritorJSON.escrever(esperado), "\(musica) linha \(idx) (\(estilo)/\(bpmAlvo))")
-                #expect(validarPlano(obtido, analise: analise, stems: stems).ok)
-                totalLinhas += 1
-            }
-        }
-        #expect(totalLinhas >= 120, "pelo menos duas músicas reais com 60 linhas cada")
-    }
-
-    @Test("estilo inválido lança ErroDeEstilo com a mensagem exata do Python")
+    @Test("estilo inválido lança ErroDeEstilo com a mensagem que lista os estilos")
     func estiloInvalido() throws {
         #expect(PlanejadorPorRegras.estilos == ["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage"])
         for nome in ["techno", "", "HOUSE", "house ", "dubstep"] {
@@ -106,7 +55,7 @@ struct RegrasTests {
         }
     }
 
-    @Test("PlanoInvalido formata errorDescription igual ao Python")
+    @Test("PlanoInvalido formata errorDescription com os erros")
     func planoInvalidoDescricao() {
         let erro = PlanoInvalido(erros: ["erro um", "erro dois"])
         #expect(erro.erros == ["erro um", "erro dois"])
@@ -131,7 +80,7 @@ struct RegrasTests {
                 let plano = PlanejadorPorRegras(bpmAlvo: bpmAlvo, estilo: estilo).planejar(analise, stems: stems)
                 let validacao = validarPlano(plano, analise: analise, stems: stems)
                 #expect(validacao.erros.isEmpty, "estilo=\(estilo.rawValue) bpmOriginal=\(analise.bpm) bpmAlvo=\(bpmAlvo) erros=\(validacao.erros)")
-                let bpm = try #require(plano["bpm"]?.comoDoublePython)
+                let bpm = try #require(plano["bpm"]?.comoNumero)
                 #expect(bpm >= minimoConfortavel && bpm <= maximoConfortavel, "BPM \(bpm) fora de [\(minimoConfortavel), \(maximoConfortavel)]")
                 // O plano gerado também decodifica sem lançar erro.
                 _ = try Plano(json: plano)

@@ -1,5 +1,5 @@
-// Mixagem do render (render.py): operações de bus, sidechain, ganho relativo em LUFS, tratamentos de cada bus e efeitos de seção.
-// Os buses são Audio estéreo float32, como os arrays (2, n) do NumPy; as contas seguem a ordem e os tipos do Python.
+// Mixagem do render: operações de bus, sidechain, ganho relativo em LUFS, tratamentos de cada bus e efeitos de seção.
+// Os buses são Audio estéreo float32, como os arrays (2, n) do NumPy; a ordem e os tipos das contas são fixos.
 #pragma once
 
 #include <cstdint>

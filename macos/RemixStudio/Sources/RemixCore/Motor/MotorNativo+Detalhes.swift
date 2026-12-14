@@ -37,11 +37,11 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
     /// confere o campo e recusa o mal formado com a F-HARMONIA-VITERBI ligada.
     public var harmoniaViterbi: HarmoniaViterbi? {
         guard case .objeto(let h)? = objeto["harmonia_viterbi"], case .objeto(let tom)? = h["tom"],
-              let tonica = tom["tonica"]?.comoDoublePython, (0...11).contains(Int(tonica)), case .texto(let m)? = tom["modo"], let modo = Modo(rawValue: m),
-              let confianca = tom["confianca"]?.comoDoublePython, case .lista(let lista)? = h["acordes_meio_compasso"] else { return nil }
+              let tonica = tom["tonica"]?.comoNumero, (0...11).contains(Int(tonica)), case .texto(let m)? = tom["modo"], let modo = Modo(rawValue: m),
+              let confianca = tom["confianca"]?.comoNumero, case .lista(let lista)? = h["acordes_meio_compasso"] else { return nil }
         var acordes: [Acorde] = []
         for item in lista {
-            guard case .objeto(let a) = item, let t = a["tonica"]?.comoDoublePython, case .texto(let q)? = a["qualidade"],
+            guard case .objeto(let a) = item, let t = a["tonica"]?.comoNumero, case .texto(let q)? = a["qualidade"],
                   let qualidade = QualidadeDoAcorde(rawValue: q), (-1...11).contains(Int(t)) else { return nil }
             acordes.append(Acorde(tonica: Int(t), qualidade: qualidade))
         }
@@ -77,13 +77,13 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
 
     public var smartTempo: SmartTempo? {
         guard case .objeto(let st)? = objeto["smart_tempo"],
-              let bpmOrig = st["bpm_original"]?.comoDoublePython,
-              let bpmAj = st["bpm_ajustado"]?.comoDoublePython,
+              let bpmOrig = st["bpm_original"]?.comoNumero,
+              let bpmAj = st["bpm_ajustado"]?.comoNumero,
               case .booleano(let snapped)? = st["bpm_snapped"],
-              let desl = st["deslocamento_tempos"]?.comoDoublePython,
-              let conf = st["confianca_downbeat"]?.comoDoublePython,
+              let desl = st["deslocamento_tempos"]?.comoNumero,
+              let conf = st["confianca_downbeat"]?.comoNumero,
               case .lista(let iniLista)? = st["inicios_compasso_s"] else { return nil }
-        let inicios = iniLista.compactMap(\.comoDoublePython)
+        let inicios = iniLista.compactMap(\.comoNumero)
         guard inicios.count == iniLista.count, inicios.count >= 2 else { return nil }
         return SmartTempo(bpmOriginal: bpmOrig, bpmAjustado: bpmAj, bpmSnapped: snapped,
                           deslocamentoTempos: Int(desl), confiancaDownbeat: conf, iniciosCompasso: inicios)
@@ -91,18 +91,18 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
 
     public var keyAccumulator: KeyAccumulator? {
         guard case .objeto(let ka)? = objeto["key_accumulator"],
-              let janelas = ka["janelas_acumuladas"]?.comoDoublePython,
-              let estabilidade = ka["estabilidade"]?.comoDoublePython,
-              let indice = ka["indice_classe_35"]?.comoDoublePython,
+              let janelas = ka["janelas_acumuladas"]?.comoNumero,
+              let estabilidade = ka["estabilidade"]?.comoNumero,
+              let indice = ka["indice_classe_35"]?.comoNumero,
               case .texto(let nome)? = ka["tom_enarmonico"],
               case .lista(let lista)? = ka["candidatos_ranqueados"] else { return nil }
         let candidatos: [KeyAccumulator.Candidato] = lista.compactMap { item in
             guard case .objeto(let o) = item,
-                  let c35 = o["classe_35"]?.comoDoublePython,
+                  let c35 = o["classe_35"]?.comoNumero,
                   case .texto(let nm)? = o["nome"],
-                  let ton = o["tonica"]?.comoDoublePython,
+                  let ton = o["tonica"]?.comoNumero,
                   case .texto(let md)? = o["modo"],
-                  let prob = o["probabilidade"]?.comoDoublePython else { return nil }
+                  let prob = o["probabilidade"]?.comoNumero else { return nil }
             return KeyAccumulator.Candidato(classe35: Int(c35), nome: nm, tonica: Int(ton), modo: md, probabilidade: prob)
         }
         return KeyAccumulator(janelasAcumuladas: Int(janelas), estabilidade: estabilidade,
@@ -117,8 +117,8 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
     public init(texto: String) throws {
         func erro(_ campo: String) -> ErroDoMotor { .interno("detalhes.json sem '\(campo)'.") }
         guard case .objeto(let o) = try LeitorJSON.ler(texto) else { throw erro("objeto") }
-        guard case .objeto(let tom)? = o["tom"], let margem = tom["margem"]?.comoDoublePython else { throw erro("tom.margem") }
-        guard let afinacao = o["afinacao_cents"]?.comoDoublePython else { throw erro("afinacao_cents") }
+        guard case .objeto(let tom)? = o["tom"], let margem = tom["margem"]?.comoNumero else { throw erro("tom.margem") }
+        guard let afinacao = o["afinacao_cents"]?.comoNumero else { throw erro("afinacao_cents") }
         guard case .objeto(let grade)? = o["grade"], case .lista(let blocos)? = grade["blocos"], case .lista(let forca)? = grade["forca_grave_por_tempo"] else {
             throw erro("grade")
         }
@@ -128,15 +128,15 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
         margemDoTom = margem
         afinacaoCents = afinacao
         self.blocos = try blocos.map { item in
-            guard case .objeto(let b) = item, case .lista(let c)? = b["compassos"], c.count == 2, let de = c[0].comoDoublePython, let ate = c[1].comoDoublePython,
-                  let atraso = b["atraso_ms"]?.comoDoublePython, let contraste = b["contraste"]?.comoDoublePython else { throw erro("grade.blocos") }
+            guard case .objeto(let b) = item, case .lista(let c)? = b["compassos"], c.count == 2, let de = c[0].comoNumero, let ate = c[1].comoNumero,
+                  let atraso = b["atraso_ms"]?.comoNumero, let contraste = b["contraste"]?.comoNumero else { throw erro("grade.blocos") }
             return Bloco(compassos: Int(de)...Int(ate), atrasoMs: atraso, contraste: contraste)
         }
-        forcaDoGravePorTempo = forca.compactMap(\.comoDoublePython)
+        forcaDoGravePorTempo = forca.compactMap(\.comoNumero)
         self.baixo = try baixo.map { item in
-            guard case .objeto(let b) = item, let k = b["compasso"]?.comoDoublePython, let a = b["analise"]?.comoDoublePython,
-                  let alt = b["alternativo"]?.comoDoublePython else { throw erro("baixo") }
-            return Baixo(compasso: Int(k), analise: Int(a), alternativo: Int(alt), confianca: b["confianca"]?.comoDoublePython)
+            guard case .objeto(let b) = item, let k = b["compasso"]?.comoNumero, let a = b["analise"]?.comoNumero,
+                  let alt = b["alternativo"]?.comoNumero else { throw erro("baixo") }
+            return Baixo(compasso: Int(k), analise: Int(a), alternativo: Int(alt), confianca: b["confianca"]?.comoNumero)
         }
     }
 }

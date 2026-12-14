@@ -1,7 +1,7 @@
-// Porta de remixer/instrumentos.py: `tocar` (supersaw, pluck, piano e órgão), `nota_slap`, `caixa_de_rolo` e `impacto`. No fim, a paleta 2
-// (tarefa 46.8), que não tem Python.
-// Cálculo em float64 como o NumPy, com a mesma ordem de operações; as saídas são float32, como no Python. As partes estocásticas
-// (fase das serras do supersaw, martelo do piano, ruído da caixa e prato do impacto) usam o PCG64 portado com as sementes do Python.
+// Instrumentos sintéticos: `tocar` (supersaw, pluck, piano e órgão), `nota_slap`, `caixa_de_rolo` e `impacto`. No fim, a paleta 2
+// (tarefa 46.8).
+// Cálculo em float64 como o NumPy, com uma ordem de operações fixa; as saídas são float32. As partes estocásticas
+// (fase das serras do supersaw, martelo do piano, ruído da caixa e prato do impacto) usam o PCG64 com sementes fixas.
 #pragma once
 
 #include <array>
@@ -15,12 +15,12 @@
 
 namespace remix::sintese {
 
-// INSTRUMENTOS do Python, na mesma ordem.
+// Os instrumentos da paleta 1, nesta ordem.
 inline constexpr std::array<std::string_view, 4> INSTRUMENTOS = {"supersaw", "pluck", "piano", "orgao"};
 
-// tocar(instrumento, notas, n, sr): um acorde (ou uma nota) de `n` amostras, estéreo. As notas são MIDI (podem ser fracionárias,
-// como os floats do Python). Sem notas ou com n <= 0, devolve silêncio estéreo de max(n, 0) amostras, sem olhar o instrumento.
-// Um instrumento fora de INSTRUMENTOS lança ErroDeEntrada (o KeyError do Python).
+// tocar(instrumento, notas, n, sr): um acorde (ou uma nota) de `n` amostras, estéreo. As notas são MIDI (podem ser
+// fracionárias). Sem notas ou com n <= 0, devolve silêncio estéreo de max(n, 0) amostras, sem olhar o instrumento.
+// Um instrumento fora de INSTRUMENTOS lança ErroDeEntrada.
 Audio tocar(const std::string &instrumento, const std::vector<double> &notas, std::int64_t n, double sr = SR);
 
 // nota_slap(midi, n, sr): baixo de FM com a puxada de afinação no ataque, mono. n <= 0 dá áudio vazio. `desvioSemitons` sobe a nota uma
@@ -33,7 +33,7 @@ Audio caixa_de_rolo(double sr = SR, double pitch_semitons = 0.0);
 // impacto(n, sr): sub que despenca de 90 para 35 Hz mais o prato de ruído aberto no estéreo. n <= 0 dá áudio estéreo vazio.
 Audio impacto(std::int64_t n, double sr = SR);
 
-// Paleta 2 (F-PALETA-2): instrumentos novos do motor, sem referência no Python, determinísticos (as fases são fixas). A guitarra é uma síntese
+// Paleta 2 (F-PALETA-2): instrumentos novos do motor, determinísticos (as fases são fixas). A guitarra é uma síntese
 // saturada aproximada, não uma amostra real. A ordem acompanha o fim do enum Instrumento.
 inline constexpr std::array<std::string_view, 6> INSTRUMENTOS_DA_PALETA_2 = {"pad", "stab", "lead", "acid", "sino", "guitarra"};
 

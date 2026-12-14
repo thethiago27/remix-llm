@@ -1,4 +1,4 @@
-/// Objeto JSON com a ordem de inserção das chaves, como o `dict` do Python.
+/// Objeto JSON com a ordem de inserção das chaves.
 public struct ObjetoJSON: Hashable, Sendable {
     public private(set) var pares: [(chave: String, valor: JSONValor)]
     private var posicoes: [String: Int]
@@ -8,7 +8,7 @@ public struct ObjetoJSON: Hashable, Sendable {
         posicoes = [:]
     }
 
-    /// Chave repetida: vale o último valor, na posição da primeira (como `{"a": 1, "b": 2, "a": 3}` no Python).
+    /// Chave repetida: vale o último valor, na posição da primeira (`{"a": 1, "b": 2, "a": 3}` fica `{"a": 3, "b": 2}`).
     public init(_ pares: [(String, JSONValor)]) {
         self.init()
         for (chave, valor) in pares { self[chave] = valor }
@@ -49,20 +49,20 @@ public struct ObjetoJSON: Hashable, Sendable {
     }
 }
 
-/// JSON cru, com a distinção de tipos do `json.loads` do Python.
+/// JSON cru, com a distinção entre inteiro, inteiro grande e real.
 public indirect enum JSONValor: Hashable, Sendable {
     case nulo
     case booleano(Bool)
     case inteiro(Int64)
-    case inteiroGrande(String)  // lexema de inteiro fora de Int64, como o `int` do Python
-    case real(Double)           // inclui NaN e ±Infinity, aceitos pelo json do Python
+    case inteiroGrande(String)  // lexema de inteiro fora de Int64, guardado sem perda
+    case real(Double)           // inclui NaN e ±Infinity, aceitos pelo leitor
     case texto(String)
     case lista([JSONValor])
     case objeto(ObjetoJSON)
 }
 
 // Literais, para montar JSON em Swift sem escrever `.texto(...)` e `.inteiro(...)` em cada valor. O literal inteiro vira `.inteiro` e o de ponto
-// flutuante vira `.real`, como `8` e `8.0` no Python. Não há literal `nil`: `.nulo` é sempre escrito.
+// flutuante vira `.real`: `8` e `8.0` são valores diferentes. Não há literal `nil`: `.nulo` é sempre escrito.
 extension JSONValor: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral,
                      ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
     public init(stringLiteral valor: String) { self = .texto(valor) }

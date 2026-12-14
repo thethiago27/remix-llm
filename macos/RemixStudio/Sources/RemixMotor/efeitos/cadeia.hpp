@@ -20,7 +20,7 @@ inline constexpr std::uint32_t BLOCO_PADRAO = 8192;  // DEFAULT_BUFFER_SIZE do p
 Audio processar_efeitos(const Audio &entrada, const std::vector<Efeito *> &efeitos,
                         std::uint32_t tamanho_bloco = BLOCO_PADRAO, bool resetar = true);
 
-// `efeito(audio, taxa)` no Python: Plugin.process com o próprio efeito.
+// Plugin.process com o próprio efeito.
 Audio processar_efeito(const Audio &entrada, Efeito &efeito, std::uint32_t tamanho_bloco = BLOCO_PADRAO, bool resetar = true);
 
 // pedalboard.Pedalboard, que é um Chain: `pb.Pedalboard([...])(audio, taxa)`. A cadeia é um efeito só para o process.h: cada bloco

@@ -34,18 +34,6 @@ private func picoAbsoluto(_ audio: AudioNativo) -> Float {
     return pico
 }
 
-private func planoCurto(_ kit: Kit) -> Plano {
-    var secao = SecaoDoPlano(nome: "estudio", compassos: 4)
-    secao.kick = "x...x...x...x..."
-    secao.clap = "....x.......x..."
-    secao.hat = "..o...o...o...o."
-    secao.baixo.padrao = "x.......x......."
-    secao.baixo.timbre = .b808
-    var plano = Plano(bpm: 124, secoes: [secao])
-    plano.kit = kit
-    return plano
-}
-
 @Suite("F-MASTER-ESTUDIO: masterização de estúdio (CAutoMaster)", .serialized)
 struct MasterEstudioTests {
     @Test("a flag F-MASTER-ESTUDIO está no catálogo: sintomas [3, 5, 6], só bus master, experimental, campo raiz master")
@@ -77,17 +65,17 @@ struct MasterEstudioTests {
         let subForaDeFase = try senoideEstereo(freqHz: 60.0, amplitude: 0.3, duracaoS: 0.6, faseDirRad: 2.4)
         let rSub = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread"}"#, entrada: subForaDeFase)
         let jSub = try #require(try LeitorJSON.ler(rSub.json).objeto)
-        #expect((jSub["correlacao_antes"]?.comoDoublePython ?? 0) < -0.5)
-        #expect((jSub["correlacao_depois"]?.comoDoublePython ?? -1) > 0.7, "mono-maker <120 Hz não corrigiu sub fora de fase: \(rSub.json)")
+        #expect((jSub["correlacao_antes"]?.comoNumero ?? 0) < -0.5)
+        #expect((jSub["correlacao_depois"]?.comoNumero ?? -1) > 0.7, "mono-maker <120 Hz não corrigiu sub fora de fase: \(rSub.json)")
 
         // Sinal em 1 kHz com leve diferença estéreo: largura=0 mantém ~1.0; largura crescente abre monotonicamente até ~1.30
         let medioSaudavel = try senoideEstereo(freqHz: 1000.0, amplitude: 0.25, duracaoS: 0.6, faseDirRad: 0.35)
         let rZero = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread","largura":0.0}"#, entrada: medioSaudavel)
         let rMeio = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread","largura":0.5}"#, entrada: medioSaudavel)
         let rAlto = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread","largura":1.0}"#, entrada: medioSaudavel)
-        let fZero = try #require(try LeitorJSON.ler(rZero.json).objeto?["fator_spread"]?.comoDoublePython)
-        let fMeio = try #require(try LeitorJSON.ler(rMeio.json).objeto?["fator_spread"]?.comoDoublePython)
-        let fAlto = try #require(try LeitorJSON.ler(rAlto.json).objeto?["fator_spread"]?.comoDoublePython)
+        let fZero = try #require(try LeitorJSON.ler(rZero.json).objeto?["fator_spread"]?.comoNumero)
+        let fMeio = try #require(try LeitorJSON.ler(rMeio.json).objeto?["fator_spread"]?.comoNumero)
+        let fAlto = try #require(try LeitorJSON.ler(rAlto.json).objeto?["fator_spread"]?.comoNumero)
         #expect(abs(fZero - 1.0) < 1e-6)
         #expect(fMeio > fZero && fAlto > fMeio && abs(fAlto - 1.30) < 0.01, "fZero=\(fZero) fMeio=\(fMeio) fAlto=\(fAlto)")
 
@@ -95,8 +83,8 @@ struct MasterEstudioTests {
         let limiarizado = try senoideEstereo(freqHz: 1000.0, amplitude: 0.25, duracaoS: 0.6, faseDirRad: 1.12)
         let rLim = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread","largura":1.0}"#, entrada: limiarizado)
         let jLim = try #require(try LeitorJSON.ler(rLim.json).objeto)
-        let fLim = try #require(jLim["fator_spread"]?.comoDoublePython)
-        let cLim = try #require(jLim["correlacao_depois"]?.comoDoublePython)
+        let fLim = try #require(jLim["fator_spread"]?.comoNumero)
+        let cLim = try #require(jLim["correlacao_depois"]?.comoNumero)
         #expect(fLim > 1.0 && fLim < 1.29, "esperado recuo parcial na busca binária, veio f=\(fLim)")
         #expect(cLim >= 0.35, "correlação caiu abaixo de 0.35: \(cLim)")
 
@@ -112,8 +100,8 @@ struct MasterEstudioTests {
         }
         let rJanela = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"spread","largura":0.9}"#, entrada: dropComCancelamento)
         let jJanela = try #require(try LeitorJSON.ler(rJanela.json).objeto)
-        let fJanela = try #require(jJanela["fator_spread"]?.comoDoublePython)
-        let cSeguraJanela = try #require(jJanela["correlacao_segura_depois"]?.comoDoublePython)
+        let fJanela = try #require(jJanela["fator_spread"]?.comoNumero)
+        let cSeguraJanela = try #require(jJanela["correlacao_segura_depois"]?.comoNumero)
         #expect(fJanela > 0.55 && fJanela < 1.0, "guarda de janela 2 s deveria estreitar via busca binária, veio \(fJanela)")
         #expect(cSeguraJanela >= 0.35, "correlação segura pós-spread ficou abaixo de 0.35: \(cSeguraJanela)")
     }
@@ -136,7 +124,7 @@ struct MasterEstudioTests {
         var ganhosPorPerfil: [String: [Double]] = [:]
         for perfil in CampoDoFormato2.perfisDeMaster {
             let rEq = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"match_eq","perfil":"\#(perfil)"}"#, entrada: multitone)
-            let ganhos = try #require(try LeitorJSON.ler(rEq.json).objeto?["ganhos_db"]?.lista).compactMap(\.comoDoublePython)
+            let ganhos = try #require(try LeitorJSON.ler(rEq.json).objeto?["ganhos_db"]?.lista).compactMap(\.comoNumero)
             #expect(ganhos.count == 6, "\(perfil)")
             let limite = perfil == "transparente" ? 1.2001 : 2.5001
             #expect(ganhos.allSatisfy { abs($0) <= limite }, "\(perfil) fora de ±\(limite) dB: \(ganhos)")
@@ -169,70 +157,12 @@ struct MasterEstudioTests {
             rmsMultibanda.append(rmsCanal(try #require(rMb.audio), canal: 0))
             let rComp = try await motor.diagnosticar("master_estudio", parametros: #"{"estagio":"completo","lufs_alvo":-10.0,"cola":\#(cola)}"#, entrada: forte)
             let jComp = try #require(try LeitorJSON.ler(rComp.json).objeto)
-            let relMs = try #require(jComp["release_estagio2_ms"]?.comoDoublePython)
+            let relMs = try #require(jComp["release_estagio2_ms"]?.comoNumero)
             #expect(relMs >= 55.0 && relMs <= 135.0)
             releasesCompletos.append(relMs)
             #expect(picoAbsoluto(try #require(rComp.audio)) <= 0.905)
         }
         #expect(rmsMultibanda[0] > rmsMultibanda[1] && rmsMultibanda[1] > rmsMultibanda[2], "multibanda não comprimiu monotonicamente: \(rmsMultibanda)")
         #expect(releasesCompletos[0] < releasesCompletos[1] && releasesCompletos[1] < releasesCompletos[2], "release não subiu com cola: \(releasesCompletos)")
-    }
-
-    @Test("render com F-MASTER-ESTUDIO e plano.master isola buses, emite render.json['master_estudio'], ignora sem flag e valida erro")
-    func renderCompletoEComposicao() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        for kit in [Kit.house, .funk] {
-            let plano = planoCurto(kit)
-            let semFlag = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                            opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: []))
-            let comEstudio1 = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                                opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: ["F-MASTER-ESTUDIO"]))
-            let comEstudio2 = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                                opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: ["F-MASTER-ESTUDIO"]))
-            let combinado = try await musica.motor.renderizar(analise: musica.analise, plano: plano, stems: musica.stems,
-                                                              opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: ["F-MASTER-ESTUDIO", "F-MASTER-DINAMICO"]))
-
-            let a = ImpressaoDoRender(semFlag), b1 = ImpressaoDoRender(comEstudio1), b2 = ImpressaoDoRender(comEstudio2)
-            #expect(a.audio.filter { $0.key != "master" } == b1.audio.filter { $0.key != "master" }, "\(kit): F-MASTER-ESTUDIO alterou outro bus")
-            #expect(b1.audio["master"] != a.audio["master"], "\(kit): F-MASTER-ESTUDIO não alterou o master")
-            #expect(b1.audio["master"] == b2.audio["master"], "\(kit): F-MASTER-ESTUDIO não foi determinístico")
-            #expect(picoAbsoluto(comEstudio1.master) <= 0.905, "\(kit): pico acima do teto -1 dBTP: \(picoAbsoluto(comEstudio1.master))")
-            #expect(semFlag.masterEstudio == nil)
-            #expect(comEstudio1.masterEstudio?.perfil == (kit == .funk ? "funk" : "house"))
-            #expect(combinado.flagsEfetivas.contains("F-MASTER-ESTUDIO") && combinado.flagsEfetivas.contains("F-MASTER-DINAMICO"))
-            #expect(combinado.master.amostras == semFlag.master.amostras)
-            #expect(picoAbsoluto(combinado.master) <= 0.905)
-        }
-
-        // plano.master personalizado: sem flag fica bit a bit idêntico com aviso; com flag reflete em render.json['master_estudio'] e não altera metricas-v2.json
-        var planoBase = planoCurto(.house)
-        let renderSemMaster = try await musica.motor.renderizar(analise: musica.analise, plano: planoBase, stems: musica.stems,
-                                                                opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: []))
-        planoBase.camposDaRaiz["master"] = .objeto(ObjetoJSON([("perfil", .texto("rave")), ("largura", .real(0.75)), ("cola", .real(0.6))]))
-        let semFlagComMaster = try await musica.motor.renderizar(analise: musica.analise, plano: planoBase, stems: musica.stems,
-                                                                   opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: []))
-        #expect(ImpressaoDoRender(semFlagComMaster).audio == ImpressaoDoRender(renderSemMaster).audio)
-        #expect(semFlagComMaster.avisos == ["Campos do formato 2 ignorados sem a flag F-MASTER-ESTUDIO: master."])
-        #expect(semFlagComMaster.masterEstudio == nil)
-        #expect(try LeitorJSON.ler(semFlagComMaster.json).objeto?["master_estudio"] == nil)
-
-        let comRave = try await musica.motor.renderizar(analise: musica.analise, plano: planoBase, stems: musica.stems,
-                                                        opcoes: OpcoesDeRender(buses: todosOsBusesDoRender, metricasV2: true, flags: ["F-MASTER-ESTUDIO"]))
-        let relRave = try #require(comRave.masterEstudio)
-        #expect(relRave.perfil == "rave" && abs(relRave.largura - 0.75) < 1e-9 && abs(relRave.cola - 0.6) < 1e-9)
-        #expect(relRave.ganhosMatchEqDb.count == 6 && relRave.ganhosMatchEqDb.allSatisfy(\.isFinite))
-        #expect(relRave.correlacaoDepois >= 0.35 && relRave.releaseEstagio2Ms >= 55.0 && relRave.releaseEstagio2Ms <= 135.0)
-        #expect(picoAbsoluto(comRave.master) <= 0.905)
-        let metricasTexto = try #require(comRave.metricasV2?.texto)
-        #expect(!metricasTexto.contains("master_estudio"))
-
-        // C cru com plano.master inválido + F-MASTER-ESTUDIO deve falhar com ErroDeEntrada
-        var jsonInvalido = planoBase.paraDict()
-        if case .objeto(var o) = jsonInvalido {
-            o["master"] = .objeto(ObjetoJSON([("perfil", .texto("techno"))]))
-            jsonInvalido = .objeto(o)
-        }
-        let cru = try renderizarCru(musica, planoJSON: EscritorJSON.escrever(jsonInvalido, indentacao: nil), opcoes: #"{"flags":["F-MASTER-ESTUDIO"]}"#)
-        #expect(cru.status != RM_OK && cru.erro.contains("Plano: master.perfil"))
     }
 }

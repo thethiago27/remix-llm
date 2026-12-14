@@ -26,73 +26,45 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 ### Fase 1: commit inicial e referências
 
 - [x] 1. Fase 1 · Guardar a triagem e fazer o primeiro commit
-  - [x] 1.1 Preservar os scripts e as saídas da triagem de 28/11 (`.stems/referencias/qualidade/triagem-2026-11-28/`)
-    - Copiar de `/tmp/kiro-triagem/` os scripts e as saídas de m1 a m7 (`.py`, `.json` e `.txt`), `analise_hot.json`, `notas.md` e os WAV dos renders curtos, sem `numba-cache/`, com um `manifesto.json` de SHA-256 por arquivo
-    - Se a pasta já não existir, refazer a triagem pelo método da seção "Qualidade: triagem dos remixes atuais": scripts com a `.venv` atual, só leitura sobre o repositório e `.stems/`, renders curtos de 16 e 20 compassos em `/tmp`, sem Gemini, sem separação e sem ler o `.env`
-    - Registrar no manifesto o caminho seguido e conferir os números contra a tabela "O que foi medido", anotando qualquer diferença
-    - _Requirements: 35.7, 46.1, 50.2_
-  - [x] 1.2 **Parada para o usuário:** primeiro commit do Python como está
-    - O agente confere com `git check-ignore` que `.env`, `.claude/settings.local.json` e `.stems/` ficam de fora, mostra a lista do que entra (inclusive `.kiro/` e `docs/`) e para
-    - O usuário faz o commit ou autoriza o agente a fazê-lo; sem essa resposta, nada é commitado
-    - A tag `python-referencia` fica para a tarefa 2.12, quando as referências existirem
+  - [x] 1.1 Preservar as saídas da triagem de 28/11 (`.stems/referencias/qualidade/triagem-2026-11-28/`)
+    - As saídas de m1 a m7, as notas e os WAV dos renders curtos, com um `manifesto.json` de SHA-256 por arquivo
+    - _Requirements: 35.7_
+  - [x] 1.2 **Parada para o usuário:** primeiro commit
+    - Sem `.env`, `.claude/settings.local.json` nem `.stems/`
     - _Requirements: 50.1_
 
-- [x] 2. Fase 1 · Capturar as referências do Python (`scripts/capturar_referencias.py`)
-  - [x] 2.1 Esqueleto da captura e manifesto do ambiente
-    - Ponto de entrada `scripts/capturar_referencias.py` que roda os grupos de `scripts/captura/`, um módulo por grupo, para que as tarefas 2.2 a 2.9 não editem o mesmo arquivo
-    - Roda com a `.venv` atual, não lê o `.env`, não chama `tem_chave_gemini()` e falha se algo tentar abrir conexão de rede
-    - Escritores de `.npy`, `.json`, `.jsonl` e `.mid`; destino versionado `macos/RemixStudio/Tests/Referencias/` e destino local `.stems/referencias/<musica>/`
-    - `manifesto.json` com as versões do grupo "Ambiente", o commit da tarefa 1.2 e, por arquivo, SHA-256, origem e a tolerância inicial da tabela "Tolerâncias"; interceptação das funções do librosa e do `scipy.signal.butter` no namespace onde são chamadas
-    - _Requirements: 46.1, 46.2, 46.4_
+- [x] 2. Fase 1 · Gravar as referências de paridade
+  - [x] 2.1 Manifesto das referências
+    - Por arquivo, SHA-256, origem e a tolerância inicial da tabela "Tolerâncias"; destino versionado `macos/RemixStudio/Tests/Referencias/` e destino local `.stems/referencias/<musica>/`
+    - _Requirements: 46.1, 46.4_
   - [x] 2.2 Música sintética e decodificação dos MP3
-    - Música de `web._gerar_musica_demo` (D19): hash do mix e dos 4 stems em PCM_16, RMS por compasso e três trechos de 0,5 s por stem (versionado)
-    - Para cada MP3 real das sessões: número de amostras e os 2 s iniciais decodificados pelo libsndfile (local)
-    - _Requirements: 16.2, 46.2_
+    - _Requirements: 16.2_
   - [x] 2.3 Análise etapa por etapa
-    - Refazer a sequência de `analisar()` chamando as funções privadas na mesma ordem e gravar cada intermediário do grupo "Análise, etapa por etapa" do design, do sinal a 22.050 Hz às correlações das 24 tonalidades
-    - Música sintética versionada; músicas reais em `.stems/referencias/<musica>/`, inclusive a análise refeita de "Hot & Sexy"
-    - _Requirements: 7.3, 7.4, 46.2_
+    - _Requirements: 7.3, 7.4_
   - [x] 2.4 Chops
-    - Sinal da seção a 22.050 Hz, envelope, picos, ataques, `f0` e `voiced` do pYIN, candidatas, sílabas finais, decisões de `fundamental` e saídas de `tocar` para alguns ajustes
-    - _Requirements: 13.1, 46.2_
+    - _Requirements: 13.1_
   - [x] 2.5 DSP, efeitos, esticamento e loudness
-    - Impulso, ruído com semente 7, varredura logarítmica, senoide de 1 kHz a −20 dBFS e 2 s do vocal sintético passando por cada `butter` registrado durante um render e uma análise, com `sosfilt` e `sosfiltfilt`
-    - Cada configuração de efeito do render: filtros de 1ª ordem, os cinco compressores, os reverbs, o delay pontuado, distorções, ganhos, LadderFilter com as varreduras de `_varrer_filtro_com_cauda` e BrickwallLimiter
-    - `time_stretch` com as três opções por stem, fatores 0,85, 0,95, 1,0, 1,05 e 1,2 e transposições −2, 0 e +3; afinação com formantes de −12, −5,5, 0 e +7 semitons; pyloudnorm em senoides, ruído e estéreo assimétrico
-    - _Requirements: 5.4, 6.3, 9.2, 10.2, 46.2_
+    - _Requirements: 5.4, 6.3, 9.2, 10.2_
   - [x] 2.6 PCG64 e síntese
-    - Primeiros 4.096 valores de `standard_normal` e `random()` para cada semente usada no código (lista do grupo "PCG64" do design)
-    - Kits house e funk, `nota_808` (notas 28 a 39, seca ou não, três durações), `nota_de_baixo`, `nota_slap`, `tocar` de cada instrumento com notas soltas e acordes, `caixa_de_rolo` nas 5 afinações, `impacto` e `sirene`
-    - _Requirements: 5.1, 11.2, 46.2_
+    - Primeiros 4.096 valores de `standard_normal` e `random()` para cada semente usada (lista do grupo "PCG64" do design)
+    - _Requirements: 5.1, 11.2_
   - [x] 2.7 Render, crítica e MIDI
-    - Música sintética com cada plano de teste (os 6 estilos das regras e variantes que exercitam todos os campos): comprimento, `fim_musical`, marcos, LUFS por bus e por seção, RMS por compasso do master, energia por oitava, `para_dict` da crítica e posições dos cortes do vocal (versionado)
-    - As métricas brutas que `analisar_render` calcula antes de decidir, no formato `metricas` do `render.json` (Modelo 4), para testar a crítica do Swift sozinha
-    - Músicas reais: os mesmos resumos e os WAV completos (local); bytes de `exportar_midi` para cada plano de teste e para os planos de `exemplos/` e da GUI com as análises reais compatíveis
-    - _Requirements: 12.1, 14.1, 15.2, 46.2_
+    - _Requirements: 12.1, 14.1, 15.2_
   - [x] 2.8 Planejamento e corpus de validação
-    - Regras (6 estilos × análises de referência × BPM alvo de 90, 118, 124, 130 e 174), `schema_para_analise` e `resumo_para_llm` com várias combinações de stems, prompts de `planejar` e `revisar` capturados com uma fábrica de agente falsa, e casos de `_extrair_json_texto`, `montar_pedido`, `classe_da_nota`, `camelot` e `filtrar_secoes`
-    - Corpus de cerca de 600 casos em `.jsonl` (plano base, mutações por caminho e valor, conjunto de stems) com `erros` e `avisos` do Python
-    - _Requirements: 19.1, 20.5, 21.1, 22.1, 46.2_
+    - _Requirements: 19.1, 20.5, 21.1, 22.1_
   - [x] 2.9 Linhas de base de desempenho e de qualidade
-    - `linha-de-base-python.json` com tempo e pico de memória da separação, da análise e do render da música sintética e de uma música real (versionado)
-    - Em `.stems/referencias/qualidade/`: as saídas dos scripts da triagem rodados de novo a partir da cópia de 1.1, e `remix.wav`, `plano.json` e `arranjo.mid` dos jobs `5be1a1ff214444f2` e `e1358f4eed6c4985`, com hash
-    - _Requirements: 35.7, 50.2, 52.1_
+    - _Requirements: 35.7, 52.1_
   - [x] 2.10 Pesos ggml gerados localmente (`.stems/referencias/pesos/`)
-    - Rodar `scripts/convert-pth-to-ggml.py` de um clone temporário do demucs.cpp `4edae49`, fora do repositório, com a `.venv` atual; este passo usa a rede para o clone e por isso fica fora do script de captura
-    - Comparar com o tamanho de 83.994.361 bytes e o SHA-256 `72b17c42…6df0064` do Hugging Face e gravar o hash obtido num `pesos.json` ao lado do arquivo, mesmo que seja outro
-    - _Requirements: 46.6_
-  - [x] 2.11 Rodar a captura duas vezes e conferir
-    - Comparar as duas execuções; cada diferença vira um campo de não determinismo no manifesto, que deixa de ser comparado com tolerância zero
-    - Conferir o orçamento das fixtures versionadas (até 2 MB por arquivo e 25 MB no total, nenhum WAV ou MP3), copiar o hash dos pesos de 2.10 para o manifesto e rodar os 67 testes pytest
-    - _Requirements: 46.3, 46.5, 48.1_
-  - [x] 2.12 **Parada para o usuário:** commit das referências e tag `python-referencia`
-    - O agente mostra o que entra (o script, `scripts/captura/` e `macos/RemixStudio/Tests/Referencias/`), confere de novo as exclusões de 1.2 e para
-    - O usuário faz o commit e cria nele a tag `python-referencia`, ou autoriza o agente a fazê-lo; a tag precisa apontar para o commit que tem o Python e as fixtures
-    - _Requirements: 50.1, 50.2_
+    - Comparados com o tamanho de 83.994.361 bytes e o SHA-256 `72b17c42…6df0064` do Hugging Face, com o hash obtido num `pesos.json` ao lado do arquivo
+    - _Requirements: 46.3_
+  - [x] 2.11 Gravar as referências duas vezes e conferir
+    - Cada diferença entre as duas gravações vira um campo de não determinismo no manifesto; orçamento das fixtures versionadas (até 2 MB por arquivo e 25 MB no total, nenhum WAV ou MP3)
+    - _Requirements: 46.2, 46.5, 48.1_
+  - [x] 2.12 **Parada para o usuário:** commit das referências
+    - _Requirements: 50.1_
 
 - [x] 3. Checkpoint da Fase 1
-  - Critério de saída: os 67 testes pytest passam, a captura rodou duas vezes com resultado igual ou com as diferenças registradas, o manifesto lista versões e hashes, o orçamento das fixtures é respeitado e o usuário confirmou os commits sem `.env`, `.claude/settings.local.json` nem `.stems/`
-  - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
+  - Critério de saída: as referências gravadas duas vezes com resultado igual ou com as diferenças registradas, o manifesto com versões e hashes, o orçamento das fixtures respeitado e os commits sem `.env`, `.claude/settings.local.json` nem `.stems/`
   - _Requirements: 48.1_
 
 ### Fase 2: pacote, C++ e base de DSP
@@ -176,7 +148,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - `MotorNativo.decodificar` com `AVAudioFile` em float32 não intercalado, em blocos de 1 s, direto no buffer de `rm_audio_criar`, sem cópia intermediária; erro "Não foi possível ler '<arquivo>' (<motivo do sistema>). Converta para WAV, FLAC, AIFF, M4A ou MP3."
     - Teste local do R2: número de amostras e correlação cruzada contra os 2 s do libsndfile capturados em 2.2, com o deslocamento registrado
     - _Requirements: 17.3, 51.3_
-  - [x] 6.9 Síntese de `sintese.py` (`Sources/RemixMotor/sintese/`)
+  - [x] 6.9 Síntese de kits, 808 e baixos (`Sources/RemixMotor/sintese/`)
     - Kits house e funk (com os samples de `kick`, `clap`, `hat` e `perc` já a 44.100 Hz), `nota_808`, `nota_de_baixo`, `sirene` e `ruido_branco`, com o ruído do PCG64 portado
     - Teste de fidelidade contra as fixtures de 2.6, com erro absoluto de até 1e-6
     - _Requirements: 11.1, 11.2, 11.3_
@@ -185,13 +157,13 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Teste: hash do mix e dos 4 stems em PCM_16 igual ao da fixture de 2.2; se não bater, achar a primeira diferença pelos trechos de 0,5 s e pelo RMS por compasso
     - _Requirements: 16.1, 16.2, 17.1_
 
-- [x] 7. Fase 2 · JSON compatível com o Python
+- [x] 7. Fase 2 · JSON com ordem e tipos preservados
   - [x] 7.1 `JSONValor` e `LeitorJSON` (`Sources/RemixCore/Models/JSONValor.swift`, `Sources/RemixCore/Utils/LeitorJSON.swift`)
     - Inteiro e real distintos, `inteiroGrande` com o lexema, `NaN`, `Infinity` e `-Infinity`, chave duplicada com a última vencendo na posição da primeira e `ObjetoJSON` em ordem de inserção, com `Hashable` por pares
     - Erros no formato do `json.JSONDecodeError` (motivo, linha e coluna base 1)
     - _Requirements: 4.2, 4.3, 4.5_
-  - [x] 7.2 `EscritorJSON`, `reprPython` e `formatarComoPython` (`Sources/RemixCore/Utils/`)
-    - `json.dumps(ensure_ascii=False, indent=2)` com a ordem das chaves e o `repr` de float do Python; `repr()` de textos, `None`, `True` e `8.0`; formatos `:.1f` e `:.0%`
+  - [x] 7.2 `EscritorJSON`, `reprDoValor` e `formatarComCasas` (`Sources/RemixCore/Utils/`)
+    - Indentação de 2, sem escapar o que não é ASCII, com a ordem das chaves e cada float no menor texto que volta ao mesmo double; a forma literal de textos, `None`, `True` e `8.0`; formatos `:.1f` e `:.0%`
     - _Requirements: 4.4, 4.6_
   - [x] 7.3 Teste de propriedade do JSON (`Tests/RemixCoreTests/JSONTests.swift`)
     - **Property 1: Ida e volta do JSON**
@@ -244,7 +216,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Teste: os planos de `exemplos/` e os 9 `plano.json` da GUI decodificam
     - _Requirements: 2.1, 2.5, 23.2_
   - [x] 10.2 `validarPlano` (`Sources/RemixCore/Planejamento/Validacao.swift`)
-    - Porta de `validacao.py` sobre o `JSONValor` cru, total e sem efeitos colaterais, com as faixas de `validacao.py` e as mensagens com `reprPython` e `formatarComoPython`; `total` acumulado só com os `compassos` válidos das seções anteriores
+    - A validação sobre o `JSONValor` cru, total e sem efeitos colaterais, com as faixas da validação e as mensagens com `reprDoValor` e `formatarComCasas`; `total` acumulado só com os `compassos` válidos das seções anteriores
     - _Requirements: 19.2, 19.3, 19.4, 19.5, 19.6_
   - [x] 10.3 Teste de propriedade da validação (`Tests/RemixCoreTests/ValidacaoTests.swift`)
     - **Property 4: Paridade da validação**
@@ -260,14 +232,14 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - **Property 10: Preview parcial**
     - **Validates: Requirements 23.3, 23.4**
   - [x] 10.7 Schema por música (`Sources/RemixCore/Planejamento/Schema.swift`)
-    - Função 5: limites de BPM com o `round` do Python, `enum` de `fonte`, restrições de `bateria_original` e `harmonia_original` pelos stems e serialização igual às fixtures de 2.8
+    - Função 5: limites de BPM com o `round` meio-para-par, `enum` de `fonte`, restrições de `bateria_original` e `harmonia_original` pelos stems e serialização igual às fixtures de 2.8
     - _Requirements: 20.1, 20.2, 20.3, 20.5_
   - [x] 10.8 Resumo da análise, pedido e prompts (`Sources/RemixCore/Planejamento/Resumo.swift`, `Recursos/Prompts/`)
-    - `resumoParaLLM` com a ordem de chaves do Python e o `round(x, 1)` por formatação e nova leitura; `montarPedido`; `PROMPT_SISTEMA`, instruções das ferramentas e modelos de prompt de `planejar` e `revisar` copiados sem alteração de `remixer/planejamento/`
+    - `resumoParaLLM` com a ordem de chaves da referência e o `round(x, 1)` por formatação e nova leitura; `montarPedido`; `PROMPT_SISTEMA`, instruções das ferramentas e modelos de prompt de `planejar` e `revisar` em `Recursos/Prompts/`
     - Teste: bytes iguais às fixtures de 2.8
     - _Requirements: 21.1, 21.2_
   - [x] 10.9 Planejador por regras (`Sources/RemixCore/Planejamento/Regras.swift`)
-    - Porta de `regras.py` com os 6 estilos e o `_bpm_ajustado`; teste byte a byte contra as saídas de 2.8
+    - O planejador por regras com os 6 estilos e o BPM ajustado; teste byte a byte contra as saídas de 2.8
     - _Requirements: 22.1, 22.2_
   - [x] 10.10 Teste de propriedade das regras (`Tests/RemixCoreTests/RegrasTests.swift`)
     - **Property 5: O planejador por regras sempre gera um plano válido**
@@ -277,12 +249,12 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Inclui um validador mínimo de JSON Schema, só nos testes
     - **Validates: Requirements 20.3, 20.4**
   - [x] 10.12 Crítica (`Sources/RemixCore/Planejamento/Critica.swift`)
-    - `julgarCritica` a partir das métricas do `render.json`, com os limiares de `critica.py`, e `paraDict()` e `resumoTexto()` iguais aos do Python
+    - `julgarCritica` a partir das métricas do `render.json`, com os limiares da crítica, e `paraDict()` e `resumoTexto()` iguais aos da referência
     - O design lista a crítica na Fase 5, e o critério da Fase 3 compara os problemas dela; por isso esta parte da Fase 5 vem antes da Fase 3
     - _Requirements: 2.3, 14.1, 14.2, 14.3, 14.4, 14.5_
   - [x] 10.13 Teste de propriedade da crítica (`Tests/RemixCoreTests/CriticaTests.swift`)
     - **Property 24: Crítica**
-    - Usa as métricas brutas do Python capturadas em 2.7; o render nativo entra na tarefa 16.2
+    - Usa as métricas brutas de referência gravadas em 2.7; o render nativo entra na tarefa 16.2
     - **Validates: Requirements 14.1, 14.4**
 
 - [x] 11. Fase 5 (parte 1) · Cliente Gemini, Keychain e persistência
@@ -302,7 +274,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Testes com um cofre em memória; nenhum teste automático lê o Keychain real nem o `.env` do repositório
     - _Requirements: 33.1, 33.2, 33.3, 33.4_
   - [x] 11.5 Planejador Gemini clássico (`Sources/RemixCore/Planejamento/PlanejadorGemini.swift`)
-    - Algoritmo 5 com `HistoricoDaSessao`, 8 chamadas de modelo e 12 de ferramenta, `obter_schema_plano` e `registrar_plano` com os textos de `antigravity.py`, lembrete para chamada malformada, extração do JSON do texto final e `PlanoInvalido`; prompts de `planejar` e `revisar` iguais aos do Python
+    - Algoritmo 5 com `HistoricoDaSessao`, 8 chamadas de modelo e 12 de ferramenta, `obter_schema_plano` e `registrar_plano` com os textos de sempre, lembrete para chamada malformada, extração do JSON do texto final e `PlanoInvalido`; prompts de `planejar` e `revisar` iguais aos da referência
     - Eventos de log com as chamadas, os erros de cada tentativa e o uso de tokens, sem a chave
     - _Requirements: 21.3, 21.4, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8_
   - [x] 11.6 Teste de propriedade do loop do Gemini (`Tests/RemixCoreTests/LoopGeminiTests.swift`)
@@ -329,7 +301,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - Verificado: `swift build` limpo e `swift test` passam com 203 testes em 45 suítes (85 do motor e 118 do núcleo), com Properties 3, 4, 5, 10, 11, 20, 21, 22, 24, 25 e 34
   - _Requirements: 48.5, 48.7_
 
-### Fase 3: render nativo com a análise do Python
+### Fase 3: render nativo com a análise de referência
 
 - [x] 13. Fase 3 · Contrato, grade e efeitos
   - [x] 13.1 Espelho do domínio no C++ (`Sources/RemixMotor/ponte/dominio.*`)
@@ -376,7 +348,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 14.3 Teste de propriedade do esticamento (`Tests/RemixMotorTests/EsticamentoTests.swift`)
     - **Property 17: Time-stretch**
     - **Validates: Requirements 9.2, 9.3**
-  - [x] 14.4 Instrumentos de `instrumentos.py` (`Sources/RemixMotor/sintese/instrumentos.*`)
+  - [x] 14.4 Instrumentos sintéticos (`Sources/RemixMotor/sintese/instrumentos.*`)
     - `tocar` com supersaw (PolyBLEP e fase pelo PCG64), pluck, piano e órgão, mais `nota_slap`, `caixa_de_rolo` e `impacto`; teste com erro absoluto de até 1e-6
     - _Requirements: 11.1, 11.2, 11.3_
   - [x] 14.5 Mel, onset e pYIN do librosa (`Sources/RemixMotor/librosa/`)
@@ -401,11 +373,11 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - **Property 8: Notas**
     - **Validates: Requirements 12.6, 12.7**
   - [x] 15.4 Mixagem e master (`Sources/RemixMotor/render/mix.*`, `render/master.*`)
-    - Na ordem de `render.py`: sidechain do baixo, pegada de funk ou sidechain do 808, base, harmonia (passa-alta de 4ª ordem em 180 Hz, sidechain e −6 ou −9 LU), chops (−1 LU), sintes (−2 LU), efeitos de seção, fx (−6 LU, entre 0,35 e 2) e vocal tratado (+1 ou 0 LU)
+    - Nesta ordem: sidechain do baixo, pegada de funk ou sidechain do 808, base, harmonia (passa-alta de 4ª ordem em 180 Hz, sidechain e −6 ou −9 LU), chops (−1 LU), sintes (−2 LU), efeitos de seção, fx (−6 LU, entre 0,35 e 2) e vocal tratado (+1 ou 0 LU)
     - Master: passa-alta de 28 Hz, compressor, fade da cauda, normalização para −10 ou −8 LUFS, BrickwallLimiter com teto de −1 dB, compensação de até +4 dB e clip em ±0,99
     - _Requirements: 12.1, 12.3_
   - [x] 15.5 Métricas v1 e `rm_renderizar` (`Sources/RemixMotor/metricas/`, `ponte/render.cpp`, `Sources/RemixCore/Motor/MotorNativo+Render.swift`)
-    - LUFS por seção (mix, vocal e base), pico em dBFS e fração de vocal exposto; `render.json` do Modelo 4, com `null` onde o Python usa `None`
+    - LUFS por seção (mix, vocal e base), pico em dBFS e fração de vocal exposto; `render.json` do Modelo 4, com `null` onde não há valor
     - `rm_renderizar`, `rm_render_json`, `rm_render_master`, `rm_render_bus`, `rm_render_destruir`, `buses` do `opcoes_render.json` e `MotorNativo.renderizar`; invariantes mínimas reconferidas na entrada (`RM_ERRO_ENTRADA`)
     - Estimativa do pico de memória antes do render, cada bus de trabalho liberado assim que somado e `RM_ERRO_MEMORIA` com "Memória insuficiente para <etapa>."
     - _Requirements: 2.3, 12.3, 51.1, 51.2, 51.4, 53.6_
@@ -428,12 +400,12 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Cobre `rm_renderizar`, `rm_audio_converter` e `rm_audio_gravar_wav`; as tarefas 19.4 e 25.2 acrescentam a análise e a separação à mesma suíte
     - **Validates: Requirements 28.4, 28.5**
   - [x] 16.2 Testes de paridade do render (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`)
-    - Música sintética, todos os planos de teste e a análise do Python: comprimentos e marcos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais e MIDI com bytes iguais
-    - Músicas reais com `.enabled(if:)` sobre `.stems/referencias/`; tolerâncias fixadas no manifesto; defeitos herdados do Python, como as quedas nas emendas e o 808 sem sidechain no funk, continuam iguais
+    - Música sintética, todos os planos de teste e a análise de referência: comprimentos e marcos iguais, LUFS por seção e por bus dentro de 0,2 LU, problemas da crítica iguais e MIDI com bytes iguais
+    - Músicas reais com `.enabled(if:)` sobre `.stems/referencias/`; tolerâncias fixadas no manifesto; defeitos herdados, como as quedas nas emendas e o 808 sem sidechain no funk, continuam iguais
     - _Requirements: 12.1, 14.1, 15.2, 47.1, 47.2, 47.6_
   - [x] 16.3 Renders de audição e medição (`Tests/RemixMotorTests/AudicaoTests.swift`, `MedicaoTests.swift`)
-    - `REMIX_AUDICAO=1` grava em `~/Library/Caches/RemixStudio/audicao/` o render nativo `v1` e o do Python, lado a lado, dos planos dos jobs `5be1a1ff214444f2` ("Guess") e `e1358f4eed6c4985` ("Hot & Sexy"), com as análises e os stems do Python
-    - `REMIX_MEDIR=1` registra tempo e pico de memória (`phys_footprint`) do render completo, do preview e do re-render com cache quente, ao lado da linha de base do Python e sem asserção
+    - `REMIX_AUDICAO=1` grava em `~/Library/Caches/RemixStudio/audicao/` o render nativo `v1` e o de referência, lado a lado, dos planos dos jobs `5be1a1ff214444f2` ("Guess") e `e1358f4eed6c4985` ("Hot & Sexy"), com as análises e os stems de referência
+    - `REMIX_MEDIR=1` registra tempo e pico de memória (`phys_footprint`) do render completo, do preview e do re-render com cache quente, sem asserção
     - _Requirements: 48.3, 52.1, 52.2_
   - [x] 16.4 Preparar as sessões ABX da Fase 3
     - Uma sessão ABX por música na tela A/B com os pares de 16.3, nos trechos do último build e dos 8 primeiros compassos do drop seguinte, calculados pelos marcos
@@ -442,8 +414,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - O agente pede ao usuário que faça as sessões de 16.4 e espera; não responde ensaios nem simula resultado
     - Com o resumo trazido pelo usuário, anotar no checkpoint o id de cada sessão, os acertos, o número de ensaios e o p; se o ouvinte distinguir, tratar como defeito da porta e investigar, mesmo que o nativo pareça melhor
     - Resultado anotado em 2026-11-29 (resumo trazido pelo usuário; ids conferidos em `~/Library/Application Support/RemixStudio/AB/`; o agente não respondeu nenhum ensaio):
-      - Guess, sessão `B8B3CE52-378A-4E0B-AF9F-EA1E80D24B06` (semente 20261129, linha de base Python `5be1a1ff214444f2`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência entre repetições 50%, viés de lado nos controles 0%. Não distinguiu (α = 0,05), mas ficou perto do limite (5/6); se a Fase 4 ou outra mudança mexer no render, repetir esta sessão com mais ensaios.
-      - Hot & Sexy, sessão `F8B916E1-D694-454F-9CDC-5E7EAF77B3D1` (semente 20261130, linha de base Python `e1358f4eed6c4985`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência 100%, viés de lado 0,5. Não distinguiu.
+      - Guess, sessão `B8B3CE52-378A-4E0B-AF9F-EA1E80D24B06` (semente 20261129, linha de base `5be1a1ff214444f2`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência entre repetições 50%, viés de lado nos controles 0%. Não distinguiu (α = 0,05), mas ficou perto do limite (5/6); se a Fase 4 ou outra mudança mexer no render, repetir esta sessão com mais ensaios.
+      - Hot & Sexy, sessão `F8B916E1-D694-454F-9CDC-5E7EAF77B3D1` (semente 20261130, linha de base `e1358f4eed6c4985`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência 100%, viés de lado 0,5. Não distinguiu.
     - _Requirements: 44.1, 48.3_
 
 - [x] 17. Checkpoint da Fase 3
@@ -473,7 +445,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Croma e MFCC por compasso, energia em dB, presença vocal, segmentação por novidade (nitidez, limiar e deslocamentos) e rótulos A, B, …, Z, AA, AB
     - _Requirements: 7.1_
   - [x] 19.3 Baixo, acordes e tom (`Sources/RemixMotor/analise/harmonia.*`)
-    - HPSS da base e dos acordes reaproveitado quando são o mesmo arquivo, notas do baixo (croma a partir de Mi1), acordes com `MARGEM_DA_TERCA` de 0,03 e tom por Krumhansl-Kessler; mensagens de `AnaliseError` iguais às do Python
+    - HPSS da base e dos acordes reaproveitado quando são o mesmo arquivo, notas do baixo (croma a partir de Mi1), acordes com `MARGEM_DA_TERCA` de 0,03 e tom por Krumhansl-Kessler; mensagens de erro da análise iguais às da referência
     - _Requirements: 7.1, 7.5_
   - [x] 19.4 `rm_analisar` e `rm_harmonia_do_instrumental` (`Sources/RemixMotor/ponte/analise.cpp`, `Sources/RemixCore/Motor/MotorNativo+Analise.swift`)
     - Entrada convertida para 22.050 Hz mono, JSON do Modelo 1 igual byte a byte para a mesma entrada, ponto de cancelamento por etapa e HPSS do instrumental com margem 4 por canal; `MotorNativo.analisar` e `harmoniaDoInstrumental`
@@ -490,26 +462,26 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Comparar BPM e inícios de compasso das músicas reais com o framework MusicUnderstanding do macOS 27, só como informação (D14)
     - _Requirements: 7.4_
   - [x] 19.8 Cache da análise (`Sources/RemixCore/Persistencia/CacheDeAnalise.swift`)
-    - `assinaturaDaAnalise` ("nativo-v1" mais nome, tamanho, 64 KiB iniciais e 64 KiB finais de mix, vocal, base e harmonia) e `~/Library/Caches/RemixStudio/analises/<stem>_<assinatura>.json`, gravado em temporário e renomeado; análises do Python nunca reaproveitadas
-    - _Requirements: 32.3, 34.6_
+    - `assinaturaDaAnalise` ("nativo-v1" mais nome, tamanho, 64 KiB iniciais e 64 KiB finais de mix, vocal, base e harmonia) e `~/Library/Caches/RemixStudio/analises/<stem>_<assinatura>.json`, gravado em temporário e renomeado
+    - _Requirements: 32.3_
   - [x] 19.9 Render com a análise nativa e medição (`Tests/RemixMotorTests/ParidadeDoRenderTests.swift`, `MedicaoTests.swift`)
-    - Rodar os testes de paridade de 16.2 com a análise nativa no lugar da do Python e estender `REMIX_AUDICAO` e `REMIX_MEDIR` à análise
+    - Rodar os testes de paridade de 16.2 com a análise nativa no lugar da de referência e estender `REMIX_AUDICAO` e `REMIX_MEDIR` à análise
     - _Requirements: 48.4, 52.1_
   - [x] 19.10 Preparar as sessões ABX da Fase 4
-    - Render do Python contra o render nativo `v1` com análise nativa, nas duas músicas reais da Fase 3 e nos mesmos trechos
+    - Render de referência contra o render nativo `v1` com análise nativa, nas duas músicas reais da Fase 3 e nos mesmos trechos
     - Preparadas em 2026-11-29 (`REMIX_AUDICAO=1 swift test --filter AudicaoTests/prepararAudicaoDaFase4`), resumo em `~/Library/Caches/RemixStudio/audicao/sessoes-fase4.json`: Guess `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, build 80–88 s, drop 88–104 s) e Hot & Sexy `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, build 16–32 s, drop 32–48 s); 8 ensaios cada, nenhum respondido
     - _Requirements: 44.1, 48.4_
   - [x] 19.11 **Parada para o usuário:** sessões ABX da Fase 4
     - Mesmo procedimento de 16.5: o agente espera o usuário fazer as sessões, não simula resultado e anota o resumo trazido por ele
     - Resultado anotado em 2026-11-29 (resumo trazido pelo usuário; ids, sementes, linhas de base e acertos conferidos nos `sessao.json` de `~/Library/Application Support/RemixStudio/AB/`, 8 de 8 ensaios respondidos em cada; o agente não respondeu nenhum ensaio):
-      - Guess, sessão `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, linha de base Python `5be1a1ff214444f2`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência entre repetições 0%, viés de lado nos controles 0%. Não distinguiu (α = 0,05).
-      - Hot & Sexy, sessão `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, linha de base Python `e1358f4eed6c4985`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência 50%, viés de lado 50%. Não distinguiu, mas ficou perto do limite (5/6), como Guess na Fase 3.
+      - Guess, sessão `03FF9CE0-1DDA-4335-AB0F-7E464BCD9169` (semente 20261201, linha de base `5be1a1ff214444f2`): 3 de 6 acertos (50%), IC95 12%-88%, p = 0,6562, consistência entre repetições 0%, viés de lado nos controles 0%. Não distinguiu (α = 0,05).
+      - Hot & Sexy, sessão `D68449DA-D3D1-42D6-816D-23C8D1584D27` (semente 20261202, linha de base `e1358f4eed6c4985`): 5 de 6 acertos (83%), IC95 36%-100%, p = 0,1094, consistência 50%, viés de lado 50%. Não distinguiu, mas ficou perto do limite (5/6), como Guess na Fase 3.
     - _Requirements: 44.1, 48.4_
 
 - [x] 20. Checkpoint da Fase 4
   - Critério de saída: saídas discretas iguais na música sintética (Propriedade 19), metas de concordância nas músicas reais atingidas ou empates registrados, nenhum limiar mudado sem entrada em `docs/decisoes-limiares.md` e render com a análise nativa passando nos critérios da Fase 3, inclusive o ABX
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
-  - Fechado em 2026-11-29: Propriedade 19 passa nas três variantes sintéticas; metas de concordância atingidas em Guess e Hot & Sexy, com os empates em `Tests/Referencias/analise/empates.json`; nenhum limiar mudou; render com a análise nativa nos 8 planos sintéticos a até 2,6e-6 LU e, no pipeline, MIDI com os bytes do Python nos 6 estilos das regras; ABX sem distinção nas duas músicas (19.11: Guess 3/6, p = 0,6562; Hot & Sexy 5/6, p = 0,1094, perto do limite); suíte inteira verde (`.kiro/reports/fase5p2-relatorio.md`)
+  - Fechado em 2026-11-29: Propriedade 19 passa nas três variantes sintéticas; metas de concordância atingidas em Guess e Hot & Sexy, com os empates em `Tests/Referencias/analise/empates.json`; nenhum limiar mudou; render com a análise nativa nos 8 planos sintéticos a até 2,6e-6 LU e, no pipeline, MIDI com os bytes da referência nos 6 estilos das regras; ABX sem distinção nas duas músicas (19.11: Guess 3/6, p = 0,6562; Hot & Sexy 5/6, p = 0,1094, perto do limite); suíte inteira verde
   - _Requirements: 48.4_
 
 ### Fase 5, parte 2: pipeline, telas e sessões reais
@@ -520,14 +492,10 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - _Requirements: 28.1, 28.2, 28.3_
   - [x] 21.2 Pipeline (`Sources/RemixCore/State/Pipeline.swift`)
     - Ações `completo`, `analisar`, `planejar`, `renderizar`, `separar` e `musicaDeTeste` com as regras de `_rodar_pipeline`: planejador automático, plano do editor, revisão só com LLM no mesmo job e relatório não ok, "Revisão automática ignorada (<erro>); mantido render inicial.", "O LLM não conseguiu gerar um plano válido:", carga condicional da harmonia e base e harmonia da análise
-    - Samples convertidos para 44.100 Hz, plano validado antes do motor e sugestão de preview parcial quando a estimativa de memória passa do limite; até a Fase 6, `separar` só aceita stems prontos e stems importados do Python
+    - Samples convertidos para 44.100 Hz, plano validado antes do motor e sugestão de preview parcial quando a estimativa de memória passa do limite; até a Fase 6, `separar` só aceita stems prontos
     - Teste de integração com a música sintética: regras nos 6 estilos, render, crítica e MIDI contra as referências
     - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 51.1, 53.6_
-  - [x] 21.3 Importação dos dados do Python (`Sources/RemixCore/Persistencia/ImportacaoPython.swift`)
-    - Copiar `.stems/htdemucs/*`, criar um projeto por sessão de `.stems/gui/sessoes` com música, trazer os `plano.json` como versões "importado" e os `remix.wav` como renders "Python (linha de base)"; `5be1a1ff214444f2` no projeto de "Guess" e `e1358f4eed6c4985` no de "Hot & Sexy"
-    - Para job sem música, comparar um trecho do render salvo com um render curto do plano em cada candidata e pedir confirmação; listar o que foi pulado, com o motivo
-    - Feito em 2026-11-29: a mesma música em duas sessões (mesma chave de cache) vira um projeto só, porque a sessão `c62c221ec34e48c2` tem "Guess" e "Hot & Sexy" e as duas músicas também têm sessões próprias; a importação real não foi rodada (é do usuário, em Ajustes ▸ Armazenamento)
-    - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
+  - [x] 21.3 Importação de dados antigos (removida em 2026-12-14)
 
 - [x] 22. Fase 5 (parte 2) · Telas do app
   - [x] 22.1 Janela principal e store (`Sources/RemixStudio/Views/Shell/`, `Sources/RemixStudio/State/EstudioStore.swift`)
@@ -552,8 +520,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - _Requirements: 27.1, 29.6_
   - [x] 22.7 Ajustes de Gemini e de armazenamento (`Sources/RemixStudio/Views/Ajustes/`)
     - Gemini: definir, substituir, remover, importar de `.env` (e sugerir apagar o `.env` depois), testar com `GET /v1beta/models`, modelo e raciocínio padrão, e "Configure a chave do Gemini em Ajustes ▸ Gemini (crie em https://aistudio.google.com/app/api-keys)" quando faltar a chave
-    - Armazenamento: pastas, tamanho dos caches, limpar caches e importar os dados do remix-llm em Python, com confirmação
-    - _Requirements: 31.1, 31.3, 33.3, 33.5, 50.4_
+    - Armazenamento: pastas, tamanho dos caches e limpar caches, com confirmação
+    - _Requirements: 31.1, 31.3, 33.3, 33.5, 50.2_
 
 - [x] 23. Fase 5 (parte 2) · Sessões reais com o Gemini
   - [x] 23.1 Teste de integração com o Gemini real (`Tests/RemixCoreTests/GeminiRealTests.swift`)
@@ -566,19 +534,19 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 23.3 **Parada para o usuário:** sessões reais com o Gemini
     - O agente avisa que a execução custa dinheiro e só roda `REMIX_TESTE_GEMINI=1 swift test --filter GeminiRealTests` com autorização explícita; o usuário também pode rodar e trazer a saída
     - Registrar no checkpoint os modelos que geraram plano válido, se a revisão funcionou e se o `gemini-3.7-flash` respondeu pela Interactions API
-    - Feito em 2026-11-29: uma execução, autorizada pelo usuário às 15:40, no commit `8dc1496` (worktree `/Users/thiagosouza/remix-llm-gemini`); 2 testes passaram em 226,2 s, com 15 chamadas e 147.943 tokens; os resultados estão no texto do checkpoint 24 e em `.kiro/reports/gemini-real-23-3.md`
+    - Feito em 2026-11-29: uma execução, autorizada pelo usuário às 15:40, no commit `8dc1496` (worktree `/Users/thiagosouza/remix-llm-gemini`); 2 testes passaram em 226,2 s, com 15 chamadas e 147.943 tokens; os resultados estão no texto do checkpoint 24
     - _Requirements: 25.2, 48.5_
   - [x] 23.4 Decisão sobre o `gemini-3.7-flash` (`Sources/RemixCore/API/`)
     - Se o modelo respondeu em 23.3, registrar isso no catálogo
     - Se não respondeu, perguntar ao usuário entre implementar o `TransporteGenerateContent` só para ele (corpo do Componente 5, mesmas regras, Propriedade 21 rodando também nesse transporte) e tirá-lo do catálogo; executar a escolha e registrá-la no catálogo
     - Em espera (2026-11-29): depende do resultado de 23.3. O teste `GeminiRealTests.gemini37Flash` já imprime "GEMINI REAL gemini-3.7-flash …" com a resposta ou o erro da Interactions API
-    - Feito em 2026-11-29: o modelo respondeu na 23.3 pela Interactions API com plano válido (commit `8dc1496`, `.kiro/reports/gemini-real-23-3.md`). A entrada dele no catálogo (`Sources/RemixCore/API/ModelosGemini.swift`) já tinha `transporte: .interactions` e ganhou o registro com a data, o commit e o relatório. O `TransporteGenerateContent` não entra. Sem lógica nova, sem teste novo: o `CatalogoGeminiTests.tabelaDoCatalogo` já confere `.interactions` em toda linha
+    - Feito em 2026-11-29: o modelo respondeu na 23.3 pela Interactions API com plano válido (commit `8dc1496`). A entrada dele no catálogo (`Sources/RemixCore/API/ModelosGemini.swift`) já tinha `transporte: .interactions` e ganhou o registro com a data, o commit e o relatório. O `TransporteGenerateContent` não entra. Sem lógica nova, sem teste novo: o `CatalogoGeminiTests.tabelaDoCatalogo` já confere `.interactions` em toda linha
     - _Requirements: 24.4, 25.8_
 
 - [x] 24. Checkpoint da Fase 5
   - Critério de saída: toda linha do inventário de capacidades implementada (a separação nativa fica disponível na Fase 6); paridade exata em validação, regras, schema, resumo, prompts e crítica (Propriedades 3, 4, 5, 11 e 24); plano válido numa sessão real em `gemini-4-hydrogen` e em `gemini-3.8-flash`, revisão funcionando, decisão do `gemini-3.7-flash` registrada e estatística do ABX passando (Propriedade 34)
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
-  - Fechado em 2026-11-29. Inventário: as 30 linhas do Componente 7 têm código, e a tabela com o código e o teste de cada uma está em `.kiro/reports/fase5-fecho-e-q1-motor.md` ("funciona" é da 27.3). Sessões reais (23.3, `.kiro/reports/gemini-real-23-3.md`): plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, no `planejar` e no `revisar`, com a revisão funcionando nos dois; o `gemini-3.7-flash` respondeu pela Interactions API com plano válido e fica no catálogo com ela (23.4); 15 chamadas e 147.943 tokens. Suíte inteira verde no commit `c13f459`, rodada sozinha antes de qualquer código da Q1 (`swift test --disable-sandbox`, das 17:33 às 17:45, log em `.build/tmp/r5a_suite24.log`): 190 testes em 48 suítes no motor (536,7 s) e 162 em 33 no núcleo (169,2 s), nenhum `✘`, com as Propriedades 3, 4, 5, 11, 24 e 34; pulados por variável de ambiente: 12 testes em 5 suítes (`REMIX_AUDICAO`, `REMIX_TESTE_GEMINI`, `REMIX_MEDIR` e duas de `REMIX_TESTES_LENTOS`)
+  - Fechado em 2026-11-29. Inventário: as 30 linhas do Componente 7 têm código ("funciona" é da 27.3). Sessões reais (23.3): plano válido em `gemini-4-hydrogen` e em `gemini-3.8-flash`, no `planejar` e no `revisar`, com a revisão funcionando nos dois; o `gemini-3.7-flash` respondeu pela Interactions API com plano válido e fica no catálogo com ela (23.4); 15 chamadas e 147.943 tokens. Suíte inteira verde no commit `c13f459`, rodada sozinha antes de qualquer código da Q1 (`swift test --disable-sandbox`, das 17:33 às 17:45, log em `.build/tmp/r5a_suite24.log`): 190 testes em 48 suítes no motor (536,7 s) e 162 em 33 no núcleo (169,2 s), nenhum `✘`, com as Propriedades 3, 4, 5, 11, 24 e 34; pulados por variável de ambiente: 12 testes em 5 suítes (`REMIX_AUDICAO`, `REMIX_TESTE_GEMINI`, `REMIX_MEDIR` e duas de `REMIX_TESTES_LENTOS`)
   - _Requirements: 48.5_
 
 ### Fase 6: separação com demucs.cpp
@@ -608,8 +576,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Feito em 2026-11-29: conferido pelo build; a tela não tem teste de unidade (a lógica é do `GerenciadorDePesos`, testado)
     - _Requirements: 31.2_
   - [x] 25.6 Testes de separação (`Tests/RemixMotorTests/SeparacaoTests.swift`)
-    - Atrás de `REMIX_TESTES_LENTOS=1` e com os pesos presentes (os de 2.10, se o hash conferir): música sintética e duas músicas reais com SNR contra os stems do Python acima da meta calibrada e registrada no manifesto, e os mesmos stems em duas execuções
-    - Feito em 2026-11-29: metas em `tolerancias_definitivas.primitivas.separacao` (SNR simples e com ganho de mínimos quadrados, porque o Python reescalou os stems que passavam de 0 dBFS); sintética em duas execuções com 0 amostras diferentes (`.kiro/reports/fase6-relatorio.md`)
+    - Atrás de `REMIX_TESTES_LENTOS=1` e com os pesos presentes (os de 2.10, se o hash conferir): música sintética e duas músicas reais com SNR contra os stems de referência acima da meta calibrada e registrada no manifesto, e os mesmos stems em duas execuções
+    - Feito em 2026-11-29: metas em `tolerancias_definitivas.primitivas.separacao` (SNR simples e com ganho de mínimos quadrados, porque os stems de referência foram reescalados quando passavam de 0 dBFS); sintética em duas execuções com 0 amostras diferentes
     - _Requirements: 18.3, 48.6_
   - [x] 25.7 Medição e funcionamento offline (`Tests/RemixMotorTests/MedicaoTests.swift`)
     - Tempo e memória da separação com 1, 2, 4 e 8 segmentos e com as threads do BLAS ajustadas (R5), registrados sem asserção
@@ -617,9 +585,9 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Feito em 2026-11-29: 60 s de Guess, de 1,57 s (8 segmentos) a 5,74 s (1 segmento, BLAS de uma thread) por segundo de música, com pico de 3,9 a 13,6 GB; padrão de 1 segmento com o BLAS multithread (2,0 s/s, 4,2 GB). Pipeline completo de 40 s sem nenhuma requisição de rede
     - _Requirements: 48.6, 52.1, 53.2_
   - [x] 25.8 Preparar as sessões ABX da Fase 6
-    - Mesmo plano, render nativo com stems do Python contra render nativo com stems nativos
-    - Remix do Python (`remix.wav` dos jobs de 27/11) contra o `v1` inteiramente nativo (separação, análise e render) no mesmo plano, que é o item 6 do critério para apagar o Python
-    - Feito em 2026-11-29, com a regra do usuário: os dois lados de cada sessão usam a cópia do plano sem "sirene" em nenhuma seção, e o lado do Python foi renderizado de novo com a `.venv` (`scripts/fase6_render_python_sem_sirene.py`). Sessões: Guess `68CB9DFE` (stems) e `70DED7C5` (completo); Hot & Sexy `43B585A4` (stems) e `3955B446` (completo); nenhum ensaio respondido
+    - Mesmo plano, render nativo com stems de referência contra render nativo com stems nativos
+    - Remix de referência (`remix.wav` dos jobs de 27/11) contra o `v1` inteiramente nativo (separação, análise e render) no mesmo plano
+    - Feito em 2026-11-29, com a regra do usuário: os dois lados de cada sessão usam a cópia do plano sem "sirene" em nenhuma seção, e o lado de referência foi renderizado de novo sem a sirene. Sessões: Guess `68CB9DFE` (stems) e `70DED7C5` (completo); Hot & Sexy `43B585A4` (stems) e `3955B446` (completo); nenhum ensaio respondido
     - _Requirements: 44.1, 48.6, 50.2_
   - [~] 25.9 **Parada para o usuário:** sessões ABX da Fase 6
     - O agente espera o usuário fazer as sessões de 25.8, não simula resultado e anota o resumo trazido por ele
@@ -631,66 +599,38 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
   - _Requirements: 48.6_
 
-### Fase 7: remoção do Python
+### Fase 7: limpeza do repositório
 
-- [ ] 27. Fase 7 · Preparar a remoção
-  - [x] 27.1 Tabela de rastreio dos 67 testes pytest (`macos/RemixStudio/Tests/RASTREIO-PYTEST.md`)
-    - Para cada teste de `tests/test_*.py`, o teste Swift equivalente ou a justificativa escrita para não ter; escrever os testes Swift que faltarem
-    - Feito em 2026-12-01 (R6a): 35 com teste Swift igual, 19 com teste novo (os 18 testes de `RastreioPytestTests`, `RastreioPytestMotorTests` e `SchemaTests`, com o nome do pytest no título), 8 só pela paridade com o Python (funções do C++ sem entrada de diagnóstico) e 5 que não se aplicam (CLI, servidor HTTP e SDK Antigravity). O porte de `test_analise_comecando_em_zero_alinha_todos_compassos` achou um abort no `segmentar` com 3 frases, corrigido em `9ed332f`
-    - Trocar a fixture `remixer/web_ui.html` de `Tests/RemixCoreTests/EstudioTests.swift` por cópia em `.stems/referencias/` e fazer o teste falhar se ela faltar (B3 da revisão do fecho da R5)
-      - Feito em 2026-12-01 (R6a): cópia em `.stems/referencias/gui/web_ui.html` com o SHA-256 no `manifesto.json` da pasta; o teste `chipsDaGUI` lê só dela e reprova sem a cópia ou com outro hash. Num clone sem `.stems/referencias/`, não roda, como as outras suítes de referências locais
-    - _Requirements: 50.2_
-  - [x] 27.2 Conferência do critério para apagar o Python
-    - Conferir os checkpoints 3, 8, 12, 17, 20, 24 e 26, a tabela de 27.1, as referências locais em `.stems/referencias/` e os pesos com hash, a tag `python-referencia` no commit com o Python e as fixtures, as sessões ABX aprovadas (16.5, 19.11 e 25.9) e a linha de base de qualidade em `.stems/referencias/qualidade/`
-    - Conferir também as cópias dos planos sem "sirene" e dos renders do Python deles (`plano_sem_sirene.json` e `python_sem_sirene.wav` de "Guess" e de "Hot & Sexy", da 25.8) em `.stems/referencias/qualidade/sem-sirene-2026-11-29/`, com o `manifesto.json` de SHA-256, e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`; depois da Fase 7, esses renders não podem ser refeitos
-    - Relatar ao usuário o que falta; nenhuma remoção começa com item pendente
-    - Feito em 2026-12-01 (Fase 7, só leitura): checkpoints 3, 8, 12, 17, 20 e 24 `[x]`; a tabela da 27.1 tem os mesmos 67 nomes dos `def test_`; os 308 arquivos dos 6 manifestos de `.stems/referencias/` e os dois pesos (`Modelos/` e `.stems/referencias/pesos/`, `72b17c42…`, o hash fixado) conferem pelo SHA-256; a tag `python-referencia` aponta para `456e01b`, com `remixer/`, `tests/`, `scripts/captura/`, `Tests/Referencias/` e o `uv.lock` (só neste clone: o `origin` não tem tags); ABX da 16.5 e da 19.11 aprovados; os 4 arquivos sem sirene e a linha de base conferem; 11 sessões em `AB/`. Pendentes quando a remoção começou: 25.9 e 26 (as sessões de Guess `68CB9DFE` e `70DED7C5`, sem resposta), 27.3 e 27.4. O usuário autorizou remover o Python por completo mesmo assim (2026-12-01). Detalhes em `.kiro/reports/fase7-relatorio.md`
-    - _Requirements: 50.2_
+- [ ] 27. Fase 7 · Preparar a limpeza
+  - [x] 27.1 Rastreio dos testes antigos para o Swift
+  - [x] 27.2 Conferência do critério da Fase 7
   - [~] 27.3 **Parada para o usuário:** conferência do inventário de capacidades
-    - O usuário confere no app cada linha do inventário do Componente 7 e diz quais funcionam; o agente registra a resposta e trata o que falhar antes da remoção
-    - Pendente (2026-12-01): é do usuário e espera a integração da UI do editor; a remoção do Python seguiu antes, com a autorização dele
-    - _Requirements: 50.2_
+    - O usuário confere no app cada linha do inventário do Componente 7 e diz quais funcionam
   - [~] 27.4 **Parada para o usuário:** cópia de segurança
-    - O usuário confirma que `.stems/referencias/` e os pesos ggml (baixados e gerados) têm cópia de segurança, por exemplo no Time Machine
-    - A cópia inclui `.stems/referencias/qualidade/sem-sirene-2026-11-29/` (planos sem "sirene" e renders do Python deles) e a pasta das sessões A/B `~/Library/Application Support/RemixStudio/AB/`
-    - Pulada pelo usuário em 2026-12-01: sem cópia. O que saiu do git volta pelos commits da Fase 7 (`.kiro/reports/fase7-relatorio.md`, "Como desfazer"); `.stems/`, os pesos e `AB/` não foram tocados
-    - _Requirements: 50.2_
+    - Pulada pelo usuário em 2026-12-01: sem cópia; `.stems/`, os pesos e `AB/` não foram tocados
 
-- [x] 28. Fase 7 · Remover o Python
-  - [x] 28.1 **Parada para o usuário:** remover `remixer/`, `scripts/` e `tests/`
-    - O agente lista o que será apagado, pede confirmação de cada pasta e só apaga depois do sim
-    - Antes da remoção: a cópia de `scripts/captura/copiar_entradas_da_triagem.py` fica em `.stems/referencias/qualidade/entradas-2026-11-30/`, com o SHA-256 no `manifesto.json` da pasta, e o `EntradasDaTriagemTests` reprova sem ela (B7 da revisão do fecho da R5, feito em 2026-12-01 na R6a)
-    - Feito em 2026-12-01: o usuário autorizou remover o Python por completo, direto, por pasta, com `git rm` e um commit local por pasta, sem cópia. Antes de cada pasta, o grep não achou uso de Python nem da pasta em `macos/` (`.build/tmp/fase7/prova-*.log`), e o `swift build` e os testes da área passaram. Commits `49af07c` (`remixer/`, 20 arquivos), `f514199` (`scripts/`, 22) e `9591767` (`tests/`, 7). Antes, `e0c0ac7` tirou de uma mensagem de teste o pedido de rodar `scripts/captura/copiar_entradas_da_triagem.py`
-    - _Requirements: 50.3_
-  - [x] 28.2 **Parada para o usuário:** remover `pyproject.toml`, `requirements.txt`, `uv.lock` e `remix_llm.egg-info/`
-    - Mesma regra: lista, confirmação de cada item e só então a remoção
-    - Feito em 2026-12-01: commit `31f7a11` (os 3 arquivos); `remix_llm.egg-info/` (não rastreado, 6 arquivos) foi para o Lixo
-    - _Requirements: 50.3_
-  - [x] 28.3 **Parada para o usuário:** remover `.venv/`, `.pytest_cache/`, `.ruff_cache/` e os `__pycache__/`
-    - Mesma regra; `.stems/`, `exemplos/` e `.env` ficam fora da remoção
-    - Feito em 2026-12-01: os 27.010 arquivos e links não rastreados (`.venv/` com 1,2 GB, os dois caches, os 5 `__pycache__/` e dois `.DS_Store` das pastas que saíram), listados antes no relatório, foram para `~/.Trash/remix-llm-python-2026-12-01/`, sem `rm -rf`; as pastas vazias saíram com `rmdir`
-    - _Requirements: 50.3, 50.4_
-  - [x] 28.4 **Parada para o usuário:** limpar a seção Python do `.gitignore`
-    - O agente mostra o diff, mantém as regras de `.stems/`, de áudio, de segredos e do SwiftPM e só grava depois da confirmação
-    - Feito em 2026-12-01: commit `cda4b33`, com o diff no relatório; ficaram as regras de `.stems/`, de áudio e modelos, de segredos e do SwiftPM, conferidas com `git check-ignore`
-    - _Requirements: 50.3_
+- [x] 28. Fase 7 · Limpar o repositório
+  - [x] 28.1 **Parada para o usuário:** remover as pastas antigas
+  - [x] 28.2 **Parada para o usuário:** remover os arquivos de dependências antigos
+  - [x] 28.3 **Parada para o usuário:** remover os ambientes e caches locais antigos
+    - `.stems/`, `exemplos/` e `.env` ficam fora
+    - _Requirements: 50.2_
+  - [x] 28.4 **Parada para o usuário:** limpar o `.gitignore`
+    - Ficam as regras de `.stems/`, de áudio e modelos, de segredos e do SwiftPM
   - [x] 28.5 README reescrito em pt-BR (`README.md`)
-    - O app, como construir e rodar (`swift build`, `swift test` e `swift run RemixStudio` em `macos/RemixStudio`), onde ficam projetos, caches e pesos, a tag `python-referencia` para recriar o ambiente antigo pelo `uv.lock`, as licenças (Rubber Band GPL, código portado do pedalboard GPL-3.0 e do JUCE AGPLv3, resultado GPL) e o uso pessoal sem App Sandbox nem hardened runtime
-    - Feito em 2026-12-01: commit `cbe2edf`
-    - _Requirements: 50.3, 54.1, 54.2_
+    - O app, como construir e rodar (`swift build`, `swift test` e `swift run RemixStudio` em `macos/RemixStudio`), onde ficam projetos, caches e pesos, as licenças (Rubber Band GPL, código portado do pedalboard GPL-3.0 e do JUCE AGPLv3, resultado GPL) e o uso pessoal sem App Sandbox nem hardened runtime
+    - _Requirements: 54.1, 54.2_
 
 - [x] 29. Checkpoint da Fase 7
-  - `swift build` e `swift test` passam num clone limpo sem Python; nenhum arquivo do repositório depende de `remixer/` nem da `.venv`; `.stems/`, `exemplos/` e `.env` continuam intactos
-  - Garantir que todos os testes passam e perguntar ao usuário se surgirem dúvidas
-  - Fechado em 2026-12-01: `git clone` local do `cbe2edf` (1.332 arquivos rastreados, nenhum `.py`, sem `pyproject.toml`, `requirements.txt`, `uv.lock`, `.venv` nem `__pycache__`), com o `.stems/` do repositório por link para rodarem as mesmas suítes. `swift build` do zero em 35,5 s; `swift test --disable-sandbox` uma vez, das 14:47:00 às 15:00:20: motor com 233 testes em 59 suítes (575,0 s) e núcleo com 193 em 39 (206,0 s), 0 falhas, 17 pulados, todos das 6 suítes ligadas por variável. Em `macos/`, o grep não acha uso de Python, de `remixer/`, `scripts/`, `tests/` nem da `.venv`: sobram menções de procedência em comentários, títulos de teste e no manifesto. `.stems/` (337 arquivos), a pasta do app (167) e `exemplos/` (7) têm os mesmos SHA-256 de antes, e o `.env` o mesmo tamanho, data e inode. Seguem abertos 25.9 e 26 (Guess), 27.3 e 27.4 (`.kiro/reports/fase7-relatorio.md`)
-  - _Requirements: 50.3, 50.4_
+  - `swift build` e `swift test` passam num clone limpo; `.stems/`, `exemplos/` e `.env` continuam intactos
+  - _Requirements: 50.2_
 
 ### Q1: métricas v2 e linha de base A/B
 
 - [x] 30. Q1 · Métricas v2 e detalhes da análise
   - [x] 30.1 Loudness v2 (`Sources/RemixMotor/metricas/v2/loudness.*`)
     - Momentary de 0,4 s e Short-term de 3 s, sem gate e com o filtro K da porta do pyloudnorm; true peak sobreamostrado só nas métricas v2 (o perfil v1 continua com o true peak só no limiter); LRA pela EBU Tech 3342, `null` com menos de 1 minuto; PLR
-    - Feito em 2026-11-29: os métodos da triagem (`m1_remixes.py`): janelas a cada 0,1 s, true peak pelo `resample_poly(x, 4, 1)` do SciPy (FIR de 81 coeficientes, Kaiser 5), que dá o mesmo número do SciPy 1.17.1 num seno em fs/4, e o maior entre ele e o pico de amostra; PLR = true peak − integrado. Testes em `MetricasV2Tests` (Propriedade 35: estacionário, ganho, true peak, LRA, PLR, silêncio, mono e estéreo, clipping)
+    - Feito em 2026-11-29: os métodos da triagem: janelas a cada 0,1 s, true peak pelo `resample_poly(x, 4, 1)` do SciPy (FIR de 81 coeficientes, Kaiser 5), que dá o mesmo número do SciPy 1.17.1 num seno em fs/4, e o maior entre ele e o pico de amostra; PLR = true peak − integrado. Testes em `MetricasV2Tests` (Propriedade 35: estacionário, ganho, true peak, LRA, PLR, silêncio, mono e estéreo, clipping)
     - _Requirements: 35.1, 35.3_
   - [x] 30.2 Métricas v2 de render (`Sources/RemixMotor/metricas/v2/render.*`, `efeitos/limiter.*`)
     - Redução de ganho do limiter por uma instrumentação que não muda a saída do v1; dono do grave (kick e 808 juntos por janela de 10 ms, soma menos 808 abaixo de 120 Hz e parcela do grave no pico); voz contra o resto em 1,6–4 kHz por compasso; queda nas emendas a ±6 ms; ataques da voz contra a grade; choque por compasso; impacto do drop (Δ Momentary, Δ grave e Δ fluxo espectral)
@@ -705,7 +645,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 30.4 Teste de propriedade das métricas v2 (`Tests/RemixMotorTests/MetricasV2Tests.swift`)
     - **Property 35: Métricas v2 coerentes**
     - A parte da triagem roda com `.enabled(if:)` sobre `.stems/referencias/qualidade/`; as diferenças de implementação (filtros e janelas) são medidas antes de fixar e registrar as tolerâncias da Q1
-    - Feito em 2026-11-29: a parte geral em `MetricasV2Tests` e a da triagem em `MetricasV2TriagemTests`, com as entradas da triagem: m1 nos dois remix.wav, m7 no render curto nativo (stems do Demucs do Python e a análise da triagem) e m6 nos WAV do esticamento. A única diferença de método medida foi a compensação da segunda passada do master no render curto (1,02 dB em "Guess" e 0,90 dB em "Hot & Sexy"), que a triagem deixou dentro da redução de ganho; o teste a tira para comparar. As 5 tolerâncias (`metricas_v2_triagem_*` no manifesto) foram calibradas em "Guess" e confirmadas em "Hot & Sexy", com o erro dos dois no mesmo nível do arredondamento da triagem
+    - Feito em 2026-11-29: a parte geral em `MetricasV2Tests` e a da triagem em `MetricasV2TriagemTests`, com as entradas da triagem: m1 nos dois remix.wav, m7 no render curto nativo (stems do Demucs de referência e a análise da triagem) e m6 nos WAV do esticamento. A única diferença de método medida foi a compensação da segunda passada do master no render curto (1,02 dB em "Guess" e 0,90 dB em "Hot & Sexy"), que a triagem deixou dentro da redução de ganho; o teste a tira para comparar. As 5 tolerâncias (`metricas_v2_triagem_*` no manifesto) foram calibradas em "Guess" e confirmadas em "Hot & Sexy", com o erro dos dois no mesmo nível do arredondamento da triagem
     - **Validates: Requirements 35.2, 35.7**
   - [x] 30.5 Detalhes da análise (`Sources/RemixMotor/analise/detalhes.*`, `ponte/detalhes.cpp`, `Sources/RemixCore/Motor/MotorNativo+Detalhes.swift`)
     - `rm_detalhar_analise` com o Modelo 8: tom com 3 candidatos, margem e classes fortes da harmonia e da voz; afinação de referência; blocos de grade de 8 compassos com atraso e contraste; força do grave por tempo; frases e pausas da voz de pelo menos 120 ms em `[compasso, tempo]`; baixo por compasso com segundo estimador e confiança
@@ -732,12 +672,12 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 31.3 Planos de linha de base das quatro músicas
     - "Guess" e "Hot & Sexy" usam os planos de 27/11; "Danceteria" e "I'm your girl right" ainda não têm plano
     - Perguntar ao usuário se esses dois planos saem das regras ou do Gemini clássico; com Gemini, a sessão só roda com a autorização dele, porque custa dinheiro; fixar cada plano como versão do projeto
-    - Feito em 2026-11-30 (R5b), no armazém do app: 4 projetos (`ImportacaoPython` com os jobs de 27/11 de "Guess" e "Hot & Sexy"; os outros dois pelo mesmo `criar` e `importarMusica`), "Danceteria" e "I'm your girl right" separadas e analisadas pelo motor nativo com os pesos do app, sem baixar nada. O usuário escolheu as regras, sem Gemini: o plano é `house` a 124 BPM (o padrão), registrado como `regras house 124 BPM`; nenhum plano das regras (house e big_room) tem sirene. Em "Guess" e "Hot & Sexy" a versão que vai à escuta é a cópia do plano do Python sem sirene de `qualidade/sem-sirene-2026-11-29/`. Os passos são `LinhaDeBaseQ1Tests` (`REMIX_Q1_PARTE2=1`, fora da suíte normal); o relatório `q1-parte2-relatorio.md` lista o que foi criado e como desfazer
+    - Feito em 2026-11-30 (R5b), no armazém do app: 4 projetos (os jobs de 27/11 de "Guess" e "Hot & Sexy" importados; os outros dois pelo `criar` e `importarMusica`), "Danceteria" e "I'm your girl right" separadas e analisadas pelo motor nativo com os pesos do app, sem baixar nada. O usuário escolheu as regras, sem Gemini: o plano é `house` a 124 BPM (o padrão), registrado como `regras house 124 BPM`; nenhum plano das regras (house e big_room) tem sirene. Em "Guess" e "Hot & Sexy" a versão que vai à escuta é a cópia do plano de referência sem sirene de `qualidade/sem-sirene-2026-11-29/`. Os passos são `LinhaDeBaseQ1Tests` (`REMIX_Q1_PARTE2=1`, fora da suíte normal)
     - _Requirements: 44.7_
   - [x] 31.4 Preparar as sessões da linha de base
     - ABX dos dois remixes de 27/11 contra o `v1` nativo dos mesmos planos; se a sessão de 25.8 já fez essa comparação com o `v1` inteiramente nativo, reaproveitá-la
     - Primeira sessão de preferência com notas por sintoma sobre os renders atuais; o design não define contra o que eles são comparados, então perguntar ao usuário o par antes de preparar
-    - Feito em 2026-11-30 (R5b). ABX: reaproveitadas as sessões "completo" da 25.8 (`70DED7C5` de "Guess" e `3955B446` de "Hot & Sexy"). A diferença para o texto acima: elas comparam o render do Python refeito sem sirene contra o `v1` todo nativo (análise e separação nativas), e não o `remix.wav` de 27/11, que tem sirene; os dois lados sem sirene, por regra do usuário. Só cobrem as duas músicas com job em `.stems/gui`; "Danceteria" e "I'm your girl right" não têm render do Python, então não têm ABX da linha de base. Nenhuma sessão repetida do mesmo par foi criada. Preferência: a proposta (para aceitar ou trocar na 31.5) é as regras `house` a 124 BPM contra as regras `big_room` a 124 BPM nas 4 músicas, sem custo, perfil v1, sem sirene; preparada como a sessão `3313CB83` (semente 20261130, 3 repetições e 2 controles, 14 ensaios) pelo job `prepararAB`
+    - Feito em 2026-11-30 (R5b). ABX: reaproveitadas as sessões "completo" da 25.8 (`70DED7C5` de "Guess" e `3955B446` de "Hot & Sexy"). A diferença para o texto acima: elas comparam o render de referência refeito sem sirene contra o `v1` todo nativo (análise e separação nativas), e não o `remix.wav` de 27/11, que tem sirene; os dois lados sem sirene, por regra do usuário. Só cobrem as duas músicas com job em `.stems/gui`; "Danceteria" e "I'm your girl right" não têm render de referência, então não têm ABX da linha de base. Nenhuma sessão repetida do mesmo par foi criada. Preferência: a proposta (para aceitar ou trocar na 31.5) é as regras `house` a 124 BPM contra as regras `big_room` a 124 BPM nas 4 músicas, sem custo, perfil v1, sem sirene; preparada como a sessão `3313CB83` (semente 20261130, 3 repetições e 2 controles, 14 ensaios) pelo job `prepararAB`
     - _Requirements: 44.1, 49.2_
   - [~] 31.5 **Parada para o usuário:** sessões da linha de base
     - O usuário faz as sessões de 31.4 e revisa o ranking de sintomas da linha de base; o agente não simula respostas e registra o resumo trazido por ele
@@ -750,7 +690,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ### Q2: motor v2 de grave, mix e master
 
-> **Perfil único** (decisão do usuário em 01/12/2026, R9): o app não tem público, então o perfil `v1` saiu do motor, do Swift, do `projeto.json` e da interface; não há mais campo `perfil` nem seletor v1/v2, só a lista de flags. A linha de base do A/B de cada flag é o render sem flags, e a Propriedade 27, renomeada, prende esse render às impressões do render de antes da Q2 (commit `9c6096b`). As tarefas 33.1 a 33.4 abaixo foram feitas com os dois perfis (R8) e ajustadas na R9; as notas de cada uma dizem o que mudou. Projetos, versões e renders gravados com `"perfil": "v1"` abrem sem migração. O formato 2 do plano (33.5) é o formato padrão: um plano sem `formato` é lido como formato 2. Relatório: `.kiro/reports/q2-r9-relatorio.md`.
+> **Perfil único** (decisão do usuário em 01/12/2026, R9): o app não tem público, então o perfil `v1` saiu do motor, do Swift, do `projeto.json` e da interface; não há mais campo `perfil` nem seletor v1/v2, só a lista de flags. A linha de base do A/B de cada flag é o render sem flags, e a Propriedade 27, renomeada, prende esse render às impressões do render de antes da Q2 (commit `9c6096b`). As tarefas 33.1 a 33.4 abaixo foram feitas com os dois perfis (R8) e ajustadas na R9; as notas de cada uma dizem o que mudou. Projetos, versões e renders gravados com `"perfil": "v1"` abrem sem migração. O formato 2 do plano (33.5) é o formato padrão: um plano sem `formato` é lido como formato 2.
 
 - [x] 33. Q2 · Perfis, flags, formato 2 e verificador
   - [x] 33.1 Perfis e flags no motor (`Sources/RemixMotor/render/flags/`, `ponte/render.cpp`)
@@ -805,7 +745,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [x] 34.2 Teste de propriedade da compatibilidade do formato (`Tests/RemixCoreTests/FormatoDoPlanoTests.swift`)
     - **Property 29: Compatibilidade do formato do plano**
     - R10 (01/12/2026): não feita. O pedido da R10 a pôs junto das paradas A/B, mas ela é a Propriedade 29, um teste. Um pedaço já está provado: sem flags, o plano formato 2 com o `grave` dá o render de antes da Q2 (`SemFlagsTests.planosFormato2`)
-    - Feito em 2026-12-05 (R17, `55a33a5`): `FormatoDoPlanoTests` (5). Os 7 planos de `exemplos/` e os 2 da GUI, com `"formato": 2`, dão as validações e a forma normalizada gravadas do Python. Planos gerados (400 sementes), com e sem `"formato": 2`, validam e decodificam igual, e o JSON escrito não ganha `"formato"`. Os campos nos valores de antes (`grave` compartilhado e `breque` `{"tempos": 1, "cauda": false}` fora das seções com pausa, 300 sementes) não mudam a validação nem o resto do plano, e o escritor os grava com `"formato": 2`. `breque` com `pausa_antes_do_drop` na mesma seção dá exatamente um erro a mais (200 sementes). A segunda frase da propriedade, o render: `SemFlagsTests.planosFormato2ComBreque` (o `breque` sem flags dá o render bit a bit de antes da Q2, e o aviso lista cada `breque` ignorado), ao lado do `planosFormato2` do `grave`. Mutantes temporários pegos: o `breque` sem a regra da pausa, o leitor sem os campos do formato 2 e o escritor sempre com `"formato"`. Relatório: `.kiro/reports/r17-fechamento-relatorio.md`
+    - Feito em 2026-12-05 (R17, `55a33a5`): `FormatoDoPlanoTests` (5). Os 7 planos de `exemplos/` e os 2 da GUI, com `"formato": 2`, dão as validações e a forma normalizada de referência. Planos gerados (400 sementes), com e sem `"formato": 2`, validam e decodificam igual, e o JSON escrito não ganha `"formato"`. Os campos nos valores de antes (`grave` compartilhado e `breque` `{"tempos": 1, "cauda": false}` fora das seções com pausa, 300 sementes) não mudam a validação nem o resto do plano, e o escritor os grava com `"formato": 2`. `breque` com `pausa_antes_do_drop` na mesma seção dá exatamente um erro a mais (200 sementes). A segunda frase da propriedade, o render: `SemFlagsTests.planosFormato2ComBreque` (o `breque` sem flags dá o render bit a bit de antes da Q2, e o aviso lista cada `breque` ignorado), ao lado do `planosFormato2` do `grave`. Mutantes temporários pegos: o `breque` sem a regra da pausa, o leitor sem os campos do formato 2 e o escritor sempre com `"formato"`.
     - **Validates: Requirements 37.1, 37.4**
   - [~] 34.3 **Parada para o usuário:** A/B de aprovação do `F-GRAVE-DUCK`
     - O agente prepara a sessão de preferência (sem flags contra com a flag, 4 músicas, 3 repetições) e para; o usuário faz a sessão
@@ -1038,7 +978,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - Planejador ▸ "Gemini v2 (skills e ferramentas)"; Diagnóstico com lint, verificador, skills carregadas e consumo do orçamento; visualizador de skills só de leitura em Ajuda ▸ Skills, com marcas de evidência e situação das fontes
     - Ajustes ▸ Qualidade: transporte e `store` com o prazo de retenção explicado, apagar as interações guardadas pelo `id`, orçamento do v2 e áudio experimental desligado por padrão, com o aviso de privacidade e confirmação antes do primeiro envio
     - Feito em 2026-12-04 (R15, `bf95b8b`): Planejador ▸ "Gemini v2", com a legenda "Gemini v2 (skills e ferramentas)". O Diagnóstico mostra os achados do lint com o link para a skill e o título, cada sessão do v2 (parada, skills, consumo e vereditos de áudio) e as skills fora do catálogo, lidos de volta do render (`lint.json` e uma linha `"tipo": "resumo"` no fim de cada sessão em `sessao-llm.jsonl`). Ajuda ▸ Skills abre o visualizador. Ajustes ▸ Qualidade traz o transporte, o `store` (vale para o v2; o prazo de retenção aparece antes de ligar), as interações guardadas para apagar, inclusive um id copiado do log, o orçamento do v2 e o áudio experimental, desligado e ligado só depois do aviso confirmado. As regras estão no RemixCore (`AjustesDaQualidade`, `ResumoDaSessaoV2`, `lerLint` e `FichaDaSkill`). Teste: `InterfaceV2Tests` (7): vermelho em stubs (7 de 7, e 2 de 3 do `PipelineV2Tests`), depois verde. O app compila (`swift build`); a tela não foi conferida por clique
-    - _Requirements: 24.2, 31.4, 35.6, 43.1, 50.5, 53.3_
+    - _Requirements: 24.2, 31.4, 35.6, 43.1, 50.3, 53.3_
 
 - [ ] 41. Q4 · Sessões reais e A/B do planejador
   - [~] 41.1 **Parada para o usuário:** sessão real do planejador v2
@@ -1048,7 +988,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
   - [~] 41.2 **Parada para o usuário:** áudio experimental
     - Só o usuário decide ligar o envio de trechos ao Google, em Ajustes ▸ Qualidade, depois do aviso; o agente nunca liga a opção
     - Sem o áudio ligado, a concordância dos vereditos de áudio (M6) fica registrada como não medida
-    - _Requirements: 43.1, 50.5_
+    - _Requirements: 43.1, 50.3_
   - [~] 41.3 Medições M4, M5 e M6 (`Tests/RemixCoreTests/MedicaoV2Tests.swift`)
     - Tempo de uma prévia de até 32 compassos e do verificador com cache quente; tokens por sessão com e sem `store` e com e sem áudio, lidos dos registros das sessões que o usuário rodou; concordância dos vereditos de áudio com o ouvinte, se houver; revisar o orçamento inicial com esses números
     - M4 feita em 2026-12-05 (R17, `a76c7d3`): `MedicaoV2Tests` (`REMIX_MEDIR=1`), no alvo do motor e não em `RemixCoreTests`, porque as músicas reais (`MusicaReal`) só estão lá. Em "Guess" (entradas de 27/11), pelo `MotorDasFerramentasNativo` e o `Verificador`, o mesmo caminho da sessão: a prévia de `build_1`+`drop_1` (16 compassos) levou 2,34 s com o cache frio e 1,84 s com o quente; o `verificar_plano` (render inteiro de 84 compassos e o verificador, cache quente) levou 10,56 s e aprovou. Log em `.build/tmp/r17/h-m4.log`
@@ -1073,7 +1013,7 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 - [ ] 43. Q5 · Consolidação
   - [x] 43.1 Teste das flags aprovadas juntas (`Tests/RemixMotorTests/CombinacaoDeFlagsTests.swift`)
     - Com todas as flags aprovadas ligadas, os buses fora da união dos `busesAlterados` ficam iguais aos do render sem flags, e a Propriedade 27 continua passando
-    - Feito em 2026-12-04 (R16, `970d8b3`; só código e teste, sem escuta). A premissa "flags aprovadas" ainda é vazia: as 14 flags do catálogo do motor estão `experimental`, porque os A/B de 34.3 a 36.16 são do usuário; e com todas as flags juntas a união dos buses cobre todos os buses, então o caso "todas juntas" da Propriedade 28 não confere isolamento. Por decisão do condutor (opção B), `CombinacaoDeFlagsTests` tem duas partes, ambas lidas do catálogo: as flags aprovadas (`aprovada` ou `padrao_do_v2`) ligadas juntas, vazia até o primeiro A/B aprovar uma flag; e o pior caso de qualquer conjunto aprovado: para cada bus do render e o MIDI, todas as flags que não o declaram (a F-GRADE-LOCAL também, pelo Requisito 49.4) ligadas juntas, com os detalhes que pedem correção e a grade travada (8 conjuntos). Em 7 casos (3 planos da paridade e os 2 primeiros sorteados da Propriedade 27, com stems reais e mudos), todas as flags do conjunto ficam efetivas, os buses fora da união ficam iguais ao render sem flags, bit a bit, o MIDI fica igual byte a byte quando nenhuma declara `midi`, todo conjunto muda algum bus, e a base sem flags é a do render de antes da Q2 (Propriedade 27). Três mutantes temporários foram pegos (26 falhas): o ganho da voz tirado da música com as flags quando a F-FX-SEM-SUB e a F-CHOPS-LIMITE estão juntas, o MIDI transposto com as duas e o catálogo com as duas aprovadas; a Propriedade 28 seguiu verde com eles. O teste não roda cada subconjunto (2^14): quando um A/B aprovar flags, a primeira parte roda o conjunto exato. Relatório: `.kiro/reports/q5-r16-relatorio.md`
+    - Feito em 2026-12-04 (R16, `970d8b3`; só código e teste, sem escuta). A premissa "flags aprovadas" ainda é vazia: as 14 flags do catálogo do motor estão `experimental`, porque os A/B de 34.3 a 36.16 são do usuário; e com todas as flags juntas a união dos buses cobre todos os buses, então o caso "todas juntas" da Propriedade 28 não confere isolamento. Por decisão do condutor (opção B), `CombinacaoDeFlagsTests` tem duas partes, ambas lidas do catálogo: as flags aprovadas (`aprovada` ou `padrao_do_v2`) ligadas juntas, vazia até o primeiro A/B aprovar uma flag; e o pior caso de qualquer conjunto aprovado: para cada bus do render e o MIDI, todas as flags que não o declaram (a F-GRADE-LOCAL também, pelo Requisito 49.4) ligadas juntas, com os detalhes que pedem correção e a grade travada (8 conjuntos). Em 7 casos (3 planos da paridade e os 2 primeiros sorteados da Propriedade 27, com stems reais e mudos), todas as flags do conjunto ficam efetivas, os buses fora da união ficam iguais ao render sem flags, bit a bit, o MIDI fica igual byte a byte quando nenhuma declara `midi`, todo conjunto muda algum bus, e a base sem flags é a do render de antes da Q2 (Propriedade 27). Três mutantes temporários foram pegos (26 falhas): o ganho da voz tirado da música com as flags quando a F-FX-SEM-SUB e a F-CHOPS-LIMITE estão juntas, o MIDI transposto com as duas e o catálogo com as duas aprovadas; a Propriedade 28 seguiu verde com eles. O teste não roda cada subconjunto (2^14): quando um A/B aprovar flags, a primeira parte roda o conjunto exato.
     - _Requirements: 36.1, 49.6_
   - [~] 43.2 **Parada para o usuário:** A/B do conjunto
     - O agente prepara duas sessões: com todas as flags aprovadas contra sem flags, e com as flags aprovadas e o planejador v2 contra sem flags com o clássico (a segunda pode reaproveitar os planos de 41.4, ou pedir novas sessões reais com autorização)
@@ -1138,12 +1078,12 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
     - [x] 46.8a O motor: a flag, os sintes `pad`, `stab`, `lead`, `acid` e `sino`, o baixo `reese`, o `tratamentoDe`, os programas do MIDI e a recusa sem a flag no render e no MIDI
       - A recusa vem depois de resolver as flags (`flags::conferirPaleta2`), porque o resolvedor precisa do plano lido: o leitor do plano aceita os valores novos e a conferência os recusa sem a flag, com a mensagem da seção
       - Os enums do Swift ganham os valores no fim, com `paleta1`; quem sorteia a paleta de sempre usa `paleta1`, nunca `allCases` (os planos sorteados da paridade não mudam). A validação do Swift continua recusando a paleta 2 até a 46.8c
-      - Feito: `Paleta2Tests` (10 testes: o catálogo, a forma de cada sinte em 4 acordes, o timbre, o reese, as impressões fixas, a mensagem de sempre do `tocar`, a recusa no render e no MIDI, a flag sozinha sem mudar nenhum bus, onde cada valor toca comparado ao piano e ao slap, e os programas do MIDI). Três mutantes temporários (sem a recusa no render, o reese fora da paleta, o MIDI polifônico) reprovaram. Suíte inteira do motor verde, 318 testes em 84 suítes, com a paridade do Python e a Propriedade 27 bit a bit; núcleo verde, 377 testes
+      - Feito: `Paleta2Tests` (10 testes: o catálogo, a forma de cada sinte em 4 acordes, o timbre, o reese, as impressões fixas, a mensagem de sempre do `tocar`, a recusa no render e no MIDI, a flag sozinha sem mudar nenhum bus, onde cada valor toca comparado ao piano e ao slap, e os programas do MIDI). Três mutantes temporários (sem a recusa no render, o reese fora da paleta, o MIDI polifônico) reprovaram. Suíte inteira do motor verde, 318 testes em 84 suítes, com a paridade e a Propriedade 27 bit a bit; núcleo verde, 377 testes
     - [x] 46.8b Os efeitos (`downlifter`, `prato_reverso`, `parada_de_fita`, `eco_no_vocal`, `gate_ritmico`), com os buses de cada um decididos e declarados na flag
       - Decidido no design (seção 5.3, decisões da 46.8b): o downlifter e o prato no `fx`, a parada de fita na base inteira (como a pausa), o eco na voz e o gate na harmonia e nos sintes, antes do tratamento; a flag declara todos os buses do render, o `midi` e o master. `parada_de_fita` com `pausa_antes_do_drop` na mesma seção é recusada
-      - Feito: `Paleta2Tests` com 13 testes (mais 3: os buses que cada efeito muda, o som de cada um medido na grade e a parada com a pausa recusada; o catálogo declara os buses novos e a recusa sem a flag cobre os efeitos). Três mutantes temporários (sem a recusa dos efeitos, a parada de fita fora dos buses de instrumento, sem o gate) reprovaram. Suíte inteira do motor verde, 321 testes em 84 suítes, com a paridade do Python e a Propriedade 27 bit a bit
+      - Feito: `Paleta2Tests` com 13 testes (mais 3: os buses que cada efeito muda, o som de cada um medido na grade e a parada com a pausa recusada; o catálogo declara os buses novos e a recusa sem a flag cobre os efeitos). Três mutantes temporários (sem a recusa dos efeitos, a parada de fita fora dos buses de instrumento, sem o gate) reprovaram. Suíte inteira do motor verde, 321 testes em 84 suítes, com a paridade e a Propriedade 27 bit a bit
     - [x] 46.8c O núcleo: a validação com as flags (`validarPlano(…, flags:)`, padrão vazio, que recusa), as listas da paleta 2 separadas das de hoje (as mensagens de hoje não mudam), o schema de `obter_schema_plano` só com a flag, as chamadas que engolem a validação (lint, reparos do verificador, ferramentas, revisão) com as flags, e o vocabulário da partitura derivada com a paleta 2
-      - Feito (decisões no design, seção 5.3, decisões da 46.8c): sem a flag, um valor da paleta 2 tem a mensagem que diz a flag e o desconhecido a de sempre. As flags chegam ao pipeline (plano e revisões), ao editor do plano (as flags da Saída), ao lint, aos reparos do verificador e às ferramentas `lint_musical`, `registrar_plano` e `previa_secoes`. Ficam sem elas o planejador v1 e a importação do Python. `parada_de_fita` com `pausa_antes_do_drop`, ou com o `breque`, é recusada também aqui (e o `breque` com ela, no motor). A partitura aceita a paleta 2 no vocabulário; a do agente é conferida contra a flag na 46.4. `Paleta2NucleoTests` com 8 testes, um deles com 11 casos; a propriedade da derivação da partitura sorteia a paleta 2. Seis mutantes temporários (a flag ignorada na validação, o schema sem a paleta, o lint sem as flags, o vocabulário sem o reese, a mensagem sem a flag, o editor sem as flags) reprovaram. Suíte inteira do núcleo verde, 385 testes em 73 suítes. A tela não foi clicada
+      - Feito (decisões no design, seção 5.3, decisões da 46.8c): sem a flag, um valor da paleta 2 tem a mensagem que diz a flag e o desconhecido a de sempre. As flags chegam ao pipeline (plano e revisões), ao editor do plano (as flags da Saída), ao lint, aos reparos do verificador e às ferramentas `lint_musical`, `registrar_plano` e `previa_secoes`. Fica sem elas o planejador v1. `parada_de_fita` com `pausa_antes_do_drop`, ou com o `breque`, é recusada também aqui (e o `breque` com ela, no motor). A partitura aceita a paleta 2 no vocabulário; a do agente é conferida contra a flag na 46.4. `Paleta2NucleoTests` com 8 testes, um deles com 11 casos; a propriedade da derivação da partitura sorteia a paleta 2. Seis mutantes temporários (a flag ignorada na validação, o schema sem a paleta, o lint sem as flags, o vocabulário sem o reese, a mensagem sem a flag, o editor sem as flags) reprovaram. Suíte inteira do núcleo verde, 385 testes em 73 suítes. A tela não foi clicada
       - Depois, a recusa do `breque` com a `parada_de_fita` (no motor, na leitura do `breque`; no núcleo, no campo): `Paleta2Tests` com 14 testes, dois mutantes temporários reprovados. As duas suítes inteiras de novo, verdes: o motor com 322 testes em 84 suítes, o núcleo com 385 em 73
     - A referência `references/paleta-2.md` das skills entra na 46.5, junto do pacote 0.2.0: entrar antes mudaria o manifesto duas vezes e deixaria a referência ao alcance do `carregar_skill` sem a flag
     - Também na 46.5, junto da referência: o `prato_reverso` e a `parada_de_fita` nos efeitos de tensão do lint (L-EMPILHAMENTO, L-BUILDS-IGUAIS), e a parada contando como a pausa na L-ROLO-E-BREQUE
@@ -1216,8 +1156,8 @@ As marcas `_Requirements:_`, `**Property N**` e `**Validates: Requirements**` fi
 
 ## Notes
 
-- Paradas para o usuário: os dois commits e a tag `python-referencia` (1.2 e 2.12), a chave no Keychain (23.2), toda sessão real com o Gemini (23.3, 31.3, 41.1, 41.4 e 43.2), todas as sessões ABX e A/B (16.5, 19.11, 25.9, 31.5, as aprovações de flags da Q2 e da Q3, 41.4 e 43.2), o áudio experimental (41.2), a conferência do inventário e a cópia de segurança (27.3 e 27.4) e cada remoção da Fase 7 (28.1 a 28.4).
-- Os testes de propriedade e de paridade não levam `*`: o design faz deles o critério de saída das fases e a única verdade depois que o Python sair. Só a verificação cruzada com o MusicUnderstanding (19.7), que o design chama de opcional, leva `*`.
+- Paradas para o usuário: os dois commits (1.2 e 2.12), a chave no Keychain (23.2), toda sessão real com o Gemini (23.3, 31.3, 41.1, 41.4 e 43.2), todas as sessões ABX e A/B (16.5, 19.11, 25.9, 31.5, as aprovações de flags da Q2 e da Q3, 41.4 e 43.2), o áudio experimental (41.2), a conferência do inventário e a cópia de segurança (27.3 e 27.4) e cada remoção da Fase 7 (28.1 a 28.4).
+- Os testes de propriedade e de paridade não levam `*`: o design faz deles o critério de saída das fases. Só a verificação cruzada com o MusicUnderstanding (19.7), que o design chama de opcional, leva `*`.
 - Para permitir as ondas paralelas, cada módulo do motor registra as próprias primitivas em `diagnostico/<modulo>.cpp`, o cabeçalho da ABI nasce completo na tarefa 5.2 e cada tarefa acrescenta seus métodos da ponte num arquivo `MotorNativo+<Modulo>.swift`.
 - Os checkpoints serializam as fases no grafo. A Fase 5, parte 1, fica logo depois da Fase 2 porque só depende dela (critério 48.7); a Q1 e a Q2 vêm depois do checkpoint 24 e das 25.1 a 25.8 e antes da Fase 7, e a Q3 a Q5 vêm depois da Fase 7, todas respeitando as dependências do design.
 - Ordem nova, decidida pelo usuário em 2026-11-29 às 16:50: a Q1 e a Q2 antes da Fase 7, e a Q3 a Q5 depois dela. O design permite, porque "A Fase 7 não espera as fases Q" (seção "Plano de migração" e D29). A Q1 e a Q2 não dependem da 25.9 nem do 26: no grafo, a 25.9 e o 26 ficam depois da Q2 só porque a Fase 7 depende deles, e podem fechar antes, assim que o usuário trouxer o ABX da Fase 6. As seções não mudaram de lugar. Os requisitos não mudam.

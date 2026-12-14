@@ -33,7 +33,7 @@ private:
     Especificacao ultima_spec_{};
 };
 
-// Pedalboard::HighpassFilter (padrão de 50 Hz, como o cutoff_frequency_hz do Python).
+// Pedalboard::HighpassFilter (padrão de 50 Hz).
 class FiltroPassaAlta final : public FiltroDePrimeiraOrdem {
 public:
     explicit FiltroPassaAlta(float corte_hz = 50.0f) noexcept : FiltroDePrimeiraOrdem(Tipo::passa_alta, corte_hz) {}
@@ -89,7 +89,7 @@ class Delay final : public Efeito {
 public:
     static constexpr int ATRASO_MAXIMO_S = 30;  // MAXIMUM_DELAY_TIME_SECONDS
 
-    // Os padrões do Python: delay_seconds = 0,5, feedback = 0 e mix = 0,5. Fora das faixas, ErroDeEntrada (o range_error do pedalboard).
+    // Os padrões: atraso de 0,5 s, feedback 0 e mix 0,5. Fora das faixas, ErroDeEntrada (o range_error do pedalboard).
     explicit Delay(float atraso_s = 0.5f, float feedback = 0.0f, float mix = 0.5f);
 
     void definir_atraso_s(float atraso_s);

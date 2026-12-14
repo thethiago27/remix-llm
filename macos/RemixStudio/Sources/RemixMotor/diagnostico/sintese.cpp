@@ -33,7 +33,7 @@ void registrar_sintese(Registro &r) {
     };
 }
 
-// Tarefa 14.4: remixer/instrumentos.py. Substitui o registro fraco de registro.cpp.
+// Tarefa 14.4: os instrumentos. Substitui o registro fraco de registro.cpp.
 void registrar_instrumentos(Registro &r) {
     // {"instrumento": "supersaw"|"pluck"|"piano"|"orgao", "notas": [midi, ...], "n"} -> áudio estéreo float32
     r["sintese_tocar"] = [](Contexto &c) {

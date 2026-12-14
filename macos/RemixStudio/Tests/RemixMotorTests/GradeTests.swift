@@ -7,8 +7,7 @@ import Testing
 // Para todo BPM em [40, 240], todo swing em [0, 0.4] e todo compasso c em [0, 160]:
 // - amostra é não decrescente;
 // - amostra(c + 1) - amostra(c) difere de 240*sr/bpm em no máximo 1 amostra;
-// - passo(c, i) não depende de swing para i par, e aplica swing nas semicolcheias ímpares;
-// - nos pontos de referência (Tests/Referencias/render/sintetica/*.json), os valores batem com o Python.
+// - passo(c, i) não depende de swing para i par, e aplica swing nas semicolcheias ímpares.
 
 private func gradeAmostra(bpm: Double, sr: Int, compasso: Double, swing: Double = 0.0) throws -> Int64 {
     let r = try diagnosticar("grade_amostra", #"{"bpm": \#(bpm), "sr": \#(sr), "swing": \#(swing), "compasso": \#(compasso)}"#)
@@ -33,73 +32,7 @@ private func gradePassos(bpm: Double, sr: Int, swing: Double, passos: [(Int, Int
 
 @Suite("Grade de tempo (Property 6)")
 struct GradeTests {
-    @Test("paridade exata contra os marcos, secoes e fim_musical de Tests/Referencias/render/sintetica/*.json")
-    func paridadeComReferenciasSinteticas() throws {
-        let pasta = Referencias.versionada("render/sintetica")
-        let arquivos = try FileManager.default.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        #expect(arquivos.count == 8)
-
-        for url in arquivos {
-            let raiz = try #require(lerJSONExato(url) as? [String: Any])
-            let plano = try #require(raiz["plano"] as? [String: Any])
-            let bpm = numero(plano["bpm"])
-            let sr = inteiro(raiz["taxa"])
-            let swing = plano["swing"] != nil && !(plano["swing"] is NSNull) ? numero(plano["swing"]) : 0.0
-            let fimMusical = Int64(inteiro(raiz["fim_musical"]))
-            let marcos = try #require(raiz["marcos"] as? [[String: Any]])
-            let secoes = try #require(raiz["secoes"] as? [[String: Any]])
-            #expect(marcos.count == secoes.count)
-
-            var compassoAtual = 0
-            for (marco, secao) in zip(marcos, secoes) {
-                let comp = inteiro(marco["compassos"])
-                let inicioEsperado = Int64(inteiro(secao["inicio_amostra"]))
-                let fimEsperado = Int64(inteiro(secao["fim_amostra"]))
-                let inicioSEsperado = numero(marco["inicio_s"])
-
-                let inicioObtido = try gradeAmostra(bpm: bpm, sr: sr, compasso: Double(compassoAtual), swing: swing)
-                let fimObtido = try gradeAmostra(bpm: bpm, sr: sr, compasso: Double(compassoAtual + comp), swing: swing)
-
-                #expect(inicioObtido == inicioEsperado, "\(url.lastPathComponent)/\(marco["nome"] ?? ""): inicio_amostra")
-                #expect(fimObtido == fimEsperado, "\(url.lastPathComponent)/\(marco["nome"] ?? ""): fim_amostra")
-                #expect(Double(inicioObtido) / Double(sr) == inicioSEsperado, "\(url.lastPathComponent)/\(marco["nome"] ?? ""): inicio_s")
-                compassoAtual += comp
-            }
-            let fimObtido = try gradeAmostra(bpm: bpm, sr: sr, compasso: Double(compassoAtual), swing: swing)
-            #expect(fimObtido == fimMusical, "\(url.lastPathComponent): fim_musical")
-        }
-    }
-
-    @Test("paridade contra os renders locais (quando disponíveis)", .enabled(if: Referencias.locaisDisponiveis))
-    func paridadeComReferenciasLocais() throws {
-        let nomes = try FileManager.default.contentsOfDirectory(atPath: Referencias.locais.path).sorted()
-        for musica in nomes {
-            let pasta = Referencias.locais.appendingPathComponent("\(musica)/render")
-            guard FileManager.default.fileExists(atPath: pasta.path) else { continue }
-            let arquivos = try FileManager.default.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil)
-                .filter { $0.pathExtension == "json" }
-            for url in arquivos {
-                let raiz = try #require(lerJSONExato(url) as? [String: Any])
-                guard let plano = raiz["plano"] as? [String: Any],
-                      let marcos = raiz["marcos"] as? [[String: Any]],
-                      let secoes = raiz["secoes"] as? [[String: Any]] else { continue }
-                let bpm = numero(plano["bpm"])
-                let sr = inteiro(raiz["taxa"])
-                var compassoAtual = 0
-                for (marco, secao) in zip(marcos, secoes) {
-                    let comp = inteiro(marco["compassos"])
-                    let inicioObtido = try gradeAmostra(bpm: bpm, sr: sr, compasso: Double(compassoAtual))
-                    #expect(inicioObtido == Int64(inteiro(secao["inicio_amostra"])), "\(musica)/\(url.lastPathComponent)")
-                    #expect(Double(inicioObtido) / Double(sr) == numero(marco["inicio_s"]))
-                    compassoAtual += comp
-                }
-                #expect(try gradeAmostra(bpm: bpm, sr: sr, compasso: Double(compassoAtual)) == Int64(inteiro(raiz["fim_musical"])))
-            }
-        }
-    }
-
-    @Test("arredondamento meio-para-par (FE_TONEAREST), como round() do Python")
+    @Test("arredondamento meio-para-par (FE_TONEAREST)")
     func arredondamentoMeioParaPar() throws {
         // bpm=160, sr=44100: 1 compasso = 66150 amostras; 1/4 = 16537.5 -> 16538 (par); 3/4 = 49612.5 -> 49612 (par, diferente de std::round!)
         #expect(try gradePasso(bpm: 160.0, sr: 44100, swing: 0.0, compasso: 0, passo: 4) == 16538)
@@ -109,7 +42,7 @@ struct GradeTests {
         #expect(try gradeAmostra(bpm: 240.0, sr: 128, compasso: 1.5 / 128.0) == 2)
         #expect(try gradeAmostra(bpm: 240.0, sr: 128, compasso: 2.5 / 128.0) == 2)
         #expect(try gradeAmostra(bpm: 240.0, sr: 128, compasso: 3.5 / 128.0) == 4)
-        // Em IEEE-754, 0.015 * 240 / 240 * 100 = 1.4999999999999998 -> 1 (igual ao Python)
+        // Em IEEE-754, 0.015 * 240 / 240 * 100 = 1.4999999999999998 -> 1
         #expect(try gradeAmostra(bpm: 240.0, sr: 100, compasso: 0.015) == 1)
     }
 

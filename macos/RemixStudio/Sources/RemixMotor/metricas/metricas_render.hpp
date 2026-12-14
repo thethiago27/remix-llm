@@ -34,7 +34,7 @@ std::optional<double> medirLufs(const Audio &audio, std::int64_t de, std::int64_
 // `critica._fracao_vocal_exposto` sobre [de, ate) dos dois buses.
 double fracaoVocalExposto(const Audio &vocal, const Audio &base, std::int64_t de, std::int64_t ate, int sr);
 
-// `critica.analisar_render` sem os problemas. `buses` na ordem de inserção do dict do Python; "vocal" fica de fora da base.
+// As métricas da crítica do render, sem os problemas. `buses` na ordem de inserção; "vocal" fica de fora da base.
 MetricasDoRender medirRender(const Audio &master, std::int64_t fimMusical, const Plano &plano, double bpm, double swing,
                              const Audio *vocal, const Audio &base, int sr);
 

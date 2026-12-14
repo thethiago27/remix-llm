@@ -25,13 +25,13 @@ public struct EntradaDaAnalise: Sendable {
 }
 
 extension MotorNativo {
-    /// A análise nativa (Algoritmo 7). Os erros de análise vêm como `ErroDoMotor.analise` com a mensagem do Python.
+    /// A análise nativa (Algoritmo 7). Os erros de análise vêm como `ErroDoMotor.analise`.
     public func analisar(_ entrada: EntradaDaAnalise, progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> Analise {
         let (analise, _) = try await executarAnalise(entrada, comRastro: false, progresso: progresso)
         return analise.modelo
     }
 
-    /// O JSON da análise como o motor o escreveu (os mesmos bytes que o Python escreve para os mesmos valores).
+    /// O JSON da análise como o motor o escreveu.
     public func analisarJSON(_ entrada: EntradaDaAnalise, progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> String {
         let (analise, _) = try await executarAnalise(entrada, comRastro: false, progresso: progresso)
         return analise.texto

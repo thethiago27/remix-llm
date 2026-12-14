@@ -200,7 +200,7 @@ extension FerramentasV2 {
             var pedidas: [String] = []
             for item in itens {
                 guard case .texto(let id) = item, analise.secao(id) != nil else {
-                    return .recusa(args.recusa("a seção \(item.strPython) não existe; as seções da original são \(ids).").texto)
+                    return .recusa(args.recusa("a seção \(item.textoDoValor) não existe; as seções da original são \(ids).").texto)
                 }
                 pedidas.append(id)
             }
@@ -430,7 +430,7 @@ enum InspecaoDaAnalise {
 
     /// A posição `[compasso, tempo]` em tempos desde o compasso 0.
     static func posicao(_ valor: JSONValor?) -> Double? {
-        guard case .lista(let par)? = valor, par.count == 2, let c = par[0].comoDoublePython, let t = par[1].comoDoublePython else { return nil }
+        guard case .lista(let par)? = valor, par.count == 2, let c = par[0].comoNumero, let t = par[1].comoNumero else { return nil }
         return c * 4 + t
     }
 
@@ -465,7 +465,7 @@ enum InspecaoDaAnalise {
 
     static func classes(_ valor: JSONValor?) -> JSONValor {
         guard case .lista(let l)? = valor else { return .nulo }
-        return .lista(l.compactMap { $0.comoDoublePython.map { nota(Int($0)) } })
+        return .lista(l.compactMap { $0.comoNumero.map { nota(Int($0)) } })
     }
 
     /// O tom de Viterbi, para o agente (tarefa 47.4): o nome e a confiança.
@@ -514,7 +514,7 @@ enum InspecaoDaAnalise {
         }
         if case .objeto(let t)? = detalhes.objeto["tom"], case .lista(let candidatos)? = t["candidatos"] {
             tom["candidatos"] = .lista(candidatos.compactMap { c in
-                guard let tonica = c.campo("tonica")?.comoDoublePython, case .texto(let m)? = c.campo("modo"), let modo = Modo(rawValue: m),
+                guard let tonica = c.campo("tonica")?.comoNumero, case .texto(let m)? = c.campo("modo"), let modo = Modo(rawValue: m),
                       (0...11).contains(Int(tonica)) else { return nil }
                 return .objeto(ObjetoJSON([("tom", .texto(Tonalidade(tonica: Int(tonica), modo: modo).nome)), ("r", c.campo("r") ?? .nulo)]))
             })

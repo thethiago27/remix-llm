@@ -1,8 +1,8 @@
 import Foundation
 
-// Porta do julgamento de `remixer/critica.py` (`analisar_render`) a partir das métricas que o motor devolve no `render.json` (Modelo 4): números
-// brutos, `null` onde o Python usa `None`. O arredondamento, os problemas e os textos ficam aqui, em Swift, e saem iguais aos do Python:
-// `paraDict()` é o `para_dict()` que o LLM recebe na revisão e `resumoTexto()` é o `resumo_texto()`.
+// O julgamento do render a partir das métricas que o motor devolve no `render.json` (Modelo 4): números brutos, `null` onde não há valor.
+// O arredondamento, os problemas e os textos ficam aqui, em Swift: `paraDict()` é o relatório que o LLM recebe na revisão e `resumoTexto()`,
+// o resumo em texto.
 
 public struct MetricasDeSecao: Sendable, Equatable {
     public var inicioS: Double
@@ -40,28 +40,28 @@ public struct MetricasDoRender: Sendable, Equatable {
 
     /// Lê as métricas de um `render.json` (campos `lufs_alvo` e `metricas`) ou, dado o objeto `metricas` e o alvo, do bloco de métricas sozinho.
     public init(renderJSON: JSONValor) throws {
-        guard case .objeto(let render) = renderJSON, let alvo = render["lufs_alvo"]?.comoDoublePython, let metricas = render["metricas"] else {
+        guard case .objeto(let render) = renderJSON, let alvo = render["lufs_alvo"]?.comoNumero, let metricas = render["metricas"] else {
             throw ErroDeModelo("render.json: faltam 'lufs_alvo' e 'metricas'.")
         }
         try self.init(metricas: metricas, lufsAlvo: alvo)
     }
 
     public init(metricas: JSONValor, lufsAlvo: Double) throws {
-        guard case .objeto(let m) = metricas, let pico = m["pico_dbfs"]?.comoDoublePython, case .lista(let itens)? = m["secoes"] else {
+        guard case .objeto(let m) = metricas, let pico = m["pico_dbfs"]?.comoNumero, case .lista(let itens)? = m["secoes"] else {
             throw ErroDeModelo("render.json: 'metricas' precisa de 'pico_dbfs' e 'secoes'.")
         }
         func opcional(_ v: JSONValor?, _ campo: String) throws -> Double? {
             switch v {
             case nil, .nulo?: return nil
             default:
-                guard let x = v?.comoDoublePython else { throw ErroDeModelo("render.json: '\(campo)' precisa ser número ou null.") }
+                guard let x = v?.comoNumero else { throw ErroDeModelo("render.json: '\(campo)' precisa ser número ou null.") }
                 return x
             }
         }
         var secoes: [MetricasDeSecao] = []
         for (i, item) in itens.enumerated() {
-            guard case .objeto(let s) = item, let inicio = s["inicio_s"]?.comoDoublePython, let fim = s["fim_s"]?.comoDoublePython,
-                  let exposto = s["vocal_exposto_frac"]?.comoDoublePython else { throw ErroDeModelo("render.json: metricas.secoes[\(i)] incompleta.") }
+            guard case .objeto(let s) = item, let inicio = s["inicio_s"]?.comoNumero, let fim = s["fim_s"]?.comoNumero,
+                  let exposto = s["vocal_exposto_frac"]?.comoNumero else { throw ErroDeModelo("render.json: metricas.secoes[\(i)] incompleta.") }
             secoes.append(MetricasDeSecao(inicioS: inicio, fimS: fim, lufsMix: try opcional(s["lufs_mix"], "lufs_mix"),
                                           lufsVocal: try opcional(s["lufs_vocal"], "lufs_vocal"), lufsBase: try opcional(s["lufs_base"], "lufs_base"),
                                           vocalExpostoFrac: exposto))
@@ -92,9 +92,9 @@ public struct RelatorioCritica: Sendable, Equatable {
 
     public var ok: Bool { problemas.isEmpty }
 
-    /// `RelatorioCritica.para_dict()`: o relatório que o LLM recebe, com os arredondamentos do Python.
+    /// O relatório que o LLM recebe, já arredondado.
     public func paraDict() -> JSONValor {
-        func arredondado(_ x: Double?, _ casas: Int) -> JSONValor { x.map { .real(arredondarPython($0, casas: casas)) } ?? .nulo }
+        func arredondado(_ x: Double?, _ casas: Int) -> JSONValor { x.map { .real(arredondarEmCasas($0, casas: casas)) } ?? .nulo }
         return [
             "lufs_integrado": arredondado(lufsIntegrado, 1),
             "lufs_alvo": arredondado(lufsAlvo, 1),
@@ -112,13 +112,13 @@ public struct RelatorioCritica: Sendable, Equatable {
 
     /// `RelatorioCritica.resumo_texto()`.
     public func resumoTexto() -> String {
-        let lufs = lufsIntegrado.map { formatarComoPython($0, casas: 1) } ?? "-inf"
-        var linhas = ["Relatório pós-render: \(lufs) LUFS (alvo \(formatarComoPython(lufsAlvo, casas: 1))) · pico \(formatarComoPython(picoDBFS, casas: 2)) dBFS"]
+        let lufs = lufsIntegrado.map { formatarComCasas($0, casas: 1) } ?? "-inf"
+        var linhas = ["Relatório pós-render: \(lufs) LUFS (alvo \(formatarComCasas(lufsAlvo, casas: 1))) · pico \(formatarComCasas(picoDBFS, casas: 2)) dBFS"]
         for s in secoes {
-            let mix = s.lufsMix.map { Self.alinhado(formatarComoPython($0, casas: 1), 5) } ?? "  -  "
-            let diff = s.diferencaVocalBaseLU.map { Self.alinhado(formatarComSinalComoPython($0, casas: 1), 5) + " LU" } ?? "    -   "
-            let exposto = Self.alinhado(formatarPercentualComoPython(s.vocalExpostoFrac), 4)
-            linhas.append("  \(Self.preenchido(s.nome, 10)) \(Self.alinhado(formatarComoPython(s.inicioS, casas: 1), 5))–\(Self.alinhado(formatarComoPython(s.fimS, casas: 1), 5))s"
+            let mix = s.lufsMix.map { Self.alinhado(formatarComCasas($0, casas: 1), 5) } ?? "  -  "
+            let diff = s.diferencaVocalBaseLU.map { Self.alinhado(formatarComSinal($0, casas: 1), 5) + " LU" } ?? "    -   "
+            let exposto = Self.alinhado(formatarPercentual(s.vocalExpostoFrac), 4)
+            linhas.append("  \(Self.preenchido(s.nome, 10)) \(Self.alinhado(formatarComCasas(s.inicioS, casas: 1), 5))–\(Self.alinhado(formatarComCasas(s.fimS, casas: 1), 5))s"
                           + "  mix \(mix) LUFS  voz/base \(diff)  exposto \(exposto)")
         }
         if problemas.isEmpty {
@@ -130,7 +130,7 @@ public struct RelatorioCritica: Sendable, Equatable {
         return linhas.joined(separator: "\n")
     }
 
-    /// `{texto:>largura}`: alinha à direita, contando pontos de código como o Python.
+    /// `{texto:>largura}`: alinha à direita, contando pontos de código.
     private static func alinhado(_ texto: String, _ largura: Int) -> String {
         String(repeating: " ", count: max(0, largura - texto.unicodeScalars.count)) + texto
     }
@@ -141,14 +141,14 @@ public struct RelatorioCritica: Sendable, Equatable {
     }
 }
 
-/// `f"{x:+.{casas}f}"`: reproduz o sinal explícito do Python também em `nan` e `±inf`.
-private func formatarComSinalComoPython(_ x: Double, casas: Int = 1) -> String {
+/// `f"{x:+.{casas}f}"`: o sinal explícito também em `nan` e `±inf`.
+private func formatarComSinal(_ x: Double, casas: Int = 1) -> String {
     if x.isNaN { return "+nan" }
     if x.isInfinite { return x < 0 ? "-inf" : "+inf" }
     return String(format: "%+.\(casas)f", x)
 }
 
-/// `_medir_lufs` do Python converte valores não finitos em `None`.
+/// Valores não finitos viram `nil`.
 private func lufsFinito(_ x: Double?) -> Double? {
     x.flatMap { $0.isFinite ? $0 : nil }
 }
@@ -173,12 +173,12 @@ public func julgarCritica(_ metricas: MetricasDoRender, plano: Plano, analise: A
         secoes.append(MetricaSecao(nome: secao.nome, compassos: secao.compassos, inicioS: m.inicioS, fimS: m.fimS, lufsMix: lufsMix, lufsVocal: lufsVocal,
                                    lufsBase: lufsBase, diferencaVocalBaseLU: diff, vocalExpostoFrac: exposto))
         if let diff, diff < -5.5 {
-            problemas.append("Seção \(idx) (\(secao.nome)): vocal está muito abaixo da base (\(formatarComSinalComoPython(diff, casas: 1)) LU); alivie camadas nessa seção.")
+            problemas.append("Seção \(idx) (\(secao.nome)): vocal está muito abaixo da base (\(formatarComSinal(diff, casas: 1)) LU); alivie camadas nessa seção.")
         } else if let diff, diff > 6.5 {
-            problemas.append("Seção \(idx) (\(secao.nome)): vocal está muito acima da base (\(formatarComSinalComoPython(diff, casas: 1)) LU); adicione base ou harmonia.")
+            problemas.append("Seção \(idx) (\(secao.nome)): vocal está muito acima da base (\(formatarComSinal(diff, casas: 1)) LU); adicione base ou harmonia.")
         }
         if exposto > 0.35 && !secao.fx.contains(.reverbNoVocal) {
-            problemas.append("Seção \(idx) (\(secao.nome)): vocal fica exposto sem base em \(formatarPercentualComoPython(exposto)) do trecho; "
+            problemas.append("Seção \(idx) (\(secao.nome)): vocal fica exposto sem base em \(formatarPercentual(exposto)) do trecho; "
                              + "adicione harmonia_original, sintes ou reverb_no_vocal.")
         }
         if let choque = checarChoqueHarmonico(secao, plano, analise) { problemas.append("Seção \(idx) (\(secao.nome)): \(choque)") }
@@ -188,10 +188,10 @@ public func julgarCritica(_ metricas: MetricasDoRender, plano: Plano, analise: A
     let drops = zip(plano.secoes, secoes).filter { $0.0.nome.lowercased().contains("drop") }.compactMap(\.1.lufsMix)
     let breaks = zip(plano.secoes, secoes).filter { s, _ in ["break", "respiro", "ponte"].contains { s.nome.lowercased().contains($0) } }.compactMap(\.1.lufsMix)
     if let menorDrop = drops.min(), let maiorBreak = breaks.max(), menorDrop <= maiorBreak + 0.5 {
-        problemas.append("Dinâmica fraca: o drop (\(formatarComoPython(menorDrop, casas: 1)) LUFS) não está mais forte que o break (\(formatarComoPython(maiorBreak, casas: 1)) LUFS).")
+        problemas.append("Dinâmica fraca: o drop (\(formatarComCasas(menorDrop, casas: 1)) LUFS) não está mais forte que o break (\(formatarComCasas(maiorBreak, casas: 1)) LUFS).")
     }
     if let global = lufsGlobal, abs(global - metricas.lufsAlvo) > 2.5 {
-        problemas.append("Loudness integrado (\(formatarComoPython(global, casas: 1)) LUFS) ficou distante do alvo (\(formatarComoPython(metricas.lufsAlvo, casas: 1)) LUFS).")
+        problemas.append("Loudness integrado (\(formatarComCasas(global, casas: 1)) LUFS) ficou distante do alvo (\(formatarComCasas(metricas.lufsAlvo, casas: 1)) LUFS).")
     }
     return RelatorioCritica(lufsIntegrado: lufsGlobal, lufsAlvo: metricas.lufsAlvo, picoDBFS: metricas.picoDBFS, secoes: secoes, problemas: problemas)
 }

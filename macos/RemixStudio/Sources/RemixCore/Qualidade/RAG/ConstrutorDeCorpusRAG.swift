@@ -178,7 +178,7 @@ public enum ConstrutorDeCorpusRAG {
                 tags.insert(kit)
                 resumoExtra.append("kit=\(kit)")
             }
-            if let bpm = obj["bpm"]?.comoDoublePython {
+            if let bpm = obj["bpm"]?.comoNumero {
                 resumoExtra.append("bpm=\(Int(bpm))")
             }
             if case .texto(let just)? = obj["justificativa"] {

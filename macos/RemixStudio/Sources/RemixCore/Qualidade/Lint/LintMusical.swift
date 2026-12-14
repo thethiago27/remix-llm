@@ -383,7 +383,7 @@ enum TextoDoLint {
         return itens.dropLast().joined(separator: ", ") + " e " + ultimo
     }
 
-    /// O padrão sem o "\n" final que o validador aceita (o `$` do Python).
+    /// O padrão sem o "\n" final que o validador aceita (o `$` do regex).
     static func limpo(_ padrao: String) -> [Character] {
         var p = Array(padrao)
         if p.last == "\n" { p.removeLast() }

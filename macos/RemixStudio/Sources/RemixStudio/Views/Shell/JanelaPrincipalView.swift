@@ -2,7 +2,7 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A janela principal (Componente 7): a lista de projetos e o projeto aberto, em duas colunas como na GUI web.
+/// A janela principal (Componente 7): a lista de projetos e o projeto aberto, em duas colunas.
 struct JanelaPrincipalView: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(\.openWindow) private var abrirJanela

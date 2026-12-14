@@ -105,7 +105,7 @@ public struct Pcg64: Sendable {
     }
 
     /// Fisher–Yates, do fim para o começo. Determinístico para a mesma semente, mas não é o `Generator.shuffle` do NumPy (que descarta bits
-    /// de outro jeito): o sorteio da sessão A/B não tem referência em Python.
+    /// de outro jeito): o sorteio da sessão A/B não tem referência externa.
     public mutating func embaralhar<T>(_ itens: inout [T]) {
         guard itens.count > 1 else { return }
         for i in stride(from: itens.count - 1, to: 0, by: -1) {

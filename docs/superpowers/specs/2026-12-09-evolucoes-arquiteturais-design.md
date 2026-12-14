@@ -86,7 +86,7 @@ O RemixStudio já tem uma arquitetura sólida em macOS 27 / Apple Silicon (Swift
 | Abordagem | Prós | Contras |
 |---|---|---|
 | **A. Duas flags independentes lendo `detalhes`: `F-HARMONIA-VITERBI` (C++ puro) e `F-GRADE-NEURAL` (CoreML ANE opcional) (escolhida)** | Entrega ganho imediato em harmonia sem nenhum peso externo; isola o risco de cada frente no A/B; preserva `Analise` v1 intacta | `rm_detalhar_analise` + `Pipeline` precisam aceitar `detalhes` enriquecidos pelo Swift antes do render |
-| B. Substituir `analise/grade.cpp` e `analise/harmonia.cpp` diretamente | Código único | Quebra todas as fixtures de paridade do Python e impede A/B contra a linha de base |
+| B. Substituir `analise/grade.cpp` e `analise/harmonia.cpp` diretamente | Código único | Quebra todas as fixtures de paridade e impede A/B contra a linha de base |
 
 ### 4.4 Frente D — Roteamento e modo offline via `FoundationModels`
 | Abordagem | Prós | Contras |
@@ -593,11 +593,11 @@ A seção 5.2 deixou alguns pontos para quem constrói. Eles ficaram assim:
    - A conferência roda antes de abrir o modelo. A recusa sugere a separação nativa.
 4. **O cache.**
    - Os stems vão para `stems/htdemucs-coreml/<chave>`.
-   - Com o CoreML escolhido, valem os stems do projeto e depois só os do CoreML. O nativo nunca devolve os do CoreML, e o CoreML nunca devolve os do htdemucs-cpp nem os importados do Python: assim um A/B de separadores não mistura as duas separações.
+   - Com o CoreML escolhido, valem os stems do projeto e depois só os do CoreML. O nativo nunca devolve os do CoreML, e o CoreML nunca devolve os do htdemucs-cpp: assim um A/B de separadores não mistura as duas separações.
    - A pasta não leva a versão do modelo, como a do nativo. Uma conversão nova com o mesmo identificador precisa de "Separar de novo".
 5. **A escolha.**
    - `TipoDeSeparador.demucsCoreML` fica gravado como `"htdemucs-coreml"` no `projeto.json`, no mesmo campo de hoje.
-   - O `analiseEmCache` procura os stems do separador salvo no projeto. A importação de projetos do Python continua com o nativo.
+   - O `analiseEmCache` procura os stems do separador salvo no projeto.
    - Sem o modelo instalado, o job para com "O HTDemucs em CoreML não está instalado. Use a separação nativa (htdemucs-cpp).". Nunca baixa o modelo e não pergunta pelos pesos do htdemucs.
 6. **A execução.**
    - `computeUnits = .all`, com uma previsão por vez. *(Superado: o modelo de verdade roda na CPU; veja "Os modelos de verdade, 47.8".)*
@@ -680,10 +680,10 @@ O usuário autorizou baixar os dois checkpoints e trocar os modelos sintéticos 
    - **O FP16, como no design.** Na música inteira, o FP16 fica a 33 dB (other) a 46 dB (bass) do PyTorch nos mesmos blocos. O erro não é uniforme: no trecho de 7,8 s dos 60 s, o other chegou a 19,3 dB. Fica abaixo do erro do próprio HTDemucs contra as fontes de verdade, que é bem maior.
    - **Os limites do conversor (mudaram depois de reprovar).** A etapa 3 do conversor começou com 25 dB num trecho de 7,8 s. O other deu 22,3 dB, e eu baixei o limite para 20 dB. Com a música lida em float32, o mesmo trecho deu 19,3 dB e reprovou de novo. Então a etapa 3 passou a olhar a música inteira, com 30 dB em cada stem, onde o FP16 dá 33 dB ou mais. O trecho só sai como informação. A diferença entre dois separadores com grades diferentes é bem maior: o CoreML e o htdemucs-cpp ficam a 16 dB no other e a 25 dB no bass. O FP16 leva 27 s na música inteira (o htdemucs-cpp, 228 s), com pico de 482 MB no processo. O FP32 levaria 39 s e de 670 a 760 MB. Nos trechos baixos, o erro relativo do FP16 cresce (o pior segundo do other fica em 6 dB). Ninguém ouviu os stems ainda: se o ouvido achar artefato, o FP32 (264 MB) é a troca, com o identificador `htdemucs-4s-fp32-v1`.
    - **Os limites do teste (mudaram depois de reprovar).**
-     - A regra que eu tinha posto antes de medir era "o CoreML fica a menos de 1 dB do htdemucs-cpp na distância até os stems do demucs do Python, em cada stem". Ela reprovou nas duas precisões, do mesmo jeito: o CoreML ficou 4,0 dB atrás no bass (24,9 contra 28,9 dB de SI-SDR) e 1,5 dB no drums.
-     - Como o FP32 reprova igual ao FP16, a diferença não é da precisão, e sim da grade. O demucs sorteia o deslocamento da grade (`shifts=1`), e o htdemucs-cpp sorteia outro. O PyTorch com `shifts=0` (a grade começando no zero, como a do Swift) dá 25,3, 25,0, 15,2 e 20,6 dB, e o CoreML fica a menos de 0,7 dB disso em cada stem. Com quatro sementes, o mesmo demucs dá de 25,8 a 26,7 dB no bass. O htdemucs-cpp fica mais perto (28,9 dB), provavelmente porque o deslocamento dele cai perto do que o Python sorteou; não investiguei. Isso não pesa contra o CoreML, porque o FP32 reproduz o PyTorch.
+     - A regra que eu tinha posto antes de medir era "o CoreML fica a menos de 1 dB do htdemucs-cpp na distância até os stems do demucs em `.stems/htdemucs`, em cada stem". Ela reprovou nas duas precisões, do mesmo jeito: o CoreML ficou 4,0 dB atrás no bass (24,9 contra 28,9 dB de SI-SDR) e 1,5 dB no drums.
+     - Como o FP32 reprova igual ao FP16, a diferença não é da precisão, e sim da grade. O demucs sorteia o deslocamento da grade (`shifts=1`), e o htdemucs-cpp sorteia outro. O PyTorch com `shifts=0` (a grade começando no zero, como a do Swift) dá 25,3, 25,0, 15,2 e 20,6 dB, e o CoreML fica a menos de 0,7 dB disso em cada stem. Com quatro sementes, o mesmo demucs dá de 25,8 a 26,7 dB no bass. O htdemucs-cpp fica mais perto (28,9 dB), provavelmente porque o deslocamento dele cai perto do que o demucs sorteou; não investiguei. Isso não pesa contra o CoreML, porque o FP32 reproduz o PyTorch.
      - Os limites agora são dois. O primeiro é contra a música inteira separada pelo PyTorch do mesmo jeito que o Swift (30 dB em cada stem). Com o CoreML em FP32, essa comparação dá de 94 a 107 dB, o que prova que a conversão e o Swift fazem a conta do script.
-     - O segundo é contra os stems do demucs do Python (o SI-SDR, porque o demucs grava cada stem dividido pelo próprio pico), 1,5 dB abaixo do `shifts=0`. É a âncora independente: o script copia a conta do Swift e repetiria um erro dela, como a normalização que faltava.
+     - O segundo é contra os stems do demucs em `.stems/htdemucs` (o SI-SDR, porque o demucs grava cada stem dividido pelo próprio pico), 1,5 dB abaixo do `shifts=0`. É a âncora independente: o script copia a conta do Swift e repetiria um erro dela, como a normalização que faltava.
      - A distância do htdemucs-cpp sai no relatório do teste, sem limite.
    - **A memória.** O orçamento declarado de 450 MB ficou. Medido, o FP16 aberto ocupa uns 170 MB além do áudio, e a conta (450 MB mais 48 bytes por amostra) segue conservadora.
    - **O identificador** continua `htdemucs-4s-fp16-v1`. Os três descritores (`ModelosOpcionais.gradeNeural`, `saturacaoNeural` e `separacaoCoreML`) foram preenchidos em 10/12/2026 apontando para o GitHub Releases `modelos-v1` (`https://github.com/thethiago27/remix-llm/releases/tag/modelos-v1`).

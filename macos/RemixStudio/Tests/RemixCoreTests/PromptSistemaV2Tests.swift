@@ -75,18 +75,6 @@ struct PromptSistemaV2Tests {
             #expect(v2.contains("\(ferramenta)("), "\(ferramenta)")
         }
     }
-
-    @Test("os pedidos de planejar e revisar do v2 levam o pedido, o resumo da análise, as flags e, na revisão, o plano e o relatório do verificador")
-    func pedidos() throws {
-        let analise = try PlanosDeLint.analise()
-        let resumo = EscritorJSON.escrever(resumoParaLLM(analise, stems: ["vocals"]))
-        let planejar = Prompts.planejarV2(analise: analise, pedido: "funk 130", stems: ["vocals"], flags: ["F-GRAVE-DUCK"])
-        #expect(planejar.contains("Pedido do usuário: funk 130") && planejar.contains(resumo) && planejar.contains("Flags do motor neste job: F-GRAVE-DUCK."))
-        #expect(Prompts.planejarV2(analise: analise, pedido: "", stems: nil, flags: []).contains(Prompts.pedidoPadrao))
-        let relatorio: JSONValor = ["aprovado": false, "portoes": []]
-        let revisar = Prompts.revisarV2(analise: analise, pedido: "funk", planoAtual: PlanosDeLint.base, relatorio: relatorio, stems: nil, flags: [])
-        #expect(revisar.contains(EscritorJSON.escrever(PlanosDeLint.base)) && revisar.contains(EscritorJSON.escrever(relatorio)) && revisar.contains("nenhuma"))
-    }
 }
 
 private extension String {

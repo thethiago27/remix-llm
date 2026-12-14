@@ -30,7 +30,7 @@ Audio masterizar(Audio mix, std::int64_t fimMusical, double lufsAlvo, bool agres
 // O que a normalização e o limiter do master usam, também na F-MASTER-DINAMICO.
 namespace master {
 
-// `10 ** (db / 20)` do Python em float64; o produto com o float32 do áudio usa o valor arredondado para float.
+// `10 ** (db / 20)` em float64; o produto com o float32 do áudio usa o valor arredondado para float.
 float ganhoLinear(double db);
 void multiplicar(Audio &audio, float ganho);
 // O limiter do master: BrickwallLimiter de -1 dBFS, release de 80 ms, lookahead de 5 ms e true peak. `maiorPico`, quando vem, recebe o maior

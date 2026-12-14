@@ -3,9 +3,8 @@ import Foundation
 
 /// Cache em disco da análise nativa (tarefa 19.8, Requisitos 32.3 e 34.6): `~/Library/Caches/RemixStudio/analises/<stem>_<assinatura>.json`.
 ///
-/// A assinatura segue `_assinatura_analise` do Python, com o prefixo `"nativo-v1"` no lugar de `"v2"`: o mesmo nome, o mesmo tamanho e os
-/// 64 KiB iniciais e finais de cada arquivo (mix, vocal, base e harmonia). O prefixo diferente garante que uma análise gravada pelo Python
-/// nunca seja reaproveitada, e vice-versa. O arquivo é gravado num temporário e renomeado, então nunca existe um JSON pela metade.
+/// A assinatura usa o prefixo `"nativo-v1"`, o nome, o tamanho e os
+/// 64 KiB iniciais e finais de cada arquivo (mix, vocal, base e harmonia). O arquivo é gravado num temporário e renomeado, então nunca existe um JSON pela metade.
 public struct CacheDeAnalise: Sendable {
     /// Muda quando o algoritmo da análise nativa muda de um jeito que altera o resultado.
     public static let versao = "nativo-v1"
@@ -46,7 +45,7 @@ public struct CacheDeAnalise: Sendable {
 
     /// `<pasta>/<stem do mix>_<assinatura>.json`
     public func arquivo(mix: URL, assinatura: String) -> URL {
-        pasta.appending(path: "\(stemEstiloPython(mix.lastPathComponent))_\(assinatura).json")
+        pasta.appending(path: "\(nomeSemExtensao(mix.lastPathComponent))_\(assinatura).json")
     }
 
     /// A análise guardada, ou `nil` se não existe ou se o arquivo está corrompido ou é de outra versão (então a análise se refaz).

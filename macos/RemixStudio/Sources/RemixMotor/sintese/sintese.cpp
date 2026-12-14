@@ -64,7 +64,7 @@ void escalar(Audio &a, float k) {
         for (std::int64_t i = 0; i < a.amostras; ++i) a.canal(c)[i] *= k;
 }
 
-std::int64_t inteiro(double x) { return static_cast<std::int64_t>(x); }  // int() do Python
+std::int64_t inteiro(double x) { return static_cast<std::int64_t>(x); }  // trunca em direção ao zero
 
 // ---- kit house ----
 
@@ -311,7 +311,7 @@ Audio nota_de_baixo(int midi, std::int64_t duracao, double sr, double desvioSemi
     Vetor som(t.size());
     for (std::size_t i = 0; i < t.size(); ++i) {
         const double seno = std::sin(2 * PI * f0 * t[i]);
-        double serra = 0.0;  // sum(...) do Python começa em 0 e soma na ordem dos harmônicos
+        double serra = 0.0;  // começa em 0 e soma na ordem dos harmônicos
         for (int h = 2; h < ate; ++h) serra += std::sin(2 * PI * f0 * h * t[i]) / h;
         som[i] = 0.75 * seno + 0.25 * serra;
     }

@@ -106,7 +106,7 @@ public struct MetricasV2: Sendable, Equatable {
     /// Uma lista de números (com `nil` onde há `null`) de uma seção, como `smr_presenca_db_por_compasso`.
     public func lista(secao nome: String, _ chave: String) -> [Double?]? {
         guard case .lista(let itens)? = secao(nome)?[chave] else { return nil }
-        return itens.map { $0.comoDoublePython }
+        return itens.map { $0.comoNumero }
     }
 
     static func numero(em objeto: ObjetoJSON, _ caminho: [String]) -> Double? {
@@ -115,7 +115,7 @@ public struct MetricasV2: Sendable, Equatable {
             guard case .objeto(let o) = atual, let filho = o[chave] else { return nil }
             atual = filho
         }
-        return atual.comoDoublePython
+        return atual.comoNumero
     }
 }
 

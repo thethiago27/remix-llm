@@ -1,6 +1,6 @@
 import Foundation
 
-/// Onde ficam as fixtures versionadas capturadas do Python (Fase 1): `Tests/Referencias/`, achado a partir do `#filePath`.
+/// Onde ficam as fixtures versionadas: `Tests/Referencias/`, achado a partir do `#filePath`.
 enum Referencias {
     /// `<repo>/macos/RemixStudio/Tests/RemixCoreTests/Suporte/Referencias.swift`
     private static let esteArquivo = URL(fileURLWithPath: #filePath)
@@ -37,10 +37,4 @@ extension Referencias {
 
     static let locaisDisponiveis: Bool = FileManager.default.fileExists(atPath: locais.appendingPathComponent("manifesto-local.json").path)
 
-    /// As músicas reais que têm análise: o nome da pasta e o caminho dela.
-    static func musicasLocais() -> [String] {
-        guard locaisDisponiveis else { return [] }
-        let nomes = (try? FileManager.default.contentsOfDirectory(atPath: locais.path)) ?? []
-        return nomes.sorted().filter { FileManager.default.fileExists(atPath: locais.appendingPathComponent("\($0)/analise/analise.json").path) }
-    }
 }

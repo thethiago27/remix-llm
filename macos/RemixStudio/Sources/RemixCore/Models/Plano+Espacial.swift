@@ -25,7 +25,7 @@ public struct EspacialDoPlano: Sendable, Hashable {
         guard case .objeto(let o) = json else { throw ErroDeModelo("\(rotulo) precisa ser um objeto.") }
         func numero(_ chave: String) throws -> Double? {
             guard let v = o[chave], v != .nulo else { return nil }
-            guard v.ehNumeroFinitoPython, let x = v.comoDoublePython else { throw ErroDeModelo("\(rotulo): '\(chave)' precisa ser um número.") }
+            guard v.ehNumeroFinito, let x = v.comoNumero else { throw ErroDeModelo("\(rotulo): '\(chave)' precisa ser um número.") }
             return x
         }
         self.init(abertura: try numero("abertura"), movimento: try numero("movimento"), altura: try numero("altura"))

@@ -256,7 +256,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Conferido: PDF do repositório White Rose, com a paginação do periódico. p. 371: 24 participantes ouvindo rotinas de breakdown, build-up e drop; p. 381: ANOVA de medidas repetidas (faixa × seção) sobre o ISCR, sem interação, com efeito simples da seção, impresso "F(1.55, 1.47) = 5.65, p < .01", ηp² = .197; o ISCR do drop foi maior que o do breakdown (p < .05) e o do build-up (p < .01), e breakdown e build-up não diferiram; p. 384, Tabela 5: correlação de Spearman do SCR com o fluxo espectral .832 (p < .01), a amplitude .607 e o "spectrum" .615 (p < .05); a energia global (RMS) .536 e a clareza do pulso .134 não foram significativas.
 - Data: 2026-12-03
 - Usada em: loudness-e-dinamica, tensao-e-drop
-- Observações: o "F(1,55, 1,47)" está assim no artigo; o material copiou certo. O erro é do artigo: com N = 24 e três seções, os graus de liberdade são (2, 46) sem correção, ou perto de (1,55, 35,7) com Greenhouse-Geisser (1,55 × 23). O ηp² publicado confirma isso: ηp² = F·gl1 / (F·gl1 + gl2) dá 0,197 com (2, 46) ou (1,55, 35,65), e daria 0,856 com (1,55, 1,47). Pela distribuição F (conta da R14, integração numérica em python3), o p é ≈ 0,006 com (2, 46) e ≈ 0,012 com (1,55, 35,65); com 1,47 seria ≈ 0,20. Então o "1,47" é erro de impressão, e o "p < .01" corresponde aos graus sem correção. As skills usam só o resultado qualitativo (o drop deu mais resposta de condutância da pele que as outras seções) e nenhum número da ANOVA. As correlações por faixa da Tabela 5 (1,000 e 0,5) saem de poucos pontos e não servem.
+- Observações: o "F(1,55, 1,47)" está assim no artigo; o material copiou certo. O erro é do artigo: com N = 24 e três seções, os graus de liberdade são (2, 46) sem correção, ou perto de (1,55, 35,7) com Greenhouse-Geisser (1,55 × 23). O ηp² publicado confirma isso: ηp² = F·gl1 / (F·gl1 + gl2) dá 0,197 com (2, 46) ou (1,55, 35,65), e daria 0,856 com (1,55, 1,47). Pela distribuição F (conta da R14, integração numérica), o p é ≈ 0,006 com (2, 46) e ≈ 0,012 com (1,55, 35,65); com 1,47 seria ≈ 0,20. Então o "1,47" é erro de impressão, e o "p < .01" corresponde aos graus sem correção. As skills usam só o resultado qualitativo (o drop deu mais resposta de condutância da pele que as outras seções) e nenhum número da ANOVA. As correlações por faixa da Tabela 5 (1,000 e 0,5) saem de poucos pontos e não servem.
 
 **F37.** Turrell, A.; Halpern, A. R.; Javadi, A.-H. (2021). Wait for it… The Drop in Electronic Dance Music. Music Perception 38(4), 345–359. https://kar.kent.ac.uk/94878/
 - Situação: conferida
@@ -674,7 +674,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Data: 2026-12-03
 - Usada em: efeitos-e-transicoes, espaco-da-voz, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, tempo-e-groove, tensao-e-drop
 
-**F103.** O `PROMPT_SISTEMA` do planejador clássico: `Sources/RemixCore/Recursos/Prompts/sistema.txt` (cópia do Python, ver `ORIGEM.md`).
+**F103.** O `PROMPT_SISTEMA` do planejador clássico: `Sources/RemixCore/Recursos/Prompts/sistema.txt` (ver `ORIGEM.md`).
 - Situação: conferida
 - Conferido: lido em 03/12/2026: as receitas de estilo (brazilian bass e slap house, piano e disco house, big room e future rave, funk brasileiro), as faixas de BPM das receitas, a faixa de BPM do remix (0,8 a 1,25 do original, melhor entre 0,9 e 1,12) e a lista de efeitos.
 - Data: 2026-12-03

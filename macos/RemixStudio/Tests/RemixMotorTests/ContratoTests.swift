@@ -8,29 +8,6 @@ import Testing
 // Para todo plano válido `p` (gerado ou de referência), o plano que o C++ devolve em `rm_diagnostico("eco_plano")`,
 // decodificado no Swift, é igual a `Plano(json: p)`. Para toda análise `a`, `Analise(json: eco(a)) == a`.
 
-private let repositorioRaiz: URL = Referencias.versionadas
-    .deletingLastPathComponent()  // Tests
-    .deletingLastPathComponent()  // RemixStudio
-    .deletingLastPathComponent()  // macos
-    .deletingLastPathComponent()  // raiz do repo
-
-private func textoVersionado(_ relativo: String) throws -> String {
-    try String(contentsOf: Referencias.versionada(relativo), encoding: .utf8)
-}
-
-private func resolverCaminhoExterno(_ caminho: String) -> URL {
-    let base = caminho.hasPrefix("gui/") ? repositorioRaiz.appendingPathComponent(".stems") : repositorioRaiz
-    return base.appendingPathComponent(caminho)
-}
-
-private func musicasLocais() -> [String] {
-    guard Referencias.locaisDisponiveis,
-          let nomes = try? FileManager.default.contentsOfDirectory(atPath: Referencias.locais.path) else { return [] }
-    return nomes.sorted().filter {
-        FileManager.default.fileExists(atPath: Referencias.locais.appendingPathComponent("\($0)/analise/analise.json").path)
-    }
-}
-
 private func chamarDiagnosticoJSON(_ primitiva: String, _ payloadJSON: String) throws -> JSONValor {
     var saida: OpaquePointer?
     var erro: OpaquePointer?
@@ -49,26 +26,6 @@ private func ecoPlano(_ valor: JSONValor) throws -> Plano {
 private func ecoAnalise(_ valor: JSONValor) throws -> Analise {
     let ecoado = try chamarDiagnosticoJSON("eco_analise", EscritorJSON.escrever(valor, indentacao: nil))
     return try Analise(json: ecoado)
-}
-
-private func objetoDe(_ valor: JSONValor) -> ObjetoJSON? {
-    if case .objeto(let o) = valor { return o }
-    return nil
-}
-
-private func listaDe(_ valor: JSONValor) -> [JSONValor]? {
-    if case .lista(let l) = valor { return l }
-    return nil
-}
-
-private func textoDe(_ valor: JSONValor) -> String? {
-    if case .texto(let t) = valor { return t }
-    return nil
-}
-
-private func inteiroDe(_ valor: JSONValor) -> Int? {
-    if case .inteiro(let i) = valor { return Int(i) }
-    return nil
 }
 
 /// Gerador determinístico (SplitMix64) para mutações de plano válidas em JSON RFC 8259.
@@ -152,128 +109,6 @@ private struct MutadorDePlano {
 
 @Suite("Contrato Swift↔C++ (Property 2)")
 struct ContratoTests {
-    @Test("classe_da_nota no C++ bate com os 62 casos do Python (helpers.json) e com o Swift")
-    func classeDaNota() throws {
-        let helpers = try #require(objetoDe(try LeitorJSON.ler(textoVersionado("planejamento/helpers.json"))))
-        let casos = try #require(helpers["classe_da_nota"].flatMap(listaDe))
-        #expect(casos.count == 62)
-        for caso in casos {
-            let c = try #require(objetoDe(caso))
-            let entrada = try #require(c["entrada"])
-            let esperado = c["classe"].flatMap(inteiroDe)
-            let payload = EscritorJSON.escrever(.objeto(ObjetoJSON([("entrada", entrada)])), indentacao: nil)
-            let saida = try chamarDiagnosticoJSON("classe_da_nota", payload)
-            let obtido = objetoDe(saida)?["classe"].flatMap(inteiroDe)
-            #expect(obtido == esperado, "classeDaNota C++ de \(entrada): obtido \(String(describing: obtido)) != \(String(describing: esperado))")
-            #expect(obtido == RemixCore.classeDaNota(entrada))
-        }
-    }
-
-    @Test("eco_analise nas análises de referência (versionadas e locais)")
-    func ecoAnaliseReferencias() throws {
-        var arquivos = [
-            Referencias.versionada("analise/sintetica-completa/analise.json"),
-            Referencias.versionada("planejamento/analise_demo.json"),
-        ]
-        arquivos += musicasLocais().map { Referencias.locais.appendingPathComponent("\($0)/analise/analise.json") }
-        #expect(arquivos.count >= 2)
-        for url in arquivos {
-            let texto = try String(contentsOf: url, encoding: .utf8)
-            let json = try LeitorJSON.ler(texto)
-            let analiseSwift = try Analise(json: json)
-            let ecoadoDireto = try Analise(json: chamarDiagnosticoJSON("eco_analise", texto))
-            let ecoadoDoDict = try ecoAnalise(analiseSwift.paraDict())
-            #expect(ecoadoDireto == analiseSwift, "\(url.path): eco direto")
-            #expect(ecoadoDoDict == analiseSwift, "\(url.path): eco de paraDict")
-        }
-    }
-
-    @Test("eco_plano nos 7 planos de exemplos/ e planos da GUI (quando locais disponíveis)")
-    func ecoPlanoExemplos() throws {
-        let externos = try #require(objetoDe(try LeitorJSON.ler(textoVersionado("planejamento/planos_externos.json"))))
-        #expect(externos.count == 7)
-        let analises: [String: Analise] = [
-            "sintetica": try Analise(json: LeitorJSON.ler(textoVersionado("analise/sintetica-completa/analise.json"))),
-            "demo": try Analise(json: LeitorJSON.ler(textoVersionado("planejamento/analise_demo.json"))),
-        ]
-
-        var conferidos = 0
-        for (nome, valor) in externos.pares {
-            let o = try #require(objetoDe(valor))
-            let caminho = try #require(o["arquivo"].flatMap(textoDe))
-            let cru = try LeitorJSON.ler(String(contentsOf: resolverCaminhoExterno(caminho), encoding: .utf8))
-            let normalizadoPython = try #require(o["normalizado"])
-            let validacoes = try #require(o["validacoes"].flatMap(objetoDe))
-
-            var algumAprovado = false
-            for (chave, val) in validacoes.pares {
-                let vo = try #require(objetoDe(val))
-                let nomeAnalise = String(chave.split(separator: "|")[0])
-                let stems: Set<String>? = vo["stems"].flatMap(listaDe).map { Set($0.compactMap(textoDe)) }
-                if validarPlano(cru, analise: try #require(analises[nomeAnalise]), stems: stems).ok {
-                    algumAprovado = true
-                    break
-                }
-            }
-            if algumAprovado {
-                let swiftPlano = try Plano(json: cru)
-                let cppPlano = try ecoPlano(cru)
-                #expect(cppPlano == swiftPlano, "\(nome): Swift vs C++")
-                #expect(cppPlano.paraDict() == normalizadoPython, "\(nome): contra Python")
-                #expect(try ecoPlano(cppPlano.paraDict()) == cppPlano, "\(nome): idempotência")
-                conferidos += 1
-            }
-        }
-        #expect(conferidos >= 5)
-
-        if Referencias.locaisDisponiveis {
-            for musica in musicasLocais() {
-                let arquivo = Referencias.locais.appendingPathComponent("\(musica)/planejamento/planos_externos.json")
-                guard FileManager.default.fileExists(atPath: arquivo.path) else { continue }
-                let analise = try Analise(json: LeitorJSON.ler(String(contentsOf: Referencias.locais.appendingPathComponent("\(musica)/analise/analise.json"), encoding: .utf8)))
-                let locais = try #require(objetoDe(try LeitorJSON.ler(String(contentsOf: arquivo, encoding: .utf8))))
-                for (nome, valor) in locais.pares {
-                    let o = try #require(objetoDe(valor))
-                    let caminho = try #require(o["arquivo"].flatMap(textoDe))
-                    let cru = try LeitorJSON.ler(String(contentsOf: resolverCaminhoExterno(caminho), encoding: .utf8))
-                    if validarPlano(cru, analise: analise, stems: nil).ok {
-                        #expect(try ecoPlano(cru) == Plano(json: cru), "\(musica)/\(nome)")
-                    }
-                }
-            }
-        }
-    }
-
-    @Test("eco_plano nas bases do corpus, nos renders sintéticos e nas saídas das regras")
-    func ecoPlanoCorpusEReferencias() throws {
-        let bases = try #require(objetoDe(try LeitorJSON.ler(textoVersionado("planejamento/validacao_bases.json"))))
-        let analises: [String: Analise] = [
-            "sintetica": try Analise(json: LeitorJSON.ler(textoVersionado("analise/sintetica-completa/analise.json"))),
-            "demo": try Analise(json: LeitorJSON.ler(textoVersionado("planejamento/analise_demo.json"))),
-        ]
-        var vistos = 0
-        for (nomeAnalise, bloco) in bases.pares {
-            let analise = try #require(analises[nomeAnalise])
-            let planos = try #require(objetoDe(bloco)?["planos"].flatMap(objetoDe))
-            for (nomeBase, planoJSON) in planos.pares where validarPlano(planoJSON, analise: analise, stems: ["vocals", "drums", "bass", "other"]).ok {
-                #expect(try ecoPlano(planoJSON) == Plano(json: planoJSON), "\(nomeAnalise)/\(nomeBase)")
-                vistos += 1
-            }
-        }
-        #expect(vistos >= 14)
-
-        // Todos os 8 arquivos de render/sintetica/*.json
-        let pastaRender = Referencias.versionada("render/sintetica")
-        let arquivosRender = try FileManager.default.contentsOfDirectory(at: pastaRender, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        #expect(arquivosRender.count == 8)
-        for url in arquivosRender {
-            let raiz = try #require(objetoDe(try LeitorJSON.ler(String(contentsOf: url, encoding: .utf8))))
-            let planoJSON = try #require(raiz["plano"])
-            #expect(try ecoPlano(planoJSON) == Plano(json: planoJSON), "\(url.lastPathComponent)")
-        }
-    }
-
     @Test("semântica do `or`, padrões e fallback de `loop_compassos` quando vocal != loop")
     func semanticaDeDictEFallback() throws {
         let texto = #"""
@@ -334,26 +169,6 @@ struct ContratoTests {
         #expect(cppPlano.secoes[1].sintes[1].seguirOriginal == true)
         #expect(cppPlano.secoes[2].loopCompassos == 2)
         #expect(cppPlano.secoes[2].sintes[0].seguirOriginal == false)
-    }
-
-    @Test("propriedade: todo plano mutado válido tem eco_plano no C++ idêntico ao Plano(json:) do Swift")
-    func propriedadePlanosMutados() async throws {
-        let bases = try #require(objetoDe(try LeitorJSON.ler(textoVersionado("planejamento/validacao_bases.json"))))
-        let analise = try Analise(json: LeitorJSON.ler(textoVersionado("analise/sintetica-completa/analise.json")))
-        let planosBase: [JSONValor] = [
-            try #require(bases["sintetica"].flatMap(objetoDe)?["planos"].flatMap(objetoDe)?["completo_funk"]),
-            try #require(bases["sintetica"].flatMap(objetoDe)?["planos"].flatMap(objetoDe)?["completo_house"]),
-        ]
-
-        await propertyCheck(count: 300, input: Gen.uint64(in: 0...UInt64.max)) { semente in
-            var g = MutadorDePlano(semente: semente)
-            let base = g.escolher(planosBase)
-            let mutado = g.mutar(base, vezes: 1 + g.inteiro(3))
-            guard validarPlano(mutado, analise: analise, stems: nil).ok else { return }
-            let swiftPlano = try Plano(json: mutado)
-            let cppPlano = try ecoPlano(mutado)
-            #expect(cppPlano == swiftPlano)
-        }
     }
 
     @Test("propriedade: todo plano gerado por PlanejadorPorRegras e toda Analise gerada batem no eco Swift↔C++")

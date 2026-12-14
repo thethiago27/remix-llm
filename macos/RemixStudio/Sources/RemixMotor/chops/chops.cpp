@@ -275,7 +275,7 @@ std::vector<Silaba> BancoDeSilabas::extrair(const Secao &fonte) const {
         a, vocal_.amostras);
     if (b - a < static_cast<std::int64_t>(0.08 * sr_)) return {};
 
-    // Fatia o trecho da seção e converte para mono a 22.050 Hz (média dos canais antes de reamostrar, igual a chops.py)
+    // Fatia o trecho da seção e converte para mono a 22.050 Hz (média dos canais antes de reamostrar)
     Audio fatia(vocal_.canais, b - a, sr_);
     for (int32_t c = 0; c < vocal_.canais; ++c) {
         std::memcpy(fatia.canal(c), vocal_.canal(c) + a, static_cast<std::size_t>(b - a) * sizeof(float));

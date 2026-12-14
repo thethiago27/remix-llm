@@ -52,15 +52,15 @@ public struct DiagnosticoDoRender: Sendable, Equatable {
         var secoes: [Secao] = []
         var compassos: [Compasso] = []
         for objeto in metricas.secoes {
-            guard case .texto(let nome)? = objeto["nome"], let inicio = objeto["inicio_s"]?.comoDoublePython,
-                  let fim = objeto["fim_s"]?.comoDoublePython else { continue }
+            guard case .texto(let nome)? = objeto["nome"], let inicio = objeto["inicio_s"]?.comoNumero,
+                  let fim = objeto["fim_s"]?.comoNumero else { continue }
             func lista(_ chave: String) -> [Double?] {
                 guard case .lista(let itens)? = objeto[chave] else { return [] }
-                return itens.map { $0.comoDoublePython }
+                return itens.map { $0.comoNumero }
             }
             func numero(_ caminho: String...) -> Double? { MetricasV2.numero(em: objeto, caminho) }
             let smr = lista("smr_presenca_db_por_compasso"), choque = lista("choque_por_compasso")
-            let n = Int(objeto["compassos"]?.comoDoublePython ?? 0)
+            let n = Int(objeto["compassos"]?.comoNumero ?? 0)
             secoes.append(Secao(
                 nome: nome, inicioS: inicio, fimS: fim, compassos: n, lufsIntegrado: numero("lufs_integrado"),
                 shortTermP50: numero("lufs_short_term", "p50"), limiterReducaoP95Db: numero("limiter_reducao_db", "p95"),

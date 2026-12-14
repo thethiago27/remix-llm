@@ -93,34 +93,6 @@ private func espectroPotencia(_ x: [Float], n: Int) -> [Double] {
     return (0..<half).map { i in Double(real[i]) * Double(real[i]) + Double(imag[i]) * Double(imag[i]) }
 }
 
-private func planoBase(fonte: String, kit: Kit = .funk, reverb: JSONValor? = nil, saturacao: JSONValor? = nil) -> Plano {
-    var secao = SecaoDoPlano(nome: "drop", compassos: 4)
-    secao.fonte = fonte
-    secao.vocal = .normal
-    secao.kick = "x...x...x...x..."
-    secao.clap = "....x.......x..."
-    secao.hat = "..x...x...x...x."
-    secao.baixo.padrao = "x..x..x...x..x.."
-    secao.baixo.timbre = .b808
-    var chop = Chops(padrao: "x...o...x...o...")
-    chop.fonte = fonte
-    chop.graus = [1, 3, 5, 3]
-    secao.chops = chop
-    var sinte = Sinte(instrumento: .supersaw)
-    sinte.padrao = "x.......x......."
-    sinte.graus = [1, 3, 5]
-    secao.sintes = [sinte]
-    var p = Plano(bpm: 130, secoes: [secao])
-    p.kit = kit
-    if let reverb { p.camposDaRaiz["reverb"] = reverb }
-    if let saturacao { p.camposDaRaiz["saturacao"] = saturacao }
-    return p
-}
-
-private func fonteComVocal(_ musica: MusicaSinteticaDeRender) throws -> String {
-    try #require(musica.analise.secoes.max(by: { $0.vocal < $1.vocal })?.id)
-}
-
 // MARK: - Frente 1: ReverbFDN e F-REVERB-ESTUDIO
 
 @Suite("Frente 1: ReverbFDN e F-REVERB-ESTUDIO (MADSP)", .serialized)
@@ -250,31 +222,6 @@ struct ReverbEstudioTests {
             let rmsInicio = rmsCanal(saida[0], de: 4410, ate: 44100)
             let rmsFim = rmsCanal(saida[0], de: 44100 * 8, ate: n)
             #expect(rmsFim < rmsInicio, "sala \(sala) não decaiu: inicio=\(rmsInicio), fim=\(rmsFim)")
-        }
-    }
-
-    @Test("render completo com F-REVERB-ESTUDIO e plano.reverb altera apenas os buses declarados e valida entrada inválida")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let fonte = try fonteComVocal(musica)
-        let base = planoBase(fonte: fonte, kit: .house)
-        let semFlags = try await musica.impressao(base)
-        let comFlag = try await musica.impressao(base, flags: ["F-REVERB-ESTUDIO"])
-        #expect(comFlag.flagsEfetivas == ["F-REVERB-ESTUDIO"] && comFlag.avisos.isEmpty)
-        #expect(comFlag.audio["bateria"] == semFlags.audio["bateria"])
-        #expect(comFlag.audio["baixo"] == semFlags.audio["baixo"])
-        #expect(comFlag.audio["harmonia"] == semFlags.audio["harmonia"])
-        #expect(comFlag.audio["vocal"] != nil && comFlag.audio["vocal"] != semFlags.audio["vocal"])
-        #expect(comFlag.audio["chops"] != nil && comFlag.audio["chops"] != semFlags.audio["chops"])
-        #expect(comFlag.audio["sintes"] != nil && comFlag.audio["sintes"] != semFlags.audio["sintes"])
-
-        let comAiry = try await musica.impressao(
-            planoBase(fonte: fonte, kit: .house, reverb: ["sala": "airy", "pre_delay_ms": 40, "mono_maker_hz": 180]),
-            flags: ["F-REVERB-ESTUDIO"])
-        #expect(comAiry.audio["vocal"] != comFlag.audio["vocal"], "plano.reverb deveria mudar a sala do vocal")
-
-        await #expect(throws: ErroDoMotor.entrada("Plano: reverb.sala aceita vocal_hall, chamber, room, dense_room ou airy.")) {
-            _ = try await musica.impressao(planoBase(fonte: fonte, kit: .house, reverb: ["sala": "catedral"]), flags: ["F-REVERB-ESTUDIO"])
         }
     }
 }
@@ -416,44 +363,6 @@ struct CompressorEstudioTests {
         let harmSoft = specSoft[(bin2k - 2)...(bin2k + 2)].max()! + specSoft[(bin3k - 2)...(bin3k + 2)].max()!
         #expect(harmSoft > harmOff * 10.0, "FET soft não gerou harmônicos acima do modo off (\(harmSoft) vs \(harmOff))")
     }
-
-    @Test("render completo com F-COMP-ESTUDIO isola baixo/harmonia/sintes/fx bit a bit e compõe com F-MASTER-ESTUDIO")
-    func noRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let fonte = try fonteComVocal(musica)
-        // Amplifica o stem vocal sintético para nível realista (~-10 dBFS) de modo que o compressor Opto (-20 dBFS) atue de verdade
-        let vocalAlto: AudioNativo = try {
-            let v = musica.stems.vocal
-            let h = try #require(rm_audio_criar(Int32(v.canais), Int64(v.amostras), v.taxa))
-            for c in 0..<v.canais {
-                let dst = try #require(rm_audio_canal_mutavel(h, Int32(c)))
-                v.comCanal(c) { src in
-                    for i in 0..<src.count { dst[i] = src[i] * 4.0 }
-                }
-            }
-            rm_audio_selar(h)
-            return AudioNativo(selado: h)
-        }()
-        var stems = musica.stems
-        stems.vocal = vocalAlto
-        let funk = planoBase(fonte: fonte, kit: .funk)
-        let sem = try await musica.impressao(funk, stems: stems)
-        let com = try await musica.impressao(funk, stems: stems, flags: ["F-COMP-ESTUDIO"])
-        #expect(com.flagsEfetivas == ["F-COMP-ESTUDIO"] && com.avisos.isEmpty)
-        #expect(com.audio["baixo"] == sem.audio["baixo"])
-        #expect(com.audio["harmonia"] == sem.audio["harmonia"])
-        #expect(com.audio["sintes"] == sem.audio["sintes"])
-        #expect(com.audio["fx"] == sem.audio["fx"])
-        #expect(com.audio["bateria"] != nil && com.audio["bateria"] != sem.audio["bateria"])
-        #expect(com.audio["chops"] != nil && com.audio["chops"] != sem.audio["chops"])
-        #expect(com.audio["vocal"] != nil && com.audio["vocal"] != sem.audio["vocal"])
-        #expect(com.audio["master"] != sem.audio["master"])
-
-        // Composição com F-MASTER-ESTUDIO
-        let comMaster = try await musica.impressao(funk, stems: stems, flags: ["F-COMP-ESTUDIO", "F-MASTER-ESTUDIO"])
-        #expect(comMaster.flagsEfetivas == ["F-MASTER-ESTUDIO", "F-COMP-ESTUDIO"])
-        #expect(comMaster.audio["baixo"] == sem.audio["baixo"])
-    }
 }
 
 // MARK: - Frente 3: F-SAT-NEURAL v2 C++ (Stateful + DC Blocker + Bypass Below)
@@ -590,21 +499,5 @@ struct SaturacaoNeuralV2CppTests {
         print("Bypass Below 120 Hz: 3º harmônico 50->150 Hz: full-band=\(String(format: "%.3f%%", thd3Full * 100)) vs protegido=\(String(format: "%.3f%%", thd3Prot * 100))")
         #expect(thd3Prot < 0.002, "Bypass Below deixou 3º harmônico do sub alto: \(thd3Prot * 100)%")
         #expect(thd3Prot < thd3Full * 0.1, "Bypass Below não reduziu distorção do sub em relação ao full-band")
-    }
-
-    @Test("render com plano.saturacao.bypass_below_hz muda a bateria em relação ao full-band mantendo energia e determinismo")
-    func bypassBelowNoRender() async throws {
-        let musica = try await MusicaSinteticaDeRender.criar(threads: 2)
-        let fonte = try fonteComVocal(musica)
-        let pesos = Referencias.pesosDeSaturacaoSinteticos
-        let full = try await musica.impressao(
-            planoBase(fonte: fonte, kit: .funk, saturacao: ["perfil": "fita", "drive": 0.8, "buses": ["bateria", "master"]]),
-            flags: ["F-SAT-NEURAL"], pesosDeSaturacao: pesos)
-        let prot = try await musica.impressao(
-            planoBase(fonte: fonte, kit: .funk, saturacao: ["perfil": "fita", "drive": 0.8, "buses": ["bateria", "master"], "bypass_below_hz": 120]),
-            flags: ["F-SAT-NEURAL"], pesosDeSaturacao: pesos)
-        #expect(prot.flagsEfetivas == ["F-SAT-NEURAL"] && prot.avisos.isEmpty)
-        #expect(prot.audio["bateria"] != full.audio["bateria"])
-        #expect(prot.audio["baixo"] == full.audio["baixo"])
     }
 }

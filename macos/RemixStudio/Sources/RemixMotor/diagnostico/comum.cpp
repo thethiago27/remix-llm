@@ -61,12 +61,12 @@ void registrar_comum(Registro &r) {
         c.saida["valores"] = linspace(c.parametros.at("inicio").get<double>(), c.parametros.at("fim").get<double>(),
                                       c.parametros.at("n").get<std::int64_t>(), c.parametros.value("endpoint", true));
     };
-    r["np_arredondar"] = [](Contexto &c) {  // round() do Python e np.round: meio-para-par
+    r["np_arredondar"] = [](Contexto &c) {  // np.round: meio-para-par
         json saida = json::array();
         for (const auto &x : c.parametros.at("valores")) saida.push_back(arredondar_par(x.get<double>()));
         c.saida["valores"] = saida;
     };
-    r["np_truncar"] = [](Contexto &c) {  // int() do Python
+    r["np_truncar"] = [](Contexto &c) {  // trunca em direção ao zero
         json saida = json::array();
         for (const auto &x : c.parametros.at("valores")) saida.push_back(truncar(x.get<double>()));
         c.saida["valores"] = saida;

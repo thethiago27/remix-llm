@@ -123,7 +123,7 @@ struct MotorNativoTests {
         cancelamento.aoDisparar = { tarefa.cancel() }
         // O tempo conta do `tarefa.cancel()` até a chamada C voltar, os dois na thread em que acontecem. Na suíte inteira o pool cooperativo
         // fica ocupado pelos testes pesados, e a continuação do teste depois de `tarefa.value` só roda quando uma thread vaga: medido num pool
-        // lotado de propósito, o motor parou 12 ms depois do cancel e o teste só retomou 6 s depois (fase5p2-relatorio.md). Medir no teste
+        // lotado de propósito, o motor parou 12 ms depois do cancel e o teste só retomou 6 s depois. Medir no teste
         // media a fila do pool, não o motor. A espera abaixo reproduz esse observador atrasado em qualquer rodada.
         try await Task.sleep(for: .milliseconds(2500))
         await #expect(throws: CancellationError.self) { try await tarefa.value }

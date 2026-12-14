@@ -1,7 +1,7 @@
 internal import RemixMotor
 
 extension MotorNativo {
-    /// Converte taxa e canais como o `librosa.load(sr:mono:)` e o `Stems.carregar` do Python.
+    /// Converte taxa e canais como o `librosa.load(sr:mono:)`.
     /// `canais = 1`: média dos canais, antes de reamostrar. `canais = 2`: mono vira estéreo e acima de 2 ficam os dois primeiros.
     public func converter(_ audio: AudioNativo, taxa: Double, canais: Int,
                           progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> AudioNativo {

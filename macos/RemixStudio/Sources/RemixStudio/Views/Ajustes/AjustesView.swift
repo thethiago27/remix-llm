@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Ajustes: Gemini (chave no Keychain, modelo e raciocínio padrão), Separação (pesos do htdemucs e threads), Modelos (os opcionais em
 /// CoreML e BNNS: HTDemucs, Mel-Band RoFormer, DrumSep, Beat This!, SwiftF0 e saturação neural), Armazenamento
-/// (pastas, caches e importação do Python) e Qualidade (o motor de perfil único, o store, o orçamento do v2 e o áudio experimental).
+/// (pastas e caches) e Qualidade (o motor de perfil único, o store, o orçamento do v2 e o áudio experimental).
 struct AjustesView: View {
     var body: some View {
         TabView {
@@ -351,9 +351,6 @@ struct AjustesArmazenamentoView: View {
     @Environment(EstudioStore.self) private var estudio
     @State private var tamanhos: [(CategoriaDeCache, UInt64)] = []
     @State private var confirmandoLimpeza = false
-    @State private var pastaDoPython: URL?
-    @State private var importando = false
-    @State private var resultado: ResultadoDaImportacao?
 
     var body: some View {
         Form {
@@ -368,11 +365,6 @@ struct AjustesArmazenamentoView: View {
                 LabeledContent("Total", value: ByteCountFormatter.string(fromByteCount: Int64(tamanhos.reduce(0) { $0 + $1.1 }), countStyle: .file))
                 Button("Limpar caches…", role: .destructive) { confirmandoLimpeza = true }
             }
-            Section("remix-llm em Python") {
-                Button("Importar os dados do remix-llm em Python…") { escolherPastaDoPython() }.disabled(importando)
-                if importando { ProgressView("Importando: stems, sessões e jobs (as análises nativas podem levar alguns minutos)…") }
-                if let resultado { resumo(resultado) }
-            }
         }
         .formStyle(.grouped)
         .onAppear { tamanhos = estudio.tamanhosDosCaches() }
@@ -380,11 +372,6 @@ struct AjustesArmazenamentoView: View {
             Button("Limpar caches", role: .destructive) { estudio.limparCaches(); tamanhos = estudio.tamanhosDosCaches() }
         } message: {
             Text("Os stems e as análises serão refeitos quando forem precisos. Os projetos não mudam.")
-        }
-        .confirmationDialog("Importar os dados do Python?", isPresented: Binding(get: { pastaDoPython != nil }, set: { if !$0 { pastaDoPython = nil } })) {
-            Button("Importar") { if let pasta = pastaDoPython { importar(pasta) } }
-        } message: {
-            Text("Copia .stems/htdemucs para os caches, cria um projeto por música das sessões e traz os planos e os remix.wav dos jobs como linha de base. Nada é apagado na pasta do Python.")
         }
     }
 
@@ -396,48 +383,6 @@ struct AjustesArmazenamentoView: View {
                     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
-            }
-        }
-    }
-
-    private func escolherPastaDoPython() {
-        let painel = NSOpenPanel()
-        painel.canChooseDirectories = true
-        painel.canChooseFiles = false
-        painel.showsHiddenFiles = true
-        painel.message = "Escolha a pasta .stems do remix-llm em Python."
-        guard painel.runModal() == .OK, let url = painel.url else { return }
-        pastaDoPython = url
-    }
-
-    private func importar(_ pasta: URL, confirmados: [String: Projeto.ID] = [:]) {
-        importando = true
-        Task {
-            if let r = await estudio.importarDadosDoPython(pasta, confirmados: confirmados) { resultado = r }
-            importando = false
-            tamanhos = estudio.tamanhosDosCaches()
-            pastaDoPython = nil
-            ultimaPasta = pasta
-        }
-    }
-
-    @State private var ultimaPasta: URL?
-
-    @ViewBuilder private func resumo(_ r: ResultadoDaImportacao) -> some View {
-        Text("Stems copiados: \(r.stemsCopiados.count) · projetos novos: \(r.projetosCriados.count) · jobs trazidos: \(r.jobsImportados.count)")
-        ForEach(r.pendentes, id: \.job) { pendente in
-            let nome = estudio.projetos.first { $0.id == pendente.candidata }?.nome ?? "nenhuma"
-            HStack {
-                Text("Job \(pendente.job): parece “\(nome)” (semelhança \(String(format: "%.2f", pendente.semelhanca)))")
-                Spacer()
-                if let candidata = pendente.candidata, let pasta = ultimaPasta {
-                    Button("Confirmar") { importar(pasta, confirmados: [pendente.job: candidata]) }
-                }
-            }
-        }
-        if !r.pulados.isEmpty {
-            DisclosureGroup("Pulados (\(r.pulados.count))") {
-                ForEach(r.pulados, id: \.self) { Text("\($0.item): \($0.motivo)").font(.callout) }
             }
         }
     }

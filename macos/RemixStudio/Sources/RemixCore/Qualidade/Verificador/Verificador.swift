@@ -96,17 +96,17 @@ public struct RelatorioDoVerificador: Sendable, Equatable {
                   case .lista(let secoes)? = p["secoes"], case .texto(let situacao)? = p["situacao"] else { throw ErroDeModelo("verificador.json: portão incompleto.") }
             var limiar: String?
             if case .texto(let t)? = p["limiar"] { limiar = t }
-            return PortaoDoVerificador(id: id, tipo: tipoLido, secoes: secoes.compactMap { $0.comoDoublePython.map { Int($0) } }, valor: p["valor"]?.comoDoublePython,
-                                       limiar: limiar, valorDoLimiar: p["valor_do_limiar"]?.comoDoublePython, reprova: situacao == "reprovado", excesso: 0)
+            return PortaoDoVerificador(id: id, tipo: tipoLido, secoes: secoes.compactMap { $0.comoNumero.map { Int($0) } }, valor: p["valor"]?.comoNumero,
+                                       limiar: limiar, valorDoLimiar: p["valor_do_limiar"]?.comoNumero, reprova: situacao == "reprovado", excesso: 0)
         }
-        rodadasDeReparo = Int(o["rodadas_de_reparo"]?.comoDoublePython ?? 0)
+        rodadasDeReparo = Int(o["rodadas_de_reparo"]?.comoNumero ?? 0)
         if case .lista(let lidos)? = o["reparos_aplicados"] {
             reparosAplicados = lidos.compactMap { item in
                 guard case .objeto(let r) = item, case .texto(let portao)? = r["portao"], case .texto(let edicao)? = r["edicao"] else { return nil }
                 return ReparoAplicado(portao: portao, edicao: edicao)
             }
         }
-        dividaGravada = o["divida"]?.comoDoublePython
+        dividaGravada = o["divida"]?.comoNumero
     }
 
     /// A dívida que o arquivo lido trazia (`nil` no relatório que o verificador acabou de montar).
@@ -156,7 +156,7 @@ public struct Verificador: Sendable {
         for (i, secao) in plano.secoes.enumerated() where secao.vocal != .nenhum && i < metricas.secoes.count {
             // sem a medida do bus vocal, o portão não decide; o nulo é a seção sem voz medível
             guard case .objeto(let buses)? = metricas.secoes[i]["lufs_por_bus"], let voz = buses["vocal"] else { continue }
-            let lufs = voz.comoDoublePython
+            let lufs = voz.comoNumero
             guard lufs.map({ $0 < vozMinima.valor }) ?? true else { continue }
             regras.duro("V-VOZ-AUSENTE", secoes: [i + 1], valor: lufs, limiar: vozMinima.id, valorDoLimiar: vozMinima.valor,
                         reprova: vozMinima.status != Self.statusAValidar)
@@ -168,7 +168,7 @@ public struct Verificador: Sendable {
         func numero(_ i: Int, _ caminho: String...) -> Double? { MetricasV2.numero(em: secoes[i], caminho) }
         func lista(_ i: Int, _ chave: String) -> [Double] {
             guard case .lista(let itens)? = secoes[i][chave] else { return [] }
-            return itens.compactMap(\.comoDoublePython)
+            return itens.compactMap(\.comoNumero)
         }
         for i in secoes.indices {
             if let impacto = numero(i, "impacto", "delta_momentary_lu") {

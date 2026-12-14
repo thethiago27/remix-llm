@@ -22,8 +22,8 @@ private enum AlvoDoArquivo: Equatable {
 struct ABInicioView: View {
     @Environment(AppStore.self) private var store
     @State private var tipo: TipoDeSessaoAB = .abx
-    @State private var rotuloDaLinhaDeBase = "Python"
-    @State private var rotuloDaCandidata = "Nativo v1"
+    @State private var rotuloDaLinhaDeBase = "Linha de base"
+    @State private var rotuloDaCandidata = "Candidata"
     @State private var pares: [RascunhoDePar] = [RascunhoDePar()]
     @State private var repeticoes = 3
     @State private var controles = 2

@@ -70,24 +70,10 @@ func listaJSON(_ valores: [Double]) -> String { "[" + valores.map { "\($0)" }.jo
 func valor(_ saida: [String: Any]) -> Double { numero(saida["valor"]) }
 func valores(_ saida: [String: Any], _ chave: String = "valores") -> [Double] { (saida[chave] as! [Any]).map(numero) }
 
-/// Lê um arquivo JSON da pasta de referências com números exatos (ver `JSONExato`).
-func lerJSONExato(_ url: URL) throws -> Any {
-    try JSONDecoder().decode(JSONExato.self, from: Data(contentsOf: url)).comoAny
-}
-
-/// Maior diferença absoluta dividida pelo maior valor absoluto da referência (o "erro relativo máximo" dos filtros).
-func erroRelativoMaximo(_ obtido: [Double], _ referencia: [Double]) -> Double {
-    precondition(obtido.count == referencia.count, "tamanhos diferentes: \(obtido.count) e \(referencia.count)")
-    let escala = max(referencia.map(abs).max() ?? 0, 1e-300)
-    return zip(obtido, referencia).map { abs($0 - $1) }.max().map { $0 / escala } ?? 0
-}
-
 /// Chama `rm_diagnostico` e devolve o status bruto (para os testes que esperam erro).
 func rm_diagnostico_para_teste(_ primitiva: String, _ parametros: String, _ erro: UnsafeMutablePointer<OpaquePointer?>) -> Int32 {
     Int32(rm_diagnostico(nil, primitiva, parametros, nil, nil, nil, erro).rawValue)
 }
-
-func toleranciaDefinitiva(_ primitiva: String) throws -> Double { try Referencias.toleranciaDefinitiva(primitiva) }
 
 /// Chama `rm_diagnostico` e devolve o áudio de saída (canal a canal, como arrays de Float).
 func diagnosticarAudio(_ primitiva: String, _ parametros: String = "{}") throws -> [[Float]] {
@@ -99,20 +85,4 @@ func diagnosticarAudio(_ primitiva: String, _ parametros: String = "{}") throws 
     defer { rm_audio_destruir(saida) }
     let n = Int(rm_audio_amostras(saida))
     return (0..<Int(rm_audio_canais(saida))).map { c in Array(UnsafeBufferPointer(start: rm_audio_canal(saida, Int32(c)), count: n)) }
-}
-
-/// Um pacote de arrays float32 achatados (`_empacotar` da captura) e o índice que o manifesto guarda em `extra.indice`.
-struct PacoteNPY {
-    let dados: [Float]
-    let indice: [(nome: String, forma: [Int], inicio: Int, amostras: Int)]
-    init(_ relativo: String) throws {
-        dados = try ArrayNPY(url: Referencias.versionada(relativo)).comoFloat()
-        let arquivos = try #require(Referencias.manifesto()["arquivos"] as? [String: [String: Any]])
-        let lista = try #require(arquivos[relativo]?["indice"] as? [[String: Any]])
-        indice = lista.map { ($0["nome"] as! String, ($0["forma"] as! [Any]).map(inteiro), inteiro($0["inicio"]), inteiro($0["amostras"])) }
-    }
-    func fatia(_ nome: String) -> [Float]? {
-        indice.first { $0.nome == nome }.map { Array(dados[$0.inicio..<($0.inicio + $0.amostras)]) }
-    }
-    func forma(_ nome: String) -> [Int]? { indice.first { $0.nome == nome }?.forma }
 }

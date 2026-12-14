@@ -55,22 +55,3 @@ enum Turnos {
                       motivoDeFim: "MALFORMED_FUNCTION_CALL", chamadaMalformada: true)
     }
 }
-
-/// Um planejador v2 de teste: transporte roteirizado, cofre em memória, motor simulado e o bundle real de skills.
-enum BancadaDoV2 {
-    static func planejador(_ transporte: any TransporteGemini, motor: any MotorDasFerramentasV2 = MotorSimulado(), audio: Bool = false,
-                           orcamento: OrcamentoV2 = .padrao, chave: String = "chave-de-teste-v2", guardar: Bool = false,
-                           log: (@Sendable (String) -> Void)? = nil) throws -> PlanejadorGeminiV2 {
-        try PlanejadorGeminiV2(modelo: "gemini-4-hydrogen", transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: chave),
-                               guardarNoServidor: guardar, orcamento: orcamento,
-                               ferramentas: FerramentasV2(motor: motor, skills: try CatalogoDeSkills.carregarDoBundle(), audioExperimental: audio),
-                               aoRegistrarLog: log)
-    }
-
-    static func planejar(_ p: PlanejadorGeminiV2, detalhes: DetalhesDaAnalise? = nil, flags: Set<FlagDoMotor.ID> = []) async throws -> ResultadoDoPlanejamentoV2 {
-        try await p.planejarV2(try PlanosDeLint.analise(), detalhes: detalhes, pedido: "remix house com drop forte", stems: ["vocals", "drums", "bass", "other"],
-                               flags: flags, limiares: try Limiares.doBundle())
-    }
-
-    static var base: JSONValor { BancadaDeFerramentas.textoDoPlano(PlanosDeLint.base) }
-}

@@ -1,4 +1,4 @@
-// Porta dos filtros do SciPy 1.17.1 e das rotinas de NumPy/ndimage que o código Python usa: butter (saída sos), sosfilt, sosfiltfilt
+// Porta dos filtros do SciPy 1.17.1 e das rotinas de NumPy/ndimage: butter (saída sos), sosfilt, sosfiltfilt
 // (padtype="odd"), sosfilt_zi, lfilter, filtro de mediana com mode="reflect", find_peaks e np.convolve ("full", "same" e "valid").
 #pragma once
 

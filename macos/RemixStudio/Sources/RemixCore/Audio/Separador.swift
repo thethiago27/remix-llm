@@ -29,7 +29,7 @@ public protocol Separador: Sendable {
     func separar(_ musica: URL, progresso: @escaping @Sendable (Progresso) -> Void) async throws -> Stems
 }
 
-/// Stems já separados (por outra ferramenta, pela DAW ou num teste), como `PastaDeStems` do Python: exige `vocals.wav`.
+/// Stems já separados (por outra ferramenta, pela DAW ou num teste): exige `vocals.wav`.
 public struct PastaDeStems: Separador {
     public let identificador = "pasta"
     public let pasta: URL

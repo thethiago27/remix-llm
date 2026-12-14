@@ -129,7 +129,7 @@ Segmentacao segmentar(const Matriz &features, const std::vector<double> &energia
         const double med = mediana(nov);
         std::vector<double> ordenada = nov;
         std::sort(ordenada.begin(), ordenada.end());
-        // np.sort(novidade)[-3:].mean(): com 3 frases só há 2 novidades e a média é das 2 (rastreio dos pytest, 27.1). Somar do maior para o menor
+        // np.sort(novidade)[-3:].mean(): com 3 frases só há 2 novidades e a média é das 2 (tarefa 27.1). Somar do maior para o menor
         // mantém os bits de antes quando há 3 ou mais.
         const std::size_t n = ordenada.size(), k = std::min<std::size_t>(3, n);
         double maiores = 0.0;

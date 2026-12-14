@@ -21,7 +21,7 @@ private enum ReceitaDeSinal {
             guard case .objeto(let c) = componente else { throw ErroDeModelo("componente sem objeto") }
             func numeros(_ chave: String) -> [Double]? {
                 guard case .lista(let itens)? = c[chave] else { return nil }
-                return itens.compactMap { $0.comoDoublePython }
+                return itens.compactMap { $0.comoNumero }
             }
             var v: [Double]
             if let s = numeros("seno") {
@@ -56,11 +56,11 @@ struct ParidadeDasFeaturesEspaciaisTests {
         let esperadas = try ArrayNPY(url: Referencias.versionada("espacial-atmos/\(nome)/fronteiras.npy")).comoInt64().map(Int.init)
         let fronteiras: [Int]
         if case .objeto(let grade)? = caso["grade"] {
-            fronteiras = ContratoEspacial.fronteiras(bpm: try #require(grade["bpm"]?.comoDoublePython),
-                                                     totalCompassos: Int(try #require(grade["compassos"]?.comoDoublePython)))
+            fronteiras = ContratoEspacial.fronteiras(bpm: try #require(grade["bpm"]?.comoNumero),
+                                                     totalCompassos: Int(try #require(grade["compassos"]?.comoNumero)))
         } else {
             guard case .lista(let itens)? = caso["fronteiras"] else { Issue.record("sem fronteiras"); return }
-            fronteiras = itens.compactMap { $0.comoDoublePython.map(Int.init) }
+            fronteiras = itens.compactMap { $0.comoNumero.map(Int.init) }
         }
         #expect(fronteiras == esperadas)
 
@@ -68,7 +68,7 @@ struct ParidadeDasFeaturesEspaciaisTests {
         guard case .objeto(let receitas)? = caso["buses"] else { Issue.record("sem buses"); return }
         var buses: [String: AudioNativo] = [:]
         for (bus, receita) in receitas.pares {
-            guard case .objeto(let r) = receita, let n = r["n"]?.comoDoublePython.map(Int.init), case .lista(let canais)? = r["canais"] else {
+            guard case .objeto(let r) = receita, let n = r["n"]?.comoNumero.map(Int.init), case .lista(let canais)? = r["canais"] else {
                 Issue.record("receita de \(bus) inválida")
                 return
             }
@@ -84,10 +84,10 @@ struct ParidadeDasFeaturesEspaciaisTests {
         guard case .lista(let itens)? = caso["secoes"] else { Issue.record("sem seções"); return }
         let secoes = try itens.map { item -> SecaoDasFeatures in
             guard case .lista(let s) = item, s.count == 3, case .texto(let papel) = s[1], case .lista(let e) = s[2],
-                  let batidas = s[0].comoDoublePython.map(Int.init), let p = PapelEspacial.allCases.first(where: { $0.nome == papel }) else {
+                  let batidas = s[0].comoNumero.map(Int.init), let p = PapelEspacial.allCases.first(where: { $0.nome == papel }) else {
                 throw ErroDeModelo("seção inválida")
             }
-            let v = e.compactMap(\.comoDoublePython)
+            let v = e.compactMap(\.comoNumero)
             return SecaoDasFeatures(batidas: batidas, papel: p, espacial: EspacialResolvido(abertura: v[0], movimento: v[1], altura: v[2]))
         }
         let entrada = try ExtratorDeFeaturesEspaciais.extrair(buses: buses, fronteiras: fronteiras, secoes: secoes,
