@@ -10,6 +10,8 @@ import Foundation
 // 3. Ferramentas usam formato plano (`{"type": "function", "name": ..., "description": ..., "parameters": ...}`).
 // 4. Autenticação via `Authorization: Bearer <MODEL_API_KEY>`, apenas HTTPS para `api.meta.ai`, `URLSession` efêmera
 //    sem cache/cookies/credenciais e sanitização da chave em todos os logs e erros.
+//
+// A execução HTTP é a do `ClienteHTTPDeLLM`, comum aos provedores; aqui ficam as rotas, o dialeto HTTP da Meta e o `TradutorResponses`.
 
 public struct RequisicaoMeta: Sendable, Equatable {
     public var modelo: String
@@ -33,78 +35,27 @@ public struct RequisicaoMeta: Sendable, Equatable {
     }
 }
 
+/// O envio de turnos à Meta. Testar a chave e contar tokens são `VerificadorDeChave` e `ContadorDeTokens`.
 public protocol TransporteMeta: Sendable {
     func enviar(_ requisicao: RequisicaoMeta, chave: String) async throws -> TurnoDoModelo
-    func testarChave(_ chave: String) async throws
-    func contarTokens(_ texto: String, modelo: String, chave: String) async throws -> Int
 }
 
-public enum ErroMeta: Error, Sendable, Equatable, LocalizedError {
-    case semChave
-    /// Erro HTTP retornado pela Meta Model API (mensagem sanitizada, nunca contendo a chave).
-    case http(status: Int, mensagem: String)
-    /// Resposta sem conteúdo útil ou bloqueada/falha no servidor.
-    case semCandidato(motivo: String?)
-    case rede(String)
-
-    public static let mensagemSemChave =
-        "Configure a chave da Meta em Ajustes ▸ Meta (crie em https://dev.meta.ai)"
-
-    public static let mensagemAutenticacaoInvalida =
-        "Chave da Meta inválida ou sem permissão."
-
-    public var errorDescription: String? {
-        switch self {
-        case .semChave:
-            return Self.mensagemSemChave
-        case .http(let status, let mensagem):
-            if status == 401 || status == 403 {
-                return Self.mensagemAutenticacaoInvalida
-            }
-            if mensagem.isEmpty {
-                return "Erro HTTP \(status) na Meta Model API."
-            }
-            return "Erro HTTP \(status) na Meta Model API: \(mensagem)"
-        case .semCandidato(let motivo):
-            if let motivo, !motivo.isEmpty {
-                return "A Meta não retornou conteúdo (\(motivo))."
-            }
-            return "A Meta não retornou conteúdo."
-        case .rede(let mensagem):
-            return "Falha de rede ao falar com a Meta: \(mensagem)"
-        }
-    }
-
-    public func sanitizado(chave: String) -> ErroMeta {
-        switch self {
-        case .semChave:
-            return .semChave
-        case .http(let status, let mensagem):
-            return .http(status: status, mensagem: SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-        case .semCandidato(let motivo):
-            return .semCandidato(motivo: motivo.map { SanitizadorDeChave.sanitizar($0, chave: chave) })
-        case .rede(let mensagem):
-            return .rede(SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-        }
-    }
-}
-
-public struct TransporteMetaResponses: TransporteMeta {
-    public typealias Espera = @Sendable (Duration) async throws -> Void
-    public typealias RegistradorDeLog = @Sendable (String) -> Void
+public struct TransporteMetaResponses: TransporteMeta, VerificadorDeChave, ContadorDeTokens {
+    public typealias Espera = ClienteHTTPDeLLM<ProvedorMeta>.Espera
+    public typealias RegistradorDeLog = ClienteHTTPDeLLM<ProvedorMeta>.RegistradorDeLog
 
     public static let urlBasePadrao = URL(string: "https://api.meta.ai/v1")!
     public static let timeoutPadrao: TimeInterval = 300
-    public static let atrasosPadraoSegundos: [Double] = [1.0, 2.0, 4.0]
-    public static let statusComNovaTentativa: Set<Int> = [429, 500, 503, 504]
     public static let sessaoPadrao = URLSession.efemeraSemEstado()
 
-    public let sessao: URLSession
     public let urlBase: URL
-    public let timeout: TimeInterval
-    public let maxNovasTentativas: Int
-    private let esperar: Espera
-    private let aoRegistrarLog: RegistradorDeLog?
+    public let rotaDoTesteDaChave = "GET /v1/models"
+    public let tradutor = TradutorResponses()
+    private let cliente: ClienteHTTPDeLLM<ProvedorMeta>
+
+    public var sessao: URLSession { cliente.sessao }
+    public var timeout: TimeInterval { cliente.timeout }
+    public var maxNovasTentativas: Int { cliente.politica.maximo }
 
     public init(
         sessao: URLSession = TransporteMetaResponses.sessaoPadrao,
@@ -114,66 +65,37 @@ public struct TransporteMetaResponses: TransporteMeta {
         esperar: @escaping Espera = { duracao in try await Task.sleep(for: duracao) },
         aoRegistrarLog: RegistradorDeLog? = nil
     ) {
-        self.sessao = sessao
         self.urlBase = urlBase
-        self.timeout = timeout
-        self.maxNovasTentativas = max(0, maxNovasTentativas)
-        self.esperar = esperar
-        self.aoRegistrarLog = aoRegistrarLog
+        self.cliente = ClienteHTTPDeLLM(sessao: sessao, timeout: timeout, politica: PoliticaDeNovasTentativas(maximo: maxNovasTentativas),
+                                        esperar: esperar, aoRegistrarLog: aoRegistrarLog)
     }
 
     // MARK: - Envio principal (`POST /v1/responses`)
 
     public func enviar(_ requisicao: RequisicaoMeta, chave: String) async throws -> TurnoDoModelo {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroMeta.semChave }
-
+        let chave = try cliente.chaveLimpa(chave)
         let url = urlBase.appendingPathComponent("responses")
-        let corpoJSON = montarCorpo(requisicao)
-        let corpoDados = Data(EscritorJSON.escrever(corpoJSON, indentacao: nil).utf8)
-
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Bearer \(chaveLimpa)", forHTTPHeaderField: "Authorization")
-        req.httpBody = corpoDados
-
-        let dados = try await executarComNovasTentativas(req, chave: chaveLimpa)
-        return try interpretarResposta(dados, chave: chaveLimpa)
+        let dados = try await cliente.executar(cliente.requisicao("POST", url, corpo: tradutor.montarCorpo(requisicao), chave: chave), chave: chave)
+        return try tradutor.interpretarResposta(dados, chave: chave)
     }
 
     // MARK: - Helpers (`GET /v1/models` e `POST /v1/responses/input_tokens`)
 
     /// Valida a chave consultando `GET /v1/models` com `Authorization: Bearer`.
     public func testarChave(_ chave: String) async throws {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroMeta.semChave }
-
-        let url = urlBase.appendingPathComponent("models")
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(chaveLimpa)", forHTTPHeaderField: "Authorization")
-
-        _ = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        let chave = try cliente.chaveLimpa(chave)
+        _ = try await cliente.executar(cliente.requisicao("GET", urlBase.appendingPathComponent("models"), chave: chave), chave: chave)
     }
 
     /// Conta tokens de entrada via `POST /v1/responses/input_tokens`.
     public func contarTokens(_ texto: String, modelo: String, chave: String) async throws -> Int {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroMeta.semChave }
-
-        let url = urlBase.appendingPathComponent("responses/input_tokens")
+        let chave = try cliente.chaveLimpa(chave)
         let corpo: JSONValor = .objeto(ObjetoJSON([
             ("model", .texto(modelo)),
             ("input", .texto(texto)),
         ]))
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Bearer \(chaveLimpa)", forHTTPHeaderField: "Authorization")
-        req.httpBody = Data(EscritorJSON.escrever(corpo, indentacao: nil).utf8)
-
-        let dados = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        let url = urlBase.appendingPathComponent("responses/input_tokens")
+        let dados = try await cliente.executar(cliente.requisicao("POST", url, corpo: corpo, chave: chave), chave: chave)
         guard case .objeto(let raiz)? = try? LeitorJSON.ler(String(decoding: dados, as: UTF8.self)),
               case .inteiro(let total)? = raiz["input_tokens"] else {
             throw ErroMeta.rede("Resposta sem input_tokens em /responses/input_tokens.")
@@ -181,7 +103,33 @@ public struct TransporteMetaResponses: TransporteMeta {
         return Int(total)
     }
 
-    // MARK: - Serialização da requisição
+    // MARK: - Tradução (o corpo e a resposta são do `TradutorResponses`)
+
+    public func montarCorpo(_ requisicao: RequisicaoMeta) -> JSONValor { tradutor.montarCorpo(requisicao) }
+
+    public func interpretarResposta(_ dados: Data, chave: String) throws -> TurnoDoModelo { try tradutor.interpretarResposta(dados, chave: chave) }
+}
+
+// MARK: - Dialeto HTTP da Meta
+
+extension ProvedorMeta: DialetoHTTP {
+    public static func autenticar(_ requisicao: inout URLRequest, chave: String) {
+        requisicao.setValue("Bearer \(chave)", forHTTPHeaderField: "Authorization")
+    }
+
+    /// `[code] message` quando o erro traz o código em texto. O atraso vem só do `Retry-After`.
+    public static func mensagem(doErro erro: ObjetoJSON) -> String? {
+        guard case .texto(let msg) = erro["message"], !msg.isEmpty else { return nil }
+        if case .texto(let code) = erro["code"], !code.isEmpty { return "[\(code)] \(msg)" }
+        return msg
+    }
+}
+
+// MARK: - Corpo e resposta da Responses API
+
+/// Traduz a `RequisicaoMeta` para o corpo de `POST /v1/responses` e a resposta para o `TurnoDoModelo`. Puro: não faz rede.
+public struct TradutorResponses: Sendable {
+    public init() {}
 
     public func montarCorpo(_ requisicao: RequisicaoMeta) -> JSONValor {
         var corpo = ObjetoJSON()
@@ -215,177 +163,6 @@ public struct TransporteMetaResponses: TransporteMeta {
             ("description", .texto(ferramenta.descricao)),
             ("parameters", parametros),
         ]))
-    }
-
-    // MARK: - Execução HTTP e política de novas tentativas
-
-    private func executarComNovasTentativas(_ request: URLRequest, chave: String) async throws -> Data {
-        var tentativa = 0
-        while true {
-            try Task.checkCancellation()
-            do {
-                let (dados, resposta) = try await dadosComCancelamento(for: request)
-                try Task.checkCancellation()
-
-                guard let http = resposta as? HTTPURLResponse else {
-                    throw ErroMeta.rede("Resposta HTTP inválida.")
-                }
-
-                if (200...299).contains(http.statusCode) {
-                    return dados
-                }
-
-                let status = http.statusCode
-                if status == 401 || status == 403 {
-                    let msg = ErroMeta.mensagemAutenticacaoInvalida
-                    registrarLog("Meta HTTP \(status): \(msg)", chave: chave)
-                    throw ErroMeta.http(status: status, mensagem: msg)
-                }
-
-                let detalhes = extrairErroHTTP(dados: dados, resposta: http, chave: chave)
-
-                if status == 400 || status == 404 || status == 413 {
-                    registrarLog("Meta HTTP \(status): \(detalhes.mensagem)", chave: chave)
-                    throw ErroMeta.http(status: status, mensagem: detalhes.mensagem)
-                }
-
-                if Self.statusComNovaTentativa.contains(status), tentativa < maxNovasTentativas {
-                    let atraso = detalhes.retryAfter ?? atrasoPadrao(tentativa: tentativa)
-                    registrarLog(
-                        "Meta HTTP \(status) (tentativa \(tentativa + 1)/\(maxNovasTentativas + 1)); aguardando \(String(format: "%.2f", atraso)) s.",
-                        chave: chave
-                    )
-                    tentativa += 1
-                    try await esperar(.seconds(atraso))
-                    continue
-                }
-
-                registrarLog("Meta HTTP \(status): \(detalhes.mensagem)", chave: chave)
-                throw ErroMeta.http(status: status, mensagem: detalhes.mensagem)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let erro as ErroMeta {
-                throw erro.sanitizado(chave: chave)
-            } catch let urlError as URLError {
-                if urlError.code == .cancelled || Task.isCancelled {
-                    throw CancellationError()
-                }
-                let mensagem = SanitizadorDeChave.sanitizar(urlError.localizedDescription, chave: chave)
-                if ehErroDeRedeTransitorio(urlError), tentativa < maxNovasTentativas {
-                    let atraso = atrasoPadrao(tentativa: tentativa)
-                    registrarLog(
-                        "Falha de rede transitória na Meta (tentativa \(tentativa + 1)/\(maxNovasTentativas + 1)): \(mensagem); aguardando \(String(format: "%.2f", atraso)) s.",
-                        chave: chave
-                    )
-                    tentativa += 1
-                    try await esperar(.seconds(atraso))
-                    continue
-                }
-                registrarLog("Falha de rede na Meta: \(mensagem)", chave: chave)
-                throw ErroMeta.rede(mensagem)
-            } catch {
-                if Task.isCancelled { throw CancellationError() }
-                let ns = error as NSError
-                if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
-                    throw CancellationError()
-                }
-                let mensagem = SanitizadorDeChave.sanitizar(error.localizedDescription, chave: chave)
-                registrarLog("Falha inesperada no transporte Meta: \(mensagem)", chave: chave)
-                throw ErroMeta.rede(mensagem)
-            }
-        }
-    }
-
-    private func dadosComCancelamento(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try Task.checkCancellation()
-        let caixa = CaixaDeTarefaURLMeta()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuacao in
-                let task = sessao.dataTask(with: request) { dados, resposta, erro in
-                    if let erro {
-                        if let urlErr = erro as? URLError, urlErr.code == .cancelled {
-                            caixa.concluir(com: .failure(CancellationError()))
-                        } else if (erro as NSError).domain == NSURLErrorDomain,
-                                  (erro as NSError).code == NSURLErrorCancelled {
-                            caixa.concluir(com: .failure(CancellationError()))
-                        } else {
-                            caixa.concluir(com: .failure(erro))
-                        }
-                        return
-                    }
-                    guard let dados, let resposta else {
-                        caixa.concluir(com: .failure(ErroMeta.rede("Resposta vazia da sessão HTTP.")))
-                        return
-                    }
-                    caixa.concluir(com: .success((dados, resposta)))
-                }
-                if caixa.iniciar(continuacao: continuacao, tarefa: task) {
-                    task.resume()
-                }
-            }
-        } onCancel: {
-            caixa.cancelar()
-        }
-    }
-
-    private func ehErroDeRedeTransitorio(_ erro: URLError) -> Bool {
-        switch erro.code {
-        case .cancelled, .badURL, .unsupportedURL:
-            return false
-        default:
-            return true
-        }
-    }
-
-    private func atrasoPadrao(tentativa: Int) -> Double {
-        let tabela = Self.atrasosPadraoSegundos
-        guard !tabela.isEmpty else { return 1.0 }
-        return tabela[min(tentativa, tabela.count - 1)]
-    }
-
-    private func registrarLog(_ mensagem: String, chave: String) {
-        aoRegistrarLog?(SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-    }
-
-    // MARK: - Interpretação de erro HTTP e `Retry-After`
-
-    private struct DetalhesErroHTTP {
-        let mensagem: String
-        let retryAfter: Double?
-    }
-
-    private func extrairErroHTTP(dados: Data, resposta: HTTPURLResponse, chave: String) -> DetalhesErroHTTP {
-        let textoBruto = String(decoding: dados, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        var mensagem = textoBruto
-
-        if !textoBruto.isEmpty,
-           let json = try? LeitorJSON.ler(textoBruto),
-           case .objeto(let raiz) = json {
-            let alvo: ObjetoJSON
-            if case .objeto(let err) = raiz["error"] {
-                alvo = err
-            } else {
-                alvo = raiz
-            }
-            if case .texto(let msg) = alvo["message"], !msg.isEmpty {
-                if case .texto(let code) = alvo["code"], !code.isEmpty {
-                    mensagem = "[\(code)] \(msg)"
-                } else {
-                    mensagem = msg
-                }
-            }
-        }
-
-        var retryAfter: Double?
-        if let cabecalho = resposta.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let segs = Double(cabecalho), segs.isFinite, segs >= 0 {
-            retryAfter = segs
-        }
-
-        return DetalhesErroHTTP(
-            mensagem: SanitizadorDeChave.sanitizar(mensagem, chave: chave),
-            retryAfter: retryAfter
-        )
     }
 
     // MARK: - Interpretação da resposta da Meta Responses API
@@ -554,50 +331,5 @@ public extension JSONValor {
             ("call_id", .texto(callId)),
             ("output", .texto(texto)),
         ]))
-    }
-}
-
-private final class CaixaDeTarefaURLMeta: @unchecked Sendable {
-    private let trava = NSLock()
-    private var tarefa: URLSessionDataTask?
-    private var continuacao: CheckedContinuation<(Data, URLResponse), Error>?
-    private var cancelada = false
-
-    func iniciar(
-        continuacao novaContinuacao: CheckedContinuation<(Data, URLResponse), Error>,
-        tarefa novaTarefa: URLSessionDataTask
-    ) -> Bool {
-        trava.lock()
-        if cancelada {
-            trava.unlock()
-            novaContinuacao.resume(throwing: CancellationError())
-            return false
-        }
-        continuacao = novaContinuacao
-        tarefa = novaTarefa
-        trava.unlock()
-        return true
-    }
-
-    func concluir(com resultado: Result<(Data, URLResponse), Error>) {
-        trava.lock()
-        let cont = continuacao
-        continuacao = nil
-        tarefa = nil
-        trava.unlock()
-        cont?.resume(with: resultado)
-    }
-
-    func cancelar() {
-        trava.lock()
-        cancelada = true
-        let atualTarefa = tarefa
-        let cont = continuacao
-        tarefa = nil
-        continuacao = nil
-        trava.unlock()
-
-        atualTarefa?.cancel()
-        cont?.resume(throwing: CancellationError())
     }
 }

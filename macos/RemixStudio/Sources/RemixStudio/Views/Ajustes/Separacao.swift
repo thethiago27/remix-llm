@@ -5,7 +5,7 @@ import SwiftUI
 /// Ajustes ▸ Separação (tarefa 25.5): situação dos pesos do htdemucs, baixar (com confirmação), verificar, apagar, apontar um arquivo
 /// local (com o hash fixado ou um registrado no VENDOR.md) e o número de partes da separação (segmentos em paralelo).
 struct AjustesSeparacaoView: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ControladorDeModelos.self) private var modelos
     @AppStorage(PadroesDaSeparacao.segmentos) private var segmentos = OpcoesDaSeparacao.segmentosPadrao
     @State private var situacao: SituacaoDoPeso?
     @State private var aviso: String?
@@ -20,10 +20,10 @@ struct AjustesSeparacaoView: View {
                 LabeledContent("Situação") { rotulo }
                 LabeledContent("Pasta") {
                     HStack {
-                        Text(estudio.pesos.pasta.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        Text(modelos.pesos.pasta.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                         Button("Revelar") {
-                            try? FileManager.default.createDirectory(at: estudio.pesos.pasta, withIntermediateDirectories: true)
-                            NSWorkspace.shared.activateFileViewerSelecting([estudio.pesos.pasta])
+                            try? FileManager.default.createDirectory(at: modelos.pesos.pasta, withIntermediateDirectories: true)
+                            NSWorkspace.shared.activateFileViewerSelecting([modelos.pesos.pasta])
                         }
                     }
                 }
@@ -53,7 +53,7 @@ struct AjustesSeparacaoView: View {
             Button("Baixar") { baixar() }
         }
         .confirmationDialog("Apagar os pesos do htdemucs?", isPresented: $confirmandoRemocao) {
-            Button("Apagar", role: .destructive) { Task { aviso = await estudio.apagarPesos(); await atualizar() } }
+            Button("Apagar", role: .destructive) { Task { aviso = await modelos.apagarPesos(); await atualizar() } }
         } message: {
             Text("A separação nativa vai pedir para baixar de novo. Os stems já separados continuam nos caches.")
         }
@@ -70,7 +70,7 @@ struct AjustesSeparacaoView: View {
 
     private func atualizar() async {
         ocupado = true
-        situacao = await estudio.situacaoDosPesos()
+        situacao = await modelos.situacaoDosPesos()
         ocupado = false
     }
 
@@ -79,7 +79,7 @@ struct AjustesSeparacaoView: View {
         aviso = nil
         progresso = 0
         Task {
-            let erro = await estudio.baixarPesos { fracao in Task { @MainActor in progresso = fracao } }
+            let erro = await modelos.baixarPesos { fracao in Task { @MainActor in progresso = fracao } }
             aviso = erro ?? "Pesos baixados e verificados."
             progresso = nil
             await atualizar()
@@ -94,7 +94,7 @@ struct AjustesSeparacaoView: View {
         guard painel.runModal() == .OK, let url = painel.url else { return }
         ocupado = true
         Task {
-            let erro = await estudio.usarPesosLocais(url)
+            let erro = await modelos.usarPesosLocais(url)
             aviso = erro ?? "Arquivo conferido e copiado para a pasta dos pesos."
             await atualizar()
         }

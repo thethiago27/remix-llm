@@ -107,57 +107,6 @@ public protocol TransporteGemini: Sendable {
     func enviar(_ requisicao: RequisicaoAoModelo, chave: String) async throws -> TurnoDoModelo
 }
 
-public enum ErroGemini: Error, Sendable, Equatable, LocalizedError {
-    case semChave
-    /// Erro HTTP retornado pela API (mensagem já sanitizada, nunca contendo a chave).
-    case http(status: Int, mensagem: String)
-    /// Resposta sem candidato ou bloqueada (ex.: `blockReason` ou `finishReason`).
-    case semCandidato(motivo: String?)
-    case rede(String)
-
-    public static let mensagemSemChave =
-        "Configure a chave do Gemini em Ajustes ▸ Gemini (crie em https://aistudio.google.com/app/api-keys)"
-
-    public static let mensagemAutenticacaoInvalida =
-        "Chave do Gemini inválida ou sem permissão."
-
-    public var errorDescription: String? {
-        switch self {
-        case .semChave:
-            return Self.mensagemSemChave
-        case .http(let status, let mensagem):
-            if status == 401 || status == 403 {
-                return Self.mensagemAutenticacaoInvalida
-            }
-            if mensagem.isEmpty {
-                return "Erro HTTP \(status) na API do Gemini."
-            }
-            return "Erro HTTP \(status) na API do Gemini: \(mensagem)"
-        case .semCandidato(let motivo):
-            if let motivo, !motivo.isEmpty {
-                return "O Gemini não retornou conteúdo (\(motivo))."
-            }
-            return "O Gemini não retornou conteúdo."
-        case .rede(let mensagem):
-            return "Falha de rede ao falar com o Gemini: \(mensagem)"
-        }
-    }
-
-    /// Devolve uma cópia garantindo que a chave de API não esteja presente na mensagem.
-    public func sanitizado(chave: String) -> ErroGemini {
-        switch self {
-        case .semChave:
-            return .semChave
-        case .http(let status, let mensagem):
-            return .http(status: status, mensagem: SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-        case .semCandidato(let motivo):
-            return .semCandidato(motivo: motivo.map { SanitizadorDeChave.sanitizar($0, chave: chave) })
-        case .rede(let mensagem):
-            return .rede(SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-        }
-    }
-}
-
 /// Filtro de privacidade (Reqs 25.5 e 53.1) que remove qualquer ocorrência da chave de API de textos, logs e erros.
 public enum SanitizadorDeChave {
     public static let mascara = "[CHAVE_OMITIDA]"

@@ -38,6 +38,7 @@ private struct FlowDeChips: View {
 /// aceitos no Gemini.
 struct PlanejadorView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(ChavesDosProvedores.self) private var chaves
     @State private var temChave = true
     @State private var temChaveMeta = true
     @State private var outroModelo = ""
@@ -97,8 +98,8 @@ struct PlanejadorView: View {
         }
         .task(id: estudio.opcoes.planejador) {
             // o Keychain só é lido quando o usuário escolhe o provedor correspondente
-            if estudio.opcoes.planejador == .gemini || estudio.opcoes.planejador == .geminiV2 { temChave = estudio.temChaveGemini() }
-            if estudio.opcoes.planejador == .meta { temChaveMeta = estudio.temChaveMeta() }
+            if estudio.opcoes.planejador == .gemini || estudio.opcoes.planejador == .geminiV2 { temChave = chaves.gemini.temChave() }
+            if estudio.opcoes.planejador == .meta { temChaveMeta = chaves.meta.temChave() }
             // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
             if estudio.opcoes.planejador == .claudeCode, estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() }
         }

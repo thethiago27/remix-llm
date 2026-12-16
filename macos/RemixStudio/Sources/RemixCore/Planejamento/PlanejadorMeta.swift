@@ -2,7 +2,8 @@ import Foundation
 
 // Planejador agêntico da Meta Model API (Muse Wonder + Muse Ember) sobre a Responses API em modo stateless com replay
 // criptografado de raciocínio (`store: false`, `include: ["reasoning.encrypted_content"]`).
-// Reusa a mesma infraestrutura v2 de skills, ferramentas locais, RAG on-device, letra alinhada, orçamento e juiz anti-alucinação.
+// Reusa a mesma infraestrutura v2 de skills, ferramentas locais, RAG on-device, letra alinhada, orçamento e juiz anti-alucinação: o laço é a
+// `SessaoAgenticaV2`, comum com o Gemini v2, e aqui fica só a `ConversaMetaV2` (o histórico stateless e o envio pela Responses API).
 
 /// Histórico stateless no formato da Meta Responses API (`input`), preservando itens `reasoning` (criptografados),
 /// `message` (incluindo `phase: "commentary"`) e `function_call` / `function_call_output`.
@@ -108,193 +109,63 @@ public struct PlanejadorMeta: PlanejadorAgentico {
     /// Planejamento principal usando `modeloPrincipal` (padrão: `muse-wonder-1.0`).
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        let prompt = Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags, resumoDaLetra: resumoDaLetra(analise))
-        return try await executarSessaoV2(
-            contexto,
-            prompt: prompt,
-            pedido: pedido,
-            portoes: [],
-            orcamento: orcamento,
-            modelo: modeloPrincipal,
-            esforco: esforcoPrincipal,
-            papel: "planejamento"
-        )
+        try await sessao.planejar(conversa(modelo: modeloPrincipal, esforco: esforcoPrincipal, papel: "planejamento"), chave: try cofre.chaveMeta(),
+                                  analise: analise, detalhes: detalhes, pedido: pedido, stems: stems, flags: flags, limiares: limiares, orcamento: orcamento)
     }
 
     /// Revisão pós-verificador usando `modeloRevisao` (padrão: `muse-ember-1.1`) com o orçamento restante.
     public func revisarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor, relatorio: RelatorioDoVerificador,
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,
-                                       resumoDaLetra: resumoDaLetra(analise))
-        return try await executarSessaoV2(
-            contexto,
-            prompt: prompt,
-            pedido: pedido,
-            portoes: relatorio.portoes.map(\.id),
-            orcamento: restante,
-            modelo: modeloRevisao,
-            esforco: esforcoRevisao,
-            papel: "revisão"
-        )
+        try await sessao.revisar(conversa(modelo: modeloRevisao, esforco: esforcoRevisao, papel: "revisão"), chave: try cofre.chaveMeta(),
+                                 analise: analise, detalhes: detalhes, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio, stems: stems, flags: flags,
+                                 limiares: limiares, restante: restante)
     }
 
-    private func resumoDaLetra(_ analise: Analise) -> String? {
-        ferramentas.letra.map { Prompts.resumoDaLetra($0, analise: analise) }
+    private var sessao: SessaoAgenticaV2 {
+        SessaoAgenticaV2(ferramentas: ferramentas, construtorDeInstrucoes: construtorDeInstrucoes, juiz: juiz, maxRejeicoesDoJuiz: maxRejeicoesDoJuiz,
+                         aoRegistrarLog: aoRegistrarLog, aoProgredir: aoProgredir)
     }
 
-    // MARK: - Loop agêntico v2 (stateless Responses API)
+    private func conversa(modelo: ModeloMeta, esforco: EsforcoMeta?, papel: String) -> ConversaMetaV2 {
+        ConversaMetaV2(transporte: transporte, modelo: modelo.id, esforco: esforco, papel: papel)
+    }
+}
 
-    func executarSessaoV2(
-        _ contexto: ContextoDaSessaoV2,
-        prompt: String,
-        pedido: String,
-        portoes: [String],
-        orcamento: OrcamentoV2,
-        modelo: ModeloMeta,
-        esforco: EsforcoMeta?,
-        papel: String
-    ) async throws -> ResultadoDoPlanejamentoV2 {
-        let chave = try cofre.chaveMeta()
-        let catalogo = ferramentas.skills
-        var historico = HistoricoMeta()
-        historico.anexarUsuario(prompt)
-        var consumo = ConsumoDoOrcamento(limites: orcamento)
-        var estado = EstadoDaSessaoV2()
-        let limpar: @Sendable (String) -> String = { SanitizadorDeChave.sanitizar($0, chave: chave) }
-        estado.sanitizador = limpar
-        if let fluxo = catalogo.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
+/// A conversa da Meta pela Responses API em modo stateless: o `HistoricoMeta` inteiro vai em cada requisição, sem áudio e sem ids guardados.
+struct ConversaMetaV2: ConversaV2 {
+    typealias Provedor = ProvedorMeta
 
-        var contextoRAG: String?
-        if let rag = ferramentas.rag,
-           let recuperado = try? await rag.contextoParaSessao(pedido: pedido, analise: contexto.analise, flags: contexto.flags, portoes: portoes) {
-            contextoRAG = recuperado.texto
-            log("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).", chave)
-        }
+    let transporte: any TransporteMeta
+    let modelo: String
+    let esforco: EsforcoMeta?
+    /// "planejamento" ou "revisão", no log.
+    let papel: String
+    var historico = HistoricoMeta()
 
-        var motivo = MotivoDaParadaV2.orcamentoDeModelo
-        var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
-
-        laco: while consumo.podeChamarModelo {
-            try Task.checkCancellation()
-            let planoDeInstrucoes = construtorDeInstrucoes.planejar(
-                orcamento: consumo.limites, audio: false, catalogo: catalogo,
-                comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, contextoRAG: contextoRAG
-            )
-            let declaracoes = ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado)
-                .filter { $0.nome != "ouvir_previa" }
-            let requisicao = RequisicaoMeta(
-                modelo: modelo.id,
-                instrucaoDeSistema: planoDeInstrucoes.textoFinal,
-                ferramentas: declaracoes,
-                esforco: esforco,
-                entradas: historico.entradas
-            )
-            consumo.contarModelo()
-            let numero = consumo.chamadasDeModelo
-            log("Meta (\(papel)) chamada \(numero): \(modelo.id)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "") (store=false)", chave)
-            let inicio = ContinuousClock.now
-            let turno: TurnoDoModelo
-            do {
-                turno = try await transporte.enviar(requisicao, chave: chave)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let erro as ErroMeta {
-                let limpo = erro.sanitizado(chave: chave)
-                log("Erro na Meta Model API: \(limpo.errorDescription ?? String(describing: limpo))", chave)
-                throw limpo
-            } catch {
-                let mensagem = SanitizadorDeChave.sanitizar(error.localizedDescription, chave: chave)
-                log("Erro na Meta Model API: \(mensagem)", chave)
-                throw ErroMeta.rede(mensagem)
-            }
-
-            historico.registrarTurno(turno)
-            estado.anotar(Self.linhaDoModelo(numero: numero, modelo: modelo.id, turno: turno, erro: nil, duracao: inicio.duration(to: .now), limpar: limpar))
-            log("Meta (\(papel)) resposta \(numero): \(turno.chamadas.count) chamada(s) de ferramenta\(turno.idDaInteracao.map { ", id=\($0)" } ?? "")", chave)
-
-            if turno.chamadaMalformada {
-                historico.anexarUsuario(PlanejadorGemini.lembreteDeChamada)
-                continue laco
-            }
-
-            if turno.chamadas.isEmpty {
-                if turno.texto.isEmpty, turno.passosBrutos.isEmpty || turno.motivoDeBloqueio != nil, estado.melhorPlano() == nil {
-                    throw ErroMeta.semCandidato(motivo: (turno.motivoDeBloqueio ?? turno.motivoDeFim).map { SanitizadorDeChave.sanitizar($0, chave: chave) })
-                }
-                if let juiz, estado.registros.isEmpty, rejeicoes.podeRejeitar, consumo.podeChamarModelo, !turno.texto.isEmpty {
-                    if await juiz.alegaTrabalhoConcluido(turno.texto), rejeicoes.registrar(.conclusaoFantasma) {
-                        estado.anotar(.objeto(ObjetoJSON([("tipo", "juiz"), ("provedor", .texto(Self.provedor)), ("motivo", "conclusao_fantasma"), ("rejeicao", .inteiro(Int64(rejeicoes.total)))])))
-                        log("Juiz anti-alucinação: resposta alegou conclusão sem chamar registrar_plano; solicitando correção.", chave)
-                        historico.anexarUsuario("Nenhum plano foi registrado ainda nesta sessão. Chame a ferramenta registrar_plano com o JSON completo do plano válido antes de encerrar.")
-                        continue laco
-                    }
-                    if await juiz.recusaComoNaoSuportado(turno.texto), rejeicoes.registrar(.recusaFalsa) {
-                        estado.anotar(.objeto(ObjetoJSON([("tipo", "juiz"), ("provedor", .texto(Self.provedor)), ("motivo", "recusa_falsa"), ("rejeicao", .inteiro(Int64(rejeicoes.total)))])))
-                        log("Juiz anti-alucinação: recusa falsa detectada com ferramentas disponíveis; solicitando correção.", chave)
-                        historico.anexarUsuario("As ferramentas do estúdio estão disponíveis nesta sessão (obter_schema_plano, inspecionar_analise, carregar_skill e registrar_plano). Monte e registre um plano válido com registrar_plano.")
-                        continue laco
-                    }
-                }
-                motivo = .semChamada
-                break laco
-            }
-
-            for chamada in turno.chamadas {
-                let resultado = try await ferramentas.executar(chamada, contexto: contexto, estado: &estado, orcamento: &consumo)
-                historico.anexarResultadoDeFuncao(callId: chamada.id, texto: resultado.texto)
-                log("Ferramenta \(consumo.execucoesDeFerramenta) (\(chamada.nome)): \(resultado.aceita ? "OK" : "recusada")", chave)
-            }
-            aoProgredir?(consumo.fracaoDoModelo)
-            if estado.ultimoRegistroValidoEVerificado { motivo = .verificado; break laco }
-            if estado.semProgresso { motivo = .semProgresso; break laco }
-        }
-
-        guard let melhor = estado.melhorPlano() else {
-            throw PlanoInvalido(erros: estado.ultimosErros.isEmpty
-                ? ["O modelo Meta (\(modelo.id)) encerrou sem registrar um plano válido via registrar_plano."]
-                : estado.ultimosErros.map { SanitizadorDeChave.sanitizar($0, chave: chave) })
-        }
-        log("Meta (\(papel)): sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(estado.registros.count).", chave)
-        return ResultadoDoPlanejamentoV2(
-            plano: melhor.plano,
-            registro: melhor.numero,
-            lint: melhor.lint,
-            verificacao: melhor.verificacao,
-            skills: estado.skillsUsadas,
-            consumo: consumo,
-            motivoDaParada: motivo,
-            jsonl: SanitizadorDeChave.sanitizar(estado.jsonl, chave: chave),
-            idsDasInteracoes: [],
-            vereditosDeAudio: [],
-            audioDesligado: estado.motivoDoAudioDesligado,
-            registros: estado.registros,
-            provedor: Self.provedor
-        )
+    var rotulos: RotulosDaSessaoV2 {
+        RotulosDaSessaoV2(
+            prefixo: "Meta (\(papel))",
+            chamada: "\(modelo)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "") (store=false)",
+            provedor: PlanejadorMeta.provedor,
+            camposDoModelo: [("provedor", .texto(PlanejadorMeta.provedor)), ("modelo", .texto(modelo))],
+            camposDoJuiz: [("provedor", .texto(PlanejadorMeta.provedor))],
+            semPlano: "O modelo Meta (\(modelo)) encerrou sem registrar um plano válido via registrar_plano.")
     }
 
-    private func log(_ mensagem: String, _ chave: String) {
-        aoRegistrarLog?(SanitizadorDeChave.sanitizar(mensagem, chave: chave))
+    mutating func anexarUsuario(_ texto: String) {
+        historico.anexarUsuario(texto)
     }
 
-    static func linhaDoModelo(numero: Int, modelo: String, turno: TurnoDoModelo?, erro: String?, duracao: Duration, limpar: (String) -> String) -> JSONValor {
-        var o = ObjetoJSON([
-            ("tipo", "modelo"),
-            ("provedor", .texto(Self.provedor)),
-            ("modelo", .texto(modelo)),
-            ("numero", .inteiro(Int64(numero))),
-        ])
-        if let turno {
-            o["id_da_interacao"] = turno.idDaInteracao.map { .texto(limpar($0)) } ?? .nulo
-            o["chamadas"] = .textos(turno.chamadas.map { limpar($0.nome) })
-            o["texto"] = .texto(FerramentasV2.cortar(limpar(turno.texto)))
-            o["uso"] = turno.uso ?? .nulo
-            o["motivo_de_fim"] = (turno.motivoDeFim ?? turno.motivoDeBloqueio).map { .texto(limpar($0)) } ?? .nulo
-            o["malformada"] = .booleano(turno.chamadaMalformada)
-        }
-        if let erro { o["erro"] = .texto(FerramentasV2.cortar(limpar(erro))) }
-        o["tempo_ms"] = .inteiro(Int64(duracao.components.seconds * 1000 + duracao.components.attoseconds / 1_000_000_000_000_000))
-        return .objeto(o)
+    mutating func anexarResultado(de chamada: ChamadaDeFuncao, _ resultado: ResultadoDeFerramenta) {
+        historico.anexarResultadoDeFuncao(callId: chamada.id, texto: resultado.texto)
+    }
+
+    mutating func registrarTurno(_ turno: TurnoDoModelo) {
+        historico.registrarTurno(turno)
+    }
+
+    func enviar(instrucao: String, ferramentas: [DeclaracaoDeFerramenta], chave: String) async throws -> TurnoDoModelo {
+        try await transporte.enviar(RequisicaoMeta(modelo: modelo, instrucaoDeSistema: instrucao, ferramentas: ferramentas, esforco: esforco,
+                                                   entradas: historico.entradas), chave: chave)
     }
 }

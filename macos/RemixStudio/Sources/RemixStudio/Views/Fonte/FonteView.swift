@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Fonte: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, kit de bateria, separação e "Recalcular análise".
 struct FonteView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(ControladorDeModelos.self) private var modelos
     /// Os modelos que o separador escolhido exige e que não estão instalados (Ajustes ▸ Modelos).
     @State private var faltando: [ModeloOpcional] = []
 
@@ -61,8 +62,8 @@ struct FonteView: View {
             }
             Toggle("Recalcular análise", isOn: $estudio.opcoes.recalcularAnalise)
         }
-        .task(id: ChaveDosModelos(separador: estudio.opcoes.separador, versao: estudio.versaoDosModelos)) {
-            faltando = await estudio.modelosFaltando(para: estudio.opcoes.separador)
+        .task(id: ChaveDosModelos(separador: estudio.opcoes.separador, versao: modelos.versao)) {
+            faltando = await modelos.faltando(para: estudio.opcoes.separador)
         }
     }
 

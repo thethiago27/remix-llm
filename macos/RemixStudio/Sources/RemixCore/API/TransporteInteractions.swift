@@ -41,27 +41,30 @@ import Foundation
 // 5. Política de privacidade e exclusão (Reqs 24, 53.1–53.3): apenas HTTPS para `generativelanguage.googleapis.com`
 //    (sem Vertex AI), `URLSession` efêmera (uma só para o processo, sem cache, cookies nem credenciais), timeout de 300 s, chave
 //    apenas no cabeçalho `x-goog-api-key`, `store=false` por padrão e exclusão via `DELETE /v1beta/interactions/{id}`.
+//
+// A execução HTTP (novas tentativas, cancelamento, log sem a chave) é a do `ClienteHTTPDeLLM`, comum aos provedores; aqui ficam as rotas,
+// o dialeto HTTP do Gemini e o `TradutorInteractions`, que monta o corpo e interpreta a resposta.
 
-public struct TransporteInteractions: TransporteGemini {
-    public typealias Espera = @Sendable (Duration) async throws -> Void
-    public typealias RegistradorDeLog = @Sendable (String) -> Void
+public struct TransporteInteractions: TransporteGemini, VerificadorDeChave, ContadorDeTokens, ApagadorDeInteracoes {
+    public typealias Espera = ClienteHTTPDeLLM<ProvedorGemini>.Espera
+    public typealias RegistradorDeLog = ClienteHTTPDeLLM<ProvedorGemini>.RegistradorDeLog
 
     public static let urlBasePadrao = URL(string: "https://generativelanguage.googleapis.com")!
     public static let timeoutPadrao: TimeInterval = 300
-    public static let atrasosPadraoSegundos: [Double] = [1.0, 2.0, 4.0]
-    public static let statusComNovaTentativa: Set<Int> = [429, 500, 503, 504]
     /// A sessão de todos os transportes criados sem `sessao`. Os planejadores e Ajustes criam um transporte por job ou por ação, e uma
     /// sessão nova em cada um ficava viva até o fim do processo. Esta nunca é invalidada. Sem cache, `testarChave` não pode receber o
     /// `GET /v1beta/models` de uma chave anterior.
     public static let sessaoPadrao = URLSession.efemeraSemEstado()
 
     public let tipo: TipoDeTransporte = .interactions
-    public let sessao: URLSession
     public let urlBase: URL
-    public let timeout: TimeInterval
-    public let maxNovasTentativas: Int
-    private let esperar: Espera
-    private let aoRegistrarLog: RegistradorDeLog?
+    public let rotaDoTesteDaChave = "GET /v1beta/models"
+    public let tradutor = TradutorInteractions()
+    private let cliente: ClienteHTTPDeLLM<ProvedorGemini>
+
+    public var sessao: URLSession { cliente.sessao }
+    public var timeout: TimeInterval { cliente.timeout }
+    public var maxNovasTentativas: Int { cliente.politica.maximo }
 
     public init(
         sessao: URLSession = TransporteInteractions.sessaoPadrao,
@@ -71,65 +74,38 @@ public struct TransporteInteractions: TransporteGemini {
         esperar: @escaping Espera = { duracao in try await Task.sleep(for: duracao) },
         aoRegistrarLog: RegistradorDeLog? = nil
     ) {
-        self.sessao = sessao
         self.urlBase = urlBase
-        self.timeout = timeout
-        self.maxNovasTentativas = max(0, maxNovasTentativas)
-        self.esperar = esperar
-        self.aoRegistrarLog = aoRegistrarLog
+        self.cliente = ClienteHTTPDeLLM(sessao: sessao, timeout: timeout, politica: PoliticaDeNovasTentativas(maximo: maxNovasTentativas),
+                                        esperar: esperar, aoRegistrarLog: aoRegistrarLog)
     }
 
     // MARK: - Envio principal (`POST /v1beta/interactions`)
 
     public func enviar(_ requisicao: RequisicaoAoModelo, chave: String) async throws -> TurnoDoModelo {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroGemini.semChave }
-
+        let chave = try cliente.chaveLimpa(chave)
         let url = urlBase.appendingPathComponent("v1beta/interactions")
-        let corpoJSON = montarCorpo(requisicao)
-        let corpoDados = Data(EscritorJSON.escrever(corpoJSON, indentacao: nil).utf8)
-
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(chaveLimpa, forHTTPHeaderField: "x-goog-api-key")
-        req.httpBody = corpoDados
-
-        let dados = try await executarComNovasTentativas(req, chave: chaveLimpa)
-        return try interpretarResposta(dados, chave: chaveLimpa)
+        let dados = try await cliente.executar(cliente.requisicao("POST", url, corpo: tradutor.montarCorpo(requisicao), chave: chave), chave: chave)
+        return try tradutor.interpretarResposta(dados, chave: chave)
     }
 
-    // MARK: - Helpers auxiliares (`GET /v1beta/models` e `DELETE /v1beta/interactions/{id}`)
+    // MARK: - Helpers auxiliares (`GET /v1beta/models`, `countTokens` e `DELETE /v1beta/interactions/{id}`)
 
     /// Valida a chave consultando `GET /v1beta/models` com `x-goog-api-key`.
     public func testarChave(_ chave: String) async throws {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroGemini.semChave }
-
-        let url = urlBase.appendingPathComponent("v1beta/models")
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "GET"
-        req.setValue(chaveLimpa, forHTTPHeaderField: "x-goog-api-key")
-
-        _ = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        let chave = try cliente.chaveLimpa(chave)
+        _ = try await cliente.executar(cliente.requisicao("GET", urlBase.appendingPathComponent("v1beta/models"), chave: chave), chave: chave)
     }
 
     /// Conta os tokens de um texto no modelo (`POST /v1beta/models/{modelo}:countTokens`): o teste opcional do catálogo de skills (tarefa 40.5,
     /// atrás de `REMIX_TESTE_GEMINI=1`) mede com a API o que os testes offline estimam por caracteres.
     public func contarTokens(_ texto: String, modelo: String, chave: String) async throws -> Int {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroGemini.semChave }
+        let chave = try cliente.chaveLimpa(chave)
         guard !modelo.isEmpty, modelo.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || "-._".unicodeScalars.contains($0) }),
               let url = URL(string: urlBase.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1beta/models/\(modelo):countTokens") else {
             throw ErroGemini.http(status: 400, mensagem: "Identificador de modelo inválido.")
         }
         let corpo: JSONValor = ["contents": [["parts": [["text": .texto(texto)]]]]]
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(chaveLimpa, forHTTPHeaderField: "x-goog-api-key")
-        req.httpBody = Data(EscritorJSON.escrever(corpo, indentacao: nil).utf8)
-        let dados = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        let dados = try await cliente.executar(cliente.requisicao("POST", url, corpo: corpo, chave: chave), chave: chave)
         guard case .objeto(let raiz)? = try? LeitorJSON.ler(String(decoding: dados, as: UTF8.self)), case .inteiro(let total)? = raiz["totalTokens"] else {
             throw ErroGemini.rede("Resposta sem totalTokens no countTokens.")
         }
@@ -138,244 +114,44 @@ public struct TransporteInteractions: TransporteGemini {
 
     /// Apaga uma interação armazenada no servidor (`DELETE /v1beta/interactions/{id}`).
     public func apagarInteracao(id: String, chave: String) async throws {
-        let chaveLimpa = chave.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chaveLimpa.isEmpty else { throw ErroGemini.semChave }
-
+        let chave = try cliente.chaveLimpa(chave)
         let idLimpo = id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !idLimpo.isEmpty, !idLimpo.contains("/"), !idLimpo.contains("..") else {
             throw ErroGemini.http(status: 400, mensagem: "Identificador de interação inválido.")
         }
-
         let url = urlBase.appendingPathComponent("v1beta/interactions").appendingPathComponent(idLimpo)
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "DELETE"
-        req.setValue(chaveLimpa, forHTTPHeaderField: "x-goog-api-key")
-
-        _ = try await executarComNovasTentativas(req, chave: chaveLimpa)
+        _ = try await cliente.executar(cliente.requisicao("DELETE", url, chave: chave), chave: chave)
     }
 
-    // MARK: - Serialização da requisição
+    // MARK: - Tradução (o corpo e a resposta são do `TradutorInteractions`)
 
-    public func montarCorpo(_ requisicao: RequisicaoAoModelo) -> JSONValor {
-        var corpo = ObjetoJSON()
-        corpo["model"] = .texto(requisicao.modelo)
-        corpo["store"] = .booleano(requisicao.guardarNoServidor)
+    public func montarCorpo(_ requisicao: RequisicaoAoModelo) -> JSONValor { tradutor.montarCorpo(requisicao) }
 
-        if requisicao.guardarNoServidor,
-           let anterior = requisicao.interacaoAnterior,
-           !anterior.isEmpty {
-            corpo["previous_interaction_id"] = .texto(anterior)
-        }
+    public func interpretarResposta(_ dados: Data, chave: String) throws -> TurnoDoModelo { try tradutor.interpretarResposta(dados, chave: chave) }
+}
 
-        // `system_instruction`, `generation_config` e `tools` são reenviados em toda requisição (escopo por interação).
-        corpo["system_instruction"] = .texto(requisicao.instrucaoDeSistema)
+// MARK: - Dialeto HTTP do Gemini
 
-        var geracao = ObjetoJSON()
-        if let nivel = requisicao.nivel {
-            geracao["thinking_level"] = .texto(nivel.rawValue)
-        }
-        corpo["generation_config"] = .objeto(geracao)
-
-        if !requisicao.ferramentas.isEmpty {
-            corpo["tools"] = .lista(requisicao.ferramentas.map(serializarFerramenta))
-        }
-
-        corpo["input"] = .lista(requisicao.entradas)
-        return .objeto(corpo)
+extension ProvedorGemini: DialetoHTTP {
+    public static func autenticar(_ requisicao: inout URLRequest, chave: String) {
+        requisicao.setValue(chave, forHTTPHeaderField: "x-goog-api-key")
     }
 
-    private func serializarFerramenta(_ ferramenta: DeclaracaoDeFerramenta) -> JSONValor {
-        var obj = ObjetoJSON([
-            ("type", .texto("function")),
-            ("name", .texto(ferramenta.nome)),
-            ("description", .texto(ferramenta.descricao)),
-        ])
-        if let parametros = ferramenta.parametros {
-            obj["parameters"] = parametros
-        }
-        return .objeto(obj)
+    public static func mensagem(doErro erro: ObjetoJSON) -> String? {
+        if case .texto(let msg) = erro["message"], !msg.isEmpty { msg } else { nil }
     }
 
-    // MARK: - Execução HTTP e política de novas tentativas
-
-    private func executarComNovasTentativas(_ request: URLRequest, chave: String) async throws -> Data {
-        var tentativa = 0
-        while true {
-            try Task.checkCancellation()
-            do {
-                let (dados, resposta) = try await dadosComCancelamento(for: request)
-                try Task.checkCancellation()
-
-                guard let http = resposta as? HTTPURLResponse else {
-                    throw ErroGemini.rede("Resposta HTTP inválida.")
-                }
-
-                if (200...299).contains(http.statusCode) {
-                    return dados
-                }
-
-                let status = http.statusCode
-                if status == 401 || status == 403 {
-                    let msg = ErroGemini.mensagemAutenticacaoInvalida
-                    registrarLog("Gemini HTTP \(status): \(msg)", chave: chave)
-                    throw ErroGemini.http(status: status, mensagem: msg)
-                }
-
-                let detalhes = extrairErroHTTP(dados: dados, resposta: http, chave: chave)
-
-                if status == 400 {
-                    registrarLog("Gemini HTTP 400: \(detalhes.mensagem)", chave: chave)
-                    throw ErroGemini.http(status: 400, mensagem: detalhes.mensagem)
-                }
-
-                if Self.statusComNovaTentativa.contains(status), tentativa < maxNovasTentativas {
-                    let atraso = detalhes.retryDelay ?? atrasoPadrao(tentativa: tentativa)
-                    registrarLog(
-                        "Gemini HTTP \(status) (tentativa \(tentativa + 1)/\(maxNovasTentativas + 1)); aguardando \(String(format: "%.2f", atraso)) s.",
-                        chave: chave
-                    )
-                    tentativa += 1
-                    try await esperar(.seconds(atraso))
-                    continue
-                }
-
-                registrarLog("Gemini HTTP \(status): \(detalhes.mensagem)", chave: chave)
-                throw ErroGemini.http(status: status, mensagem: detalhes.mensagem)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let erro as ErroGemini {
-                throw erro.sanitizado(chave: chave)
-            } catch let urlError as URLError {
-                if urlError.code == .cancelled || Task.isCancelled {
-                    throw CancellationError()
-                }
-                let mensagem = SanitizadorDeChave.sanitizar(urlError.localizedDescription, chave: chave)
-                if ehErroDeRedeTransitorio(urlError), tentativa < maxNovasTentativas {
-                    let atraso = atrasoPadrao(tentativa: tentativa)
-                    registrarLog(
-                        "Falha de rede transitória no Gemini (tentativa \(tentativa + 1)/\(maxNovasTentativas + 1)): \(mensagem); aguardando \(String(format: "%.2f", atraso)) s.",
-                        chave: chave
-                    )
-                    tentativa += 1
-                    try await esperar(.seconds(atraso))
-                    continue
-                }
-                registrarLog("Falha de rede no Gemini: \(mensagem)", chave: chave)
-                throw ErroGemini.rede(mensagem)
-            } catch {
-                if Task.isCancelled { throw CancellationError() }
-                let ns = error as NSError
-                if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
-                    throw CancellationError()
-                }
-                let mensagem = SanitizadorDeChave.sanitizar(error.localizedDescription, chave: chave)
-                registrarLog("Falha inesperada no transporte Gemini: \(mensagem)", chave: chave)
-                throw ErroGemini.rede(mensagem)
-            }
-        }
-    }
-
-    private func dadosComCancelamento(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try Task.checkCancellation()
-        let caixa = CaixaDeTarefaURL()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuacao in
-                let task = sessao.dataTask(with: request) { dados, resposta, erro in
-                    if let erro {
-                        if let urlErr = erro as? URLError, urlErr.code == .cancelled {
-                            caixa.concluir(com: .failure(CancellationError()))
-                        } else if (erro as NSError).domain == NSURLErrorDomain,
-                                  (erro as NSError).code == NSURLErrorCancelled {
-                            caixa.concluir(com: .failure(CancellationError()))
-                        } else {
-                            caixa.concluir(com: .failure(erro))
-                        }
-                        return
-                    }
-                    guard let dados, let resposta else {
-                        caixa.concluir(com: .failure(ErroGemini.rede("Resposta vazia da sessão HTTP.")))
-                        return
-                    }
-                    caixa.concluir(com: .success((dados, resposta)))
-                }
-                if caixa.iniciar(continuacao: continuacao, tarefa: task) {
-                    task.resume()
-                }
-            }
-        } onCancel: {
-            caixa.cancelar()
-        }
-    }
-
-    private func ehErroDeRedeTransitorio(_ erro: URLError) -> Bool {
-        switch erro.code {
-        case .cancelled, .badURL, .unsupportedURL:
-            return false
-        default:
-            return true
-        }
-    }
-
-    private func atrasoPadrao(tentativa: Int) -> Double {
-        let tabela = Self.atrasosPadraoSegundos
-        guard !tabela.isEmpty else { return 1.0 }
-        return tabela[min(tentativa, tabela.count - 1)]
-    }
-
-    private func registrarLog(_ mensagem: String, chave: String) {
-        aoRegistrarLog?(SanitizadorDeChave.sanitizar(mensagem, chave: chave))
-    }
-
-    // MARK: - Interpretação de erro HTTP e `retryDelay`
-
-    private struct DetalhesErroHTTP {
-        let mensagem: String
-        let retryDelay: Double?
-    }
-
-    private func extrairErroHTTP(dados: Data, resposta: HTTPURLResponse, chave: String) -> DetalhesErroHTTP {
-        let textoBruto = String(decoding: dados, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        var mensagem = textoBruto
-        var retryDelay: Double? = nil
-
-        if !textoBruto.isEmpty,
-           let json = try? LeitorJSON.ler(textoBruto),
-           case .objeto(let raiz) = json {
-            let alvoErro: ObjetoJSON?
-            if case .objeto(let e) = raiz["error"] {
-                alvoErro = e
-            } else {
-                alvoErro = raiz
-            }
-            if let erroObj = alvoErro {
-                if case .texto(let msg) = erroObj["message"], !msg.isEmpty {
-                    mensagem = msg
-                }
-                if case .lista(let detalhes) = erroObj["details"] {
-                    for item in detalhes {
-                        guard case .objeto(let det) = item else { continue }
-                        if let valorDelay = det["retryDelay"], let segs = Self.interpretarDuracao(valorDelay) {
-                            retryDelay = segs
-                            break
-                        }
-                    }
-                }
-                if retryDelay == nil, let valorDelay = erroObj["retryDelay"] {
-                    retryDelay = Self.interpretarDuracao(valorDelay)
+    /// `details[].retryDelay` (o `RetryInfo` do Google), depois `retryDelay` no próprio erro.
+    public static func atrasoPedido(noErro erro: ObjetoJSON) -> Double? {
+        if case .lista(let detalhes) = erro["details"] {
+            for item in detalhes {
+                guard case .objeto(let det) = item else { continue }
+                if let valorDelay = det["retryDelay"], let segs = interpretarDuracao(valorDelay) {
+                    return segs
                 }
             }
         }
-
-        if retryDelay == nil,
-           let cabecalho = resposta.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let segs = Double(cabecalho), segs >= 0 {
-            retryDelay = segs
-        }
-
-        return DetalhesErroHTTP(
-            mensagem: SanitizadorDeChave.sanitizar(mensagem, chave: chave),
-            retryDelay: retryDelay
-        )
+        return erro["retryDelay"].flatMap(interpretarDuracao)
     }
 
     /// Interpreta `retryDelay` no formato Protobuf Duration (`"3s"`, `"1.5s"`, `"500ms"` ou `{"seconds": 3, "nanos": 500000000}`).
@@ -419,6 +195,53 @@ public struct TransporteInteractions: TransporteGemini {
         default:
             return nil
         }
+    }
+}
+
+// MARK: - Corpo e resposta da Interactions API
+
+/// Traduz a `RequisicaoAoModelo` para o corpo de `POST /v1beta/interactions` e a resposta para o `TurnoDoModelo`. Puro: não faz rede.
+public struct TradutorInteractions: Sendable {
+    public init() {}
+
+    public func montarCorpo(_ requisicao: RequisicaoAoModelo) -> JSONValor {
+        var corpo = ObjetoJSON()
+        corpo["model"] = .texto(requisicao.modelo)
+        corpo["store"] = .booleano(requisicao.guardarNoServidor)
+
+        if requisicao.guardarNoServidor,
+           let anterior = requisicao.interacaoAnterior,
+           !anterior.isEmpty {
+            corpo["previous_interaction_id"] = .texto(anterior)
+        }
+
+        // `system_instruction`, `generation_config` e `tools` são reenviados em toda requisição (escopo por interação).
+        corpo["system_instruction"] = .texto(requisicao.instrucaoDeSistema)
+
+        var geracao = ObjetoJSON()
+        if let nivel = requisicao.nivel {
+            geracao["thinking_level"] = .texto(nivel.rawValue)
+        }
+        corpo["generation_config"] = .objeto(geracao)
+
+        if !requisicao.ferramentas.isEmpty {
+            corpo["tools"] = .lista(requisicao.ferramentas.map(serializarFerramenta))
+        }
+
+        corpo["input"] = .lista(requisicao.entradas)
+        return .objeto(corpo)
+    }
+
+    private func serializarFerramenta(_ ferramenta: DeclaracaoDeFerramenta) -> JSONValor {
+        var obj = ObjetoJSON([
+            ("type", .texto("function")),
+            ("name", .texto(ferramenta.nome)),
+            ("description", .texto(ferramenta.descricao)),
+        ])
+        if let parametros = ferramenta.parametros {
+            obj["parameters"] = parametros
+        }
+        return .objeto(obj)
     }
 
     // MARK: - Interpretação da resposta da Interactions API
@@ -602,54 +425,5 @@ public struct TransporteInteractions: TransporteGemini {
     private static func ehMotivoDeBloqueio(_ codigo: String) -> Bool {
         let lower = codigo.lowercased()
         return lower == "safety" || lower == "jailbreak" || lower == "prohibited_content" || lower == "blocklist"
-    }
-}
-
-/// Coordena cancelamento seguro e resumo único de `CheckedContinuation` + `URLSessionDataTask` sob Swift 6 concurrency.
-private final class CaixaDeTarefaURL: @unchecked Sendable {
-    private let trava = NSLock()
-    private var tarefa: URLSessionDataTask?
-    private var continuacao: CheckedContinuation<(Data, URLResponse), Error>?
-    private var cancelada = false
-
-    /// Registra continuação e tarefa atomicamente. Se o cancelamento já ocorreu antes, resume uma única vez com `CancellationError`.
-    func iniciar(
-        continuacao novaContinuacao: CheckedContinuation<(Data, URLResponse), Error>,
-        tarefa novaTarefa: URLSessionDataTask
-    ) -> Bool {
-        trava.lock()
-        if cancelada {
-            trava.unlock()
-            novaContinuacao.resume(throwing: CancellationError())
-            return false
-        }
-        continuacao = novaContinuacao
-        tarefa = novaTarefa
-        trava.unlock()
-        return true
-    }
-
-    /// Resume a continuação exatamente uma vez se ainda estiver pendente.
-    func concluir(com resultado: Result<(Data, URLResponse), Error>) {
-        trava.lock()
-        let cont = continuacao
-        continuacao = nil
-        tarefa = nil
-        trava.unlock()
-        cont?.resume(with: resultado)
-    }
-
-    /// Cancela a tarefa em andamento (se já iniciada) e resume a continuação pendente com `CancellationError` exatamente uma vez.
-    func cancelar() {
-        trava.lock()
-        cancelada = true
-        let atualTarefa = tarefa
-        let cont = continuacao
-        tarefa = nil
-        continuacao = nil
-        trava.unlock()
-
-        atualTarefa?.cancel()
-        cont?.resume(throwing: CancellationError())
     }
 }

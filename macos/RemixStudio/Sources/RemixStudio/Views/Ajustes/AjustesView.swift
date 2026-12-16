@@ -26,6 +26,7 @@ struct AjustesView: View {
 /// `AjustesDaQualidade` (com teste); a tela não foi conferida por clique.
 struct AjustesQualidadeView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(ChavesDosProvedores.self) private var chaves
     @State private var confirmandoStore = false
     @State private var confirmandoAudio = false
     @State private var paraApagar: [String] = []
@@ -153,7 +154,7 @@ struct AjustesQualidadeView: View {
     private func apagar(_ ids: [String]) {
         apagando = true
         Task {
-            aviso = await estudio.apagarInteracoes(ids)
+            aviso = await chaves.interacoesGuardadas.apagar(ids) { estudio.ajustesDaQualidade.esquecer(interacao: $0) }
             apagando = false
             if ids.contains(outroId.trimmingCharacters(in: .whitespacesAndNewlines)) { outroId = "" }
         }
@@ -166,7 +167,7 @@ enum PadroesDoGemini {
 }
 
 struct AjustesGeminiView: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ChavesDosProvedores.self) private var chaves
     @AppStorage(PadroesDoGemini.modelo) private var modeloPadrao = CatalogoGemini.idPadrao
     @AppStorage(PadroesDoGemini.nivel) private var nivelPadrao = ""
     @State private var temChave: Bool?
@@ -188,7 +189,7 @@ struct AjustesGeminiView: View {
                 SecureField(temChave == true ? "Nova chave (substitui a atual)" : "Chave da API", text: $novaChave)
                 HStack {
                     Button(temChave == true ? "Substituir" : "Definir") {
-                        aviso = estudio.salvarChaveGemini(novaChave)
+                        aviso = chaves.gemini.salvar(novaChave)
                         novaChave = ""
                         atualizar()
                     }
@@ -197,7 +198,7 @@ struct AjustesGeminiView: View {
                     Button("Importar de .env…") { importarEnv() }
                     Button("Testar") {
                         testando = true
-                        Task { aviso = await estudio.testarChaveGemini(); testando = false }
+                        Task { aviso = await chaves.gemini.testar(); testando = false }
                     }
                     .disabled(temChave != true || testando)
                     if testando { ProgressView().controlSize(.small) }
@@ -217,11 +218,11 @@ struct AjustesGeminiView: View {
         .formStyle(.grouped)
         .onAppear { atualizar() }
         .confirmationDialog("Remover a chave do Gemini do Keychain?", isPresented: $confirmandoRemocao) {
-            Button("Remover", role: .destructive) { aviso = estudio.removerChaveGemini(); atualizar() }
+            Button("Remover", role: .destructive) { aviso = chaves.gemini.remover(); atualizar() }
         }
     }
 
-    private func atualizar() { temChave = estudio.temChaveGemini() }
+    private func atualizar() { temChave = chaves.gemini.temChave() }
 
     private func importarEnv() {
         let painel = NSOpenPanel()
@@ -229,13 +230,14 @@ struct AjustesGeminiView: View {
         painel.allowsMultipleSelection = false
         painel.message = "Escolha o .env: só GEMINI_API_KEY e GOOGLE_API_KEY são lidos, e o valor não aparece."
         guard painel.runModal() == .OK, let url = painel.url else { return }
-        aviso = estudio.importarChaveDoEnv(url)
+        aviso = chaves.gemini.importarDoEnv(url)
         atualizar()
     }
 }
 
 struct AjustesMetaView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(ChavesDosProvedores.self) private var chaves
     @State private var temChave: Bool?
     @State private var novaChave = ""
     @State private var aviso: String?
@@ -258,7 +260,7 @@ struct AjustesMetaView: View {
                 SecureField(temChave == true ? "Nova chave LLM_… (substitui a atual)" : "Chave MODEL_API_KEY (LLM_…)", text: $novaChave)
                 HStack {
                     Button(temChave == true ? "Substituir" : "Definir") {
-                        aviso = estudio.salvarChaveMeta(novaChave)
+                        aviso = chaves.meta.salvar(novaChave)
                         novaChave = ""
                         atualizar()
                     }
@@ -267,7 +269,7 @@ struct AjustesMetaView: View {
                     Button("Importar de .env…") { importarEnv() }
                     Button("Testar") {
                         testando = true
-                        Task { aviso = await estudio.testarChaveMeta(); testando = false }
+                        Task { aviso = await chaves.meta.testar(); testando = false }
                     }
                     .disabled(temChave != true || testando)
                     if testando { ProgressView().controlSize(.small) }
@@ -330,11 +332,11 @@ struct AjustesMetaView: View {
         .formStyle(.grouped)
         .onAppear { atualizar() }
         .confirmationDialog("Remover a chave da Meta do Keychain?", isPresented: $confirmandoRemocao) {
-            Button("Remover", role: .destructive) { aviso = estudio.removerChaveMeta(); atualizar() }
+            Button("Remover", role: .destructive) { aviso = chaves.meta.remover(); atualizar() }
         }
     }
 
-    private func atualizar() { temChave = estudio.temChaveMeta() }
+    private func atualizar() { temChave = chaves.meta.temChave() }
 
     private func importarEnv() {
         let painel = NSOpenPanel()
@@ -342,36 +344,51 @@ struct AjustesMetaView: View {
         painel.allowsMultipleSelection = false
         painel.message = "Escolha o .env: só MODEL_API_KEY e META_API_KEY são lidos, e o valor não aparece."
         guard painel.runModal() == .OK, let url = painel.url else { return }
-        aviso = estudio.importarChaveMetaDoEnv(url)
+        aviso = chaves.meta.importarDoEnv(url)
         atualizar()
     }
 }
 
 struct AjustesArmazenamentoView: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ArmazenamentoDoEstudio.self) private var armazenamento
     @State private var tamanhos: [(CategoriaDeCache, UInt64)] = []
     @State private var confirmandoLimpeza = false
+    @State private var limpando = false
+    @State private var aviso: String?
 
     var body: some View {
         Form {
             Section("Pastas") {
-                pasta("Projetos", estudio.repositorio.raiz)
-                pasta("Caches", estudio.caches.raiz)
+                pasta("Projetos", armazenamento.pastaDosProjetos)
+                pasta("Caches", armazenamento.pastaDosCaches)
             }
             Section("Caches") {
                 ForEach(tamanhos, id: \.0) { categoria, bytes in
                     LabeledContent(categoria.rawValue, value: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
                 }
                 LabeledContent("Total", value: ByteCountFormatter.string(fromByteCount: Int64(tamanhos.reduce(0) { $0 + $1.1 }), countStyle: .file))
-                Button("Limpar caches…", role: .destructive) { confirmandoLimpeza = true }
+                HStack {
+                    Button("Limpar caches…", role: .destructive) { confirmandoLimpeza = true }.disabled(limpando)
+                    if limpando { ProgressView().controlSize(.small) }
+                }
+                if let aviso { Text(aviso).font(Tema.legenda).foregroundStyle(.secondary) }
             }
         }
         .formStyle(.grouped)
-        .onAppear { tamanhos = estudio.tamanhosDosCaches() }
+        .task { tamanhos = await armazenamento.tamanhosDosCaches() }
         .confirmationDialog("Limpar os caches de stems e análises?", isPresented: $confirmandoLimpeza) {
-            Button("Limpar caches", role: .destructive) { estudio.limparCaches(); tamanhos = estudio.tamanhosDosCaches() }
+            Button("Limpar caches", role: .destructive) { limpar() }
         } message: {
             Text("Os stems e as análises serão refeitos quando forem precisos. Os projetos não mudam.")
+        }
+    }
+
+    private func limpar() {
+        limpando = true
+        Task {
+            aviso = await armazenamento.limparCaches()
+            tamanhos = await armazenamento.tamanhosDosCaches()
+            limpando = false
         }
     }
 

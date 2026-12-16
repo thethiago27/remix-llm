@@ -34,11 +34,11 @@ struct MenuDeExportacao: View {
     @Environment(EstudioStore.self) private var estudio
 
     var body: some View {
-        Button("Remix WAV…") { estudio.exportarRemix() }
-        Button("MIDI…") { estudio.exportarMIDI() }
-        Button("Plano JSON…") { estudio.exportarPlano() }
-        Button("Stems do remix…") { estudio.exportarStemsDoRemix() }
-        Button("Dolby Atmos (ADM BWF)…") { estudio.exportarAtmos() }
+        Button("Remix WAV…") { estudio.exportar(.remix) }
+        Button("MIDI…") { estudio.exportar(.midi) }
+        Button("Plano JSON…") { estudio.exportar(.plano) }
+        Button("Stems do remix…") { estudio.exportar(.stems) }
+        Button("Dolby Atmos (ADM BWF)…") { estudio.exportar(.atmos) }
     }
 }
 

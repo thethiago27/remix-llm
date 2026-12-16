@@ -2,28 +2,22 @@ import AppKit
 import Foundation
 import Observation
 import RemixCore
-import UniformTypeIdentifiers
 
-/// O estado do estúdio. É o único caminho entre as views e o `Pipeline`, a `FilaDeJobs`, o player e a persistência: nenhuma view
-/// chama o motor, o repositório ou a fila direto.
+/// O estado da janela do estúdio: o projeto aberto, os jobs dele e o que eles produziram. É o único caminho entre as views do projeto e o
+/// `Pipeline`, a `FilaDeJobs`, o player e a persistência: nenhuma view chama o motor, o repositório ou a fila direto. O que é de Ajustes
+/// (as chaves, os modelos e o armazenamento) fica nos controladores de cada tela; a gravação dos arquivos exportados, no `ExportadorDoRender`;
+/// e o trabalho de disco roda fora da thread principal (`foraDaTela`), conferindo na volta se o projeto ainda é o aberto.
 @Observable
 final class EstudioStore {
     let repositorio: RepositorioDeProjetosEmDisco
-    let caches: GerenciadorDeCaches
-    let cofre: any CofreDeChaves
-    let cofreMeta: any CofreDeChavesMeta
     let fila: FilaDeJobs
-    /// Os pesos do htdemucs (Ajustes ▸ Separação e a separação nativa).
-    let pesos: GerenciadorDePesos
-    /// O transporte do Gemini de Ajustes ("Testar chave" e a exclusão das interações guardadas), um só para todas as ações.
-    private let transporteGemini = TransporteInteractions()
-    /// O transporte da Meta de Ajustes ("Testar chave" em `GET /v1/models`).
-    private let transporteMeta = TransporteMetaResponses()
     let player = PlayerDoEstudio()
     let motor: MotorNativo
+    private let caches: GerenciadorDeCaches
+    /// Os pesos do htdemucs, para perguntar pelo download antes de um job que separa.
+    private let pesos: GerenciadorDePesos
     private let pipeline: Pipeline
-    /// O transcritor de voz para a UI do modelo em Ajustes ▸ Modelos (feature da Letra); barato de criar, o modelo pesado fica em cache no Pool.
-    private var transcritorDeFala: any TranscritorDeVoz { TranscritorWhisper(pastaBase: caches.pastaDoWhisper) }
+    private let exportador: ExportadorDoRender
 
     private(set) var projetos: [Projeto] = []
     private(set) var projeto: Projeto?
@@ -33,6 +27,8 @@ final class EstudioStore {
     private(set) var stemsDisponiveis: Set<String> = []
     /// A Letra Alinhada da Tela de Análise (feature da Letra), montada do cache + Letra Colada; `nil` quando não há.
     private(set) var letra: LetraAlinhada?
+    /// A Letra Colada salva no projeto, para o editor (vazia quando não há). Lida ao abrir o projeto e mantida a cada colagem ou remoção.
+    private(set) var letraColadaAtual = ""
     private(set) var relatorio: RelatorioCritica?
     /// As métricas v2 do render aberto (`metricas-v2.json`), para o painel Diagnóstico; `nil` em renders sem o arquivo.
     private(set) var diagnostico: DiagnosticoDoRender?
@@ -66,8 +62,6 @@ final class EstudioStore {
     /// O `claude` instalado, lido em Ajustes ▸ Qualidade ▸ Claude Code; `nil` até a primeira leitura.
     private(set) var situacaoDoClaude: SituacaoDoClaudeCode?
     private(set) var verificandoOClaude = false
-    /// Muda a cada download, arquivo local ou remoção em Ajustes ▸ Modelos, para a Fonte reler o que falta ao separador escolhido.
-    private(set) var versaoDosModelos = 0
 
     struct PedidoDeJob: Equatable {
         let acao: AcaoDoJob
@@ -75,23 +69,15 @@ final class EstudioStore {
         let separarDeNovo: Bool
     }
 
-    init(motor: MotorNativo) {
+    init(motor: MotorNativo, ambiente: AmbienteDoEstudio, exportador: ExportadorDoRender = ExportadorDoRender(destino: PainelDeSalvar())) {
         self.motor = motor
-        // REMIX_ESTUDIO_RAIZ aponta projetos e caches para outra pasta (testes manuais), sem tocar nos dados de verdade
-        let raiz = ProcessInfo.processInfo.environment["REMIX_ESTUDIO_RAIZ"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-        let repositorio = raiz.map { RepositorioDeProjetosEmDisco(raiz: $0.appendingPathComponent("Projetos", isDirectory: true)) }
-            ?? RepositorioDeProjetosEmDisco()
-        let caches = raiz.map { GerenciadorDeCaches(raiz: $0.appendingPathComponent("Caches", isDirectory: true)) } ?? GerenciadorDeCaches()
-        let cofre = CofreDeChavesKeychain()
-        let cofreMeta = CofreDeChavesMetaKeychain()
-        let pesos = raiz.map { GerenciadorDePesos(pasta: $0.appendingPathComponent("Modelos", isDirectory: true)) } ?? GerenciadorDePesos()
-        let pipeline = Pipeline(motor: motor, repositorio: repositorio, caches: caches, cofre: cofre, cofreMeta: cofreMeta, pesos: pesos)
-        self.repositorio = repositorio
-        self.caches = caches
-        self.cofre = cofre
-        self.cofreMeta = cofreMeta
-        self.pesos = pesos
+        let pipeline = Pipeline(motor: motor, repositorio: ambiente.repositorio, caches: ambiente.caches, cofre: ambiente.cofre,
+                                cofreMeta: ambiente.cofreMeta, pesos: ambiente.pesos)
+        self.repositorio = ambiente.repositorio
+        self.caches = ambiente.caches
+        self.pesos = ambiente.pesos
         self.pipeline = pipeline
+        self.exportador = exportador
         self.fila = FilaDeJobs { job, eventos in
             try await pipeline.executar(job.acao, projeto: job.projeto, opcoes: job.opcoes, eventos: eventos)
         }
@@ -113,8 +99,11 @@ final class EstudioStore {
         guard projeto?.id != id else { return }
         do {
             let aberto = try await repositorio.carregar(id)
+            let repositorio = repositorio
+            let letraColada = await foraDaTela { repositorio.lerLetraColada(aberto.id) ?? "" }
             fechar()
             projeto = aberto
+            letraColadaAtual = letraColada
             opcoes = OpcoesDoJob(aberto.opcoes)
             await carregarEstadoSalvo(aberto)
         } catch { mostrar(error) }
@@ -125,6 +114,7 @@ final class EstudioStore {
         analise = nil
         stemsDisponiveis = []
         letra = nil
+        letraColadaAtual = ""
         relatorio = nil
         diagnostico = nil
         relatorioDoVerificador = nil
@@ -197,46 +187,39 @@ final class EstudioStore {
     func abrirMusica(_ url: URL) async {
         guard let id = projeto?.id else { return }
         do {
-            projeto = try await repositorio.importarMusica(url, em: id)
-            analise = nil
+            let atualizado = try await repositorio.importarMusica(url, em: id)
+            if projeto?.id == id {
+                projeto = atualizado
+                analise = nil
+            }
             await recarregar()
         } catch { mostrar(error) }
     }
 
     /// Stems prontos: uma pasta ou arquivos com os nomes do Demucs (`vocals.wav` obrigatório), copiados para `stems/` do projeto.
     func definirStemsProntos(_ urls: [URL]) async {
-        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("stems", isDirectory: true) else { return }
-        var arquivos = urls
-        if urls.count == 1, (try? urls[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-            arquivos = GerenciadorDeCaches.todosOsStems.map { urls[0].appendingPathComponent("\($0).wav") }
-                .filter { FileManager.default.fileExists(atPath: $0.path) }
-        }
-        let temporaria = pasta.deletingLastPathComponent().appendingPathComponent(".stems.\(UUID().uuidString).tmp", isDirectory: true)
+        guard let atual = projeto else { return }
+        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
-            try FileManager.default.createDirectory(at: temporaria, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: temporaria) }
-            for arquivo in arquivos where GerenciadorDeCaches.todosOsStems.contains(arquivo.deletingPathExtension().lastPathComponent) {
-                try FileManager.default.copyItem(at: arquivo, to: temporaria.appendingPathComponent(arquivo.lastPathComponent.lowercased()))
-            }
-            let presentes = try StemsProntos.verificar(temporaria)
-            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
-            try FileManager.default.moveItem(at: temporaria, to: pasta)
-            let lista = presentes.sorted().map { "stems/\($0).wav" }
-            projeto = try await repositorio.atualizar(atual.id) { $0.stemsProntos = lista }
+            let lista = try await foraDaTela { try arquivos.importarStems(urls) }
+            let atualizado = try await repositorio.atualizar(atual.id) { $0.stemsProntos = lista }
+            guard projeto?.id == atual.id else { return }
+            projeto = atualizado
             opcoes.separador = .stemsProntos
             analise = nil
-        } catch is ErroDeStemsProntos {
-            // a mensagem aponta a pasta que o usuário escolheu, não a temporária
-            let escolhida = arquivos.count == urls.count ? (urls.first?.deletingLastPathComponent() ?? pasta) : urls[0]
-            mensagem = ErroDeStemsProntos(pasta: escolhida).localizedDescription
+        } catch let erro as ErroDeStemsProntos {
+            mensagem = erro.localizedDescription
         } catch { mostrar(error) }
     }
 
     func limparStemsProntos() async {
-        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("stems", isDirectory: true) else { return }
+        guard let atual = projeto else { return }
+        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
-            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
-            projeto = try await repositorio.atualizar(atual.id) { $0.stemsProntos = [] }
+            try await foraDaTela { try arquivos.apagarStems() }
+            let atualizado = try await repositorio.atualizar(atual.id) { $0.stemsProntos = [] }
+            guard projeto?.id == atual.id else { return }
+            projeto = atualizado
             opcoes.separador = .demucsNativo
             analise = nil
         } catch { mostrar(error) }
@@ -244,27 +227,22 @@ final class EstudioStore {
 
     /// Kit de bateria: `kick`, `clap`, `hat` e `perc` em WAV, copiados para `samples/`.
     func definirSamples(_ urls: [URL]) async {
-        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("samples", isDirectory: true) else { return }
+        guard let atual = projeto else { return }
+        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
-            try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
-            for url in urls {
-                let nome = url.deletingPathExtension().lastPathComponent.lowercased()
-                guard ["kick", "clap", "hat", "perc"].contains(nome) else { continue }
-                let destino = pasta.appendingPathComponent("\(nome).wav")
-                if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
-                try FileManager.default.copyItem(at: url, to: destino)
-            }
-            let lista = ["kick", "clap", "hat", "perc"].filter { FileManager.default.fileExists(atPath: pasta.appendingPathComponent("\($0).wav").path) }
-                .map { "samples/\($0).wav" }
-            projeto = try await repositorio.atualizar(atual.id) { $0.samples = lista }
+            let lista = try await foraDaTela { try arquivos.importarSamples(urls) }
+            let atualizado = try await repositorio.atualizar(atual.id) { $0.samples = lista }
+            if projeto?.id == atual.id { projeto = atualizado }
         } catch { mostrar(error) }
     }
 
     func limparSamples() async {
-        guard let atual = projeto, let pasta = pastaDoProjeto?.appendingPathComponent("samples", isDirectory: true) else { return }
+        guard let atual = projeto else { return }
+        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
-            if FileManager.default.fileExists(atPath: pasta.path) { try FileManager.default.removeItem(at: pasta) }
-            projeto = try await repositorio.atualizar(atual.id) { $0.samples = [] }
+            try await foraDaTela { try arquivos.apagarSamples() }
+            let atualizado = try await repositorio.atualizar(atual.id) { $0.samples = [] }
+            if projeto?.id == atual.id { projeto = atualizado }
         } catch { mostrar(error) }
     }
 
@@ -275,8 +253,6 @@ final class EstudioStore {
 
     /// Se a Chave da Letra está ligada em Ajustes ▸ Qualidade.
     var letraLigada: Bool { ajustesDaQualidade.letraParaOPlanejador }
-    /// A Letra Colada salva no projeto, para o editor (vazia quando não há).
-    var letraColadaAtual: String { projeto.flatMap { repositorio.lerLetraColada($0.id) } ?? "" }
     /// O idioma fixado da letra, ou `nil` = automático.
     var idiomaDaLetra: String? { projeto?.opcoes.idiomaDaLetra }
 
@@ -288,12 +264,15 @@ final class EstudioStore {
             return
         }
         do {
-            if texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let vazia = texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if vazia {
                 try await repositorio.removerLetraColada(atual.id)
             } else {
                 try await repositorio.salvarLetraColada(texto, em: atual.id)
             }
-            letra = pipeline.letraEmCache(de: atual)
+            guard projeto?.id == atual.id else { return }
+            letraColadaAtual = vazia ? "" : texto
+            await recalcularLetra(atual)
         } catch { mostrar(error) }
     }
 
@@ -301,7 +280,9 @@ final class EstudioStore {
         guard let atual = projeto else { return }
         do {
             try await repositorio.removerLetraColada(atual.id)
-            letra = pipeline.letraEmCache(de: atual)
+            guard projeto?.id == atual.id else { return }
+            letraColadaAtual = ""
+            await recalcularLetra(atual)
         } catch { mostrar(error) }
     }
 
@@ -309,20 +290,19 @@ final class EstudioStore {
     func definirIdiomaDaLetra(_ idioma: String?) async {
         guard let atual = projeto else { return }
         do {
-            projeto = try await repositorio.atualizar(atual.id) { $0.opcoes.idiomaDaLetra = idioma }
-            if let p = projeto { letra = pipeline.letraEmCache(de: p) }
+            let atualizado = try await repositorio.atualizar(atual.id) { $0.opcoes.idiomaDaLetra = idioma }
+            guard projeto?.id == atual.id else { return }
+            projeto = atualizado
+            await recalcularLetra(atualizado)
         } catch { mostrar(error) }
     }
 
-    // MARK: Idiomas de fala (Ajustes ▸ Modelos)
-
-    /// Se o transcritor de voz funciona neste Mac.
-    func transcritorDeFalaDisponivel() async -> Bool { await transcritorDeFala.disponivel() }
-    /// Os idiomas de fala aceitos e os já instalados (BCP-47).
-    func idiomasDeFala() async -> IdiomasDeFala { await transcritorDeFala.idiomas() }
-    /// Baixa e instala o Modelo de Fala do idioma; o chamador confirma antes. Propaga o erro para a UI manter a situação.
-    func instalarIdiomaDeFala(_ idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws {
-        try await transcritorDeFala.instalarIdioma(idioma, progresso: progresso)
+    /// A Letra Alinhada do cache e da Letra Colada, lida fora da tela; só entra se o projeto ainda é o aberto.
+    private func recalcularLetra(_ p: Projeto) async {
+        let pipeline = pipeline
+        let recalculada = await foraDaTela { pipeline.letraEmCache(de: p) }
+        guard projeto?.id == p.id else { return }
+        letra = recalculada
     }
 
     // MARK: Jobs
@@ -342,8 +322,12 @@ final class EstudioStore {
     }
 
     private func seguir(_ pedido: PedidoDeJob) {
+        let id = projeto?.id
         Task {
-            if await precisaDosPesos(pedido) {
+            let precisa = await precisaDosPesos(pedido)
+            // a conferência lê o disco: se nesse meio-tempo o usuário trocou de projeto, o pedido era do anterior e não segue
+            guard projeto?.id == id else { return }
+            if precisa {
                 pedidoDosPesos = pedido
             } else {
                 enfileirar(pedido, permitirDownload: false)
@@ -377,7 +361,10 @@ final class EstudioStore {
 
     private func precisaDosPesos(_ pedido: PedidoDeJob) async -> Bool {
         guard pedido.acao != .musicaDeTeste, opcoes.separador == .demucsNativo, let atual = projeto, let musica = atual.musica else { return false }
-        if !pedido.separarDeNovo, caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: atual.id)) != nil { return false }
+        if !pedido.separarDeNovo {
+            let caches = caches, pasta = repositorio.pasta(de: atual.id)
+            if await foraDaTela({ caches.buscarStems(chave: musica.chave, pastaDoProjeto: pasta) != nil }) { return false }
+        }
         return await pesos.situacao() != .verificado
     }
 
@@ -427,7 +414,7 @@ final class EstudioStore {
             guard let r = job.resultado else { return }
             if let a = r.analise { analise = a }
             if let s = r.stems { stemsDisponiveis = s }
-            if r.letra != nil { letra = r.letra } else if let p = projeto { letra = pipeline.letraEmCache(de: p) }
+            if r.letra != nil { letra = r.letra }
             if let p = r.plano { textoDoPlano = EscritorJSON.escrever(p, indentacao: 2) }
             avisos = r.avisos
             verificacao = nil
@@ -441,7 +428,11 @@ final class EstudioStore {
                 skillsForaDoCatalogo = r.skillsForaDoCatalogo
             }
             if !r.marcos.isEmpty { marcos = r.marcos }
+            // daqui em diante há esperas (a letra do cache, os arquivos do render): antes de cada passo, o projeto do job ainda é o aberto
+            if r.letra == nil, let p = projeto { await recalcularLetra(p) }
+            guard job.projeto == projeto?.id else { return }
             if let render = r.render { await carregarRender(render) }
+            guard job.projeto == projeto?.id else { return }
             if job.acao == .musicaDeTeste, let p = projeto { await carregarEstadoSalvo(p) }
         case .erro where job.erro == GerenciadorDePesos.perguntaDoDownload:
             // os pesos sumiram entre a conferência e o job: a mesma pergunta, antes de qualquer download
@@ -453,16 +444,22 @@ final class EstudioStore {
         }
     }
 
-    /// O que o projeto já tem em disco: a versão atual do plano e o último render (crítica, marcos, forma de onda e player).
+    /// O que o projeto já tem em disco: a versão atual do plano e o último render (crítica, marcos, forma de onda e player). Cada leitura
+    /// roda fora da tela e só entra se o projeto ainda é o aberto.
     private func carregarEstadoSalvo(_ aberto: Projeto) async {
+        func aindaAberto() -> Bool { projeto?.id == aberto.id }
         if let versao = aberto.versaoAtual, let plano = try? await repositorio.carregarPlano(versao: versao, em: aberto.id) {
+            guard aindaAberto() else { return }
             textoDoPlano = EscritorJSON.escrever(plano, indentacao: 2)
         }
-        if let guardada = pipeline.analiseEmCache(de: aberto) {
+        let pipeline = pipeline
+        let (guardada, letraGuardada) = await foraDaTela { (pipeline.analiseEmCache(de: aberto), pipeline.letraEmCache(de: aberto)) }
+        guard aindaAberto() else { return }
+        if let guardada {
             analise = guardada.analise
             stemsDisponiveis = guardada.stems
         }
-        letra = pipeline.letraEmCache(de: aberto)
+        letra = letraGuardada
         if let render = aberto.renders.last { await carregarRender(render) }
         else { try? player.carregar(remix: nil, original: musicaURL(aberto)) }
     }
@@ -474,29 +471,26 @@ final class EstudioStore {
     private func carregarRender(_ render: RenderDoProjeto) async {
         guard let atual = projeto, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id) else { return }
         renderAtual = render
+        // os arquivos do render são lidos fora da tela, e decodificar espera na fila serial do motor, às vezes atrás de um job de minutos: se
+        // nesse meio-tempo o usuário trocou de projeto ou outro render tomou o lugar deste, o resultado não é mais da tela e não grava nada
+        func aindaEhOAberto() -> Bool { projeto?.id == atual.id && renderAtual == render }
+        let salvo = await foraDaTela { RenderSalvo.ler(pasta: pasta) }
+        guard aindaEhOAberto() else { return }
+        if let lido = salvo.relatorio { relatorio = lido }
+        if let lidos = salvo.marcos { marcos = lidos }
+        diagnostico = salvo.diagnostico
+        relatorioDoVerificador = salvo.relatorioDoVerificador
+        lint = salvo.lint
+        sessoesV2 = salvo.sessoesV2
         let remix = pasta.appendingPathComponent("remix.wav")
-        if let texto = try? String(contentsOf: pasta.appendingPathComponent("relatorio.json"), encoding: .utf8),
-           let json = try? LeitorJSON.ler(texto), let lido = try? RelatorioCritica(json: json) {
-            relatorio = lido
-        }
-        var masterEstudio: RelatorioMasterEstudio?
-        if let texto = try? String(contentsOf: pasta.appendingPathComponent("render.json"), encoding: .utf8),
-           let json = try? LeitorJSON.ler(texto) {
-            marcos = MarcoDoRemix.lista(renderJSON: json)
-            masterEstudio = RelatorioMasterEstudio(renderJSON: json)
-        }
-        diagnostico = (try? String(contentsOf: pasta.appendingPathComponent("metricas-v2.json"), encoding: .utf8))
-            .flatMap { try? MetricasV2(texto: $0) }.map { DiagnosticoDoRender(metricas: $0, masterEstudio: masterEstudio) }
-        relatorioDoVerificador = (try? String(contentsOf: pasta.appendingPathComponent("verificador.json"), encoding: .utf8))
-            .flatMap { try? LeitorJSON.ler($0) }.flatMap { try? RelatorioDoVerificador(json: $0) }
-        lint = (try? String(contentsOf: pasta.appendingPathComponent("lint.json"), encoding: .utf8)).flatMap { try? LeitorJSON.ler($0) }.map(lerLint) ?? []
-        sessoesV2 = (try? String(contentsOf: pasta.appendingPathComponent("sessao-llm.jsonl"), encoding: .utf8)).map { ResumoDaSessaoV2.ler(jsonl: $0) } ?? []
         do {
             try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
             let audio = try await motor.decodificar(remix)
+            guard aindaEhOAberto() else { return }
             duracaoDoRemix = audio.duracao
             formaDeOnda = FormaDeOnda.picos(audio, colunas: 1200)
         } catch {
+            guard aindaEhOAberto() else { return }
             formaDeOnda = []
         }
     }
@@ -571,38 +565,12 @@ final class EstudioStore {
 
     // MARK: Exportar
 
-    func exportarRemix() { exportar("remix.wav", tipo: .wav, nome: "remix.wav") }
-    func exportarMIDI() { exportar("arranjo.mid", tipo: UTType(filenameExtension: "mid") ?? .data, nome: "arranjo.mid") }
-    func exportarPlano() {
-        guard !textoDoPlano.isEmpty, let destino = escolherDestino(nome: "plano.json", tipo: .json) else { return }
-        do { try Data(textoDoPlano.utf8).write(to: destino, options: .atomic) } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
-    }
-
-    func exportarAtmos() {
-        guard let origem = pastaDoRender?.appendingPathComponent(MasterAtmos.nomeDoWAV), FileManager.default.fileExists(atPath: origem.path) else {
-            mensagem = "Este render não tem o master Dolby Atmos: ligue “Exportar Dolby Atmos (ADM BWF)” na Saída e renderize de novo."
-            return
-        }
-        guard let destino = escolherDestino(nome: MasterAtmos.nomeDoWAV, tipo: .wav) else { return }
+    /// Arquivo ▸ Exportar: o destino é perguntado aqui, e a cópia roda fora da tela.
+    func exportar(_ item: ItemDeExportacao) {
         do {
-            if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
-            try FileManager.default.copyItem(at: origem, to: destino)
-        } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
-    }
-
-    func exportarStemsDoRemix() {
-        guard let pasta = pastaDoRender?.appendingPathComponent("stems", isDirectory: true), FileManager.default.fileExists(atPath: pasta.path) else {
-            mensagem = "Este render não tem stems: ligue “Exportar stems” na Saída e renderize de novo."
-            return
-        }
-        // uma pasta nova com um WAV por bus, com o nome escolhido no NSSavePanel
-        guard let destino = escolherDestino(nome: "stems do remix", tipo: .folder) else { return }
-        do {
-            try FileManager.default.createDirectory(at: destino, withIntermediateDirectories: true)
-            for arquivo in try FileManager.default.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil) where arquivo.pathExtension == "wav" {
-                let alvo = destino.appendingPathComponent(arquivo.lastPathComponent)
-                if FileManager.default.fileExists(atPath: alvo.path) { try FileManager.default.removeItem(at: alvo) }
-                try FileManager.default.copyItem(at: arquivo, to: alvo)
+            guard let exportacao = try exportador.preparar(item, pastaDoRender: pastaDoRender, textoDoPlano: textoDoPlano) else { return }
+            Task {
+                do { try await foraDaTela { try exportacao.gravar() } } catch { mostrar(error) }
             }
         } catch { mostrar(error) }
     }
@@ -610,120 +578,6 @@ final class EstudioStore {
     private var pastaDoRender: URL? {
         guard let atual = projeto, let render = renderAtual else { return nil }
         return try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id)
-    }
-
-    private func exportar(_ arquivo: String, tipo: UTType, nome: String) {
-        guard let origem = pastaDoRender?.appendingPathComponent(arquivo), FileManager.default.fileExists(atPath: origem.path) else {
-            mensagem = "Ainda não há \(arquivo) neste projeto: gere o remix primeiro."
-            return
-        }
-        guard let destino = escolherDestino(nome: nome, tipo: tipo) else { return }
-        do {
-            if FileManager.default.fileExists(atPath: destino.path) { try FileManager.default.removeItem(at: destino) }
-            try FileManager.default.copyItem(at: origem, to: destino)
-        } catch { mostrar(ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription)) }
-    }
-
-    private func escolherDestino(nome: String, tipo: UTType) -> URL? {
-        let painel = NSSavePanel()
-        painel.nameFieldStringValue = nome
-        painel.allowedContentTypes = [tipo]
-        painel.canCreateDirectories = true
-        return painel.runModal() == .OK ? painel.url : nil
-    }
-
-    // MARK: Ajustes ▸ Gemini (o valor da chave nunca volta para a interface)
-
-    func temChaveGemini() -> Bool { cofre.temChaveGemini() }
-
-    func salvarChaveGemini(_ chave: String) -> String {
-        do {
-            try cofre.salvarChaveGemini(chave)
-            return "Chave guardada no Keychain."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func removerChaveGemini() -> String {
-        do {
-            try cofre.removerChaveGemini()
-            return "Chave removida do Keychain."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func importarChaveDoEnv(_ url: URL) -> String {
-        do {
-            return try cofre.importarDeArquivoEnv(url)
-                ? "Chave importada para o Keychain. O app não precisa mais do .env: você pode apagá-lo."
-                : "O arquivo não tem GEMINI_API_KEY nem GOOGLE_API_KEY."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func testarChaveGemini() async -> String {
-        do {
-            try await transporteGemini.testarChave(try cofre.chaveGemini())
-            return "Chave válida: GET /v1beta/models respondeu."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    // MARK: Ajustes ▸ Meta
-
-    func temChaveMeta() -> Bool { cofreMeta.temChaveMeta() }
-
-    func salvarChaveMeta(_ chave: String) -> String {
-        do {
-            try cofreMeta.salvarChaveMeta(chave)
-            return "Chave da Meta guardada no Keychain."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func removerChaveMeta() -> String {
-        do {
-            try cofreMeta.removerChaveMeta()
-            return "Chave da Meta removida do Keychain."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func importarChaveMetaDoEnv(_ url: URL) -> String {
-        do {
-            return try cofreMeta.importarDeArquivoEnv(url)
-                ? "Chave da Meta importada para o Keychain. O app não precisa mais do .env: você pode apagá-lo."
-                : "O arquivo não tem MODEL_API_KEY nem META_API_KEY."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    func testarChaveMeta() async -> String {
-        do {
-            try await transporteMeta.testarChave(try cofreMeta.chaveMeta())
-            return "Chave válida: GET /v1/models respondeu."
-        } catch { return Pipeline.descrever(error) }
-    }
-
-    // MARK: Ajustes ▸ Qualidade
-
-    /// Apaga no servidor as interações guardadas com o store (`DELETE /v1beta/interactions/{id}`), depois da confirmação na view. O id sai
-    /// da lista quando a interação foi apagada ou o servidor já não a tem. Devolve as mensagens para a tela.
-    func apagarInteracoes(_ ids: [String]) async -> String {
-        let chave: String
-        do { chave = try cofre.chaveGemini() } catch { return Pipeline.descrever(error) }
-        var mensagens: [String] = []
-        for id in ids {
-            var erro: (any Error)?
-            do { try await transporteGemini.apagarInteracao(id: id, chave: chave) } catch { erro = error }
-            let resultado = AjustesDaQualidade.resultadoDaExclusao(id, erro: erro)
-            if resultado.sai { ajustesDaQualidade.esquecer(interacao: id) }
-            mensagens.append(resultado.mensagem)
-        }
-        return mensagens.joined(separator: "\n")
-    }
-
-    // MARK: Ajustes ▸ Armazenamento
-
-    func tamanhosDosCaches() -> [(CategoriaDeCache, UInt64)] {
-        caches.tamanhoPorCategoria().sorted { $0.key.rawValue < $1.key.rawValue }.map { ($0.key, $0.value) }
-    }
-
-    func limparCaches() {
-        do { try caches.limparTudo() } catch { mostrar(error) }
     }
 
     func mostrar(_ erro: any Error) {
@@ -744,67 +598,5 @@ enum PadroesDaSeparacao {
     static func opcoes(_ padroes: UserDefaults = .standard) -> OpcoesDaSeparacao {
         let salvo = padroes.integer(forKey: segmentos)
         return OpcoesDaSeparacao(segmentos: OpcoesDaSeparacao.segmentosOferecidos.contains(salvo) ? salvo : OpcoesDaSeparacao.segmentosPadrao)
-    }
-}
-
-extension EstudioStore {
-    // MARK: Pesos (Ajustes ▸ Separação)
-
-    func situacaoDosPesos() async -> SituacaoDoPeso { await pesos.situacao() }
-
-    /// Baixa e confere os pesos; devolve a mensagem de erro do Error Scenario 4, ou nil.
-    func baixarPesos(progresso: @escaping @Sendable (Double) -> Void) async -> String? {
-        do { _ = try await pesos.baixar(progresso: progresso); return nil } catch { return Pipeline.descrever(error) }
-    }
-
-    func usarPesosLocais(_ url: URL) async -> String? {
-        do { _ = try await pesos.usarArquivoLocal(url); return nil } catch { return Pipeline.descrever(error) }
-    }
-
-    func apagarPesos() async -> String? {
-        do { try await pesos.apagar(); return nil } catch { return Pipeline.descrever(error) }
-    }
-
-    // MARK: Modelos opcionais (Ajustes ▸ Modelos)
-
-    /// A situação do modelo na pasta dos pesos do estúdio, a mesma em que o `Pipeline` o procura; nula sem descritor publicado.
-    func situacao(de modelo: ModeloOpcional) async -> SituacaoDoPeso? {
-        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return nil }
-        return await gerenciador.situacao()
-    }
-
-    /// Os modelos que o separador exige e que não estão verificados (ausentes, corrompidos ou não publicados).
-    func modelosFaltando(para separador: TipoDeSeparador) async -> [ModeloOpcional] {
-        var faltando: [ModeloOpcional] = []
-        for modelo in ModelosOpcionais.necessarios(para: separador) {
-            if await situacao(de: modelo) != .verificado { faltando.append(modelo) }
-        }
-        return faltando
-    }
-
-    /// Baixa do GitHub Releases, confere (tamanho e SHA-256) e extrai o `.mlmodelc`; devolve a mensagem de erro, ou nil.
-    func baixar(_ modelo: ModeloOpcional, progresso: @escaping @Sendable (Double) -> Void) async -> String? {
-        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return "O \(modelo.nome) ainda não foi publicado." }
-        let erro: String?
-        do { _ = try await gerenciador.baixar(progresso: progresso); erro = nil } catch { erro = Pipeline.descrever(error) }
-        versaoDosModelos += 1
-        return erro
-    }
-
-    /// Um `.mlmodelc.zip` já baixado ou convertido (`tools/conversao-coreml/saida`): só com o tamanho e o SHA-256 do descritor.
-    func usarArquivoLocal(_ url: URL, para modelo: ModeloOpcional) async -> String? {
-        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return "O \(modelo.nome) ainda não foi publicado." }
-        let erro: String?
-        do { _ = try await gerenciador.usarArquivoLocal(url); erro = nil } catch { erro = Pipeline.descrever(error) }
-        versaoDosModelos += 1
-        return erro
-    }
-
-    func apagar(_ modelo: ModeloOpcional) async -> String? {
-        guard let gerenciador = modelo.pesos(pasta: pesos.pasta) else { return nil }
-        let erro: String?
-        do { try await gerenciador.apagar(); erro = nil } catch { erro = Pipeline.descrever(error) }
-        versaoDosModelos += 1
-        return erro
     }
 }

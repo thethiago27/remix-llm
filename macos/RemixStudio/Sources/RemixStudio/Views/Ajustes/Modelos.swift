@@ -6,7 +6,7 @@ import SwiftUI
 /// separador da Fonte ou uma flag do motor) e baixar (com confirmação), verificar, usar um arquivo local e apagar. Sem o modelo, o separador
 /// que o exige recusa o job e a flag fica de fora com o aviso do motor.
 struct AjustesModelosView: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ControladorDeModelos.self) private var modelos
 
     var body: some View {
         Form {
@@ -16,11 +16,11 @@ struct AjustesModelosView: View {
             SecaoDoModeloDaLetra()
             Section("Pasta") {
                 HStack {
-                    Text(estudio.pesos.pasta.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    Text(modelos.pesos.pasta.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                     Spacer()
                     Button("Revelar") {
-                        try? FileManager.default.createDirectory(at: estudio.pesos.pasta, withIntermediateDirectories: true)
-                        NSWorkspace.shared.activateFileViewerSelecting([estudio.pesos.pasta])
+                        try? FileManager.default.createDirectory(at: modelos.pesos.pasta, withIntermediateDirectories: true)
+                        NSWorkspace.shared.activateFileViewerSelecting([modelos.pesos.pasta])
                     }
                 }
                 Text("Cada modelo é um .mlmodelc.zip conferido por tamanho e SHA-256 antes de ser usado; nada é baixado sem a sua confirmação.")
@@ -34,7 +34,7 @@ struct AjustesModelosView: View {
 /// Ajustes ▸ Modelos (feature da Letra, 11.2): o modelo de transcrição da letra (Whisper large-v3, on-device via CoreML). Um único modelo
 /// multilíngue, baixado sob demanda com confirmação e progresso; o erro mantém a situação. Muito melhor que o ditado da Apple em voz cantada.
 private struct SecaoDoModeloDaLetra: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ControladorDeModelos.self) private var modelos
     @State private var instalado = false
     @State private var baixando = false
     @State private var progresso: Double?
@@ -56,7 +56,7 @@ private struct SecaoDoModeloDaLetra: View {
             Text("Whisper roda on-device (CoreML) e detecta o idioma sozinho; nada é baixado sem a sua confirmação. Sem o modelo, a letra fica só pela colagem.")
                 .font(Tema.legenda).foregroundStyle(.secondary)
         }
-        .task { instalado = await estudio.transcritorDeFalaDisponivel() }
+        .task { instalado = await modelos.transcritorDeFalaDisponivel() }
         .confirmationDialog("Baixar o modelo Whisper large-v3-turbo (~1,6 GB)?", isPresented: $confirmando) {
             Button("Baixar") { baixar() }
         }
@@ -68,8 +68,8 @@ private struct SecaoDoModeloDaLetra: View {
         aviso = nil
         Task {
             do {
-                try await estudio.instalarIdiomaDeFala("") { fracao in Task { @MainActor in progresso = fracao } }
-                instalado = await estudio.transcritorDeFalaDisponivel()
+                try await modelos.instalarIdiomaDeFala("") { fracao in Task { @MainActor in progresso = fracao } }
+                instalado = await modelos.transcritorDeFalaDisponivel()
             } catch {
                 aviso = "Não deu para baixar o modelo: \(error.localizedDescription)"
             }
@@ -80,7 +80,7 @@ private struct SecaoDoModeloDaLetra: View {
 }
 
 private struct LinhaDoModeloOpcional: View {
-    @Environment(EstudioStore.self) private var estudio
+    @Environment(ControladorDeModelos.self) private var modelos
     let modelo: ModeloOpcional
     @State private var situacao: SituacaoDoPeso?
     @State private var aviso: String?
@@ -101,7 +101,7 @@ private struct LinhaDoModeloOpcional: View {
                     Button("Apagar", role: .destructive) {
                         Task {
                             ocupado = true
-                            aviso = await estudio.apagar(modelo)
+                            aviso = await modelos.apagar(modelo)
                             await atualizar()
                         }
                     }
@@ -136,7 +136,7 @@ private struct LinhaDoModeloOpcional: View {
 
     private func atualizar() async {
         ocupado = true
-        situacao = await estudio.situacao(de: modelo)
+        situacao = await modelos.situacao(de: modelo)
         ocupado = false
     }
 
@@ -145,7 +145,7 @@ private struct LinhaDoModeloOpcional: View {
         aviso = nil
         progresso = 0
         Task {
-            let erro = await estudio.baixar(modelo) { fracao in Task { @MainActor in progresso = fracao } }
+            let erro = await modelos.baixar(modelo) { fracao in Task { @MainActor in progresso = fracao } }
             aviso = erro ?? "Baixado, verificado e extraído."
             progresso = nil
             await atualizar()
@@ -160,7 +160,7 @@ private struct LinhaDoModeloOpcional: View {
         guard painel.runModal() == .OK, let url = painel.url else { return }
         ocupado = true
         Task {
-            let erro = await estudio.usarArquivoLocal(url, para: modelo)
+            let erro = await modelos.usarArquivoLocal(url, para: modelo)
             aviso = erro ?? "Arquivo conferido, copiado e extraído na pasta dos modelos."
             await atualizar()
         }
