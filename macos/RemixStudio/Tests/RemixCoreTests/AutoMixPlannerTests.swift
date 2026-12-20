@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-private func makeSyntheticAnalysis(
+func makeSyntheticAnalysis(
     file: String,
     bpm: Double,
     key: MusicalKey,
@@ -51,14 +51,13 @@ private func makeSyntheticAnalysis(
     let risers: [[Int]] = dropBeat.map { [[max(0, $0 - 8), $0]] } ?? []
     return AutoMixTrackAnalysis(
         file: file, grid: grid, duration: grid.time(atBeat: Double(beats)),
-        key: key, keyConfidence: 0.9, lufs: lufs, truePeakDB: -1.0, profile: profile,
+        key: key, lufs: lufs, truePeakDB: -1.0, profile: profile,
         hits: dropBeat.map { [$0] } ?? [], risers: risers, drop: dropBeat,
         sections: sections,
         loopCandidates: [
             try LoopCandidate(startBeat: max(0, beats - 32), lengthBeats: 8, kind: .instrumentalGroove, score: 0.9, vocalMean: 0.05, energy: 0.6),
         ],
-        embedding: [energy, Double(key.tonic) / 12.0, bpm / 140.0, drums],
-        phraseBoundaries: stride(from: 0, to: beats, by: 16).map { $0 }
+        embedding: [energy, Double(key.tonic) / 12.0, bpm / 140.0, drums]
     )
 }
 
@@ -136,34 +135,6 @@ struct AutoMixPlannerTests {
         #expect(varied[2].origin == .variety)
     }
 
-    @Test("StyleLearner Bradley-Terry converge acima de 0.70 e persiste em JSONL")
-    func styleLearnerConvergenceAndPersistence() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("automix_sl_\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-
-        let z = StylePreferenceFeatures.encode(stretchCost: 0.01, vocalOverlap: 0.02, percAvg: 0.6, energyJump: 0.05, hasLoopOut: true, camelotScore: 0.95)
-        let learner = StyleLearner(trainingDir: dir)
-        #expect(learner.currentModel().isEmpty)
-        #expect(learner.currentModel().decide(features: z, ruleStyle: .bassSwap) == .bassSwap)
-
-        // 3 votos consistentes a favor de filter_sweep sobre bass_swap
-        for _ in 0..<3 {
-            learner.recordVote(winner: .filterSweep, loser: .bassSwap, features: z, window: "t1->t2")
-        }
-        let model = learner.currentModel()
-        let prob = model.winProbability(.filterSweep, over: .bassSwap, features: z)
-        #expect(prob > StylePreferenceModel.overrideProbability)
-        #expect(model.shouldOverride(candidate: .filterSweep, ruleStyle: .bassSwap, features: z))
-        #expect(model.decide(features: z, ruleStyle: .bassSwap) == .filterSweep)
-        // Nunca troca por um estilo sem comparação direta
-        #expect(model.decide(features: z, ruleStyle: .dropSwap) == .dropSwap)
-
-        // Recarrega do disco e confirma persistência
-        let reloaded = StyleLearner(trainingDir: dir)
-        #expect(reloaded.currentStats().votes == 3)
-        #expect(reloaded.currentModel().decide(features: z, ruleStyle: .bassSwap) == .filterSweep)
-    }
-
     @Test("AutoMixPlannerV2 gera MixPlan válido e MixPlanEditor + UndoStack editam/desfazem")
     func plannerAndEditorEndToEnd() async throws {
         let tracks = [
@@ -174,10 +145,9 @@ struct AutoMixPlannerTests {
         let planner = AutoMixPlannerV2()
         let outcome = try await planner.planSet(
             analyses: tracks,
-            options: PlanOptions(energyArc: .warmupPeakCooldown, mixMode: .club, dryRun: true)
+            options: PlanOptions(energyArc: .warmupPeakCooldown, mixMode: .club)
         )
         let plan = outcome.plan
-        #expect(plan.master.engine == "v2")
         #expect(plan.tracks.count == 3)
         #expect(plan.transitions.count == 2)
         try plan.validate()

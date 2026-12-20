@@ -7,7 +7,6 @@ public enum AutoMixSequencer {
     private static let wTimbre = 0.16
     private static let wEnergy = 0.12
     private static let wArcSlot = 0.22
-    private static let edgeKeyBeats = 64
     public static let exactLimit = 12
     private static let maxLocalIters = 400
 
@@ -23,24 +22,28 @@ public enum AutoMixSequencer {
         return min(1.0, max(0.0, 0.5 * (dot / den + 1.0)))
     }
 
-    private static func edgeHarmonicScore(_ a: AutoMixTrackAnalysis, _ b: AutoMixTrackAnalysis, allowPitchShift: Bool) -> Double {
-        let sGlobal = harmonicCompatibility(a.key, b.key, allowPitchShift: allowPitchShift).score
-        if !a.hasModulation && !b.hasModulation { return sGlobal }
-        let na = a.profile.count
-        let nb = b.profile.count
-        let keyA = a.keyAtRange(max(0, na - edgeKeyBeats), na)
-        let keyB = b.keyAtRange(0, min(nb, edgeKeyBeats))
-        let sEdge = harmonicCompatibility(keyA, keyB, allowPitchShift: allowPitchShift).score
-        return 0.5 * sGlobal + 0.5 * sEdge
+    /// As partes da nota de um par (A saindo, B entrando), cada uma de 0 a 1, e a nota ponderada que o sequenciador usa.
+    public struct PartesDaNota: Sendable, Equatable {
+        public let bpm: Double
+        public let harmonia: Double
+        public let timbre: Double
+        public let energia: Double
+        /// A relação Camelot e o pitch shift sugerido (semitons em B), do `harmonicCompatibility`.
+        public let relacao: String
+        public let pitchShift: Int
+
+        public var total: Double { wStretch * bpm + wHarmony * harmonia + wTimbre * timbre + wEnergy * energia }
     }
 
     public static func pairScore(_ fa: TrackFacts, _ fb: TrackFacts, options: PlanOptions) -> Double {
-        let a = fa.analysis
-        let b = fb.analysis
+        partesDaNota(fa.analysis, fb.analysis, options: options).total
+    }
+
+    public static func partesDaNota(_ a: AutoMixTrackAnalysis, _ b: AutoMixTrackAnalysis, options: PlanOptions) -> PartesDaNota {
         let scale = tempoScaleFor(bpmA: a.bpm, bpmB: b.bpm)
         let stretch = transitionStretchCost(bpmA: a.bpm, bpmB: b.bpm * scale)
         let sBPM = min(1.0, max(0.0, 1.0 - stretch / 0.25))
-        let sHarm = edgeHarmonicScore(a, b, allowPitchShift: options.allowPitchShift)
+        let harmonia = harmonicCompatibility(a.key, b.key, allowPitchShift: options.allowPitchShift)
         let sTimbre = timbreSimilarity(a.embedding, b.embedding)
         let eJump = trackEnergy(b) - trackEnergy(a)
         let sEnergy: Double
@@ -49,7 +52,8 @@ public enum AutoMixSequencer {
         } else {
             sEnergy = max(0.0, 1.0 - max(0.0, -eJump - 0.18) * 1.4)
         }
-        return wStretch * sBPM + wHarmony * sHarm + wTimbre * sTimbre + wEnergy * sEnergy
+        return PartesDaNota(bpm: sBPM, harmonia: harmonia.score, timbre: sTimbre, energia: sEnergy, relacao: harmonia.relation,
+                            pitchShift: harmonia.pitchShift)
     }
 
     public static func buildCostMatrices(_ facts: [TrackFacts], options: PlanOptions) -> (edgeCost: [[Double]], slotCost: [[Double]]) {

@@ -40,7 +40,7 @@ struct AutoMixWorkspaceView: View {
                 case .console: DJConsoleView()
                 case .camelot: CamelotWheelView()
                 case .fxLab: FxLabView()
-                case .yaml: MixYamlEditorView()
+                case .roteiro: RoteiroDoSetView()
                 case .export: AutoMixExportView()
                 }
             }

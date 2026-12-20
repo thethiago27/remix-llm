@@ -15,12 +15,7 @@ public struct PlanOptions: Sendable {
     public var allowLoops: Bool
     public var allowCuts: Bool
     public var allowMashups: Bool
-    public var ddspSteps: Int
     public var baseDir: URL?
-    /// Modelo embutido Bradley-Terry (`StyleLearner`). `nil` ou vazio = regra fixa.
-    public var styleModel: StylePreferenceModel?
-    /// Rascunho: pula o otimizador DDSP (usa curvas da gramática + avaliação rápida).
-    public var dryRun: Bool
 
     public init(
         energyArc: EnergyArc = .warmupPeakCooldown,
@@ -36,10 +31,7 @@ public struct PlanOptions: Sendable {
         allowLoops: Bool = true,
         allowCuts: Bool = true,
         allowMashups: Bool = true,
-        ddspSteps: Int = 120,
-        baseDir: URL? = nil,
-        styleModel: StylePreferenceModel? = nil,
-        dryRun: Bool = false
+        baseDir: URL? = nil
     ) {
         self.energyArc = energyArc
         self.mixMode = mixMode
@@ -54,10 +46,7 @@ public struct PlanOptions: Sendable {
         self.allowLoops = allowLoops
         self.allowCuts = allowCuts
         self.allowMashups = allowMashups
-        self.ddspSteps = ddspSteps
         self.baseDir = baseDir
-        self.styleModel = styleModel
-        self.dryRun = dryRun
     }
 }
 
@@ -203,8 +192,6 @@ public struct DressRequest: Sendable {
     public var curves: AutomationCurves?
     public var template: String?
     public var clear: Set<String>
-    public var optimizeCurves: Bool
-    public var ddspSteps: Int?
 
     public init(
         style: TransitionStyle? = nil,
@@ -218,9 +205,7 @@ public struct DressRequest: Sendable {
         loopB: LoopSpec? = nil,
         curves: AutomationCurves? = nil,
         template: String? = nil,
-        clear: Set<String> = [],
-        optimizeCurves: Bool = false,
-        ddspSteps: Int? = nil
+        clear: Set<String> = []
     ) {
         self.style = style
         self.beats = beats
@@ -234,7 +219,5 @@ public struct DressRequest: Sendable {
         self.curves = curves
         self.template = template
         self.clear = clear
-        self.optimizeCurves = optimizeCurves
-        self.ddspSteps = ddspSteps
     }
 }

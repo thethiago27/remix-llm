@@ -281,23 +281,6 @@ public struct PlanejadorClaudeCode: Sendable {
         return ResumoDoCatalogo.texto(retrato: retrato, analise: analise)
     }
 
-    /// O que chega ao supervisor: as linhas do processo, o aviso de parada da sessão, a inatividade e o cancelamento.
-    enum EntradaDoSupervisor: Sendable {
-        case linha(String)
-        case fimDaSaida
-        case parada(MotivoDaParadaV2)
-        case inatividade
-        case cancelado
-    }
-
-    struct Supervisao {
-        var inicio: InicioDoClaudeCode?
-        var fim: FimDoClaudeCode?
-        var motivo: MotivoDaParadaV2?
-        var erro: ErroDoClaudeCode?
-        var cancelado = false
-    }
-
     func executarSessao(_ contexto: ContextoDaSessaoV2, prompt: String, pedido: String, portoes: [String], orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
         try Task.checkCancellation()
         try await conferirAntes?()
@@ -310,8 +293,6 @@ public struct PlanejadorClaudeCode: Sendable {
             throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
         }
 
-        let (entradas, continuacao) = AsyncStream.makeStream(of: EntradaDoSupervisor.self, bufferingPolicy: .unbounded)
-        let atividade = Protegido(ContinuousClock.now)
         let registrar: @Sendable (String) -> Void = { [aoRegistrarLog] in aoRegistrarLog?($0.replacingOccurrences(of: token, with: "[token]")) }
         var contextoRAG: String?
         if let rag = ferramentas.rag,
@@ -319,79 +300,21 @@ public struct PlanejadorClaudeCode: Sendable {
             contextoRAG = recuperado.texto
             registrar("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).")
         }
-        let sessao = SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estado, limites: limites, esperaPeloBloco: esperaPeloBloco,
-                                        aoParar: { continuacao.yield(.parada($0)) }, aoAtivar: { atividade.mudar { $0 = .now } },
-                                        log: registrar, aoProgredir: aoProgredir)
-        let servidor = ServidorMCPLocal(ferramentas: sessao, token: token)
-        let porta = try await servidor.iniciar()
-        defer { servidor.parar() }
         let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
         let planoDeInstrucoes = construtorDeInstrucoes.planejar(
             orcamento: limites, audio: false, catalogo: ferramentas.skills,
             comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
         )
         let sistema = planoDeInstrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
-        let pasta = try PastaDaSessaoDoClaudeCode.criar(sistema: sistema, mcp: ArgumentosDoClaudeCode.configuracaoMCP(porta: porta, token: token))
-        defer { pasta.apagar() }
-        let argv = ArgumentosDoClaudeCode.argv(modelo: modelo, esforco: esforco, maxTurnos: limites.chamadasDeModelo, sistema: pasta.sistema, mcp: pasta.mcp)
-        let processo = try executor.iniciar(ComandoDoClaudeCode(executavel: executavel, argumentos: argv, ambiente: ArgumentosDoClaudeCode.ambiente(ambiente),
-                                                                pasta: pasta.trabalho, entrada: prompt))
-        defer { processo.encerrar() }
-        registrar("Claude Code: sessão iniciada (\(rotuloDoModelo), até \(limites.chamadasDeModelo) chamadas de modelo).")
-
-        let leitor = Task {
-            for await linha in processo.linhas { continuacao.yield(.linha(linha)) }
-            continuacao.yield(.fimDaSaida)
+        let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
+        let (ferramentas, esperaPeloBloco, aoProgredir, estadoInicial) = (self.ferramentas, self.esperaPeloBloco, self.aoProgredir, estado)
+        let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: prompt, modelo: modelo, esforco: esforco, maxTurnos: limites.chamadasDeModelo,
+                                                   token: token, rotulo: rotuloDoModelo, log: registrar) { aoParar, aoAtivar in
+            SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estadoInicial, limites: limites, esperaPeloBloco: esperaPeloBloco,
+                               aoParar: aoParar, aoAtivar: aoAtivar, log: registrar, aoProgredir: aoProgredir)
         }
-        let inatividade = self.inatividade
-        let vigia = Task {
-            let passo = min(Duration.seconds(1), inatividade / 5)
-            while !Task.isCancelled {
-                try? await Task.sleep(for: passo)
-                if atividade.mudar({ $0 }).duration(to: .now) > inatividade {
-                    continuacao.yield(.inatividade)
-                    return
-                }
-            }
-        }
-        defer {
-            leitor.cancel()
-            vigia.cancel()
-        }
-
-        let s = await withTaskCancellationHandler {
-            await supervisionar(entradas, sessao: sessao, processo: processo, atividade: atividade, log: registrar)
-        } onCancel: {
-            processo.encerrar()
-            continuacao.yield(.cancelado)
-        }
-        let cancelado = s.cancelado || Task.isCancelled
-        await sessao.encerrar(cancelar: cancelado)
-        let (codigo, linhasDeErro) = await processo.esperar()
-        if cancelado { throw CancellationError() }
-        if let erro = s.erro {
-            registrar("Claude Code: \(erro.errorDescription ?? String(describing: erro))")
-            throw erro
-        }
-        let motivo: MotivoDaParadaV2
-        if let m = s.motivo {
-            motivo = m
-        } else if let fim = s.fim {
-            if fim.chegouAoTeto {
-                motivo = .orcamentoDeModelo
-            } else if fim.erro {
-                let erro = ErroDoClaudeCode.sessao(fim.mensagens.isEmpty ? fim.subtipo : fim.mensagens.joined(separator: " | "))
-                registrar("Claude Code: \(erro.errorDescription ?? "")")
-                throw erro
-            } else {
-                motivo = .semChamada
-            }
-        } else {
-            let erro = ErroDoClaudeCode.saida(codigo: codigo, ultimasLinhas: Array(linhasDeErro.suffix(5)))
-            registrar("Claude Code: \(erro.errorDescription ?? "")")
-            throw erro
-        }
-
+        let s = fim.supervisao
+        let motivo = try RodadaDoClaudeCode.motivo(de: fim, log: registrar)
         await sessao.anotar(Self.linhaDoFim(motivo: motivo, fim: s.fim))
         var final = await sessao.estado
         let consumo = await sessao.consumo
@@ -404,67 +327,6 @@ public struct PlanejadorClaudeCode: Sendable {
             plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: final.skillsUsadas, consumo: consumo,
             motivoDaParada: motivo, jsonl: final.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: final.registros,
             provedor: Self.provedor)
-    }
-
-    /// Lê as entradas até o fim da saída do processo (ou o cancelamento). O primeiro motivo de parada e o primeiro erro ficam.
-    private func supervisionar(_ entradas: AsyncStream<EntradaDoSupervisor>, sessao: SessaoDoClaudeCode, processo: any ProcessoDoClaudeCode,
-                               atividade: Protegido<ContinuousClock.Instant>, log: @Sendable (String) -> Void) async -> Supervisao {
-        var s = Supervisao()
-        var sessaoFechada = false
-        func falhar(_ erro: ErroDoClaudeCode) {
-            if s.erro == nil, s.motivo == nil { s.erro = erro }
-            processo.encerrar()
-        }
-        laco: for await entrada in entradas {
-            switch entrada {
-            case .linha(let linha):
-                atividade.mudar { $0 = .now }
-                guard let evento = LeitorDoStreamJSON.ler(linha) else { continue laco }
-                switch evento {
-                case .inicio(let inicio):
-                    s.inicio = inicio
-                    await sessao.anotar(Self.linhaDoInicio(inicio))
-                    if inicio.origemDaChave != "none" {
-                        falhar(.foraDaAssinatura("apiKeySource \(inicio.origemDaChave ?? "ausente")"))
-                    } else if let estranha = inicio.ferramentas.first(where: { !$0.hasPrefix(SessaoDoClaudeCode.prefixo) }) {
-                        falhar(.isolamento("a ferramenta \(estranha)"))
-                    } else if let outro = inicio.servidoresMCP.keys.sorted().first(where: { $0 != ArgumentosDoClaudeCode.nomeDoServidor }) {
-                        falhar(.isolamento("o servidor MCP \(outro)"))
-                    } else {
-                        log("Claude Code \(inicio.versao ?? "?"): modelo \(inicio.modelo ?? "?"), \(inicio.ferramentas.count) ferramentas do app, na assinatura.")
-                    }
-                case .modelo(let bloco):
-                    guard s.erro == nil else { continue laco }
-                    if !(await sessao.bloco(bloco)) { processo.encerrar() }
-                case .limiteDeUso(let status, let tipo, let reinicia):
-                    if let status, status != "allowed" {
-                        let quando = reinicia.map { " (libera em \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened)))" } ?? ""
-                        log("Claude Code: limite da assinatura \(tipo ?? "") \(status)\(quando).")
-                    }
-                case .fim(let fim):
-                    s.fim = fim
-                case .resultadoDeFerramenta, .pensando, .outro:
-                    break
-                }
-            case .parada(let motivo):
-                if s.motivo == nil, s.erro == nil { s.motivo = motivo }
-                processo.encerrar()
-            case .inatividade:
-                falhar(.inatividade(segundos: Int(inatividade.components.seconds)))
-            case .cancelado:
-                s.cancelado = true
-                processo.encerrar()
-                break laco
-            case .fimDaSaida:
-                break laco
-            }
-            // com erro, nenhuma ferramenta roda mais (as que já chegaram ao servidor são recusadas)
-            if s.erro != nil, !sessaoFechada {
-                sessaoFechada = true
-                await sessao.encerrar(cancelar: true)
-            }
-        }
-        return s
     }
 
     static func linhaDoInicio(_ i: InicioDoClaudeCode) -> JSONValor {

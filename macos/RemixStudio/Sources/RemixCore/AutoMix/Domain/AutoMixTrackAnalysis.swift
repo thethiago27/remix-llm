@@ -102,50 +102,6 @@ public struct AutoMixSection: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-public struct AutoMixKeySegment: Codable, Equatable, Hashable, Sendable {
-    public let startBeat: Int
-    public let endBeat: Int
-    public let key: MusicalKey
-
-    enum CodingKeys: String, CodingKey {
-        case startBeat = "start_beat"
-        case endBeat = "end_beat"
-        case key
-        case keyName = "key_name"
-    }
-
-    public var beats: Int { endBeat - startBeat }
-
-    public init(startBeat: Int, endBeat: Int, key: MusicalKey) throws {
-        guard endBeat > startBeat else {
-            throw AutoMixDomainError.invalidValue("end_beat do KeySegment precisa ser maior que start_beat")
-        }
-        self.startBeat = startBeat
-        self.endBeat = endBeat
-        self.key = key
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let start = try c.decode(Int.self, forKey: .startBeat)
-        let end = try c.decode(Int.self, forKey: .endBeat)
-        let raw = try c.decodeIfPresent(String.self, forKey: .key)
-            ?? c.decodeIfPresent(String.self, forKey: .keyName)
-        guard let raw else {
-            throw AutoMixDomainError.invalidValue("KeySegment requer 'key' ou 'key_name'")
-        }
-        try self.init(startBeat: start, endBeat: end, key: MusicalKey.parse(raw))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(startBeat, forKey: .startBeat)
-        try c.encode(endBeat, forKey: .endBeat)
-        try c.encode(key.camelot, forKey: .key)
-        try c.encode(key.name, forKey: .keyName)
-    }
-}
-
 /// Perfil espectral e rítmico por batida (1D de comprimento N; chroma 12×N; mfcc K×N).
 public struct BeatSpectralProfile: Codable, Equatable, Sendable {
     public let rms: [Float]
@@ -242,24 +198,6 @@ public struct BeatSpectralProfile: Codable, Equatable, Sendable {
             mfcc: mfcc.map(take)
         )
     }
-
-    public func integratedPowerRef() -> Double {
-        guard !rms.isEmpty else { return 1.0 }
-        var activeSum = 0.0
-        var activeCount = 0
-        var totalSum = 0.0
-        for i in 0..<rms.count {
-            func powLin(_ db: Float) -> Double {
-                let a = pow(10.0, min(max(Double(db), -65.0), 0.0) / 20.0)
-                return a * a
-            }
-            let p = powLin(lowDB[i]) + powLin(midDB[i]) + powLin(highDB[i])
-            totalSum += p
-            if p > 1e-8 { activeSum += p; activeCount += 1 }
-        }
-        let ref = activeCount > 0 ? activeSum / Double(activeCount) : totalSum / Double(rms.count)
-        return max(1e-7, ref)
-    }
 }
 
 /// Análise completa de uma música para AutoMix, indexada pela grade de batidas.
@@ -268,7 +206,6 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
     public let grid: BeatGrid
     public let duration: Double
     public let key: MusicalKey
-    public let keyConfidence: Double
     public let lufs: Double
     public let truePeakDB: Double
     public let profile: BeatSpectralProfile
@@ -281,10 +218,7 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
     public let loopCandidates: [LoopCandidate]
     public let highlights: [HighlightSegment]
     public let embedding: [Double]
-    public let analysisBackend: String
-    public let keySegments: [AutoMixKeySegment]
-    public let phraseBoundaries: [Int]
-    public let paceByBeat: [Double]
+    /// Atividade por batida (0...1) dos stems `drums`, `bass` e `other`; vazias quando a faixa foi analisada sem stems.
     public let drumActivity: [Double]
     public let bassActivity: [Double]
     public let otherActivity: [Double]
@@ -292,15 +226,10 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case file, grid, duration, key, lufs, profile, hits, risers, drop, sections, highlights, embedding
-        case keyConfidence = "key_confidence"
         case truePeakDB = "true_peak_db"
         case cueInCandidates = "cue_in_candidates"
         case cueOutCandidates = "cue_out_candidates"
         case loopCandidates = "loop_candidates"
-        case analysisBackend = "analysis_backend"
-        case keySegments = "key_segments"
-        case phraseBoundaries = "phrase_boundaries"
-        case paceByBeat = "pace_by_beat"
         case drumActivity = "drum_activity"
         case bassActivity = "bass_activity"
         case otherActivity = "other_activity"
@@ -312,7 +241,6 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         grid: BeatGrid,
         duration: Double,
         key: MusicalKey,
-        keyConfidence: Double,
         lufs: Double,
         truePeakDB: Double,
         profile: BeatSpectralProfile,
@@ -325,10 +253,6 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         loopCandidates: [LoopCandidate] = [],
         highlights: [HighlightSegment] = [],
         embedding: [Double] = [],
-        analysisBackend: String = "native",
-        keySegments: [AutoMixKeySegment] = [],
-        phraseBoundaries: [Int] = [],
-        paceByBeat: [Double] = [],
         drumActivity: [Double] = [],
         bassActivity: [Double] = [],
         otherActivity: [Double] = [],
@@ -338,7 +262,6 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         self.grid = grid
         self.duration = duration
         self.key = key
-        self.keyConfidence = keyConfidence
         self.lufs = lufs
         self.truePeakDB = truePeakDB
         self.profile = profile
@@ -351,10 +274,6 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         self.loopCandidates = loopCandidates
         self.highlights = highlights
         self.embedding = embedding
-        self.analysisBackend = analysisBackend
-        self.keySegments = keySegments
-        self.phraseBoundaries = phraseBoundaries
-        self.paceByBeat = paceByBeat
         self.drumActivity = drumActivity
         self.bassActivity = bassActivity
         self.otherActivity = otherActivity
@@ -372,34 +291,8 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         return 0.45 * rmsE + 0.35 * lufsE + 0.20 * percE
     }
 
-    public var meanPaceIntensity: Double? {
-        guard !paceByBeat.isEmpty else { return nil }
-        let finite = paceByBeat.filter(\.isFinite)
-        guard !finite.isEmpty else { return nil }
-        return min(max(finite.reduce(0, +) / Double(finite.count), 0.0), 1.0)
-    }
-
     public var hasInstrumentActivity: Bool {
         !drumActivity.isEmpty && !bassActivity.isEmpty
-    }
-
-    public var hasModulation: Bool {
-        Set(keySegments.map { $0.key.camelot }).count > 1
-    }
-
-    public func keyAtRange(_ startBeat: Int, _ endBeat: Int) -> MusicalKey {
-        guard !keySegments.isEmpty else { return key }
-        let lo = startBeat
-        let hi = max(lo + 1, endBeat)
-        var scores: [String: (key: MusicalKey, overlap: Int)] = [:]
-        for seg in keySegments {
-            let ov = max(0, min(hi, seg.endBeat) - max(lo, seg.startBeat))
-            if ov > 0 {
-                let k = seg.key.camelot
-                scores[k] = (seg.key, (scores[k]?.overlap ?? 0) + ov)
-            }
-        }
-        return scores.values.max(by: { $0.overlap < $1.overlap })?.key ?? key
     }
 
     public func localLUFSAtRange(_ startBeat: Int, _ endBeat: Int) -> Double {

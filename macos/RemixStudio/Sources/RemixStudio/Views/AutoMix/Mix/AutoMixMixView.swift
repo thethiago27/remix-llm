@@ -108,7 +108,6 @@ struct AutoMixMixView: View {
                         VStack(alignment: .leading, spacing: Tema.espaco) {
                             if store.selectedTransitionIndex < plan.transitions.count {
                                 TransitionDetailView(plan: plan, index: store.selectedTransitionIndex)
-                                AbTestPanelView(plan: plan, index: store.selectedTransitionIndex)
                             }
                             if store.selectedTrackIndex < plan.tracks.count {
                                 TrackDetailView(plan: plan, index: store.selectedTrackIndex)
@@ -148,7 +147,7 @@ struct TransitionDetailView: View {
                     set: { newStyle in
                         Task {
                             if let updated = try? MixPlanEditor.editTransition(plan, index: index, request: DressRequest(style: newStyle), analyses: store.analyses) {
-                                await store.atualizarPlano(updated, aprenderEdicao: true)
+                                await store.atualizarPlano(updated)
                             }
                         }
                     }
@@ -205,40 +204,6 @@ struct CurveEditorView: View {
                 BadgePill(text: "B", color: .orange)
                 BadgePill(text: "Low A/B", color: .blue)
             }.padding(6)
-        }
-    }
-}
-
-struct AbTestPanelView: View {
-    @Environment(AutoMixStore.self) private var store
-    let plan: MixPlan
-    let index: Int
-    @State private var challenger: TransitionStyle = .filterSweep
-
-    var body: some View {
-        let current = plan.transitions[index].style
-        let stats = store.styleLearner.currentStats()
-        Cartao(titulo: "Preferência A/B (StyleLearner Bradley-Terry)") {
-            HStack {
-                Text("Treino: \(stats.votes) votos · \(stats.edits) edições · \(stats.reviews) revisões")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Picker("Desafiante", selection: $challenger) {
-                    ForEach(TransitionStyle.allCases.filter { $0 != current }, id: \.self) {
-                        Text($0.rawValue).tag($0)
-                    }
-                }
-                .frame(maxWidth: 180)
-            }
-            HStack {
-                Button("Prefiro \(current.rawValue)") {
-                    store.registrarVotoAB(vencedor: current, perdedor: challenger, transitionIndex: index)
-                }
-                Button("Prefiro \(challenger.rawValue)") {
-                    store.registrarVotoAB(vencedor: challenger, perdedor: current, transitionIndex: index)
-                }
-                .buttonStyle(.borderedProminent)
-            }
         }
     }
 }

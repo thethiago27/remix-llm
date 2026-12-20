@@ -1,57 +1,138 @@
 import RemixCore
 import SwiftUI
 
+/// A folha de criação do set: quem monta (como o Planejador da Direção do remix), a Direção e as opções das regras. Tudo fica guardado no set.
 struct CreateMixSheet: View {
     @Environment(AutoMixStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    @State private var energyArc: EnergyArc = .warmupPeakCooldown
-    @State private var mixMode: MixMode = .club
-    @State private var creativity: CreativityLevel = .club
-    @State private var useStems = false
-    @State private var allowLoops = true
-    @State private var allowCuts = true
-    @State private var allowMashups = true
-    @State private var ddspSteps: Double = 120
-
     var body: some View {
+        @Bindable var store = store
         VStack(alignment: .leading, spacing: Tema.espaco) {
-            Text("Opções do Planejador v2").font(Tema.titulo)
+            Text("Montar Set").font(Tema.titulo)
             Form {
-                Picker("Arco de energia", selection: $energyArc) {
-                    ForEach(EnergyArc.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Section("Planejador") {
+                    PlanejadorDoSetView()
+                    TextField("Direção (ex.: começar calmo e terminar no pico)", text: $store.direcao, axis: .vertical)
+                        .lineLimit(2...4)
                 }
-                Picker("Modo", selection: $mixMode) {
-                    ForEach(MixMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                Picker("Criatividade", selection: $creativity) {
-                    ForEach(CreativityLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                Toggle("Usar stems (quando disponíveis)", isOn: $useStems)
-                Toggle("Permitir loops", isOn: $allowLoops)
-                Toggle("Permitir cortes internos", isOn: $allowCuts)
-                Toggle("Permitir mashups vocais", isOn: $allowMashups)
-                Slider(value: $ddspSteps, in: 0...240, step: 20) {
-                    Text("Passos DDSP: \(Int(ddspSteps))")
+                Section("Regras do set base") {
+                    Picker("Arco de energia", selection: $store.opcoesDoSet.energyArc) {
+                        ForEach(EnergyArc.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Modo", selection: $store.opcoesDoSet.mixMode) {
+                        ForEach(MixMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Criatividade", selection: $store.opcoesDoSet.creativity) {
+                        ForEach(CreativityLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Toggle("Usar stems (quando disponíveis)", isOn: $store.opcoesDoSet.useStems)
+                    Toggle("Permitir loops", isOn: $store.opcoesDoSet.allowLoops)
+                    Toggle("Permitir cortes internos", isOn: $store.opcoesDoSet.allowCuts)
+                    Toggle("Permitir mashups vocais", isOn: $store.opcoesDoSet.allowMashups)
                 }
             }
+            .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Cancelar", role: .cancel) { dismiss() }
-                Button("Montar Set v2") {
-                    let opts = PlanOptions(
-                        energyArc: energyArc, mixMode: mixMode, creativity: creativity,
-                        useStems: useStems, allowLoops: allowLoops, allowCuts: allowCuts,
-                        allowMashups: allowMashups, ddspSteps: Int(ddspSteps)
-                    )
-                    store.planejarSet(options: opts)
+                Button("Fechar", role: .cancel) { dismiss() }
+                Button("Montar Set") {
+                    store.planejarSet()
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(store.isBusy || store.analyses.isEmpty)
             }
         }
         .padding(Tema.margem)
-        .frame(width: 440)
+        .frame(width: 520)
+    }
+}
+
+/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta e Claude Code (com o modelo dos Ajustes).
+struct PlanejadorDoSetView: View {
+    @Environment(AutoMixStore.self) private var store
+    @Environment(ChavesDosProvedores.self) private var chaves
+    @State private var temChave = true
+    @State private var temChaveMeta = true
+    @State private var outroModelo = ""
+
+    var body: some View {
+        @Bindable var store = store
+        let ajustes = store.estudio.ajustesDaQualidade
+        Picker("Planejador", selection: $store.planejador) {
+            ForEach(PlanejadorDoSet.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+        .task(id: store.planejador) {
+            // o Keychain só é lido quando o usuário escolhe o provedor correspondente
+            if store.planejador == .geminiV2 { temChave = chaves.gemini.temChave() }
+            if store.planejador == .meta { temChaveMeta = chaves.meta.temChave() }
+            // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
+            if store.planejador == .claudeCode, store.estudio.situacaoDoClaude == nil { await store.estudio.verificarOClaude() }
+        }
+        Group {
+            switch store.planejador {
+            case .automatico:
+                Text("Usa o Gemini v2 quando há chave em Ajustes ▸ Gemini, senão a Meta quando há chave dela; sem nenhuma, fica o set das regras.")
+            case .geminiV2:
+                Text("Gemini v2: parte do set das regras e refaz ordem, transições, cues, efeitos e loops com as ferramentas de DJ, dentro do "
+                     + "orçamento de Ajustes ▸ Qualidade.")
+            case .meta:
+                Text("Meta Model API (stateless): \(CatalogoMeta.buscar(ajustes.modeloMeta)?.nome ?? ajustes.modeloMeta) "
+                     + "(\(ajustes.esforcoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
+            case .claudeCode:
+                Text("Claude pelo seu Claude Code (assinatura), sem áudio. Modelo \(ajustes.modeloClaude.rotulo), esforço "
+                     + "\(ajustes.esforcoClaude?.rawValue ?? "padrão do modelo"); troque em Ajustes ▸ Qualidade ▸ Claude Code.")
+            }
+        }
+        .font(Tema.legenda).foregroundStyle(.secondary)
+        if store.planejador == .geminiV2 {
+            if !temChave { Label(ErroGemini.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange) }
+            modelo
+            nivel
+        }
+        if store.planejador == .meta, !temChaveMeta {
+            Label(ErroMeta.mensagemSemChave, systemImage: "key.slash").font(Tema.legenda).foregroundStyle(.orange)
+        }
+        if store.planejador == .claudeCode {
+            if let situacao = store.estudio.situacaoDoClaude, !situacao.pronto {
+                Label(situacao.avisoDeCobranca ?? situacao.linhaDoLogin, systemImage: "exclamationmark.triangle")
+                    .font(Tema.legenda).foregroundStyle(.orange)
+            }
+            if !ajustes.claudeConfirmado {
+                Text(AutoMixStore.avisoDoClaude).font(Tema.legenda)
+                Button("Usar o Claude") { store.confirmarAvisoDoClaude() }
+            }
+        }
+    }
+
+    private var modeloEscolhido: ModeloGemini? { CatalogoGemini.buscar(store.modeloGemini ?? CatalogoGemini.idPadrao) }
+
+    @ViewBuilder private var modelo: some View {
+        Picker("Modelo", selection: Binding(
+            get: { modeloEscolhido == nil ? "outro" : (store.modeloGemini ?? CatalogoGemini.idPadrao) },
+            set: { novo in
+                store.modeloGemini = novo == "outro" ? (outroModelo.isEmpty ? "gemini-" : outroModelo) : novo
+                if let m = CatalogoGemini.buscar(novo), let n = store.nivelGemini, !m.aceita(n) { store.nivelGemini = nil }
+            })) {
+            ForEach(CatalogoGemini.modelos) { Text($0.nome).tag($0.id) }
+            Text("Outro ID gemini-…").tag("outro")
+        }
+        if modeloEscolhido == nil {
+            TextField("ID do modelo (gemini-…)", text: Binding(get: { store.modeloGemini ?? "" },
+                                                            set: { outroModelo = $0; store.modeloGemini = $0 }))
+        } else if let descricao = modeloEscolhido?.descricao {
+            Text(descricao).font(Tema.legenda).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var nivel: some View {
+        @Bindable var store = store
+        Picker("Raciocínio", selection: $store.nivelGemini) {
+            Text("Padrão do modelo").tag(NivelDeRaciocinio?.none)
+            ForEach(modeloEscolhido?.niveisOferecidos ?? NivelDeRaciocinio.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+        }
     }
 }
 

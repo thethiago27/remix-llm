@@ -8,6 +8,26 @@ public struct AutoMixDeckStems: Sendable {
         self.vocals = vocals
         self.instrumental = instrumental
     }
+
+    /// O vocal e o instrumental (o stem `instrumental`, ou a soma dos outros stems) de uma faixa separada pelo remix-llm, na taxa pedida.
+    /// `nil` sem o vocal ou sem nenhum outro stem.
+    public static func carregar(_ stems: StemsEncontrados, taxa: Double, motor: MotorNativo) async throws -> AutoMixDeckStems? {
+        guard let vocal = try await AutoMixTrackAnalyzer.stem("vocals", de: stems, taxa: taxa, motor: motor) else { return nil }
+        let nomes = stems.disponiveis.contains("instrumental") ? ["instrumental"] : ["drums", "bass", "other"].filter(stems.disponiveis.contains)
+        var partes: [AudioNativo] = []
+        for nome in nomes {
+            if let parte = try await AutoMixTrackAnalyzer.stem(nome, de: stems, taxa: taxa, motor: motor) { partes.append(parte) }
+        }
+        guard let n = partes.map(\.amostras).max() else { return nil }
+        let instrumental = try AudioNativo.construir(canais: 2, amostras: n, taxa: taxa) { c, buf in
+            for parte in partes {
+                parte.comCanal(min(c, parte.canais - 1)) { origem in
+                    for i in 0..<origem.count { buf[i] += origem[i] }
+                }
+            }
+        }
+        return AutoMixDeckStems(vocals: vocal, instrumental: instrumental)
+    }
 }
 
 public struct WindowRenderResult: Sendable {

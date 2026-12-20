@@ -1,14 +1,12 @@
 import Foundation
 
-/// Planejador DJ nativo `v2`: fatos -> ordem -> janelas -> estilo -> variedade -> gramática -> refino DDSP -> solos.
+/// Planejador DJ nativo `v2`: fatos -> ordem -> janelas -> estilo -> variedade -> gramática -> solos.
 public final class AutoMixPlannerV2: @unchecked Sendable {
     private let factsCache: FactsCache
-    private let motor: MotorNativo?
     private let stemsNeural: Bool
 
-    public init(factsCache: FactsCache = FactsCache(), motor: MotorNativo? = nil, stemsNeural: Bool = false) {
+    public init(factsCache: FactsCache = FactsCache(), stemsNeural: Bool = false) {
         self.factsCache = factsCache
-        self.motor = motor
         self.stemsNeural = stemsNeural
     }
 
@@ -19,61 +17,6 @@ public final class AutoMixPlannerV2: @unchecked Sendable {
             return String(full.dropFirst(base.count + 1))
         }
         return path
-    }
-
-    private func applyMetrics(_ base: [String: Double], terms: [String: Double]) -> [String: Double] {
-        var out = base
-        out["ddsp_loss"] = ((terms["total"] ?? 0.0) * 10000).rounded() / 10000
-        out["ddsp_bass_clash"] = ((terms["bass_clash"] ?? 0.0) * 10000).rounded() / 10000
-        out["ddsp_vocal_clash"] = ((terms["vocal_clash"] ?? 0.0) * 10000).rounded() / 10000
-        out["ddsp_loudness"] = ((terms["loudness"] ?? 0.0) * 10000).rounded() / 10000
-        out["ddsp_improvement_pct"] = ((terms["improvement_pct"] ?? 0.0) * 100).rounded() / 100
-        return out
-    }
-
-    public func refineSingle(
-        _ ct: CompiledTransition,
-        fa: TrackFacts,
-        fb: TrackFacts,
-        decision d: TransitionDecision,
-        options: PlanOptions,
-        steps: Int? = nil
-    ) async -> CompiledTransition {
-        let spec = ct.spec
-        guard let curves = spec.curves else { return ct }
-        let w = d.window
-        let nSteps = steps ?? options.ddspSteps
-        let canOptimize = !options.dryRun && nSteps > 0 && !ct.refineLanes.isEmpty && fa.nBeats > 0 && fb.nBeats > 0
-
-        if !canOptimize {
-            if let terms = try? MotorNativo.avaliarCurvasDDSP(
-                profileA: fa.analysis.profile, profileB: fb.analysis.profile,
-                cueOutA: w.cueOutA, cueInB: w.cueInB, nBeats: w.beats,
-                curves: curves, style: spec.style, stemMode: spec.stemMode, bScale: d.facts.tempoScale
-            ) {
-                let updated = spec.replacing(metrics: applyMetrics(spec.metrics, terms: terms))
-                return CompiledTransition(spec: updated, refineLanes: ct.refineLanes, notes: ct.notes)
-            }
-            return ct
-        }
-
-        if let motor {
-            let frozen = Set(TransitionGrammar.curveNames).subtracting(ct.refineLanes)
-            if let res = try? await motor.otimizarTransicaoDDSP(
-                profileA: fa.analysis.profile, profileB: fb.analysis.profile,
-                cueOutA: w.cueOutA, cueInB: w.cueInB, nBeats: w.beats,
-                style: spec.style, bpmA: fa.analysis.bpm, bpmB: fb.analysis.bpm * d.facts.tempoScale,
-                camelotScore: d.camelotScore, nPoints: TransitionGrammar.nPoints, steps: nSteps,
-                stemMode: spec.stemMode, bScale: d.facts.tempoScale,
-                loopA: spec.loopA, loopB: spec.loopB,
-                fxOutKind: spec.fxOut?.kind, fxInKind: spec.fxIn?.kind,
-                initCurves: curves, frozen: frozen
-            ) {
-                let updated = spec.replacing(curves: res.curves, metrics: applyMetrics(spec.metrics, terms: res.metrics))
-                return CompiledTransition(spec: updated, refineLanes: ct.refineLanes, notes: ct.notes)
-            }
-        }
-        return ct
     }
 
     public func planSet(
@@ -118,8 +61,8 @@ public final class AutoMixPlannerV2: @unchecked Sendable {
 
             let pitchA = chain.pitches[idx]
             let a = fa.analysis, b = fb.analysis
-            let effA = (a.hasModulation ? a.keyAtRange(window.cueOutA - window.beats, window.cueOutA) : a.key).transposed(by: pitchA)
-            let keyB = b.hasModulation ? b.keyAtRange(window.cueInB, window.cueInB + window.beats) : b.key
+            let effA = a.key.transposed(by: pitchA)
+            let keyB = b.key
             let hm0 = harmonicCompatibility(effA, keyB, allowPitchShift: options.allowPitchShift)
             let scale = tempoScaleFor(bpmA: a.bpm, bpmB: b.bpm)
             let swap0 = window.swapBeat ?? (window.beats / 2)
@@ -166,11 +109,7 @@ public final class AutoMixPlannerV2: @unchecked Sendable {
         }
 
         decisions = StyleRules.enforceVariety(decisions, options: options)
-        var compiled = decisions.map { TransitionGrammar.compile($0, options: options) }
-        for idx in compiled.indices {
-            try Task.checkCancellation()
-            compiled[idx] = await refineSingle(compiled[idx], fa: tracks[idx], fb: tracks[idx + 1], decision: decisions[idx], options: options)
-        }
+        let compiled = decisions.map { TransitionGrammar.compile($0, options: options) }
         let cues = tracks.indices.map { (chain.cueIns[$0], chain.cueOuts[$0]) }
         let solos = StyleRules.programSolos(tracks: tracks, decisions: decisions, cues: cues, options: options)
 
@@ -206,22 +145,10 @@ public final class AutoMixPlannerV2: @unchecked Sendable {
             truePeakDB: options.truePeakDB,
             energyArc: options.energyArc,
             mixMode: options.mixMode,
-            creativity: options.creativity,
-            engine: "v2"
+            creativity: options.creativity
         )
         let plan = MixPlan(tracks: entries, transitions: compiled.map(\.spec), master: master, notes: notes)
         try plan.validate()
         return PlanOutcome(plan: plan, fallbacks: chain.fallbacks, aFreeBeats: chain.aFree)
-    }
-}
-
-private extension TransitionSpec {
-    func replacing(curves: AutomationCurves? = nil, metrics: [String: Double]? = nil) -> TransitionSpec {
-        (try? TransitionSpec(
-            fromID: fromID, toID: toID, style: style, beats: beats,
-            tempoRamp: tempoRamp, useStems: useStems, stemMode: stemMode,
-            fxOut: fxOut, fxIn: fxIn, loopA: loopA, loopB: loopB,
-            curves: curves ?? self.curves, metrics: metrics ?? self.metrics, swapBeat: swapBeat
-        )) ?? self
     }
 }

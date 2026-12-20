@@ -16,7 +16,8 @@ final class EstudioStore {
     private let caches: GerenciadorDeCaches
     /// Os pesos do htdemucs, para perguntar pelo download antes de um job que separa.
     private let pesos: GerenciadorDePesos
-    private let pipeline: Pipeline
+    /// O pipeline do estúdio; o AutoMix usa os mesmos stems, análise e grade neural (com os mesmos caches).
+    let pipeline: Pipeline
     private let exportador: ExportadorDoRender
 
     private(set) var projetos: [Projeto] = []

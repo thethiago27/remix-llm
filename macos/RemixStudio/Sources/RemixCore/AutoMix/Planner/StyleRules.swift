@@ -199,18 +199,6 @@ public enum StyleRules {
         if let cStyle = choice?.style {
             chosen = cStyle
             origin = .directive
-        } else if let model = options.styleModel, !model.isEmpty {
-            let (z, _) = StylePreferenceFeatures.transitionFeatures(
-                fa.analysis, fb.analysis, cueOutA: w.cueOutA, cueInB: w.cueInB, nBeats: w.beats,
-                bpmA: fa.analysis.bpm, bpmB: fb.analysis.bpm * facts.tempoScale,
-                shiftA: pitchA, shiftB: pitchB
-            )
-            let allowed = TransitionStyle.allCases.filter { admissible($0, facts: facts, options: options) }
-            let learned = model.decide(features: z, ruleStyle: rDec.style, allowed: allowed)
-            if learned != rDec.style && admissible(learned, facts: facts, options: options) {
-                chosen = learned
-                origin = .learned
-            }
         }
         if mashup { chosen = .stemVocalBridge }
         return TransitionDecision(

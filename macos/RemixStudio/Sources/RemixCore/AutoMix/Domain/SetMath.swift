@@ -15,10 +15,9 @@ public func bpmCompatibility(bpmA: Double, bpmB: Double) -> Double {
     return exp(-pow(diff / 0.13, 1.6))
 }
 
-/// Energia [0, 1] para o arco do set: `meanEnergy`, misturada com `pace` da Apple quando disponível.
+/// Energia [0, 1] para o arco do set.
 public func trackEnergy(_ analysis: AutoMixTrackAnalysis) -> Double {
-    guard let pace = analysis.meanPaceIntensity else { return analysis.meanEnergy }
-    return 0.65 * analysis.meanEnergy + 0.35 * pace
+    analysis.meanEnergy
 }
 
 /// Energia alvo [0, 1] por posição do setlist.

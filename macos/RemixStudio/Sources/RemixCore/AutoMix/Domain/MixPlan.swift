@@ -132,7 +132,6 @@ public struct AutoMixMasterConfig: Codable, Equatable, Hashable, Sendable {
     public var creativity: CreativityLevel
     public var crossoverLowHZ: Double
     public var crossoverHighHZ: Double
-    public var engine: String
 
     enum CodingKeys: String, CodingKey {
         case sampleRate = "sample_rate"
@@ -143,7 +142,6 @@ public struct AutoMixMasterConfig: Codable, Equatable, Hashable, Sendable {
         case creativity
         case crossoverLowHZ = "crossover_low_hz"
         case crossoverHighHZ = "crossover_high_hz"
-        case engine
     }
 
     public init(
@@ -154,8 +152,7 @@ public struct AutoMixMasterConfig: Codable, Equatable, Hashable, Sendable {
         mixMode: MixMode = .club,
         creativity: CreativityLevel = .club,
         crossoverLowHZ: Double = 250.0,
-        crossoverHighHZ: Double = 2500.0,
-        engine: String = "v2"
+        crossoverHighHZ: Double = 2500.0
     ) throws {
         guard sampleRate > 0 else {
             throw AutoMixDomainError.invalidValue("sample_rate precisa ser positivo")
@@ -171,7 +168,6 @@ public struct AutoMixMasterConfig: Codable, Equatable, Hashable, Sendable {
         self.creativity = creativity
         self.crossoverLowHZ = crossoverLowHZ
         self.crossoverHighHZ = crossoverHighHZ
-        self.engine = engine
     }
 
     public init(from decoder: any Decoder) throws {
@@ -184,8 +180,7 @@ public struct AutoMixMasterConfig: Codable, Equatable, Hashable, Sendable {
             mixMode: c.decodeIfPresent(MixMode.self, forKey: .mixMode) ?? .club,
             creativity: c.decodeIfPresent(CreativityLevel.self, forKey: .creativity) ?? .club,
             crossoverLowHZ: c.decodeIfPresent(Double.self, forKey: .crossoverLowHZ) ?? 250.0,
-            crossoverHighHZ: c.decodeIfPresent(Double.self, forKey: .crossoverHighHZ) ?? 2500.0,
-            engine: c.decodeIfPresent(String.self, forKey: .engine) ?? "v2"
+            crossoverHighHZ: c.decodeIfPresent(Double.self, forKey: .crossoverHighHZ) ?? 2500.0
         )
     }
 }
@@ -653,7 +648,7 @@ public struct TransitionSpec: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Roteiro completo de mixagem DJ (serializável em JSON e YAML `mix.yaml`).
+/// Roteiro completo de mixagem DJ (serializável em JSON).
 public struct MixPlan: Codable, Equatable, Hashable, Sendable {
     public var tracks: [TrackEntry]
     public var transitions: [TransitionSpec]

@@ -74,14 +74,6 @@ void svf_channel(const float *x, float *out, std::size_t n,
 
 }  // namespace
 
-SVFMode parse_svf_mode(const std::string &mode) {
-    if (mode == "lp" || mode == "lpf" || mode == "lowpass") return SVFMode::lp;
-    if (mode == "hp" || mode == "hpf" || mode == "highpass") return SVFMode::hp;
-    if (mode == "bp" || mode == "bpf" || mode == "bandpass") return SVFMode::bp;
-    if (mode == "notch") return SVFMode::notch;
-    throw ErroDeEntrada("modo SVF desconhecido: '" + mode + "'");
-}
-
 Audio svf_filter(const Audio &audio,
                  const std::vector<double> &cutoff_hz,
                  const std::vector<double> &q,

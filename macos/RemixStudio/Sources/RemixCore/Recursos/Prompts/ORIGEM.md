@@ -21,3 +21,11 @@ O planejador clássico não os usa.
 | `planejar_v2.txt`, `revisar_v2.txt` | os pedidos das sessões de planejar e de revisar do v2, com `{pedido}`, `{resumo}`, `{flags}`, `{plano}` e `{relatorio}` |
 
 Três linhas de "Como o plano funciona" mudaram para tirar o que era receita de gênero: o 808 "costuma seguir o kick" (o lint `L-KICK-808` aponta isso), o balanço do swing por gênero e o voicing 7 por gênero.
+
+# Prompts das sessões de DJ do AutoMix (montar, revisar e compor o set)
+
+| Arquivo | O que é |
+|---|---|
+| `planejador_dj.txt` | a instrução de sistema da montagem do set pelo modelo escolhido (a partir do set base das regras), com `{conhecimento}` como no `revisor_dj.txt` |
+| `revisor_dj.txt` | a instrução de sistema do Revisor e do Compositor DJ, com `{conhecimento}` trocado pelos trechos que o RAG local recuperou para o pedido |
+| `conhecimento_dj.md` | o conhecimento de DJ indexado nesse RAG: uma seção `## id — título` por trecho, com a linha `tags:` logo abaixo |

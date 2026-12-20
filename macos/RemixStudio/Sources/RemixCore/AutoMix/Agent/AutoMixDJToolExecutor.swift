@@ -4,14 +4,33 @@ import Foundation
 public final class AutoMixDJToolExecutor: @unchecked Sendable {
     public private(set) var workingPlan: MixPlan
     public let initialPlan: MixPlan
-    public let analyses: [String: AutoMixTrackAnalysis]
+    /// As análises das faixas, com o id e o arquivo de cada faixa do plano de trabalho como chaves a mais (`MixPlan.analisesPorFaixa`).
+    public private(set) var analyses: [String: AutoMixTrackAnalysis]
+    /// As opções com que o set foi montado: a `reorder_tracks` remonta o set com elas.
+    public let opcoes: PlanOptions
     public private(set) var toolCalls: [AutoMixToolCallRecord] = []
     public private(set) var finalSummary: String?
+    private let analisesOriginais: [String: AutoMixTrackAnalysis]
+    private let planejador = AutoMixPlannerV2()
 
-    public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:]) {
+    /// Sem `opcoes`, as do master do plano (`OpcoesDoSet(master:)`).
+    public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:], opcoes: PlanOptions? = nil) {
         self.initialPlan = plan
         self.workingPlan = plan
-        self.analyses = analyses
+        self.opcoes = opcoes ?? OpcoesDoSet(master: plan.master).planOptions()
+        self.analisesOriginais = analyses
+        self.analyses = plan.analisesPorFaixa(analyses, baseDir: self.opcoes.baseDir)
+    }
+
+    private func analise(daFaixa indice: Int) -> AutoMixTrackAnalysis? {
+        guard workingPlan.tracks.indices.contains(indice) else { return nil }
+        return MixPlan.analise(de: workingPlan.tracks[indice], em: analisesOriginais, baseDir: opcoes.baseDir)
+    }
+
+    private static func arredondar(_ x: Double, _ casas: Double = 1000) -> Double { (x * casas).rounded() / casas }
+
+    private func json(_ objeto: Any) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: objeto, options: [.sortedKeys]), as: UTF8.self)
     }
 
     public static let declarations: [DeclaracaoDeFerramenta] = [
@@ -91,12 +110,53 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
             ]
         ),
         DeclaracaoDeFerramenta(
+            nome: "read_track_analysis",
+            descricao: "Lê a análise de uma faixa do set (índice 0..N-1 do plano atual): BPM, tom Camelot, energia média, LUFS, duração, "
+                + "seções (início, fim, rótulo, energia, em batidas), drop principal, candidatos de cue de entrada e de saída, loops e se há stems.",
+            parametros: [
+                "type": "object",
+                "properties": ["index": ["type": "integer"]],
+                "required": ["index"],
+            ]
+        ),
+        DeclaracaoDeFerramenta(
+            nome: "pair_compatibility",
+            descricao: "Compara uma faixa (saindo) com as outras (entrando), da melhor para a pior: nota total e as partes (BPM, harmonia com "
+                + "a relação Camelot e o pitch shift sugerido, timbre, energia), de 0 a 1. Sem `against`, compara com todas.",
+            parametros: [
+                "type": "object",
+                "properties": [
+                    "index": ["type": "integer"],
+                    "against": ["type": "array", "items": ["type": "integer"]],
+                ],
+                "required": ["index"],
+            ]
+        ),
+        DeclaracaoDeFerramenta(
             nome: "reorder_tracks",
-            descricao: "Reordena as faixas do set usando uma permutação completa dos índices 0..N-1.",
+            descricao: "Remonta o set numa nova ordem (permutação completa dos índices 0..N-1 do plano atual): o planejador refaz as janelas, "
+                + "os cues e as transições para os novos vizinhos e devolve as escolhas que não aceitou. Descarta as edições finas feitas antes "
+                + "(cues, FX, loops): reordene primeiro e refine depois. `choices` fixa, por transição da nova ordem (0 = entre a 1ª e a 2ª faixa), "
+                + "o cue de saída de A, o cue de entrada de B, as batidas e, opcionalmente, o estilo e o mashup.",
             parametros: [
                 "type": "object",
                 "properties": [
                     "order": ["type": "array", "items": ["type": "integer"]],
+                    "choices": [
+                        "type": "array",
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "transition_index": ["type": "integer"],
+                                "cue_out_a": ["type": "integer"],
+                                "cue_in_b": ["type": "integer"],
+                                "beats": ["type": "integer"],
+                                "style": ["type": "string"],
+                                "mashup": ["type": "boolean"],
+                            ],
+                            "required": ["transition_index", "cue_out_a", "cue_in_b", "beats"],
+                        ],
+                    ],
                 ],
                 "required": ["order"],
             ]
@@ -114,7 +174,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
     ]
 
-    public func execute(_ call: ChamadaDeFuncao) -> String {
+    public func execute(_ call: ChamadaDeFuncao) async -> String {
         let obj: ObjetoJSON?
         if case let .objeto(o) = call.argumentos { obj = o } else { obj = nil }
 
@@ -219,9 +279,87 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
 
             case "reorder_tracks":
                 guard let order = intListArg("order") else { return #"{"error":"order obrigatório"}"# }
-                workingPlan = try MixPlanEditor.reorderTracks(workingPlan, newOrder: order)
-                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Faixas reordenadas: \(order)"))
-                return #"{"ok":true}"#
+                let n = workingPlan.tracks.count
+                guard order.count == n, Set(order) == Set(0..<n) else {
+                    return try json(["error": "order precisa ser uma permutação completa dos índices 0..\(n - 1)"])
+                }
+                let lista = (0..<n).compactMap { analise(daFaixa: $0) }
+                guard lista.count == n else { return try json(["error": "há faixas sem análise; o set não pode ser remontado"]) }
+                var escolhas: [Int: TransitionChoice] = [:]
+                if case let .lista(itens)? = obj?["choices"] {
+                    func inteiro(_ v: JSONValor?) -> Int? {
+                        switch v {
+                        case let .inteiro(i)?: Int(i)
+                        case let .real(d)?: Int(d)
+                        default: nil
+                        }
+                    }
+                    for item in itens {
+                        guard case let .objeto(o) = item, let t = inteiro(o["transition_index"]), let saida = inteiro(o["cue_out_a"]),
+                              let entrada = inteiro(o["cue_in_b"]), let batidas = inteiro(o["beats"]) else {
+                            return try json(["error": "cada item de choices precisa de transition_index, cue_out_a, cue_in_b e beats"])
+                        }
+                        let estilo: TransitionStyle? = if case let .texto(nome)? = o["style"] { TransitionStyle(rawValue: nome) } else { nil }
+                        let mashup: Bool? = if case let .booleano(b)? = o["mashup"] { b } else { nil }
+                        escolhas[t] = TransitionChoice(cueOutA: saida, cueInB: entrada, beats: batidas, style: estilo, mashup: mashup)
+                    }
+                }
+                let ordem = order.map { lista[$0].file }
+                let resultado = try await planejador.planSet(analyses: lista, options: opcoes,
+                                                             directives: PlanDirectives(order: ordem, choices: escolhas, origin: "dj"), strict: false)
+                var novo = resultado.plan
+                novo.master = workingPlan.master
+                workingPlan = novo
+                analyses = novo.analisesPorFaixa(analisesOriginais, baseDir: opcoes.baseDir)
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Set remontado na ordem \(order)"))
+                return try json([
+                    "ok": true,
+                    "tracks": novo.tracks.map { URL(fileURLWithPath: $0.file).lastPathComponent },
+                    "fallbacks": resultado.fallbacks.map { ["transition_index": $0.index, "reason": $0.reason] },
+                ])
+
+            case "read_track_analysis":
+                guard let idx = intArg("index"), let a = analise(daFaixa: idx) else {
+                    return try json(["error": "index fora do set ou faixa sem análise"])
+                }
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Leu a análise da faixa #\(idx + 1)"))
+                return try json([
+                    "index": idx,
+                    "file": URL(fileURLWithPath: a.file).lastPathComponent,
+                    "bpm": Self.arredondar(a.grid.bpm, 100),
+                    "key": a.key.camelot,
+                    "energy": Self.arredondar(a.meanEnergy),
+                    "lufs": Self.arredondar(a.lufs, 10),
+                    "duration_s": Self.arredondar(a.duration, 10),
+                    "beats": a.grid.count,
+                    "drop_beat": a.drop.map { $0 as Any } ?? NSNull(),
+                    "sections": a.sections.map {
+                        ["start_beat": $0.startBeat, "end_beat": $0.endBeat, "label": $0.label.rawValue, "energy": Self.arredondar($0.energy)] as [String: Any]
+                    },
+                    "cue_in_candidates": Array(a.cueInCandidates.prefix(6)),
+                    "cue_out_candidates": Array(a.cueOutCandidates.prefix(6)),
+                    "loops": a.loopCandidates.prefix(4).map {
+                        ["start_beat": $0.startBeat, "length_beats": $0.lengthBeats, "kind": $0.kind.rawValue, "score": Self.arredondar($0.score)] as [String: Any]
+                    },
+                    "has_stems": a.hasInstrumentActivity,
+                ])
+
+            case "pair_compatibility":
+                guard let idx = intArg("index"), let a = analise(daFaixa: idx) else {
+                    return try json(["error": "index fora do set ou faixa sem análise"])
+                }
+                let alvos = (intListArg("against") ?? Array(workingPlan.tracks.indices)).filter { $0 != idx && workingPlan.tracks.indices.contains($0) }
+                let notas: [(Int, AutoMixSequencer.PartesDaNota)] = alvos.compactMap { j in
+                    analise(daFaixa: j).map { (j, AutoMixSequencer.partesDaNota(a, $0, options: opcoes)) }
+                }.sorted { $0.1.total > $1.1.total }
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Comparou a faixa #\(idx + 1) com \(notas.count) faixas"))
+                return try json(["from": idx, "candidates": notas.map { j, p in
+                    [
+                        "index": j, "file": URL(fileURLWithPath: workingPlan.tracks[j].file).lastPathComponent,
+                        "total": Self.arredondar(p.total), "bpm": Self.arredondar(p.bpm), "harmony": Self.arredondar(p.harmonia),
+                        "relation": p.relacao, "pitch_shift": p.pitchShift, "timbre": Self.arredondar(p.timbre), "energy": Self.arredondar(p.energia),
+                    ] as [String: Any]
+                }])
 
             case "propose_plan":
                 let summary = stringArg("summary") ?? "Ajustes sugeridos pela IA."

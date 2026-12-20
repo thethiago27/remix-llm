@@ -178,6 +178,8 @@ RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const 
                         RMTexto **metricas_json, RMTexto **erro) RM_NOEXCEPT;
 
 // AutoMix DSP nativo (ABI 10). Todas as operações são puras sobre RMAudio selado e JSON UTF-8.
+// rm_automix_eq_3bandas: {"g_low", "g_mid", "g_high": curvas de ganho, "low_hz", "high_hz"} (crossover LR4 + all-pass).
+// rm_automix_filtro_svf: o filtro de cor do DJ, {"knob": curva de -1 (passa-baixa) a 1 (passa-alta), "resonance"}.
 RMStatus rm_automix_eq_3bandas(const RMAudio *entrada, const char *opcoes_json,
                                RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_automix_filtro_svf(const RMAudio *entrada, const char *opcoes_json,

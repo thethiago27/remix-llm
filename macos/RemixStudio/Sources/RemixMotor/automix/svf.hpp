@@ -15,8 +15,6 @@ enum class SVFMode {
     notch,
 };
 
-SVFMode parse_svf_mode(const std::string &mode);
-
 Audio svf_filter(const Audio &audio,
                  const std::vector<double> &cutoff_hz,
                  const std::vector<double> &q,

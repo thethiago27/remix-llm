@@ -11,24 +11,42 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 ### Adicionado
 
 - **Fusão nativa do AutoMix ao RemixStudio (ABI v10, zero Python em runtime)**
-  (`Sources/RemixMotor/automix/`, `ponte/automix_dsp.cpp`, `Sources/RemixCore/AutoMix/`, `Sources/RemixStudio/State/AutoMixStore.swift`,
-  `Sources/RemixStudio/Views/AutoMix/`).
-  - **DSP DJ C++20 + ABI v10 (`rm_versao_abi() == 10`)**: `BeatGrid`/`TempoRamp` (rampa exata `constant`, `linear`, `s_curve`),
-    crossover LR4 3 bandas + AP2, Cytomic TPT-SVF / DJ Color Filter, warping com `CRubberBand`, alinhamento de kick `< 150 Hz`,
-    15 efeitos DJ beat-synced, waveform RGB 3-bandas, otimizador **DDSP zero-shot analítico** (reverse-mode autodiff + Adam +
-    CosineAnnealingLR), extrator de perfil espectral por batida e `rm_automix_masterizar` (EBU R128 + `BrickwallLimiter` True-Peak 4×).
-  - **Domínio, Análise e Planejador `v2` (Swift 6)**: `BeatGrid`, Camelot/Tonnetz/TIV/ERB, `MixPlan` (JSON + YAML puro),
-    `AppleMusicAnalyzer` in-process, SSM/Foote/drops/loops, sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos
-    11 estilos, mashups vocais, `MixPlanEditor` + `UndoStack` e `StyleLearner` convexo **Bradley-Terry com penalidade L2** (L-BFGS + JSONL).
-  - **Renderizador multi-deck `v2`, exportação e auditoria**: `TimelineCompiler`, `AutoMixRendererV2` (transição isolada e set completo),
-    `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
-  - **Agentes LLM unificados e skills DJ**: `AutoMixReviewerService` / `AutoMixComposerService` sobre `TransporteInteractions` (Gemini)
-    e `TransporteMetaResponses` (Meta), executando ferramentas em cópia isolada com detecção de conflito (`staleBaseRevision`),
-    histórico JSON/Markdown e `AutoMixSkillRetriever` em pt-BR.
+  (`Sources/RemixMotor/automix/`, `ponte/automix_dsp.cpp`, `Sources/RemixCore/AutoMix/`, `Sources/RemixCore/State/Pipeline+AutoMix.swift`,
+  `Sources/RemixStudio/State/AutoMixStore.swift`, `Sources/RemixStudio/Views/AutoMix/`).
+  - **DSP DJ C++20 + ABI v10 (`rm_versao_abi() == 10`)**: `TempoRamp` (rampa exata `constant`, `linear`, `s_curve`), EQ de 3 bandas
+    (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warping por rampa com `CRubberBand`, alinhamento de kick `< 150 Hz`,
+    15 efeitos DJ beat-synced, waveform RGB 3-bandas, extrator de perfil espectral por batida e `rm_automix_masterizar`
+    (EBU R128 + `BrickwallLimiter` True-Peak 4×, teto e fade-in do set).
+  - **Análise sobre o que o remix-llm já calcula**: `Pipeline.insumosDaFaixaDoSet` reusa a análise do motor (tom, seções, compassos) com
+    o `CacheDeAnalise`, a grade neural do Beat This! com o `CacheDaGradeNeural` e os stems dos separadores do app (HTDemucs nativo,
+    CoreML ou CoreML + RoFormer), com os caches compartilhados com os remixes. A grade do set divide os compassos em 4 tempos (sem
+    o antigo recuo silencioso para 120 BPM); a atividade de bateria, baixo e "outros" vem dos stems; o `MusicalKey` é uma visão
+    Camelot da `Tonalidade`.
+  - **Planejador `v2` (Swift 6)**: sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais,
+    `MixPlanEditor` + `UndoStack`.
+  - **Renderizador multi-deck `v2`, exportação e auditoria**: `TimelineCompiler`, `AutoMixRendererV2` (transição isolada e set completo,
+    com os stems do cache nas transições com stems), `AutoMixExporter` (WAV 16/24-bit pelo gravador do motor, AIFF 24-bit e M4A AAC
+    pelo `AVAudioFile`, + tracklist) e `MixAuditor` determinístico.
+  - **Planejador do set, como na Direção do remix**: a folha **Montar Set** escolhe quem monta o set (`PlanejadorDoSet`: Automático,
+    Gemini v2 com modelo e raciocínio, Meta e Claude Code com os modelos de Ajustes) e recebe uma Direção em texto livre. As regras
+    montam o set base e o modelo escolhido o refaz pelas ferramentas de DJ (`read_track_analysis`, `pair_compatibility` e
+    `reorder_tracks`, que remonta as transições pelo `AutoMixPlannerV2` em vez de pôr um bass swap fixo). O resultado entra direto,
+    com desfazer; se o modelo falhar, fica o set das regras. O Automático usa o Gemini v2 com chave dele, senão a Meta, senão só as
+    regras. A escolha, a Direção e as opções ficam no `set.json` (campos opcionais; um set antigo abre no Automático).
+  - **Sessões de DJ (montar, revisar, compor)**: `AutoMixReviewerService` sobre `ConversaGeminiV2` e `ConversaMetaV2` (as conversas do
+    planejador v2, com o histórico completo a cada turno) e sobre o Claude Code (a rodada e a supervisão do `PlanejadorClaudeCode`,
+    agora em `RodadaDoClaudeCode`, comum ao remix e ao set, com as mesmas garantias: cobrança na assinatura, só as ferramentas do app,
+    um único servidor MCP, conferência do login e o aviso da primeira sessão). O Revisor e o Compositor usam o planejador e o modelo
+    do set; chave só do Keychain, orçamento `OrcamentoV2` de Ajustes e conhecimento de DJ (`Recursos/Prompts/conhecimento_dj.md`) num
+    RAG local próprio, fora do catálogo de skills do planejador. As ferramentas rodam numa cópia do plano, com detecção de conflito
+    (`staleBaseRevision`) e histórico JSON/Markdown.
   - **Interface unificada `.remix` / `.set` e Console DJ in-process**: `DJConsoleEngine` (dual-deck `AVAudioEngine`), `StudioAudioEngine`,
     projetos `.set` separados (`~/Library/Application Support/RemixStudio/Sets/<uuid>/`, preservando `projeto.json` 100% retrocompatível),
-    abas Biblioteca, Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro YAML e Exportar, e ponte **"Enviar remix para um Set…"** no player de `.remix`.
-  - **Descartados conforme decisão de arquitetura**: servidor FastAPI/Python, motor legado `v1` e CLI `TransitionPolicyNet` (PyTorch).
+    abas Biblioteca (com a opção de separar stems), Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro (o plano em JSON, editável) e
+    Exportar, e ponte **"Enviar remix para um Set…"** no player de `.remix`.
+  - **Não portados do AutoMix original**: o servidor FastAPI/Python, o motor `v1`, a CLI `TransitionPolicyNet` (PyTorch), o otimizador
+    DDSP, o `StyleLearner` (Bradley-Terry) com os votos A/B, o `AppleMusicAnalyzer`, a estimativa de tom própria, o roteiro YAML e o
+    seletor de motor do plano.
 
 - **Planejador Meta (Meta Model API), com catálogo Muse Wonder/Ember e esforço configurável**
   (`PlanejadorMeta.swift`, `ModelosMeta.swift`, `TransporteMeta.swift`, `CofreDeChavesMeta.swift`, `Pipeline.swift`).

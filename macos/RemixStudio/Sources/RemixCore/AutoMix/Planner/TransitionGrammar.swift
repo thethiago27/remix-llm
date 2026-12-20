@@ -112,13 +112,11 @@ public struct StyleTemplate: Sendable {
     public let loops: LoopRule
     public let stems: StemRule
     public let rampCurve: RampCurve
-    public let refineLanes: Set<String>
     public let needs: Set<String>
 }
 
 public struct CompiledTransition: Sendable {
     public let spec: TransitionSpec
-    public let refineLanes: Set<String>
     public let notes: [String]
 }
 
@@ -143,10 +141,6 @@ public enum TransitionGrammar {
         LaneSpec("eq_a_low", [GrammarKey(.swap, -1.0, 1.0), GrammarKey(.swap, 1.0, 0.0)]),
         LaneSpec("eq_b_low", [GrammarKey(.swap, -1.0, 0.0), GrammarKey(.swap, 1.0, 1.0)]),
     ]
-    private static let basicRefine: Set<String> = [
-        "gain_a", "gain_b", "eq_a_mid", "eq_b_mid", "eq_a_high", "eq_b_high",
-    ]
-
     public static let templates: [TransitionStyle: StyleTemplate] = [
         .bassSwap: StyleTemplate(
             style: .bassSwap, minBeats: 8, swapRule: .half,
@@ -161,7 +155,7 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: ["drums_both"]
+            needs: ["drums_both"]
         ),
         .eqBlend: StyleTemplate(
             style: .eqBlend, minBeats: 8, swapRule: .half,
@@ -173,7 +167,7 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: []
+            needs: []
         ),
         .filterSweep: StyleTemplate(
             style: .filterSweep, minBeats: 4, swapRule: .half,
@@ -186,7 +180,7 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine.union(["filter_a_knob", "filter_b_knob"]), needs: []
+            needs: []
         ),
         .echoOut: StyleTemplate(
             style: .echoOut, minBeats: 4, swapRule: .lastPhrase,
@@ -203,7 +197,7 @@ public enum TransitionGrammar {
                 endAtAnchor: true, requireAddFX: false
             ),
             fxIn: nil, loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: []
+            needs: []
         ),
         .stemVocalBridge: StyleTemplate(
             style: .stemVocalBridge, minBeats: 8, swapRule: .half,
@@ -213,7 +207,7 @@ public enum TransitionGrammar {
             ] + bassLowLanes,
             swapLanes: [], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(mode: .vocalBridgeA, allowMashup: true), rampCurve: .sCurve,
-            refineLanes: [], needs: ["stems_neural"]
+            needs: ["stems_neural"]
         ),
         .dropSwap: StyleTemplate(
             style: .dropSwap, minBeats: 8, swapRule: .drop,
@@ -228,7 +222,7 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: []
+            needs: []
         ),
         .riserDropSwap: StyleTemplate(
             style: .riserDropSwap, minBeats: 8, swapRule: .drop,
@@ -254,7 +248,7 @@ public enum TransitionGrammar {
                 endAtAnchor: false, requireAddFX: false
             ),
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: []
+            needs: []
         ),
         .vinylBrakeCut: StyleTemplate(
             style: .vinylBrakeCut, minBeats: 4, swapRule: .cutPoint,
@@ -265,7 +259,7 @@ public enum TransitionGrammar {
             swapLanes: ["eq_a_low", "eq_b_low"],
             fxOut: FxRule(kind: .vinylBrake, anchor: .swap, offsetBeats: 0, durationBeats: 2, endAtAnchor: true, requireAddFX: false),
             fxIn: nil, loops: LoopRule(), stems: StemRule(), rampCurve: .constant,
-            refineLanes: [], needs: []
+            needs: []
         ),
         .backspinCut: StyleTemplate(
             style: .backspinCut, minBeats: 4, swapRule: .cutPoint,
@@ -276,7 +270,7 @@ public enum TransitionGrammar {
             swapLanes: ["eq_a_low", "eq_b_low"],
             fxOut: FxRule(kind: .backspin, anchor: .swap, offsetBeats: 0, durationBeats: 2, endAtAnchor: true, requireAddFX: false),
             fxIn: nil, loops: LoopRule(), stems: StemRule(), rampCurve: .constant,
-            refineLanes: [], needs: []
+            needs: []
         ),
         .loopOutBlend: StyleTemplate(
             style: .loopOutBlend, minBeats: 8, swapRule: .half,
@@ -291,13 +285,13 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"], fxOut: nil, fxIn: nil,
             loops: LoopRule(useLoopA: true, useLoopB: true), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: basicRefine, needs: ["loop_out"]
+            needs: ["loop_out"]
         ),
         .crossfade: StyleTemplate(
             style: .crossfade, minBeats: 4, swapRule: .half,
             lanes: [], swapLanes: [], fxOut: nil, fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
-            refineLanes: [], needs: []
+            needs: []
         ),
     ]
 
@@ -374,11 +368,9 @@ public enum TransitionGrammar {
         let stems = tpl.stems.resolve(d, options: options)
         let isMashup = stems.mode == .vocalMashupA
         let curves: AutomationCurves
-        let refineLanes: Set<String>
 
         if isMashup {
             curves = .stemMashupTemplate(points: nPoints)
-            refineLanes = []
         } else {
             let beats = (0..<nPoints).map { Double($0) * Double(length) / Double(max(1, nPoints - 1)) }
             let u = beats.map { $0 / Double(max(1, length)) }
@@ -404,7 +396,6 @@ public enum TransitionGrammar {
                 filterAKnob: lanes["filter_a_knob"]!, filterBKnob: lanes["filter_b_knob"]!,
                 fxAWet: lanes["fx_a_wet"]!, fxBWet: lanes["fx_b_wet"]!
             )
-            refineLanes = tpl.refineLanes
         }
 
         let fxOut = isMashup ? nil : tpl.fxOut?.build(length: length, swap: swap, options: options)
@@ -416,7 +407,6 @@ public enum TransitionGrammar {
             "vocal_overlap": (d.window.vocalOverlap * 10000).rounded() / 10000,
             "harmonic_clash": (d.window.harmonicClash * 10000).rounded() / 10000,
             "tiv_similarity": (d.facts.tiv * 10000).rounded() / 10000,
-            "style_from_model": d.origin == .learned ? 1.0 : 0.0,
             "phrase_level": Double(d.facts.phraseLevel),
             "vocal_clash_beats": Double(d.facts.vocalClashBeats),
             "rule_style_v2": ruleIdx,
@@ -431,6 +421,6 @@ public enum TransitionGrammar {
             curves: curves, metrics: metrics, swapBeat: swap
         ))!
         let note = "\(d.ids.0) -> \(d.ids.1) [\(d.style.rawValue), regra=\(d.rule.ruleID), origem=\(d.origin.rawValue)]: \(d.rule.reason)"
-        return CompiledTransition(spec: spec, refineLanes: refineLanes, notes: [note])
+        return CompiledTransition(spec: spec, notes: [note])
     }
 }

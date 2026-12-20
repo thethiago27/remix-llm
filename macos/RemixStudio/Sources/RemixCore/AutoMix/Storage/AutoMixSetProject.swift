@@ -49,6 +49,13 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
     public var lastRenderTrackOffsetsS: [Double]?
     public var lastRenderLUFS: Double?
     public var lastRenderTruePeakDB: Double?
+    /// O planejador escolhido na folha de criação (`nil` é o Automático), o modelo e o nível do Gemini v2 (`nil` é o padrão do catálogo),
+    /// a Direção em texto livre e as opções da folha (`nil` num set antigo: `OpcoesDoSet(master:)`).
+    public var planejador: PlanejadorDoSet?
+    public var modeloGemini: String?
+    public var nivelGemini: NivelDeRaciocinio?
+    public var direcao: String?
+    public var opcoesDoPlanejador: OpcoesDoSet?
 
     public init(
         id: UUID = UUID(),
@@ -60,7 +67,12 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
         lastRenderRelativePath: String? = nil,
         lastRenderTrackOffsetsS: [Double]? = nil,
         lastRenderLUFS: Double? = nil,
-        lastRenderTruePeakDB: Double? = nil
+        lastRenderTruePeakDB: Double? = nil,
+        planejador: PlanejadorDoSet? = nil,
+        modeloGemini: String? = nil,
+        nivelGemini: NivelDeRaciocinio? = nil,
+        direcao: String? = nil,
+        opcoesDoPlanejador: OpcoesDoSet? = nil
     ) {
         self.id = id
         self.nome = nome
@@ -72,6 +84,16 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
         self.lastRenderTrackOffsetsS = lastRenderTrackOffsetsS
         self.lastRenderLUFS = lastRenderLUFS
         self.lastRenderTruePeakDB = lastRenderTruePeakDB
+        self.planejador = planejador
+        self.modeloGemini = modeloGemini
+        self.nivelGemini = nivelGemini
+        self.direcao = direcao
+        self.opcoesDoPlanejador = opcoesDoPlanejador
+    }
+
+    /// As opções da folha, ou as derivadas do plano num set antigo.
+    public var opcoesEfetivas: OpcoesDoSet {
+        opcoesDoPlanejador ?? plan.map { OpcoesDoSet(master: $0.master) } ?? OpcoesDoSet()
     }
 }
 
@@ -95,9 +117,6 @@ public actor RepositorioDeSetsEmDisco {
         pasta(de: id).appending(path: "set.json")
     }
 
-    public nonisolated func arquivoMixYAML(_ id: UUID) -> URL {
-        pasta(de: id).appending(path: "mix.yaml")
-    }
 
     public nonisolated func pastaDeAudio(_ id: UUID) -> URL {
         pasta(de: id).appending(path: "audio", directoryHint: .isDirectory)
@@ -113,10 +132,6 @@ public actor RepositorioDeSetsEmDisco {
 
     public nonisolated func pastaDeRevisoes(_ id: UUID) -> URL {
         pasta(de: id).appending(path: "revisoes", directoryHint: .isDirectory)
-    }
-
-    public nonisolated func pastaDeTreino(_ id: UUID) -> URL {
-        raiz.appending(path: "_StyleLearner", directoryHint: .isDirectory)
     }
 
     public func listar() throws -> [AutoMixSetProject] {
@@ -157,9 +172,6 @@ public actor RepositorioDeSetsEmDisco {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(copy)
         try data.write(to: arquivoDoSet(copy.id), options: .atomic)
-        if let plan = copy.plan, let yaml = try? MixPlanYAML.dump(plan) {
-            try Data(yaml.utf8).write(to: arquivoMixYAML(copy.id), options: .atomic)
-        }
     }
 
     public func apagar(_ id: UUID) throws {

@@ -113,7 +113,7 @@ struct AutoMixDomainTests {
         }
     }
 
-    @Test("MixPlan faz round-trip fiel em JSON e YAML")
+    @Test("MixPlan faz round-trip fiel em JSON, com chaves snake_case")
     func mixPlanRoundTrip() throws {
         let fx = try EffectSpec(
             kind: .echoOut,
@@ -144,11 +144,8 @@ struct AutoMixDomainTests {
         let fromJSON = try JSONDecoder().decode(MixPlan.self, from: jsonData)
         #expect(fromJSON == plan)
 
-        // YAML round-trip
-        let yaml = try MixPlanYAML.dump(plan)
-        #expect(yaml.contains("tracks:"))
-        #expect(yaml.contains("transitions:"))
-        let fromYAML = try MixPlanYAML.load(yaml)
-        #expect(fromYAML == plan)
+        // As chaves no disco e no roteiro são snake_case
+        let texto = String(decoding: jsonData, as: UTF8.self)
+        #expect(texto.contains("\"from\"") && texto.contains("\"cue_in\"") && texto.contains("\"use_stems\""))
     }
 }

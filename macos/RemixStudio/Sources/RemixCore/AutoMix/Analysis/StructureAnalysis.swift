@@ -350,7 +350,6 @@ public func segmentStructure(
     dropBeat: Int? = nil,
     drops: [Int]? = nil,
     sectionBoundaries: [Int]? = nil,
-    paceByBeat: [Double]? = nil,
     bassActivity: [Double]? = nil,
     drumActivity: [Double]? = nil
 ) -> [AutoMixSection] {
@@ -465,14 +464,8 @@ public func segmentStructure(
     let lowNorm = lowLin.map { $0 / p90Low }
     let globalE = mean(eNorm[...])
 
-    let paceArr = (paceByBeat?.count == n) ? paceByBeat : nil
     let bassArr = (bassActivity?.count == n) ? bassActivity : nil
     let drumArr = (drumActivity?.count == n) ? drumActivity : nil
-    let globalPace: Double = {
-        guard let p = paceArr else { return 0.0 }
-        let pos = p.filter { $0 > 0 }
-        return pos.isEmpty ? mean(p[...]) : mean(pos[...])
-    }()
     let globalBass = bassArr.map { mean($0[...]) } ?? 0.0
     let globalDrum = drumArr.map { mean($0[...]) } ?? 0.0
 
@@ -486,43 +479,32 @@ public func segmentStructure(
         let nextE = (i + 1 < nSecs) ? mean(eNorm, merged[i + 1], merged[i + 2]) : segE
         let hasDrop = dropAnchors.contains { $0 >= s0 && $0 < s1 }
 
-        let segPace = paceArr.map { mean($0, s0, s1) }
-        let nextPace = (i + 1 < nSecs) ? paceArr.map { mean($0, merged[i + 1], merged[i + 2]) } : nil
-        var paceSlope = 0.0
-        if let p = paceArr, s1 - s0 >= 4, globalPace > 1e-6 {
-            let mid = (s0 + s1) / 2
-            paceSlope = (mean(p, mid, s1) - mean(p, s0, mid)) / globalPace
-        }
         let segBass = bassArr.map { mean($0, s0, s1) }
         let nextBass = (i + 1 < nSecs) ? bassArr.map { mean($0, merged[i + 1], merged[i + 2]) } : nil
         let segDrum = drumArr.map { mean($0, s0, s1) }
 
         let noRhythm = (segBass ?? 1) < 0.20 && (segDrum ?? 1) < 0.20 && segBass != nil && segDrum != nil
-        let appleDrop = segBass != nil && segDrum != nil
+        // Com os stems, a atividade de bateria e baixo confirma drop, buildup e breakdown.
+        let stemDrop = segBass != nil && segDrum != nil
             && segBass! >= max(0.55, globalBass * 1.15)
             && segDrum! >= max(0.55, globalDrum * 1.10)
             && segE >= globalE
-            && (segPace == nil || globalPace <= 1e-6 || segPace! >= globalPace * 0.95)
-        let appleBuildup = i < nSecs - 1 && (
-            paceSlope > 0.10
-            || (nextBass != nil && segBass != nil && (nextBass! - segBass!) >= 0.30 && (segDrum ?? 0) >= 0.30)
-            || (nextPace != nil && segPace != nil && globalPace > 1e-6 && (nextPace! - segPace!) / globalPace >= 0.18 && nextPace! >= globalPace * 0.95 && nextE >= segE && segE >= globalE * 0.65)
-        )
-        let appleBreakdown = (segDrum != nil && segDrum! < 0.28 && (segBass ?? 0) < 0.30 && segE < globalE * 0.98)
-            || (segPace != nil && globalPace > 1e-6 && segPace! < globalPace * 0.78 && segE < globalE * 0.92 && (segDrum ?? 0) < 0.45)
+        let stemBuildup = i < nSecs - 1
+            && nextBass != nil && segBass != nil && (nextBass! - segBass!) >= 0.30 && (segDrum ?? 0) >= 0.30
+        let stemBreakdown = segDrum != nil && segDrum! < 0.28 && (segBass ?? 0) < 0.30 && segE < globalE * 0.98
 
         let label: AutoMixSectionLabel
         if i == 0 && (segE < globalE * 0.95 || s1 <= min(64, n / 4)) {
             label = .intro
         } else if i == nSecs - 1 && (segE < globalE * 0.95 || (n - s0) <= min(64, n / 4)) {
             label = .outro
-        } else if hasDrop && segE >= globalE * 0.90 && !(appleBuildup && (segBass ?? 1) < 0.25) {
+        } else if hasDrop && segE >= globalE * 0.90 && !(stemBuildup && (segBass ?? 1) < 0.25) {
             label = .drop
-        } else if (!noRhythm && segE >= globalE * 1.08 && segLow >= 0.72) || appleDrop {
+        } else if (!noRhythm && segE >= globalE * 1.08 && segLow >= 0.72) || stemDrop {
             label = .drop
-        } else if ((segSlope > 0.12 || nextE > segE * 1.25) && i < nSecs - 1) || appleBuildup {
+        } else if ((segSlope > 0.12 || nextE > segE * 1.25) && i < nSecs - 1) || stemBuildup {
             label = .buildup
-        } else if (segE < globalE * 0.78 && segLow < 0.65) || appleBreakdown {
+        } else if (segE < globalE * 0.78 && segLow < 0.65) || stemBreakdown {
             label = .breakdown
         } else {
             label = .verse
@@ -537,8 +519,7 @@ public func findCueCandidates(
     sections: [AutoMixSection],
     grid: BeatGrid,
     transitionBeats: Int = 16,
-    maxCandidates: Int = 5,
-    phraseBoundaries: [Int]? = nil
+    maxCandidates: Int = 5
 ) -> (cueIn: [Int], cueOut: [Int]) {
     let n = profile.count
     let bpb = grid.beatsPerBar
@@ -551,15 +532,6 @@ public func findCueCandidates(
         secStarts.insert(sec.startBeat)
         for b in sec.startBeat..<min(n, sec.endBeat) { secLabel[b] = sec.label }
     }
-    var applePhraseSet: Set<Int> = []
-    if let pbs = phraseBoundaries {
-        for pb in pbs {
-            applePhraseSet.insert(pb)
-            let sn = grid.snapToBar(Double(pb))
-            if abs(sn - pb) <= 1 { applePhraseSet.insert(sn) }
-        }
-    }
-
     let inLimit = max(bpb * 2, min(n - win - bpb, Int(Double(n) * 0.45)))
     var inScored: [(Double, Int)] = []
     for b in stride(from: grid.downbeatPhase, to: max(grid.downbeatPhase + 1, inLimit), by: bpb) {
@@ -569,11 +541,10 @@ public func findCueCandidates(
         let wE = mean(eNorm, b, b + win)
         if wE < 0.06 { continue }
         let isPhrase = ((b - grid.downbeatPhase) % (bpb * 4) == 0) ? 1.0 : 0.0
-        let isApple = applePhraseSet.contains(b) ? 1.0 : 0.0
         let isSec = secStarts.contains(b) ? 1.0 : 0.0
         let lblBonus: Double = secLabel[b] == .intro ? 0.25 : ((secLabel[b] == .verse || secLabel[b] == .buildup) ? 0.12 : 0.0)
         let earlyBonus = 0.20 * (1.0 - Double(b) / max(1.0, Double(inLimit)))
-        let score = 0.35 * (1.0 - wVoc) + 0.20 * wPerc + 0.15 * isPhrase + 0.18 * isApple + 0.20 * isSec + lblBonus + earlyBonus
+        let score = 0.35 * (1.0 - wVoc) + 0.20 * wPerc + 0.15 * isPhrase + 0.20 * isSec + lblBonus + earlyBonus
         inScored.append((score, b))
     }
     inScored.sort { $0.0 > $1.0 }
@@ -594,13 +565,12 @@ public func findCueCandidates(
         let wE = mean(eNorm, b - win, b)
         if wE < 0.05 { continue }
         let isPhrase = ((b - grid.downbeatPhase) % (bpb * 4) == 0) ? 1.0 : 0.0
-        let isApple = (applePhraseSet.contains(b) || applePhraseSet.contains(b - win)) ? 1.0 : 0.0
         let isSec = (secStarts.contains(b) || secStarts.contains(b - win)) ? 1.0 : 0.0
         let lbl = secLabel[min(n - 1, max(0, b - 1))]
         let lblBonus: Double = lbl == .outro ? 0.30 : (lbl == .breakdown ? 0.18 : 0.05)
         let posRatio = Double(b) / max(1.0, Double(n))
         let posBonus = max(0.0, 0.20 * (1.0 - abs(posRatio - 0.85) / 0.35))
-        let score = 0.35 * (1.0 - wVoc) + 0.15 * wPerc + 0.15 * isPhrase + 0.18 * isApple + 0.20 * isSec + lblBonus + posBonus
+        let score = 0.35 * (1.0 - wVoc) + 0.15 * wPerc + 0.15 * isPhrase + 0.20 * isSec + lblBonus + posBonus
         outScored.append((score, b))
     }
     outScored.sort { $0.0 > $1.0 }

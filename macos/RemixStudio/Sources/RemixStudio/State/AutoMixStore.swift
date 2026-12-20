@@ -8,7 +8,7 @@ public enum AutoMixTab: String, CaseIterable, Identifiable, Sendable {
     case console = "Console DJ"
     case camelot = "Camelot"
     case fxLab = "FX Lab"
-    case yaml = "Roteiro"
+    case roteiro = "Roteiro"
     case export = "Exportar"
 
     public var id: String { rawValue }
@@ -19,7 +19,7 @@ public enum AutoMixTab: String, CaseIterable, Identifiable, Sendable {
         case .console: return "hifispeaker.2"
         case .camelot: return "dial.medium"
         case .fxLab: return "waveform.badge.magnifyingglass"
-        case .yaml: return "doc.text"
+        case .roteiro: return "doc.text"
         case .export: return "square.and.arrow.up"
         }
     }
@@ -30,8 +30,12 @@ public enum AutoMixTab: String, CaseIterable, Identifiable, Sendable {
 @Observable
 final class AutoMixStore {
     let motor: MotorNativo
+    /// O estúdio dos remixes: os Ajustes (Meta, Claude Code, orçamento, o aviso do Claude) e a verificação do `claude` vêm da mesma instância,
+    /// que grava os Ajustes inteiros a cada mudança.
+    let estudio: EstudioStore
+    /// O pipeline do estúdio: stems, análise e grade neural das faixas, com os caches compartilhados com os remixes.
+    let pipeline: Pipeline
     let repositorio: RepositorioDeSetsEmDisco
-    let styleLearner: StyleLearner
     let console = DJConsoleEngine()
     let player = StudioAudioEngine()
     private let cofreGemini: any CofreDeChaves
@@ -47,7 +51,18 @@ final class AutoMixStore {
     var activeTab: AutoMixTab = .library
     var selectedTransitionIndex: Int = 0
     var selectedTrackIndex: Int = 0
-    var yamlText: String = ""
+    var roteiroJSON: String = ""
+    /// Separar os stems na análise (sem isso, só os que já estão no cache, de um remix da mesma música).
+    var separarStems = false
+    var separador: TipoDeSeparador = .demucsNativo
+    /// A escolha da folha de criação, guardada no set ativo a cada mudança: quem monta o set, o modelo e o nível do Gemini v2 (`nil` é o
+    /// padrão do catálogo), a Direção e as opções do planejador.
+    var planejador: PlanejadorDoSet = .automatico { didSet { guardarEscolha() } }
+    var modeloGemini: String? { didSet { guardarEscolha() } }
+    var nivelGemini: NivelDeRaciocinio? { didSet { guardarEscolha() } }
+    var direcao = "" { didSet { guardarEscolha() } }
+    var opcoesDoSet = OpcoesDoSet() { didSet { guardarEscolha() } }
+    private var carregandoEscolha = false
 
     var undoStack = UndoStack<MixPlan>()
     var isBusy: Bool = false
@@ -61,13 +76,15 @@ final class AutoMixStore {
 
     init(
         motor: MotorNativo,
+        estudio: EstudioStore,
         raizSets: URL = RepositorioDeSetsEmDisco.raizPadrao,
         cofreGemini: any CofreDeChaves = CofreDeChavesKeychain(),
         cofreMeta: any CofreDeChavesMeta = CofreDeChavesMetaKeychain()
     ) {
         self.motor = motor
+        self.estudio = estudio
+        self.pipeline = estudio.pipeline
         self.repositorio = RepositorioDeSetsEmDisco(raiz: raizSets)
-        self.styleLearner = StyleLearner(trainingDir: raizSets.appending(path: "_StyleLearner", directoryHint: .isDirectory))
         self.cofreGemini = cofreGemini
         self.cofreMeta = cofreMeta
     }
@@ -95,11 +112,12 @@ final class AutoMixStore {
 
     func abrirSet(_ id: UUID?) async {
         guard let id else {
-            setAtivo = nil; analyses = [:]; audit = nil; yamlText = ""; return
+            setAtivo = nil; analyses = [:]; audit = nil; roteiroJSON = ""; return
         }
         do {
             let proj = try await repositorio.carregar(id)
             setAtivo = proj
+            carregarEscolha(de: proj)
             undoStack.clear()
             pendingReview = nil
             pendingMarkdown = ""
@@ -131,7 +149,7 @@ final class AutoMixStore {
     func apagarSet(_ id: UUID) async {
         try? await repositorio.apagar(id)
         if setAtivo?.id == id {
-            setAtivo = nil; analyses = [:]; audit = nil; yamlText = ""
+            setAtivo = nil; analyses = [:]; audit = nil; roteiroJSON = ""
         }
         await recarregarSets()
     }
@@ -176,6 +194,8 @@ final class AutoMixStore {
         let setID = proj.id
         let baseDir = repositorio.pasta(de: setID)
         let anaDir = repositorio.pastaDeAnalises(setID)
+        let (pipeline, separador, separar) = (self.pipeline, self.separador, self.separarStems)
+        let taxa = Double(proj.plan?.master.sampleRate ?? 44100)
 
         activeTask = Task {
             defer { isBusy = false; activeTask = nil }
@@ -189,11 +209,16 @@ final class AutoMixStore {
                 do {
                     let ana: AutoMixTrackAnalysis
                     if let data = try? Data(contentsOf: cacheURL),
-                       let cached = try? JSONDecoder().decode(AutoMixTrackAnalysis.self, from: data) {
+                       let cached = try? JSONDecoder().decode(AutoMixTrackAnalysis.self, from: data),
+                       !(separar && !cached.hasInstrumentActivity) {
                         ana = cached
                     } else {
-                        let audio = try await motor.decodificar(audioURL)
-                        ana = try await AutoMixTrackAnalyzer.analisarAudio(audio, file: audioURL.path, motor: motor)
+                        let nome = item.filename
+                        let insumos = try await pipeline.insumosDaFaixaDoSet(audioURL, pastaDoSet: baseDir, separador: separador, separar: separar) { texto in
+                            Task { @MainActor [weak self] in self?.statusText = "\(nome): \(texto)" }
+                        }
+                        let audio = try await motor.converter(try await motor.decodificar(audioURL), taxa: taxa, canais: 2)
+                        ana = try await AutoMixTrackAnalyzer.analisarAudio(audio, file: audioURL.path, motor: motor, insumos: insumos)
                         try? FileManager.default.createDirectory(at: anaDir, withIntermediateDirectories: true)
                         if let enc = try? JSONEncoder().encode(ana) {
                             try? enc.write(to: cacheURL, options: .atomic)
@@ -212,6 +237,7 @@ final class AutoMixStore {
                 }
                 progress = Double(i + 1) / total
             }
+            proj = comEscolhaAtual(proj)
             try? await repositorio.salvar(proj)
             setAtivo = proj
             statusText = "Análise concluída (\(proj.library.count) faixas)."
@@ -234,50 +260,83 @@ final class AutoMixStore {
         }
     }
 
-    // MARK: - Planejador v2, Edição, Undo/Redo e StyleLearner
+    // MARK: - Planejador v2, Edição e Undo/Redo
 
-    func planejarSet(options: PlanOptions = PlanOptions(dryRun: false)) {
-        guard var proj = setAtivo else { return }
+    /// Monta o set: as regras fazem o set base e, com um planejador de modelo (o escolhido, ou o do Automático), o modelo refaz o set em cima
+    /// dele. Se o modelo falhar, fica o set das regras; cancelar não aplica nada. Com `opcoes`, guarda antes as opções da folha.
+    func planejarSet(opcoes: OpcoesDoSet? = nil) {
+        guard let proj = setAtivo else { return }
+        if let opcoes { opcoesDoSet = opcoes }
         let anaList: [AutoMixTrackAnalysis] = proj.library.compactMap { analyses[$0.id] }
         guard !anaList.isEmpty else {
             mensagem = "Analise pelo menos uma faixa antes de planejar o set."
             return
         }
+        let provedor: ProvedorDJ?
+        do {
+            provedor = try provedorDJ()
+        } catch {
+            mensagem = error.localizedDescription
+            return
+        }
         cancelarTarefa()
         isBusy = true
         progress = 0.1
-        statusText = "Planejando set com motor v2…"
-        var opts = options
-        opts.baseDir = repositorio.pasta(de: proj.id)
-        opts.styleModel = styleLearner.currentModel()
+        statusText = "Montando o set base pelas regras…"
+        let opts = opcoesDoSet.planOptions(baseDir: repositorio.pasta(de: proj.id))
+        let (analises, direcao, orcamento) = (analyses, self.direcao, estudio.ajustesDaQualidade.orcamentoV2.limitado)
 
         activeTask = Task {
             defer { isBusy = false; activeTask = nil }
             do {
-                let planner = AutoMixPlannerV2(motor: motor)
-                let outcome = try await planner.planSet(analyses: anaList, options: opts)
-                if let old = proj.plan { undoStack.record(previous: old) }
-                proj.plan = outcome.plan
-                try await repositorio.salvar(proj)
-                setAtivo = proj
-                atualizarDerivados(do: proj)
+                var plano = try await AutoMixPlannerV2().planSet(analyses: anaList, options: opts).plan
+                var resumo = provedor == nil && planejador == .automatico
+                    ? "Set montado pelas regras, sem chave de modelo (\(plano.tracks.count) faixas)."
+                    : "Set montado pelas regras (\(plano.tracks.count) faixas)."
+                if let provedor {
+                    progress = 0.3
+                    let rotulo = provedor.rotulo
+                    statusText = "\(rotulo) montando o set…"
+                    do {
+                        let report = try await AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
+                            .montar(base: plano, analyses: analises, opcoes: opts, direcao: direcao) { info in
+                                Task { @MainActor [weak self] in self?.statusText = "\(rotulo) montando o set: \(info)" }
+                            }
+                        try report.pendingReview.proposedPlan.validate()
+                        plano = report.pendingReview.proposedPlan
+                        let storage = ReviewStorage(directory: repositorio.pastaDeRevisoes(proj.id))
+                        _ = try? storage.record(review: report.pendingReview, accepted: true, markdown: report.markdown)
+                        reviewHistory = storage.loadHistory()
+                        resumo = "Set montado por \(rotulo) (\(plano.tracks.count) faixas): \(report.summary)"
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        // um pedido cancelado pode chegar como erro de rede (URLError.cancelled), não como CancellationError
+                        if Task.isCancelled { throw CancellationError() }
+                        mensagem = "\(rotulo) não montou o set (\(error.localizedDescription)); ficou o set das regras."
+                    }
+                }
+                try Task.checkCancellation()
+                guard var atual = setAtivo, atual.id == proj.id else { return }
+                if let old = atual.plan { undoStack.record(previous: old) }
+                atual.plan = plano
+                try await repositorio.salvar(atual)
+                setAtivo = atual
+                atualizarDerivados(do: atual)
                 activeTab = .mix
                 progress = 1.0
-                statusText = "Plano v2 pronto (\(outcome.plan.tracks.count) faixas)."
+                statusText = resumo
+            } catch is CancellationError {
+                statusText = "Montagem do set cancelada."
             } catch {
                 mensagem = "Falha ao planejar set: \(error.localizedDescription)"
             }
         }
     }
 
-    func atualizarPlano(_ newPlan: MixPlan, aprenderEdicao: Bool = false) async {
+    func atualizarPlano(_ newPlan: MixPlan) async {
         guard var proj = setAtivo else { return }
-        if let old = proj.plan {
-            undoStack.record(previous: old)
-            if aprenderEdicao {
-                styleLearner.learnFromPlanEdit(oldPlan: old, newPlan: newPlan, analyses: analyses)
-            }
-        }
+        if let old = proj.plan { undoStack.record(previous: old) }
         proj.plan = newPlan
         setAtivo = proj
         atualizarDerivados(do: proj)
@@ -300,42 +359,63 @@ final class AutoMixStore {
         try? await repositorio.salvar(proj)
     }
 
-    func aplicarYAML(_ texto: String) async {
+    func aplicarRoteiro(_ texto: String) async {
         do {
-            let parsed = try MixPlanYAML.load(texto)
-            await atualizarPlano(parsed, aprenderEdicao: true)
-            statusText = "Roteiro YAML aplicado com sucesso."
+            let plano = try JSONDecoder().decode(MixPlan.self, from: Data(texto.utf8))
+            try plano.validate()
+            await atualizarPlano(plano)
+            statusText = "Roteiro aplicado."
         } catch {
-            mensagem = "YAML inválido: \(error.localizedDescription)"
+            mensagem = "Roteiro inválido: \(error.localizedDescription)"
         }
     }
 
-    func registrarVotoAB(vencedor: TransitionStyle, perdedor: TransitionStyle, transitionIndex: Int) {
-        guard let plan = setAtivo?.plan, transitionIndex >= 0 && transitionIndex < plan.transitions.count else { return }
-        let ea = plan.tracks[transitionIndex]
-        let eb = plan.tracks[transitionIndex + 1]
-        let z: [Double]
-        if let aa = analyses[ea.id] ?? analyses[ea.file], let ab = analyses[eb.id] ?? analyses[eb.file] {
-            let scale = tempoScaleFor(bpmA: ea.bpm, bpmB: eb.bpm)
-            z = StylePreferenceFeatures.transitionFeatures(
-                aa, ab, cueOutA: ea.cueOut, cueInB: eb.cueIn, nBeats: plan.transitions[transitionIndex].beats,
-                bpmA: ea.bpm, bpmB: eb.bpm * scale, shiftA: ea.pitchShiftSemitones, shiftB: eb.pitchShiftSemitones
-            ).features
-        } else {
-            z = StylePreferenceFeatures.encode(stretchCost: 0.02, vocalOverlap: 0.05, percAvg: 0.5, energyJump: 0.0, hasLoopOut: false, camelotScore: 0.85)
-        }
-        styleLearner.recordVote(winner: vencedor, loser: perdedor, features: z, window: "\(ea.id)->\(eb.id)")
-        statusText = "Voto registrado: \(vencedor.rawValue) > \(perdedor.rawValue)."
+    private func carregarEscolha(de proj: AutoMixSetProject) {
+        carregandoEscolha = true
+        defer { carregandoEscolha = false }
+        planejador = proj.planejador ?? .automatico
+        modeloGemini = proj.modeloGemini
+        nivelGemini = proj.nivelGemini
+        direcao = proj.direcao ?? ""
+        opcoesDoSet = proj.opcoesEfetivas
+    }
+
+    private func guardarEscolha() {
+        guard !carregandoEscolha, let ativo = setAtivo else { return }
+        let proj = comEscolhaAtual(ativo)
+        guard proj != ativo else { return }
+        setAtivo = proj
+        let repositorio = self.repositorio
+        Task { try? await repositorio.salvar(proj) }
+    }
+
+    /// O set com a escolha da folha, se for o set ativo: a análise e a renderização guardam no fim a cópia do começo, e a escolha feita no meio
+    /// não pode voltar atrás.
+    private func comEscolhaAtual(_ proj: AutoMixSetProject) -> AutoMixSetProject {
+        guard proj.id == setAtivo?.id else { return proj }
+        var p = proj
+        p.planejador = planejador
+        p.modeloGemini = modeloGemini
+        p.nivelGemini = nivelGemini
+        p.direcao = direcao
+        p.opcoesDoPlanejador = opcoesDoSet
+        return p
     }
 
     private func atualizarDerivados(do proj: AutoMixSetProject) {
         if let plan = proj.plan {
-            audit = MixAuditor.audit(plan: plan, analyses: analyses)
-            yamlText = (try? MixPlanYAML.dump(plan)) ?? ""
+            audit = MixAuditor.audit(plan: plan, analyses: plan.analisesPorFaixa(analyses, baseDir: repositorio.pasta(de: proj.id)))
+            roteiroJSON = Self.roteiro(de: plan)
         } else {
             audit = nil
-            yamlText = ""
+            roteiroJSON = ""
         }
+    }
+
+    private static func roteiro(de plano: MixPlan) -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return (try? enc.encode(plano)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     // MARK: - Render & Export
@@ -352,12 +432,19 @@ final class AutoMixStore {
         activeTask = Task {
             defer { isBusy = false; activeTask = nil }
             do {
+                let taxa = Double(plan.master.sampleRate)
+                let comStems = Set(plan.transitions.indices.filter { plan.transitions[$0].useStems }.flatMap { [$0, $0 + 1] })
                 var audios: [AudioNativo] = []
                 var grids: [BeatGrid] = []
-                for entry in plan.tracks {
+                var stems: [Int: AutoMixDeckStems] = [:]
+                for (indice, entry) in plan.tracks.enumerated() {
                     let fullURL = entry.file.hasPrefix("/") ? URL(fileURLWithPath: entry.file) : base.appending(path: entry.file)
-                    let audio = try await motor.decodificar(fullURL)
+                    let audio = try await motor.converter(try await motor.decodificar(fullURL), taxa: taxa, canais: 2)
                     audios.append(audio)
+                    if comStems.contains(indice), let achados = try? pipeline.caches.buscarStems(chave: chaveDaMusica(fullURL), pastaDoProjeto: base,
+                                                                                                  separador: separador) {
+                        stems[indice] = try await AutoMixDeckStems.carregar(achados, taxa: taxa, motor: motor)
+                    }
                     if let ana = analyses[entry.id] ?? analyses[entry.file] {
                         grids.append(ana.grid)
                     } else {
@@ -366,15 +453,16 @@ final class AutoMixStore {
                 }
                 let renderer = AutoMixRendererV2(motor: motor)
                 let storeRef = self
-                let res = try await renderer.renderSet(plan: plan, audios: audios, grids: grids, highQuality: true) { pct, msg in
+                let res = try await renderer.renderSet(plan: plan, audios: audios, grids: grids, stems: stems, highQuality: true) { pct, msg in
                     Task { @MainActor in storeRef.progress = pct; storeRef.statusText = msg }
                 }
                 let outURL = rendersDir.appending(path: "set_latest.wav")
-                try AutoMixExporter.export(audio: res.audio, to: outURL, format: .wav24)
+                try await AutoMixExporter.export(audio: res.audio, to: outURL, format: .wav24, motor: motor)
                 proj.lastRenderRelativePath = "renders/set_latest.wav"
                 proj.lastRenderTrackOffsetsS = res.trackOffsetsS
                 proj.lastRenderLUFS = res.lufs
                 proj.lastRenderTruePeakDB = res.truePeakDB
+                proj = comEscolhaAtual(proj)
                 try await repositorio.salvar(proj)
                 setAtivo = proj
                 lastWaveformRGB = res.waveformRGB
@@ -396,7 +484,7 @@ final class AutoMixStore {
         do {
             let srcURL = repositorio.pasta(de: proj.id).appending(path: rel)
             let audio = try await motor.decodificar(srcURL)
-            try AutoMixExporter.export(audio: audio, to: url, format: formato)
+            try await AutoMixExporter.export(audio: audio, to: url, format: formato, motor: motor)
             statusText = "Exportado para \(url.lastPathComponent)."
         } catch {
             mensagem = "Falha na exportação: \(error.localizedDescription)"
@@ -420,7 +508,7 @@ final class AutoMixStore {
                 let clip = try DeckAudioOps.slice(src, startSample: 0, endSample: clipLen)
                 let spec = try EffectSpec(kind: kind, atBeat: 0.0, durationBeats: durationBeats)
                 let processed = try await motor.aplicarEfeitoDJ(clip, bpm: bpm, spec: spec)
-                try AutoMixExporter.export(audio: processed, to: outURL, format: .wav16)
+                try await AutoMixExporter.export(audio: processed, to: outURL, format: .wav16, motor: motor)
                 fxPreviewURL = outURL
                 player.load(url: outURL, autoPlay: true)
                 statusText = "Prévia pronta: \(kind.rawValue)"
@@ -432,41 +520,98 @@ final class AutoMixStore {
 
     // MARK: - Revisor / Compositor LLM Unificado
 
-    private func makeLLMClient() -> (any AutoMixLLMClient)? {
-        if let key = try? cofreGemini.chave(), !key.isEmpty {
-            let cofre = cofreGemini
-            return GeminiAutoMixLLMClient(apiKeyProvider: { try? cofre.chave() })
+    /// O aviso da primeira sessão do Claude no set: o do remix (o mesmo `claudeConfirmado`) e o que o set manda.
+    static let avisoDoClaude = AjustesDaQualidade.avisoDoClaude
+        + " No AutoMix, vão a análise das faixas do set (sem áudio), os nomes dos arquivos, a Direção e o set."
+
+    /// O "sim" ao aviso do Claude Code, no seletor do planejador do set; vale também para o remix.
+    func confirmarAvisoDoClaude() {
+        estudio.ajustesDaQualidade.confirmarClaude()
+    }
+
+    /// Por que o planejador escolhido não pode rodar.
+    private struct PlanejadorIndisponivel: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// O provedor das sessões de DJ para o planejador escolhido no set (o Automático resolvido pelas chaves no Keychain); `nil` é só as regras.
+    /// A Meta usa o modelo e o esforço dos Ajustes, como no remix.
+    private func provedorDJ() throws -> ProvedorDJ? {
+        // o Keychain só é lido para o provedor escolhido (no Automático, a Meta só sem chave do Gemini)
+        let temGemini = { !((try? self.cofreGemini.chave()) ?? "").isEmpty }
+        let temMeta = { !((try? self.cofreMeta.chave()) ?? "").isEmpty }
+        let escolhido: PlanejadorDoSet
+        // no Automático, a chave do resolvido já foi conferida
+        var conferida = false
+        if planejador == .automatico {
+            let gemini = temGemini()
+            guard let resolvido = planejador.resolvido(temChaveGemini: gemini, temChaveMeta: !gemini && temMeta()) else { return nil }
+            escolhido = resolvido
+            conferida = true
+        } else {
+            escolhido = planejador
         }
-        if let key = try? cofreMeta.chave(), !key.isEmpty {
-            let cofre = cofreMeta
-            return MetaAutoMixLLMClient(apiKeyProvider: { try? cofre.chave() })
+        let ajustes = estudio.ajustesDaQualidade
+        switch escolhido {
+        case .geminiV2:
+            guard conferida || temGemini() else { throw PlanejadorIndisponivel(errorDescription: "Configure a chave do Gemini em Ajustes ▸ Gemini para montar o set com o Gemini v2.") }
+            return try .gemini(modelo: modeloGemini, nivel: nivelGemini, cofre: cofreGemini)
+        case .meta:
+            guard conferida || temMeta() else { throw PlanejadorIndisponivel(errorDescription: "Configure a chave da Meta em Ajustes ▸ Meta para montar o set com a Meta.") }
+            return try .meta(modelo: ajustes.modeloMeta, esforco: ajustes.esforcoMeta, cofre: cofreMeta)
+        case .claudeCode:
+            guard ajustes.claudeConfirmado else {
+                throw PlanejadorIndisponivel(errorDescription: "Confirme o aviso do Claude Code em Opções… (Planejador) antes de usá-lo no set.")
+            }
+            let caminho = ajustes.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
+            let localizador = LocalizadorDoClaudeCode(configurado: caminho.isEmpty ? nil : caminho)
+            let executavel = try localizador.localizarOuFalhar()
+            return .claudeCode(modelo: ajustes.modeloClaude, esforco: ajustes.esforcoClaude, executavel: executavel,
+                               conferirAntes: { _ = try await localizador.conferir(executavel) })
+        case .automatico:
+            return nil
         }
-        return nil
     }
 
     func revisarComIA(direcao: String? = nil) {
         guard let proj = setAtivo, let plan = proj.plan else { return }
-        guard let client = makeLLMClient() else {
-            mensagem = "Configure uma chave do Gemini ou Meta em Ajustes para usar o Revisor/Compositor IA."
+        let provedor: ProvedorDJ
+        do {
+            guard let p = try provedorDJ() else {
+                mensagem = "Configure uma chave do Gemini ou da Meta em Ajustes para usar o Revisor/Compositor IA."
+                return
+            }
+            provedor = p
+        } catch {
+            mensagem = error.localizedDescription
             return
         }
         cancelarTarefa()
         isBusy = true
-        statusText = direcao == nil ? "Revisor IA analisando o set…" : "Compositor IA reestruturando o set…"
+        let rotulo = provedor.rotulo
+        let acao = direcao == nil ? "Revisor IA analisando o set" : "Compositor IA reestruturando o set"
+        statusText = "\(acao) (\(rotulo))…"
+        let opts = opcoesDoSet.planOptions(baseDir: repositorio.pasta(de: proj.id))
+        let orcamento = estudio.ajustesDaQualidade.orcamentoV2.limitado
+        let informar: @Sendable (String) -> Void = { info in
+            Task { @MainActor [weak self] in self?.statusText = "\(acao) (\(rotulo)): \(info)" }
+        }
 
         activeTask = Task {
             defer { isBusy = false; activeTask = nil }
             do {
-                let service = AutoMixReviewerService(client: client)
+                let service = AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
                 let report: ReviewReport
                 if let direcao, !direcao.trimmingCharacters(in: .whitespaces).isEmpty {
-                    report = try await service.compose(plan: plan, analyses: analyses, direction: direcao)
+                    report = try await service.compose(plan: plan, analyses: analyses, direction: direcao, opcoes: opts, aoInformar: informar)
                 } else {
-                    report = try await service.review(plan: plan, analyses: analyses)
+                    report = try await service.review(plan: plan, analyses: analyses, opcoes: opts, aoInformar: informar)
                 }
                 pendingReview = report.pendingReview
                 pendingMarkdown = report.markdown
                 statusText = "Revisão IA pronta para conferência."
+            } catch is CancellationError {
+                statusText = "Revisão IA cancelada."
             } catch {
                 mensagem = "Falha na revisão IA: \(error.localizedDescription)"
             }
@@ -481,7 +626,7 @@ final class AutoMixStore {
             _ = try? storage.record(review: pending, accepted: true, markdown: pendingMarkdown)
             reviewHistory = storage.loadHistory()
             pendingReview = nil
-            await atualizarPlano(applied, aprenderEdicao: false)
+            await atualizarPlano(applied)
             statusText = "Revisão IA aplicada."
         } catch {
             mensagem = error.localizedDescription

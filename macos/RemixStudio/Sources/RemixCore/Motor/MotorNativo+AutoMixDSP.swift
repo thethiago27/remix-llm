@@ -57,47 +57,6 @@ public extension MotorNativo {
         return AudioNativo(selado: saida)
     }
 
-    static func separarBandaLR4(
-        _ entrada: AudioNativo,
-        banda: String,
-        lowHz: Double = 250.0,
-        highHz: Double = 2500.0
-    ) throws -> AudioNativo {
-        let payload: [String: Any] = [
-            "split_only": true,
-            "band": banda,
-            "low_hz": lowHz,
-            "high_hz": highHz,
-        ]
-        let json = try encodeJSON(payload)
-        var saida: OpaquePointer?
-        var erro: OpaquePointer?
-        let status = rm_automix_eq_3bandas(entrada.handle, json, &saida, &erro)
-        try verificar(status, erro: erro)
-        guard let saida else { throw ErroDoMotor.interno("rm_automix_eq_3bandas não retornou banda.") }
-        return AudioNativo(selado: saida)
-    }
-
-    static func aplicarFiltroSVF(
-        _ entrada: AudioNativo,
-        mode: String = "lp",
-        cutoffHz: [Double] = [1000.0],
-        q: [Double] = [0.7071]
-    ) throws -> AudioNativo {
-        let payload: [String: Any] = [
-            "mode": mode,
-            "cutoff_hz": cutoffHz,
-            "q": q,
-        ]
-        let json = try encodeJSON(payload)
-        var saida: OpaquePointer?
-        var erro: OpaquePointer?
-        let status = rm_automix_filtro_svf(entrada.handle, json, &saida, &erro)
-        try verificar(status, erro: erro)
-        guard let saida else { throw ErroDoMotor.interno("rm_automix_filtro_svf não retornou áudio.") }
-        return AudioNativo(selado: saida)
-    }
-
     static func aplicarDJColorFilter(
         _ entrada: AudioNativo,
         knob: [Double],

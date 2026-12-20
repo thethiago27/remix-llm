@@ -26,8 +26,10 @@ struct RemixStudioApp: App {
         let store = AppStore()
         let ambiente = AmbienteDoEstudio()
         _store = State(initialValue: store)
-        _estudio = State(initialValue: EstudioStore(motor: store.motor, ambiente: ambiente))  // um motor só: um job do motor por vez no app inteiro
-        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, cofreGemini: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
+        let estudio = EstudioStore(motor: store.motor, ambiente: ambiente)  // um motor só: um job do motor por vez no app inteiro
+        _estudio = State(initialValue: estudio)
+        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, estudio: estudio, cofreGemini: ambiente.cofre,
+                                                    cofreMeta: ambiente.cofreMeta))
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))
         _armazenamento = State(initialValue: ArmazenamentoDoEstudio(pastaDosProjetos: ambiente.repositorio.raiz, caches: ambiente.caches))

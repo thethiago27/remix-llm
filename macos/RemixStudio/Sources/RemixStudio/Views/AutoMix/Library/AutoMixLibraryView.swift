@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct AutoMixLibraryView: View {
     @Environment(AutoMixStore.self) private var store
     @State private var showImporter = false
+    @State private var showOpcoes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.espaco) {
@@ -18,12 +19,29 @@ struct AutoMixLibraryView: View {
                     Label("Analisar Tudo", systemImage: "waveform.path.ecg")
                 }
                 .disabled(store.isBusy || (store.setAtivo?.library.isEmpty ?? true))
+                Button("Opções…") { showOpcoes = true }
+                    .disabled(store.isBusy)
                 Button { store.planejarSet() } label: {
-                    Label("Montar Set v2", systemImage: "sparkles")
+                    Label("Montar Set", systemImage: "sparkles")
                 }
+                .help("Monta o set com \(store.planejador.rotulo); troque em Opções…")
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isBusy || store.analyses.isEmpty)
             }
+            HStack {
+                @Bindable var store = store
+                Toggle("Separar stems na análise", isOn: $store.separarStems)
+                    .help("Sem isso, só os stems que já estão no cache (de um remix da mesma música). Com eles, vocal, baixo e bateria entram na análise e nas transições com stems.")
+                Picker("Separador", selection: $store.separador) {
+                    Text("HTDemucs nativo").tag(TipoDeSeparador.demucsNativo)
+                    Text("HTDemucs CoreML").tag(TipoDeSeparador.demucsCoreML)
+                    Text("HTDemucs + RoFormer").tag(TipoDeSeparador.demucsCoreMLPro)
+                }
+                .frame(maxWidth: 260)
+                .disabled(!store.separarStems)
+                Spacer()
+            }
+            .font(.callout)
 
             let items = store.setAtivo?.library ?? []
             if items.isEmpty {
@@ -85,6 +103,7 @@ struct AutoMixLibraryView: View {
             Task { await store.importarAudios(fileURLs) }
             return true
         }
+        .sheet(isPresented: $showOpcoes) { CreateMixSheet() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result {
                 Task { await store.importarAudios(urls) }

@@ -1,7 +1,7 @@
 # Fusão Nativa do AutoMix ao RemixStudio — Design Mestre
 
 Data: 2026-12-20
-Status: Implementado e verificado (Fases 1–7)
+Status: Implementado (Fases 1–7), com a revisão de escopo de 2026-12-20 (seção 5), que prevalece sobre as seções anteriores onde divergem
 
 ## 1. Objetivo
 
@@ -69,3 +69,44 @@ Cada fase deve compilar e passar `swift test` antes de avançar.
 ### Fase 7 — Verificação Ponta-a-Ponta e Documentação
 - `swift build` e `swift test` completos com zero regressões.
 - Atualização de `README.md`, `CHANGELOG.md` e documentação de ABI/skills.
+
+## 5. Revisão de escopo (2026-12-20)
+
+Depois do port, uma auditoria mostrou que parte do que veio do AutoMix original duplicava ferramentas mais fortes do remix-llm ou não tinha
+uso, e que vários reusos descritos acima não estavam no código. Esta revisão vale sobre as decisões 3 a 6 e as fases 1, 2, 3 e 5.
+
+### Retirado
+
+- **Aprendizado de máquina próprio**: o otimizador DDSP (C++ e ponte), as funções `rm_automix_otimizar_ddsp` e `rm_automix_avaliar_curvas`
+  e o `StyleLearner` (Bradley-Terry), junto com o painel de votos A/B. As curvas saem da gramática dos estilos; o refino fica com o Revisor DJ.
+- **`AppleMusicAnalyzer`** e a estimativa de tom própria (`KeyEstimation`): o tom, as seções e os compassos vêm da análise do motor; a grade,
+  do Beat This!.
+- **Roteiro YAML** (`MixPlanYAML`, `mix.yaml`): a aba Roteiro mostra e aplica o plano em JSON.
+- **Campos só do Python**: segmentos de tom, confiança do tom, `analysis_backend`, fronteiras de frase e ritmo da Apple na análise, e o
+  seletor de motor (`engine`) no plano. As chaves continuam em snake_case, como o resto do que o remix-llm grava em disco.
+- **Pontes Swift sem uso**: `separarBandaLR4` e `aplicarFiltroSVF` (com os desvios do C que só elas usavam). O código C++ por trás, que o render
+  usa, fica; a ABI continua na v10, ainda não publicada.
+
+### Reuso efetivo
+
+- **Análise** (`Pipeline.insumosDaFaixaDoSet`): análise do motor com o `CacheDeAnalise`, grade neural com o `CacheDaGradeNeural` e stems de
+  `obterStems` (com consentimento para baixar pesos) ou do cache, com os caches compartilhados com os remixes. A grade do set divide cada
+  compasso em 4 tempos; uma faixa sem compassos falha em vez de cair numa grade de 120 BPM.
+- **Stems no render**: as transições com stems recebem o vocal e o instrumental (o stem `instrumental` ou a soma dos outros) do cache.
+- **Revisor e Compositor DJ**: rodam sobre `ConversaGeminiV2` e `ConversaMetaV2`, a camada abaixo da `SessaoAgenticaV2` (que é ligada ao
+  fluxo do plano de remix), com modelos de `CatalogoGemini` / `CatalogoMeta`, chave só do Keychain, `OrcamentoV2` / `ConsumoDoOrcamento`,
+  `SanitizadorDeChave` e um RAG local (`ServicoRAGLocal`) com o conhecimento de DJ de `Recursos/Prompts/conhecimento_dj.md`, separado do
+  catálogo de skills do planejador de remix.
+- **Exportação WAV** pelo gravador do motor (`MotorNativo.gravarWAV`).
+
+### Mantido de propósito
+
+- **`rm_automix_masterizar`**: o `remix::masterizar` fixa o teto em −1 dBFS, aplica compressor de barramento e não tem fade-in; a master do set
+  já reusa `BrickwallLimiter`, LUFS e true peak do motor.
+- **Rubber Band de taxa variável** em `automix/stretch.cpp`: o `timeStretch` compartilhado só aceita fator constante (que o AutoMix já usa nos
+  trechos constantes); as rampas de andamento precisam do modo de tempo real com razão por bloco.
+- **Operações de `DeckStrip`** (recorte, ganho, envelope, mixagem): a ABI do motor não tem essas primitivas.
+
+### Fora desta revisão
+
+- **Claude Code + `ServidorMCPLocal` para o Revisor DJ**: as ferramentas DJ ainda não estão no servidor MCP; fica como trabalho futuro.

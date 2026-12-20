@@ -1,0 +1,106 @@
+import Foundation
+
+/// As ferramentas de DJ atrás do servidor MCP local, numa sessão do Claude Code: uma chamada de cada vez sobre a cópia do plano, dentro do
+/// orçamento do v2. `propose_plan` fecha a sessão; sem orçamento de modelo, o processo é encerrado.
+actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
+    static let linhaDoPrefixo = "As ferramentas desta sessão aparecem para você com o prefixo \(SessaoDoClaudeCode.prefixo) (por exemplo, "
+        + "\(SessaoDoClaudeCode.prefixo)propose_plan). Não há outras ferramentas: nada de arquivos, terminal ou web."
+
+    let executor: AutoMixDJToolExecutor
+    private(set) var consumo: ConsumoDoOrcamento
+    /// O último texto do modelo, o resumo quando ele termina sem `propose_plan`.
+    private(set) var textoFinal = ""
+    /// O registro da sessão: o início e o fim do `claude`.
+    private(set) var linhas: [JSONValor] = []
+    private(set) var parada: MotivoDaParadaV2?
+    private let aoParar: @Sendable (MotivoDaParadaV2) -> Void
+    private let aoAtivar: @Sendable () -> Void
+    private let aoInformar: @Sendable (String) -> Void
+    private var mensagem: String?
+    private var encerrada = false
+    private var ocupada = false
+    private var fila: [CheckedContinuation<Void, Never>] = []
+    private var semId = 0
+
+    init(executor: AutoMixDJToolExecutor, limites: OrcamentoV2, aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
+         aoAtivar: @escaping @Sendable () -> Void, aoInformar: @escaping @Sendable (String) -> Void) {
+        self.executor = executor
+        self.consumo = ConsumoDoOrcamento(limites: limites)
+        self.aoParar = aoParar
+        self.aoAtivar = aoAtivar
+        self.aoInformar = aoInformar
+    }
+
+    // MARK: o servidor MCP
+
+    func listar() -> [DeclaracaoDeFerramenta] { AutoMixDJToolExecutor.declarations }
+
+    func chamar(nome: String, argumentos: JSONValor, idDoUso: String?) async -> ResultadoDaChamadaMCP {
+        guard AutoMixDJToolExecutor.declarations.contains(where: { $0.nome == nome }) else { return .desconhecida }
+        await entrar()
+        defer { sair() }
+        if encerrada { return .resultado(texto: "A sessão foi encerrada; nenhuma ferramenta roda mais.", erro: true) }
+        if let parada {
+            return .resultado(texto: "A sessão já parou (\(parada.rawValue)); nenhuma ferramenta roda mais. Encerre sem chamar ferramentas.", erro: true)
+        }
+        guard consumo.contarExecucao() else { return .resultado(texto: Self.erro(consumo.motivoDaRecusaDeExecucao), erro: true) }
+        aoAtivar()
+        aoInformar(nome)
+        semId += 1
+        let texto = await executor.execute(ChamadaDeFuncao(id: idDoUso ?? "mcp-\(semId)", nome: nome, argumentos: argumentos))
+        aoAtivar()
+        if executor.finalSummary != nil { parar(.verificado) }
+        return .resultado(texto: texto, erro: texto.hasPrefix(#"{"error""#))
+    }
+
+    // MARK: o supervisor
+
+    /// Um bloco `assistant`. Uma mensagem nova conta uma chamada de modelo; sem orçamento, a sessão para e devolve falso.
+    func bloco(_ b: BlocoDoModeloClaudeCode) -> Bool {
+        guard parada == nil, !encerrada else { return true }
+        if mensagem != b.idDaMensagem {
+            guard consumo.podeChamarModelo else {
+                parar(.orcamentoDeModelo)
+                return false
+            }
+            _ = consumo.contarModelo()
+            mensagem = b.idDaMensagem
+            aoInformar("chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo)")
+        }
+        if !b.texto.isEmpty { textoFinal = b.texto }
+        return true
+    }
+
+    func anotar(_ linha: JSONValor) { linhas.append(linha) }
+
+    /// O fim da sessão: espera a ferramenta em curso terminar (o plano é uma cópia em memória, e as ferramentas são rápidas). Nenhuma chamada
+    /// roda depois.
+    func encerrar(cancelar: Bool) async {
+        encerrada = true
+        await entrar()
+        sair()
+    }
+
+    private func parar(_ motivo: MotivoDaParadaV2) {
+        guard parada == nil else { return }
+        parada = motivo
+        aoParar(motivo)
+    }
+
+    private func entrar() async {
+        guard ocupada else {
+            ocupada = true
+            return
+        }
+        await withCheckedContinuation { fila.append($0) }
+    }
+
+    private func sair() {
+        if fila.isEmpty { ocupada = false } else { fila.removeFirst().resume() }
+    }
+
+    private static func erro(_ motivo: String) -> String {
+        let dados = try? JSONSerialization.data(withJSONObject: ["error": motivo])
+        return dados.map { String(decoding: $0, as: UTF8.self) } ?? #"{"error":"recusada"}"#
+    }
+}

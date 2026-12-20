@@ -107,41 +107,29 @@ struct AutoMixDSPTests {
         #expect(maxErroDB < 0.01, "Erro máximo LR4+APF: \(maxErroDB) dB")
     }
 
-    @Test("Isolador LR4 separa corretamente sub, médio e agudo")
+    @Test("EQ de 3 bandas isola sub, médio e agudo (ganho 1 numa banda, 0 nas outras)")
     func lr4SeparacaoPorBanda() throws {
+        func banda(_ x: AudioNativo, _ nome: String) throws -> AudioNativo {
+            try MotorNativo.aplicarEQ3Bandas(x, gLow: [nome == "low" ? 1 : 0], gMid: [nome == "mid" ? 1 : 0], gHigh: [nome == "high" ? 1 : 0])
+        }
         let s80 = try senoide(freq: 80, duracao: 0.4)
         let s1k = try senoide(freq: 1000, duracao: 0.4)
         let s8k = try senoide(freq: 8000, duracao: 0.4)
-
-        let low80 = try MotorNativo.separarBandaLR4(s80, banda: "low")
-        let high80 = try MotorNativo.separarBandaLR4(s80, banda: "high")
-        #expect(rms(low80) > rms(high80) * 10.0)
-
-        let mid1k = try MotorNativo.separarBandaLR4(s1k, banda: "mid")
-        let low1k = try MotorNativo.separarBandaLR4(s1k, banda: "low")
-        #expect(rms(mid1k) > rms(low1k) * 10.0)
-
-        let high8k = try MotorNativo.separarBandaLR4(s8k, banda: "high")
-        let low8k = try MotorNativo.separarBandaLR4(s8k, banda: "low")
-        #expect(rms(high8k) > rms(low8k) * 10.0)
+        #expect(rms(try banda(s80, "low")) > rms(try banda(s80, "high")) * 10.0)
+        #expect(rms(try banda(s1k, "mid")) > rms(try banda(s1k, "low")) * 10.0)
+        #expect(rms(try banda(s8k, "high")) > rms(try banda(s8k, "low")) * 10.0)
     }
 
-    @Test("Cytomic TPT-SVF permanece estável sob varredura extrema com Q alto")
+    @Test("DJ Color Filter (TPT-SVF) permanece estável sob varredura extrema com ressonância alta")
     func svfEstabilidade() throws {
         let x = try ruidoOuMusicaSintetica(duracao: 0.5)
         let n = 512
-        let cutoff = (0..<n).map { i -> Double in
-            let u = Double(i) / Double(n - 1)
-            return i % 2 == 0 ? 20.0 + 17980.0 * u : 18000.0 - 17980.0 * u
-        }
-        let q = Array(repeating: 10.0, count: n)
-        for mode in ["lp", "hp", "bp", "notch"] {
-            let y = try MotorNativo.aplicarFiltroSVF(x, mode: mode, cutoffHz: cutoff, q: q)
-            #expect(y.amostras == x.amostras)
-            #expect(todosFinitos(y))
-            let peak = max(y.copiarCanal(0).map(abs).max() ?? 0, y.copiarCanal(1).map(abs).max() ?? 0)
-            #expect(peak < 50.0, "Explosão numérica no modo \(mode): peak=\(peak)")
-        }
+        let knob = (0..<n).map { i -> Double in i % 2 == 0 ? -1.0 + 2.0 * Double(i) / Double(n - 1) : 1.0 - 2.0 * Double(i) / Double(n - 1) }
+        let y = try MotorNativo.aplicarDJColorFilter(x, knob: knob, resonance: 10.0)
+        #expect(y.amostras == x.amostras)
+        #expect(todosFinitos(y))
+        let peak = max(y.copiarCanal(0).map(abs).max() ?? 0, y.copiarCanal(1).map(abs).max() ?? 0)
+        #expect(peak < 50.0, "Explosão numérica: peak=\(peak)")
     }
 
     @Test("DJ Color Filter faz bypass exato em 0 e atenua agudos/graves nos extremos")

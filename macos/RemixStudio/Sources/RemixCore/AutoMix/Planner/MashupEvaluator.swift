@@ -130,8 +130,8 @@ public enum MashupEvaluator {
         if base.ok || !allowPitchShift || base.reason != "tons pouco compatíveis" {
             return (base, hm)
         }
-        let effA = (a.hasModulation ? a.keyAtRange(cueOutA - nBeats, cueOutA) : a.key).transposed(by: pitchA)
-        let keyB = b.hasModulation ? b.keyAtRange(cueInB, cueInB + nBeats) : b.key
+        let effA = a.key.transposed(by: pitchA)
+        let keyB = b.key
         let wideHM = harmonicCompatibility(effA, keyB, allowPitchShift: true, maxPitchShift: maxPitchShift)
         if wideHM.pitchShift == pitchB && wideHM.score == hm.score {
             return (base, hm)
@@ -188,8 +188,8 @@ public enum MashupEvaluator {
         for cOut in outCands {
             let vbcA = vocalBoundaryCleanliness(a.profile, startBeat: cOut - beats, lengthBeats: beats)
             for cIn in inCands {
-                let effA = (a.hasModulation ? a.keyAtRange(cOut - beats, cOut) : a.key).transposed(by: pitchA)
-                let keyB = b.hasModulation ? b.keyAtRange(cIn, cIn + beats) : b.key
+                let effA = a.key.transposed(by: pitchA)
+                let keyB = b.key
                 let hm0 = harmonicCompatibility(effA, keyB, allowPitchShift: options.allowPitchShift)
                 let (verdict, hm) = resolvePitch(
                     a, b, cueOutA: cOut, cueInB: cIn, nBeats: beats, style: .stemVocalBridge,

@@ -200,14 +200,8 @@ public enum MixAuditor {
             let anaA = analyses[ea.id] ?? analyses[ea.file]
             let anaB = analyses[eb.id] ?? analyses[eb.file]
 
-            var ka = try? MusicalKey.parse(ea.key).transposed(by: ea.pitchShiftSemitones)
-            var kb = try? MusicalKey.parse(eb.key).transposed(by: eb.pitchShiftSemitones)
-            if let aa = anaA, aa.hasModulation {
-                ka = aa.keyAtRange(ea.cueOut - tr.beats, ea.cueOut).transposed(by: ea.pitchShiftSemitones)
-            }
-            if let ab = anaB, ab.hasModulation {
-                kb = ab.keyAtRange(eb.cueIn, eb.cueIn + tr.beats).transposed(by: eb.pitchShiftSemitones)
-            }
+            let ka = (anaA?.key ?? (try? MusicalKey.parse(ea.key)))?.transposed(by: ea.pitchShiftSemitones)
+            let kb = (anaB?.key ?? (try? MusicalKey.parse(eb.key)))?.transposed(by: eb.pitchShiftSemitones)
             let cam = (ka != nil && kb != nil) ? harmonicCompatibility(ka!, kb!, allowPitchShift: false).score : 0.8
             let bpmC = bpmCompatibility(bpmA: ea.bpm, bpmB: eb.bpm)
             let curves = tr.curves ?? .equalPower(points: 33)
@@ -253,7 +247,7 @@ public enum MixAuditor {
             if rev > 6 {
                 issues.append(AuditIssue(severity: .info, target: "transition:\(idx)", code: "CURVE_JITTER",
                     message: "Transição #\(idx + 1): curvas com \(rev) inversões de direção.",
-                    suggestion: "Suavize ou reotimize as curvas DDSP."))
+                    suggestion: "Suavize as curvas de automação da transição."))
                 trScore -= 5.0
             }
 

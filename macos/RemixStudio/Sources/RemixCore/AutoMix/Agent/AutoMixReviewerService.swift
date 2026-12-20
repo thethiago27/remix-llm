@@ -1,71 +1,5 @@
+import CryptoKit
 import Foundation
-
-/// Base de conhecimento DJ/AutoMix em pt-BR (separada de `Recursos/Skills/manifesto.json` para não quebrar testes existentes).
-public struct AutoMixSkillDoc: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let title: String
-    public let tags: [String]
-    public let content: String
-}
-
-public enum AutoMixSkillRetriever {
-    public static let catalog: [AutoMixSkillDoc] = [
-        AutoMixSkillDoc(
-            id: "automix_transicoes",
-            title: "Estilos de Transição DJ (Motor v2)",
-            tags: ["transição", "bass_swap", "eq_blend", "filter_sweep", "echo_out", "drop_swap", "stem_vocal_bridge"],
-            content: """
-            - `bass_swap`: troca de graves em compasso/frase com EQ LR4 (padrão para beatmatch eletrônico).
-            - `eq_blend`: blend longo (32+ batidas) quando TIV >= 0.70 e ambas as faixas têm groove estável.
-            - `filter_sweep`: varredura DJ Color FX (HPF saindo, LPF entrando) para diferenças moderadas de BPM ou baixa percussão.
-            - `echo_out`: saída limpa por delay beat-synced (3/4 ou 1/2 batida) para evitar choque vocal ou grande diferença de BPM.
-            - `drop_swap` / `riser_drop_swap`: entrega o drop de B no ponto de troca (`swap_beat`).
-            - `vinyl_brake_cut` / `backspin_cut`: apenas como `fx_out` de transição curta; NUNCA usar em zona solo.
-            - `stem_vocal_bridge` / `vocal_mashup_a`: mantém a voz de A sobre o instrumental de B quando Demucs/stems estão disponíveis.
-            - Evite 3 transições seguidas com o mesmo estilo fora do modo `subtle`.
-            """
-        ),
-        AutoMixSkillDoc(
-            id: "automix_harmonia_energia",
-            title: "Harmonia Camelot, Tonnetz e Arco de Energia",
-            tags: ["camelot", "tom", "energia", "arco", "pitch_shift", "bpm", "sequenciamento"],
-            content: """
-            - Compatibilidade Camelot: mesmo código (1.0), relativa A↔B (0.94), ±1 passo (0.92), +2 energy boost (0.80).
-            - Prefira `pitch_shift_semitones` em {-1, 0, +1}; acima de ±1 pode gerar artefatos audíveis de formantes.
-            - Sempre cheque modulação (`key_segments`) antes de concluir que uma transição está em choque harmônico.
-            - Arcos de energia: `warmup_peak_cooldown`, `ascending`, `club_peak`, `chill`, `keep_order`.
-            - Em BPM muito distantes (>9% stretch cost), reduza duração da transição ou use `echo_out`/`filter_sweep`.
-            """
-        ),
-        AutoMixSkillDoc(
-            id: "automix_fx_loops",
-            title: "Segurança de FX Solo, Loops e Alinhamento de Compasso",
-            tags: ["fx", "loop", "solo", "compasso", "alinhamento", "vinyl_brake", "noise_riser"],
-            content: """
-            - Todo `cue_in`, `cue_out` e corte interno (`BeatCut`) deve alinhar ao downbeat/compasso (múltiplo de `beats_per_bar + downbeat_phase`).
-            - FX e loops solo devem permanecer estritamente dentro de `[cue_in + tr_in .. cue_out - tr_out]`.
-            - Proibidos em solo: `vinyl_brake`, `backspin`, `echo_out`, `spiral_echo` (silenciam o sinal seco).
-            - Camadas seguras em solo: `noise_riser` e `sub_drop`.
-            - Mantenha solo mínimo >= 12 batidas para cada faixa respirar antes da próxima virada.
-            """
-        ),
-    ]
-
-    public static func search(query: String, limit: Int = 3) -> [AutoMixSkillDoc] {
-        let q = query.lowercased()
-        let tokens = q.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.map(String.init)
-        guard !tokens.isEmpty else { return Array(catalog.prefix(limit)) }
-        let scored = catalog.map { doc -> (AutoMixSkillDoc, Int) in
-            let tagsHay = doc.tags.joined(separator: " ").lowercased()
-            let bodyHay = (doc.id + " " + doc.title + " " + doc.content).lowercased()
-            let score = tokens.reduce(0) { acc, t in
-                acc + (tagsHay.contains(t) ? 3 : 0) + (bodyHay.contains(t) ? 1 : 0)
-            }
-            return (doc, score)
-        }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        return scored.isEmpty ? Array(catalog.prefix(limit)) : Array(scored.prefix(limit).map(\.0))
-    }
-}
 
 /// Persistência atômica do histórico de revisões (JSON + relatório Markdown).
 public final class ReviewStorage: @unchecked Sendable {
@@ -104,87 +38,301 @@ public final class ReviewStorage: @unchecked Sendable {
     }
 }
 
-/// Serviço unificado do Revisor e Compositor LLM (opera sobre cópia isolada com detecção de conflito).
-public final class AutoMixReviewerService: @unchecked Sendable {
-    private let client: any AutoMixLLMClient
-    private let maxTurns: Int
+/// Quem responde às sessões de DJ (montar, revisar e compor o set): a conversa do planejador v2 de cada provedor (o histórico no formato da
+/// API e o transporte do remix-llm), com o modelo do catálogo e a chave do Keychain.
+public struct ProvedorDJ: Sendable {
+    /// `gemini`, `meta` ou `claude-code`, no histórico das revisões.
+    public let nome: String
+    /// O modelo e o nível ou esforço, para o status.
+    public let rotulo: String
+    let executar: @Sendable (SessaoDJ) async throws -> ReviewReport
 
-    public init(client: any AutoMixLLMClient, maxTurns: Int = 8) {
-        self.client = client
-        self.maxTurns = max(1, maxTurns)
+    init(nome: String, rotulo: String, executar: @escaping @Sendable (SessaoDJ) async throws -> ReviewReport) {
+        self.nome = nome
+        self.rotulo = rotulo
+        self.executar = executar
+    }
+
+    /// O Gemini pela Interactions API, sem guardar no servidor. `nil` usa o modelo e o nível padrão do catálogo.
+    public static func gemini(modelo: String? = nil, nivel: NivelDeRaciocinio? = nil, transporte: any TransporteGemini = TransporteInteractions(),
+                              cofre: any CofreDeChaves = CofreDeChavesKeychain()) throws -> ProvedorDJ {
+        let resolvido = try CatalogoGemini.resolver(modelo)
+        let nivelEnviado = try CatalogoGemini.nivelParaEnviar(solicitado: nivel, para: resolvido)
+        return ProvedorDJ(nome: "gemini", rotulo: resolvido.id + (nivelEnviado.map { " [thinking=\($0.rawValue)]" } ?? "")) { sessao in
+            let conversa = ConversaGeminiV2(transporte: transporte, modelo: resolvido.id, nivel: nivelEnviado,
+                                            historico: HistoricoDaSessao(guardarNoServidor: false))
+            return try await sessao.executar(conversa, chave: try cofre.chaveGemini())
+        }
+    }
+
+    /// A Meta pela Responses API em modo stateless. `nil` usa o modelo principal padrão do catálogo.
+    public static func meta(modelo: String? = nil, esforco: EsforcoMeta? = .high, transporte: any TransporteMeta = TransporteMetaResponses(),
+                            cofre: any CofreDeChavesMeta = CofreDeChavesMetaKeychain()) throws -> ProvedorDJ {
+        let resolvido = try CatalogoMeta.resolver(modelo, padrao: CatalogoMeta.modeloPadraoPrincipal)
+        let esforcoEnviado = try CatalogoMeta.esforcoParaEnviar(solicitado: esforco, para: resolvido)
+        return ProvedorDJ(nome: PlanejadorMeta.provedor, rotulo: resolvido.id + (esforcoEnviado.map { " [effort=\($0.rawValue)]" } ?? "")) { sessao in
+            let conversa = ConversaMetaV2(transporte: transporte, modelo: resolvido.id, esforco: esforcoEnviado, papel: "sessão DJ")
+            return try await sessao.executar(conversa, chave: try cofre.chaveMeta())
+        }
+    }
+
+    /// O Claude pelo Claude Code do usuário (a assinatura), sem áudio: as ferramentas de DJ atrás do servidor MCP local do app, com as mesmas
+    /// garantias do planejador de remix (a cobrança é a da assinatura, só as ferramentas do app, um único servidor MCP). `conferirAntes` confere o
+    /// login antes de abrir a sessão.
+    public static func claudeCode(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, executavel: URL,
+                                  executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
+                                  ambiente: [String: String] = ProcessInfo.processInfo.environment, inatividade: Duration = .seconds(300),
+                                  conferirAntes: (@Sendable () async throws -> Void)? = nil) -> ProvedorDJ {
+        let rotulo = "claude \(modelo.rawValue)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "")"
+        let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
+        return ProvedorDJ(nome: PlanejadorClaudeCode.provedor, rotulo: rotulo) { sessao in
+            try Task.checkCancellation()
+            try await conferirAntes?()
+            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
+        }
+    }
+}
+
+/// O conhecimento de DJ do Revisor e do Compositor (`Recursos/Prompts/conhecimento_dj.md`), indexado num RAG local em memória: o mesmo
+/// motor híbrido (BM25 + vetores) das skills do planejador, mas fora do catálogo dele.
+enum ConhecimentoDJ {
+    /// Uma seção `## id — título` por trecho; a linha `tags:` logo abaixo do título vira as tags.
+    static func trechos(_ texto: String = Prompts.texto("conhecimento_dj", extensao: "md")) -> [TrechoRAG] {
+        var trechos: [TrechoRAG] = []
+        for bloco in texto.components(separatedBy: "\n## ").dropFirst() {
+            var linhas = bloco.components(separatedBy: "\n")
+            let cabecalho = linhas.removeFirst().trimmingCharacters(in: .whitespaces)
+            let partes = cabecalho.components(separatedBy: " — ")
+            let id = partes[0].trimmingCharacters(in: .whitespaces)
+            let titulo = partes.count > 1 ? partes[1] : id
+            var tags = [id, "dj"]
+            if let primeira = linhas.first, primeira.hasPrefix("tags:") {
+                tags += primeira.dropFirst(5).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                linhas.removeFirst()
+            }
+            let corpo = linhas.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let conteudo = "\(titulo)\n\n\(corpo)"
+            trechos.append(TrechoRAG(id: "dj:\(id)", tipo: .skill, fonte: "dj", titulo: titulo, ancora: id, conteudo: conteudo,
+                                     tags: tags, sha256: SHA256.hash(data: Data(conteudo.utf8)).map { String(format: "%02x", $0) }.joined()))
+        }
+        return trechos
+    }
+
+    private static let indice = Task<ServicoRAGLocal?, Never> {
+        guard let rag = try? ServicoRAGLocal(bancoURL: nil), (try? await rag.inicializar(trechos: trechos())) != nil else { return nil }
+        return rag
+    }
+
+    /// Os trechos mais próximos da consulta, já no formato do contexto do planejador; sem o índice, todos os trechos.
+    static func contexto(para consulta: String, limite: Int = 3) async -> String {
+        if let rag = await indice.value, let achados = try? await rag.buscar(consulta, limite: limite), !achados.isEmpty {
+            return ServicoRAGLocal.formatarContexto(achados)
+        }
+        return trechos().map(\.conteudo).joined(separator: "\n\n")
+    }
+}
+
+/// O que a sessão de DJ faz com o set: montar (a partir do set base das regras), revisar ou compor.
+public enum ModoDaSessaoDJ: Sendable, Equatable {
+    case montar(direcao: String)
+    case revisar(pedido: String)
+    case compor(direcao: String)
+
+    /// A origem no histórico das revisões.
+    public var origem: String {
+        switch self {
+        case .montar: "planejador"
+        case .revisar: "reviewer"
+        case .compor: "composer"
+        }
+    }
+
+    var prompt: String {
+        if case .montar = self { return "planejador_dj" }
+        return "revisor_dj"
+    }
+
+    /// O pedido do usuário para o modelo: o que fazer, o set e as opções (na montagem) e a nota inicial do auditor.
+    func pedido(plano: MixPlan, auditoria: MixAudit, opcoes: PlanOptions) -> String {
+        let nota = "Nota inicial do auditor: \(String(format: "%.1f", auditoria.score))/100 (\(auditoria.issues.count) problemas)."
+        switch self {
+        case .revisar(let pedido):
+            return "\(pedido)\n\(nota)"
+        case .compor(let direcao):
+            return "Atue como Compositor DJ e reestruture o set seguindo a direção criativa: \(direcao)\n\(nota)"
+        case .montar(let direcao):
+            let faixas = plano.tracks.enumerated().map { i, t in
+                "\(i). \(URL(fileURLWithPath: t.file).lastPathComponent) (\(String(format: "%.1f", t.bpm)) BPM, \(t.key))"
+            }
+            let sim = { (b: Bool) in b ? "sim" : "não" }
+            return """
+            Monte o set a partir do set base que as regras montaram.
+            Direção: \(direcao.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "nenhuma; use o arco e o modo abaixo" : direcao)
+            Opções: arco \(opcoes.energyArc.rawValue), modo \(opcoes.mixMode.rawValue), criatividade \(opcoes.creativity.rawValue), stems \(sim(opcoes.useStems)), \
+            loops \(sim(opcoes.allowLoops)), cortes \(sim(opcoes.allowCuts)), mashups \(sim(opcoes.allowMashups)).
+            Set base (\(plano.tracks.count) faixas, na ordem):
+            \(faixas.joined(separator: "\n"))
+            \(nota)
+            """
+        }
+    }
+}
+
+/// Uma sessão de DJ: o laço de ferramentas sobre uma cópia do plano, com o orçamento do v2.
+struct SessaoDJ: Sendable {
+    let plano: MixPlan
+    let analises: [String: AutoMixTrackAnalysis]
+    let modo: ModoDaSessaoDJ
+    /// As opções com que o set foi montado (`nil`: as do master do plano).
+    let opcoes: PlanOptions?
+    let orcamento: OrcamentoV2
+    let aoInformar: @Sendable (String) -> Void
+
+    /// O começo comum às sessões: a cópia do plano nas ferramentas, a nota do auditor, o pedido e a instrução com o conhecimento de DJ.
+    private struct Preparo {
+        let baseRev: String
+        let executor: AutoMixDJToolExecutor
+        let auditBefore: MixAudit
+        let consulta: String
+        let instrucao: String
+    }
+
+    private func preparar() async -> Preparo {
+        let executor = AutoMixDJToolExecutor(plan: plano, analyses: analises, opcoes: opcoes)
+        let auditBefore = MixAuditor.audit(plan: plano, analyses: executor.analyses)
+        let consulta = modo.pedido(plano: plano, auditoria: auditBefore, opcoes: executor.opcoes)
+        let conhecimento = await ConhecimentoDJ.contexto(para: consulta + " " + auditBefore.issues.map(\.code).joined(separator: " "))
+        let instrucao = Prompts.texto(modo.prompt).replacingOccurrences(of: "{conhecimento}", with: conhecimento)
+        return Preparo(baseRev: AutoMixPlanRevision.hash(of: plano), executor: executor, auditBefore: auditBefore, consulta: consulta, instrucao: instrucao)
+    }
+
+    /// A sessão no Claude Code: o pedido vai pela entrada do `claude -p`, a instrução pelo arquivo de sistema, e as ferramentas pelo servidor
+    /// MCP local, com o teto de turnos igual ao orçamento de chamadas de modelo.
+    func executar(rodada: RodadaDoClaudeCode, modelo: ModeloDoClaudeCode, esforco: EsforcoDoClaudeCode?, rotulo: String) async throws -> ReviewReport {
+        let p = await preparar()
+        guard orcamento.chamadasDeModelo > 0 else {
+            throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
+        }
+        let token = ServidorMCPLocal.novoToken()
+        let informar = aoInformar
+        let log: @Sendable (String) -> Void = { informar($0.replacingOccurrences(of: token, with: "[token]")) }
+        let (orcamento, executor) = (self.orcamento, p.executor)
+        let (sessao, fim) = try await rodada.rodar(sistema: p.instrucao + "\n\n" + SessaoDJDoClaudeCode.linhaDoPrefixo, prompt: p.consulta,
+                                                   modelo: modelo, esforco: esforco, maxTurnos: orcamento.chamadasDeModelo, token: token,
+                                                   rotulo: rotulo, log: log) { aoParar, aoAtivar in
+            SessaoDJDoClaudeCode(executor: executor, limites: orcamento, aoParar: aoParar, aoAtivar: aoAtivar, aoInformar: informar)
+        }
+        _ = try RodadaDoClaudeCode.motivo(de: fim, log: log)
+        return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: PlanejadorClaudeCode.provedor, modo: modo,
+                              textoFinal: await sessao.textoFinal)
+    }
+
+    func executar<C: ConversaV2>(_ inicial: C, chave: String) async throws -> ReviewReport {
+        var conversa = inicial
+        let p = await preparar()
+        let (baseRev, executor, auditBefore, instrucao) = (p.baseRev, p.executor, p.auditBefore, p.instrucao)
+        conversa.anexarUsuario(p.consulta)
+
+        var consumo = ConsumoDoOrcamento(limites: orcamento)
+        var textoFinal = ""
+        laco: while consumo.podeChamarModelo {
+            try Task.checkCancellation()
+            _ = consumo.contarModelo()
+            aoInformar("chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo)")
+            let turno: TurnoDoModelo
+            do {
+                turno = try await conversa.enviar(instrucao: instrucao, ferramentas: AutoMixDJToolExecutor.declarations, chave: chave)
+            } catch let erro as ErroDoProvedor<C.Provedor> {
+                throw erro.sanitizado(chave: chave)
+            }
+            conversa.registrarTurno(turno)
+            if !turno.texto.isEmpty { textoFinal = turno.texto }
+            if turno.chamadas.isEmpty { break }
+            for chamada in turno.chamadas {
+                let texto: String
+                if consumo.contarExecucao() {
+                    aoInformar(chamada.nome)
+                    texto = await executor.execute(chamada)
+                } else {
+                    let erro = try JSONSerialization.data(withJSONObject: ["error": consumo.motivoDaRecusaDeExecucao])
+                    texto = String(decoding: erro, as: UTF8.self)
+                }
+                conversa.anexarResultado(de: chamada, ResultadoDeFerramenta(texto: texto, aceita: !texto.hasPrefix(#"{"error""#)))
+            }
+            if executor.finalSummary != nil { break laco }
+        }
+
+        return Self.relatorio(executor: executor, baseRev: baseRev, auditBefore: auditBefore, provedor: conversa.rotulos.provedor, modo: modo,
+                              textoFinal: textoFinal)
+    }
+
+    /// A revisão pendente e o relatório do fim da sessão (também usados pela sessão do Claude Code).
+    static func relatorio(executor: AutoMixDJToolExecutor, baseRev: String, auditBefore: MixAudit, provedor: String, modo: ModoDaSessaoDJ,
+                          textoFinal: String) -> ReviewReport {
+        let auditAfter = MixAuditor.audit(plan: executor.workingPlan, analyses: executor.analyses)
+        let padrao = if case .montar = modo { "Set montado." } else { "Revisão concluída." }
+        let resumo = executor.finalSummary ?? (textoFinal.isEmpty ? padrao : textoFinal)
+        let pendente = PendingReview(
+            baseRevision: baseRev, proposedPlan: executor.workingPlan, summary: resumo,
+            auditBefore: auditBefore, auditAfter: auditAfter, toolCalls: executor.toolCalls,
+            provider: provedor, origin: modo.origem
+        )
+        return ReviewReport(summary: resumo, pendingReview: pendente, markdown: AutoMixReviewerService.renderMarkdown(pendente))
+    }
+}
+
+/// As sessões de DJ sobre o set: montar (o planejador do set, que refaz o set base das regras), revisar e compor. Todas trabalham numa cópia do
+/// plano; a revisão e a composição devolvem uma revisão pendente, que só é aplicada se o plano não mudou.
+public struct AutoMixReviewerService: Sendable {
+    public let provedor: ProvedorDJ
+    public let orcamento: OrcamentoV2
+
+    /// O orçamento padrão: 8 chamadas de modelo e 40 execuções de ferramenta.
+    public static let orcamentoPadrao: OrcamentoV2 = {
+        var o = OrcamentoV2()
+        o.chamadasDeModelo = 8
+        return o
+    }()
+
+    public init(provedor: ProvedorDJ, orcamento: OrcamentoV2 = AutoMixReviewerService.orcamentoPadrao) {
+        self.provedor = provedor
+        self.orcamento = orcamento.limitado
+    }
+
+    /// Monta o set a partir do set base das regras (`base`), seguindo a Direção; o plano proposto é o set montado.
+    public func montar(
+        base: MixPlan,
+        analyses: [String: AutoMixTrackAnalysis],
+        opcoes: PlanOptions,
+        direcao: String,
+        aoInformar: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws -> ReviewReport {
+        try await executar(base, analyses, .montar(direcao: direcao), opcoes, aoInformar)
     }
 
     public func review(
         plan: MixPlan,
         analyses: [String: AutoMixTrackAnalysis] = [:],
         userPrompt: String = "Revise este set DJ corrigindo os problemas encontrados pelo auditor.",
-        origin: String = "reviewer"
+        opcoes: PlanOptions? = nil,
+        aoInformar: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ReviewReport {
-        let baseRev = AutoMixPlanRevision.hash(of: plan)
-        let auditBefore = MixAuditor.audit(plan: plan, analyses: analyses)
-        let executor = AutoMixDJToolExecutor(plan: plan, analyses: analyses)
-
-        let skillContext = AutoMixSkillRetriever.search(query: userPrompt + " " + auditBefore.issues.map(\.code).joined(separator: " "))
-            .map { "## \($0.title)\n\($0.content)" }
-            .joined(separator: "\n\n")
-
-        let systemPrompt = """
-        Você é um DJ e engenheiro de masterização especialista no motor AutoMix v2.
-        Use as ferramentas fornecidas para auditar e melhorar o plano de mixagem.
-        Nunca invente valores fora dos limites. Quando terminar, chame `propose_plan` com um resumo curto em pt-BR.
-
-        \(skillContext)
-        """
-
-        var messages: [AutoMixLLMMessage] = [
-            AutoMixLLMMessage(
-                role: .user,
-                text: "\(userPrompt)\nNota inicial do auditor: \(String(format: "%.1f", auditBefore.score))/100 (\(auditBefore.issues.count) issues)."
-            )
-        ]
-
-        var finalText = ""
-        for _ in 0..<maxTurns {
-            try Task.checkCancellation()
-            let turn = try await client.send(systemPrompt: systemPrompt, messages: messages, tools: AutoMixDJToolExecutor.declarations)
-            if !turn.texto.isEmpty { finalText = turn.texto }
-            if turn.chamadas.isEmpty { break }
-            var proposed = false
-            for call in turn.chamadas {
-                let result = executor.execute(call)
-                messages.append(AutoMixLLMMessage(role: .toolResult, text: result, toolCallID: call.id, toolName: call.nome))
-                if call.nome == "propose_plan" { proposed = true }
-            }
-            if proposed { break }
-        }
-
-        let auditAfter = MixAuditor.audit(plan: executor.workingPlan, analyses: analyses)
-        let summary = executor.finalSummary ?? (finalText.isEmpty ? "Revisão concluída." : finalText)
-        let pending = PendingReview(
-            baseRevision: baseRev,
-            proposedPlan: executor.workingPlan,
-            summary: summary,
-            auditBefore: auditBefore,
-            auditAfter: auditAfter,
-            toolCalls: executor.toolCalls,
-            provider: client.providerName,
-            origin: origin
-        )
-        let md = Self.renderMarkdown(pending)
-        return ReviewReport(summary: summary, pendingReview: pending, markdown: md)
+        try await executar(plan, analyses, .revisar(pedido: userPrompt), opcoes, aoInformar)
     }
 
     public func compose(
         plan: MixPlan,
         analyses: [String: AutoMixTrackAnalysis] = [:],
-        direction: String
+        direction: String,
+        opcoes: PlanOptions? = nil,
+        aoInformar: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ReviewReport {
-        try await review(
-            plan: plan,
-            analyses: analyses,
-            userPrompt: "Atue como Compositor DJ e reestruture o set seguindo a direção criativa: \(direction)",
-            origin: "composer"
-        )
+        try await executar(plan, analyses, .compor(direcao: direction), opcoes, aoInformar)
+    }
+
+    private func executar(_ plano: MixPlan, _ analises: [String: AutoMixTrackAnalysis], _ modo: ModoDaSessaoDJ, _ opcoes: PlanOptions?,
+                          _ aoInformar: @escaping @Sendable (String) -> Void) async throws -> ReviewReport {
+        try await provedor.executar(SessaoDJ(plano: plano, analises: analises, modo: modo, opcoes: opcoes, orcamento: orcamento, aoInformar: aoInformar))
     }
 
     /// Aplica uma revisão pendente **apenas** se o plano atual ainda corresponder à revisão base (evita sobrescrever edições manuais).

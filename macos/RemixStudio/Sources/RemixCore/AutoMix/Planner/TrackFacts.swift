@@ -37,7 +37,6 @@ public let stretchCostCut = stretchDiscomfort(1.0 / 1.16)
 
 public enum StyleOrigin: String, Sendable {
     case rule
-    case learned
     case directive
     case variety
 }
@@ -336,10 +335,6 @@ private func collectAnchors(_ a: AutoMixTrackAnalysis, drops: [Int]) -> [(Int, S
     let g = a.grid
     let n = a.profile.count
     var pts: [Int: String] = [:]
-    for p in a.phraseBoundaries {
-        let b = g.snapToBar(Double(p))
-        if b >= 0 && b <= n && pts[b] == nil { pts[b] = "apple" }
-    }
     for s in a.sections {
         let b = g.snapToBar(Double(s.startBeat))
         if b >= 0 && b <= n { pts[b] = "section" }

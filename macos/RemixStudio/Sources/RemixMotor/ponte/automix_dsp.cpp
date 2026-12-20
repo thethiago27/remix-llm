@@ -93,16 +93,6 @@ extern "C" RMStatus rm_automix_eq_3bandas(const RMAudio *entrada, const char *op
         const json j = parse_opcoes(opcoes_json);
         const double low_hz = j.value("low_hz", 250.0);
         const double high_hz = j.value("high_hz", 2500.0);
-        const bool split_only = j.value("split_only", false);
-        if (split_only) {
-            auto bands = remix::automix::split_3band(entrada->audio, low_hz, high_hz);
-            const std::string band = j.value("band", std::string("low"));
-            if (band == "low") *saida = selar_novo(std::move(bands.low));
-            else if (band == "mid") *saida = selar_novo(std::move(bands.mid));
-            else if (band == "high") *saida = selar_novo(std::move(bands.high));
-            else throw remix::ErroDeEntrada("banda desconhecida: '" + band + "'");
-            return;
-        }
         const auto gl = ler_curva_float(j, "g_low", 1.0f);
         const auto gm = ler_curva_float(j, "g_mid", 1.0f);
         const auto gh = ler_curva_float(j, "g_high", 1.0f);
@@ -117,16 +107,9 @@ extern "C" RMStatus rm_automix_filtro_svf(const RMAudio *entrada, const char *op
         if (!saida) throw remix::ErroDeEntrada("ponteiro de saída nulo.");
         validar_audio(entrada, "entrada");
         const json j = parse_opcoes(opcoes_json);
-        const std::string mode = j.value("mode", std::string("lp"));
-        if (mode == "color" || j.contains("knob")) {
-            const auto knob = ler_curva_double(j, "knob", 0.0);
-            const double res = j.value("resonance", 1.25);
-            *saida = selar_novo(remix::automix::dj_color_filter(entrada->audio, knob, res));
-            return;
-        }
-        const auto cutoff = ler_curva_double(j, "cutoff_hz", 1000.0);
-        const auto q = ler_curva_double(j, "q", 0.7071);
-        *saida = selar_novo(remix::automix::svf_filter(entrada->audio, cutoff, q, remix::automix::parse_svf_mode(mode)));
+        const auto knob = ler_curva_double(j, "knob", 0.0);
+        const double res = j.value("resonance", 1.25);
+        *saida = selar_novo(remix::automix::dj_color_filter(entrada->audio, knob, res));
     });
 }
 

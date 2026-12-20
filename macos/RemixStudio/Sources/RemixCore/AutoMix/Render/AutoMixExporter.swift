@@ -43,7 +43,7 @@ public struct AutoMixTracklistEntry: Codable, Equatable, Sendable {
     public let key: String
 }
 
-/// Exportador nativo (AVAudioFile) de WAV/AIFF/M4A + cue sheet / tracklist + diagnóstico espectral.
+/// Exportador do set: WAV pelo gravador do motor (o mesmo dos remixes), AIFF e M4A pelo AVAudioFile, cue sheet / tracklist e diagnóstico espectral.
 public enum AutoMixExporter {
     public static func formatTimestamp(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded()))
@@ -77,8 +77,9 @@ public enum AutoMixExporter {
     public static func export(
         audio: AudioNativo,
         to url: URL,
-        format: AutoMixExportFormat
-    ) throws {
+        format: AutoMixExportFormat,
+        motor: MotorNativo
+    ) async throws {
         let sr = audio.taxa
         let channels = max(1, min(2, audio.canais))
         let n = audio.amostras
@@ -86,45 +87,17 @@ public enum AutoMixExporter {
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
+        switch format {
+        case .wav16: return try await motor.gravarWAV(audio, em: url, bits: 16)
+        case .wav24: return try await motor.gravarWAV(audio, em: url, bits: 24)
+        case .aiff24, .m4a: break
+        }
 
         let processingFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sr, channels: AVAudioChannelCount(channels), interleaved: false)!
-        let settings: [String: Any]
-        switch format {
-        case .wav16:
-            settings = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: sr,
-                AVNumberOfChannelsKey: channels,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-            ]
-        case .wav24:
-            settings = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: sr,
-                AVNumberOfChannelsKey: channels,
-                AVLinearPCMBitDepthKey: 24,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-            ]
-        case .aiff24:
-            settings = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: sr,
-                AVNumberOfChannelsKey: channels,
-                AVLinearPCMBitDepthKey: 24,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: true,
-            ]
-        case .m4a:
-            settings = [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: sr,
-                AVNumberOfChannelsKey: channels,
-                AVEncoderBitRateKey: 256_000,
-            ]
-        }
+        let settings: [String: Any] = format == .aiff24
+            ? [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sr, AVNumberOfChannelsKey: channels, AVLinearPCMBitDepthKey: 24,
+               AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: true]
+            : [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sr, AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: 256_000]
 
         let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         let blockSize = 16_384

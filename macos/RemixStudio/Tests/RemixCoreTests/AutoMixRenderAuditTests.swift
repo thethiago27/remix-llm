@@ -52,7 +52,7 @@ struct AutoMixRenderAuditTests {
             fromID: "t1", toID: "t2", style: .bassSwap, beats: 8, tempoRamp: .sCurve,
             curves: .bassSwapTemplate(points: 17), swapBeat: 4
         )
-        let master = try AutoMixMasterConfig(sampleRate: 44100, targetLUFS: -14.0, truePeakDB: -1.0, engine: "v2")
+        let master = try AutoMixMasterConfig(sampleRate: 44100, targetLUFS: -14.0, truePeakDB: -1.0)
         let plan = MixPlan(tracks: [t1, t2], transitions: [tr], master: master)
 
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 64)
@@ -79,7 +79,7 @@ struct AutoMixRenderAuditTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         for fmt in AutoMixExportFormat.allCases {
             let outURL = dir.appendingPathComponent("set.\(fmt.fileExtension)")
-            try AutoMixExporter.export(audio: sRes.audio, to: outURL, format: fmt)
+            try await AutoMixExporter.export(audio: sRes.audio, to: outURL, format: fmt, motor: motor)
             #expect(FileManager.default.fileExists(atPath: outURL.path))
             let readable = try AVAudioFile(forReading: outURL)
             #expect(readable.length > 0)

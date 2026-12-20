@@ -161,7 +161,7 @@ public enum MixPlanEditor {
             energyArc: plan.master.energyArc, mixMode: plan.master.mixMode,
             creativity: plan.master.creativity, targetLUFS: plan.master.targetLUFS,
             truePeakDB: plan.master.truePeakDB, sampleRate: plan.master.sampleRate,
-            useStems: useStems, ddspSteps: request.ddspSteps ?? 100
+            useStems: useStems
         )
 
         var compiled: TransitionSpec? = nil

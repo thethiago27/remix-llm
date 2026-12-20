@@ -27,18 +27,7 @@ private let noteToPC: [String: Int] = [
     "B": 11, "CB": 11,
 ]
 
-private let minorToCamelot: [Int: Int] = [
-    8: 1, 3: 2, 10: 3, 5: 4, 0: 5, 7: 6, 2: 7, 9: 8, 4: 9, 11: 10, 6: 11, 1: 12,
-]
-
-private let majorToCamelot: [Int: Int] = [
-    11: 1, 6: 2, 1: 3, 8: 4, 3: 5, 10: 6, 5: 7, 0: 8, 7: 9, 2: 10, 9: 11, 4: 12,
-]
-
-private let camelotToMinor: [Int: Int] = Dictionary(uniqueKeysWithValues: minorToCamelot.map { ($1, $0) })
-private let camelotToMajor: [Int: Int] = Dictionary(uniqueKeysWithValues: majorToCamelot.map { ($1, $0) })
-
-/// Tonalidade musical (altura 0..11 + modo major/minor) com notação Camelot.
+/// Tonalidade musical (altura 0..11 + modo major/minor) do domínio DJ. A notação Camelot vem da `Tonalidade` do remix-llm.
 public struct MusicalKey: Codable, Equatable, Hashable, Sendable, CustomStringConvertible {
     public let tonic: Int
     public let mode: MusicalMode
@@ -55,12 +44,12 @@ public struct MusicalKey: Codable, Equatable, Hashable, Sendable, CustomStringCo
     public static func parse(_ text: String) throws -> MusicalKey {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let m = trimmed.wholeMatch(of: #/(1[0-2]|[1-9])\s*([AaBb])/#) {
-            let num = Int(m.1)!
-            let letter = String(m.2).uppercased()
-            if letter == "A" {
-                return try MusicalKey(tonic: camelotToMinor[num]!, mode: .minor)
+            let alvo = "\(Int(m.1)!)\(String(m.2).uppercased())"
+            let modo: Modo = alvo.hasSuffix("A") ? .menor : .maior
+            guard let tonica = (0..<12).first(where: { Tonalidade(tonica: $0, modo: modo).camelot == alvo }) else {
+                throw AutoMixDomainError.invalidValue("Camelot inválido: '\(trimmed)'")
             }
-            return try MusicalKey(tonic: camelotToMajor[num]!, mode: .major)
+            return try MusicalKey(tonic: tonica, mode: modo == .menor ? .minor : .major)
         }
         if let k = trimmed.wholeMatch(of: #/(?i)([A-G][#b]?)\s*(major|maj|minor|min|m)?/#) {
             let note = String(k.1).uppercased()
@@ -76,10 +65,18 @@ public struct MusicalKey: Codable, Equatable, Hashable, Sendable, CustomStringCo
 
     public var name: String { "\(automixPitchClasses[tonic]) \(mode.rawValue)" }
     public var shortName: String { "\(automixPitchClasses[tonic])\(mode == .minor ? "m" : "")" }
-    public var camelotNumber: Int { mode == .minor ? minorToCamelot[tonic]! : majorToCamelot[tonic]! }
+    /// A mesma tonalidade no modelo do remix-llm (o da análise do motor).
+    public var tonalidade: Tonalidade { Tonalidade(tonica: tonic, modo: mode == .minor ? .menor : .maior) }
+    public var camelot: String { tonalidade.camelot }
+    public var camelotNumber: Int { Int(camelot.dropLast())! }
     public var camelotLetter: CamelotLetter { mode == .minor ? .A : .B }
-    public var camelot: String { "\(camelotNumber)\(camelotLetter.rawValue)" }
     public var description: String { "\(camelot) (\(shortName))" }
+
+    /// A tonalidade estimada pelo motor (`Analise.tonalidade`).
+    public init(_ tonalidade: Tonalidade) {
+        self.tonic = ((tonalidade.tonica % 12) + 12) % 12
+        self.mode = tonalidade.modo == .menor ? .minor : .major
+    }
 
     public func transposed(by semitones: Int) -> MusicalKey {
         let next = ((tonic + semitones) % 12 + 12) % 12

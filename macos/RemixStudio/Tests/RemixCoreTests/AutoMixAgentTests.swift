@@ -2,30 +2,6 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-private final class MockAutoMixLLMClient: AutoMixLLMClient, @unchecked Sendable {
-    let providerName = "mock-gemini"
-    private let lock = NSLock()
-    private var step = 0
-    private let turns: [TurnoDoModelo]
-
-    init(turns: [TurnoDoModelo]) {
-        self.turns = turns
-    }
-
-    func send(
-        systemPrompt: String,
-        messages: [AutoMixLLMMessage],
-        tools: [DeclaracaoDeFerramenta]
-    ) async throws -> TurnoDoModelo {
-        let idx: Int = lock.withLock {
-            let cur = min(step, turns.count - 1)
-            step += 1
-            return cur
-        }
-        return turns[idx]
-    }
-}
-
 @Suite("AutoMix Agent (Revisor & Compositor LLM)")
 struct AutoMixAgentTests {
     @Test("Revisor executa ferramentas em cópia isolada, melhora nota, detecta conflito de revisão e persiste histórico")
@@ -40,29 +16,16 @@ struct AutoMixAgentTests {
         let plan = MixPlan(tracks: [t1, t2], transitions: [tr])
         let originalRev = AutoMixPlanRevision.hash(of: plan)
 
-        let mock = MockAutoMixLLMClient(turns: [
-            TurnoDoModelo(chamadas: [
-                ChamadaDeFuncao(id: "c1", nome: "audit_mix", argumentos: [:]),
-            ]),
-            TurnoDoModelo(chamadas: [
-                ChamadaDeFuncao(id: "c2", nome: "update_track_cues", argumentos: [
-                    "index": 0,
-                    "pitch_shift_semitones": 0,
-                ]),
-                ChamadaDeFuncao(id: "c3", nome: "update_transition", argumentos: [
-                    "index": 0,
-                    "style": "bass_swap",
-                    "beats": 16,
-                ]),
-            ]),
-            TurnoDoModelo(chamadas: [
-                ChamadaDeFuncao(id: "c4", nome: "propose_plan", argumentos: [
-                    "summary": "Corrigido pitch shift e aplicado bass_swap limpo.",
-                ]),
-            ]),
+        let transporte = TransporteRoteirizado(turnos: [
+            Turnos.chamadas([("audit_mix", [:])], numero: 1),
+            Turnos.chamadas([
+                ("update_track_cues", ["index": 0, "pitch_shift_semitones": 0]),
+                ("update_transition", ["index": 0, "style": "bass_swap", "beats": 16]),
+            ], numero: 2),
+            Turnos.chamadas([("propose_plan", ["summary": "Corrigido pitch shift e aplicado bass_swap limpo."])], numero: 3),
         ])
-
-        let service = AutoMixReviewerService(client: mock)
+        let provedor = try ProvedorDJ.gemini(transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "chave-de-teste"))
+        let service = AutoMixReviewerService(provedor: provedor)
         let report = try await service.review(plan: plan)
         let pending = report.pendingReview
 
@@ -73,6 +36,18 @@ struct AutoMixAgentTests {
         #expect(pending.proposedPlan.transitions[0].style == .bassSwap)
         #expect(pending.toolCalls.count == 4)
         #expect(pending.auditAfter.score >= pending.auditBefore.score)
+
+        // A conversa é a do planejador v2: o histórico inteiro vai em cada requisição (store=false), com o turno do modelo
+        // (as chamadas) antes dos resultados, e a chave vem do cofre.
+        let requisicoes = transporte.requisicoes
+        #expect(requisicoes.count == 3)
+        #expect(transporte.chaves.allSatisfy { $0 == "chave-de-teste" })
+        #expect(requisicoes.allSatisfy { !$0.guardarNoServidor })
+        let tipos = requisicoes[1].entradas.map { $0["type"]?.texto ?? "" }
+        let chamada = tipos.firstIndex(of: "function_call")
+        let resultado = tipos.firstIndex(of: "function_result")
+        #expect(chamada != nil && resultado != nil && chamada! < resultado!)
+        #expect(requisicoes[0].instrucaoDeSistema.contains("propose_plan"))
 
         // Aplicação limpa funciona
         let applied = try AutoMixReviewerService.applyPendingReview(pending, currentPlan: plan)
@@ -97,13 +72,32 @@ struct AutoMixAgentTests {
         }
     }
 
-    @Test("AutoMixSkillRetriever encontra skills DJ relevantes em pt-BR")
-    func skillRetrieval() {
-        let hits = AutoMixSkillRetriever.search(query: "camelot pitch_shift energia")
-        #expect(!hits.isEmpty)
-        #expect(hits.first?.id == "automix_harmonia_energia")
+    @Test("Sem orçamento de chamadas, o revisor para e devolve a cópia sem enviar mais nada")
+    func respeitaOrcamento() async throws {
+        let t1 = try TrackEntry(id: "t1", file: "/m/1.wav", bpm: 124, key: "8A", lufs: -12, cueIn: 0, cueOut: 64)
+        let t2 = try TrackEntry(id: "t2", file: "/m/2.wav", bpm: 125, key: "9A", lufs: -12, cueIn: 0, cueOut: 64)
+        let tr = try TransitionSpec(fromID: "t1", toID: "t2", style: .crossfade, beats: 16, tempoRamp: .constant, curves: .equalPower(points: 9))
+        let plan = MixPlan(tracks: [t1, t2], transitions: [tr])
+        let transporte = TransporteRoteirizado { _, n in Turnos.chamadas([("audit_mix", [:])], numero: n + 1) }
+        var orcamento = OrcamentoV2()
+        orcamento.chamadasDeModelo = 2
+        let service = AutoMixReviewerService(provedor: try .gemini(transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "k")),
+                                             orcamento: orcamento)
+        let report = try await service.review(plan: plan)
+        #expect(transporte.requisicoes.count == 2)
+        #expect(report.pendingReview.proposedPlan == plan)
+    }
 
-        let fxHits = AutoMixSkillRetriever.search(query: "vinyl_brake solo compasso")
-        #expect(fxHits.first?.id == "automix_fx_loops")
+    @Test("O conhecimento de DJ vira trechos do RAG local com tags, e a busca acha o trecho certo")
+    func conhecimentoDJ() async {
+        let trechos = ConhecimentoDJ.trechos()
+        #expect(Set(trechos.map(\.ancora)) == ["transicoes", "harmonia-e-energia", "fx-e-loops"])
+        #expect(trechos.allSatisfy { $0.tags.contains("dj") && $0.fonte == "dj" })
+        #expect(trechos.first { $0.ancora == "harmonia-e-energia" }?.tags.contains("camelot") == true)
+
+        let contexto = await ConhecimentoDJ.contexto(para: "camelot pitch_shift energia", limite: 1)
+        #expect(contexto.contains("Camelot"))
+        let fx = await ConhecimentoDJ.contexto(para: "vinyl_brake solo compasso", limite: 1)
+        #expect(fx.contains("zona solo"))
     }
 }
