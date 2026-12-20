@@ -49,8 +49,10 @@ struct ProgressoView: View {
 /// Player: remix ou original (trocando na mesma posição), forma de onda com os marcos do render e a justificativa do plano.
 struct PlayerView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
     @State private var posicao = 0.0
     @State private var tocando = false
+    @State private var mostrarEnviarParaSet = false
     private let relogio = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -67,6 +69,13 @@ struct PlayerView: View {
                 }
                 .disabled(player.duracao == 0)
                 Text("\(tempo(posicao)) / \(tempo(player.duracao))").font(Tema.numero).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    mostrarEnviarParaSet = true
+                } label: {
+                    Label("Enviar remix para um Set…", systemImage: "hifispeaker.2")
+                }
+                .disabled(estudio.arquivoDoRemixRenderizado == nil)
             }
             FormaDeOndaView(picos: estudio.formaDeOnda, marcos: estudio.marcos, duracao: estudio.duracaoDoRemix,
                             progresso: player.faixa == .remix && player.duracao > 0 ? posicao / player.duracao : nil) { fracao in
@@ -81,6 +90,18 @@ struct PlayerView: View {
         .onReceive(relogio) { _ in
             posicao = player.posicao
             tocando = player.tocando
+        }
+        .sheet(isPresented: $mostrarEnviarParaSet) {
+            if let wav = estudio.arquivoDoRemixRenderizado {
+                EnviarRemixParaSetSheet(
+                    remixWAV: wav,
+                    titulo: estudio.projeto?.nome ?? "Remix",
+                    bpm: estudio.analise?.bpm,
+                    key: nil
+                ) { setID in
+                    Task { await autoMix.abrirSet(setID) }
+                }
+            }
         }
     }
 

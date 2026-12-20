@@ -1,0 +1,198 @@
+import Foundation
+
+public struct AutoMixLibraryItem: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public var filename: String
+    public var relativePath: String
+    public var bpm: Double?
+    public var key: String?
+    public var lufs: Double?
+    public var durationS: Double?
+    public var analysisRelativePath: String?
+    public var sourceRemixID: String?
+    public var addedAt: Date
+
+    public init(
+        id: String = UUID().uuidString,
+        filename: String,
+        relativePath: String,
+        bpm: Double? = nil,
+        key: String? = nil,
+        lufs: Double? = nil,
+        durationS: Double? = nil,
+        analysisRelativePath: String? = nil,
+        sourceRemixID: String? = nil,
+        addedAt: Date = Date()
+    ) {
+        self.id = id
+        self.filename = filename
+        self.relativePath = relativePath
+        self.bpm = bpm
+        self.key = key
+        self.lufs = lufs
+        self.durationS = durationS
+        self.analysisRelativePath = analysisRelativePath
+        self.sourceRemixID = sourceRemixID
+        self.addedAt = addedAt
+    }
+}
+
+/// Projeto `.set` (AutoMix multi-faixa), persistido separadamente de `projeto.json` (`.remix` 100% intacto).
+public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var nome: String
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var library: [AutoMixLibraryItem]
+    public var plan: MixPlan?
+    public var lastRenderRelativePath: String?
+    public var lastRenderTrackOffsetsS: [Double]?
+    public var lastRenderLUFS: Double?
+    public var lastRenderTruePeakDB: Double?
+
+    public init(
+        id: UUID = UUID(),
+        nome: String,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date(),
+        library: [AutoMixLibraryItem] = [],
+        plan: MixPlan? = nil,
+        lastRenderRelativePath: String? = nil,
+        lastRenderTrackOffsetsS: [Double]? = nil,
+        lastRenderLUFS: Double? = nil,
+        lastRenderTruePeakDB: Double? = nil
+    ) {
+        self.id = id
+        self.nome = nome
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.library = library
+        self.plan = plan
+        self.lastRenderRelativePath = lastRenderRelativePath
+        self.lastRenderTrackOffsetsS = lastRenderTrackOffsetsS
+        self.lastRenderLUFS = lastRenderLUFS
+        self.lastRenderTruePeakDB = lastRenderTruePeakDB
+    }
+}
+
+/// Repositório em disco de projetos `.set` em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`.
+public actor RepositorioDeSetsEmDisco {
+    public nonisolated let raiz: URL
+
+    public static var raizPadrao: URL {
+        URL.applicationSupportDirectory.appending(path: "RemixStudio/Sets", directoryHint: .isDirectory)
+    }
+
+    public init(raiz: URL = RepositorioDeSetsEmDisco.raizPadrao) {
+        self.raiz = raiz
+    }
+
+    public nonisolated func pasta(de id: UUID) -> URL {
+        raiz.appending(path: id.uuidString, directoryHint: .isDirectory)
+    }
+
+    public nonisolated func arquivoDoSet(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "set.json")
+    }
+
+    public nonisolated func arquivoMixYAML(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "mix.yaml")
+    }
+
+    public nonisolated func pastaDeAudio(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "audio", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDeAnalises(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "analises", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDeRenders(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "renders", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDeRevisoes(_ id: UUID) -> URL {
+        pasta(de: id).appending(path: "revisoes", directoryHint: .isDirectory)
+    }
+
+    public nonisolated func pastaDeTreino(_ id: UUID) -> URL {
+        raiz.appending(path: "_StyleLearner", directoryHint: .isDirectory)
+    }
+
+    public func listar() throws -> [AutoMixSetProject] {
+        guard FileManager.default.fileExists(atPath: raiz.path) else { return [] }
+        let dirs = try FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)
+        let dec = JSONDecoder()
+        var out: [AutoMixSetProject] = []
+        for dir in dirs {
+            let file = dir.appending(path: "set.json")
+            guard let data = try? Data(contentsOf: file),
+                  let set = try? dec.decode(AutoMixSetProject.self, from: data) else { continue }
+            out.append(set)
+        }
+        return out.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public func criar(nome: String) throws -> AutoMixSetProject {
+        let proj = AutoMixSetProject(nome: nome)
+        let dir = pasta(de: proj.id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: pastaDeAudio(proj.id), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: pastaDeAnalises(proj.id), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: pastaDeRenders(proj.id), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: pastaDeRevisoes(proj.id), withIntermediateDirectories: true)
+        try salvar(proj)
+        return proj
+    }
+
+    public func carregar(_ id: UUID) throws -> AutoMixSetProject {
+        let data = try Data(contentsOf: arquivoDoSet(id))
+        return try JSONDecoder().decode(AutoMixSetProject.self, from: data)
+    }
+
+    public func salvar(_ projeto: AutoMixSetProject) throws {
+        var copy = projeto
+        copy.updatedAt = Date()
+        let dir = pasta(de: copy.id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(copy)
+        try data.write(to: arquivoDoSet(copy.id), options: .atomic)
+        if let plan = copy.plan, let yaml = try? MixPlanYAML.dump(plan) {
+            try Data(yaml.utf8).write(to: arquivoMixYAML(copy.id), options: .atomic)
+        }
+    }
+
+    public func apagar(_ id: UUID) throws {
+        let dir = pasta(de: id)
+        if FileManager.default.fileExists(atPath: dir.path) {
+            try FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    public func importarAudio(_ url: URL, em id: UUID, sourceRemixID: String? = nil, bpm: Double? = nil, key: String? = nil) throws -> AutoMixSetProject {
+        var proj = try carregar(id)
+        let audioDir = pastaDeAudio(id)
+        try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
+        let originalName = url.lastPathComponent
+        var destName = originalName
+        var counter = 1
+        while FileManager.default.fileExists(atPath: audioDir.appending(path: destName).path) {
+            let stem = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension
+            destName = "\(stem)_\(counter).\(ext)"
+            counter += 1
+        }
+        let destURL = audioDir.appending(path: destName)
+        try FileManager.default.copyItem(at: url, to: destURL)
+        let item = AutoMixLibraryItem(
+            filename: destName,
+            relativePath: "audio/\(destName)",
+            bpm: bpm,
+            key: key,
+            sourceRemixID: sourceRemixID
+        )
+        proj.library.append(item)
+        try salvar(proj)
+        return proj
+    }
+}

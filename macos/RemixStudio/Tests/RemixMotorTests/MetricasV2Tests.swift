@@ -256,7 +256,7 @@ struct MetricasV2Tests {
         #expect(medir(#"{"secoes": [{"nome": "a", "compassos": 1}]}"#) == (RM_ERRO_ENTRADA, "rm_medir_audio: 'secoes' precisa de 'grade'."))
         #expect(medir(#"{"grade": {"bpm": 0}}"#).0 == RM_ERRO_ENTRADA)
         #expect(medir(#"{"grade": {"bpm": 120}, "secoes": [{"nome": "a", "compassos": 0}]}"#).0 == RM_ERRO_ENTRADA)
-        #expect(VersaoDoMotor.abi == 9)  // 3: 30.3; 4: 33.1; 5: R9; 6: 36.11; 7: bateria_pecas; 8: sintetizar_nota; 9: loops externos
+        #expect(VersaoDoMotor.abi == 10)  // 3: 30.3; 4: 33.1; 5: R9; 6: 36.11; 7: bateria_pecas; 8: sintetizar_nota; 9: loops externos; 10: AutoMix DSP
     }
 }
 

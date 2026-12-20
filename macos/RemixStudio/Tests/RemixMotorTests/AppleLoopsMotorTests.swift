@@ -42,10 +42,10 @@ private func silencioEstereo(segundos: Double = 8.0) throws -> AudioNativo {
 
 @Suite("Loops do Catálogo no Motor (ABI 9)", .serialized)
 struct AppleLoopsMotorTests {
-    @Test("rm_versao_abi está na versão 9")
+    @Test("rm_versao_abi está na versão 10")
     func versaoABI() {
-        #expect(rm_versao_abi() == 9)
-        #expect(VersaoDoMotor.abi == 9)
+        #expect(rm_versao_abi() == 10)
+        #expect(VersaoDoMotor.abi == 10)
     }
 
     @Test("loop com papel percussao altera bus bateria sem NaN nem clipping quando citado na seção")

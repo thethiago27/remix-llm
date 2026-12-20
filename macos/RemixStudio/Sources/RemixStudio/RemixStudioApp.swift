@@ -17,6 +17,7 @@ struct RemixStudioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store: AppStore
     @State private var estudio: EstudioStore
+    @State private var autoMix: AutoMixStore
     @State private var chaves: ChavesDosProvedores
     @State private var modelos: ControladorDeModelos
     @State private var armazenamento: ArmazenamentoDoEstudio
@@ -26,6 +27,7 @@ struct RemixStudioApp: App {
         let ambiente = AmbienteDoEstudio()
         _store = State(initialValue: store)
         _estudio = State(initialValue: EstudioStore(motor: store.motor, ambiente: ambiente))  // um motor só: um job do motor por vez no app inteiro
+        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, cofreGemini: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))
         _armazenamento = State(initialValue: ArmazenamentoDoEstudio(pastaDosProjetos: ambiente.repositorio.raiz, caches: ambiente.caches))
@@ -36,6 +38,7 @@ struct RemixStudioApp: App {
             JanelaPrincipalView()
                 .environment(store)
                 .environment(estudio)
+                .environment(autoMix)
                 .environment(chaves)
                 .environment(modelos)
                 .frame(minWidth: 980, minHeight: 640)
@@ -61,6 +64,7 @@ struct RemixStudioApp: App {
             AjustesView()
                 .environment(store)
                 .environment(estudio)
+                .environment(autoMix)
                 .environment(chaves)
                 .environment(modelos)
                 .environment(armazenamento)

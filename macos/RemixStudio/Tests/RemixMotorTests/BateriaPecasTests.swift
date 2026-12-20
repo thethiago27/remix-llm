@@ -9,7 +9,7 @@ import Testing
 struct BateriaPecasTests {
     @Test("a flag F-BATERIA-PECAS está no catálogo (sintomas [3, 5], buses bateria e master, campo bateria_pecas) e a ABI subiu para 7")
     func catalogoEABI() throws {
-        #expect(rm_versao_abi() == 9)
+        #expect(rm_versao_abi() == 10)
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-BATERIA-PECAS" })
         #expect(flag == FlagDoMotor(id: "F-BATERIA-PECAS", sintomas: [3, 5], busesAlterados: ["bateria", "master"]))
     }

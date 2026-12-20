@@ -593,6 +593,13 @@ final class EstudioStore {
         return try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id)
     }
 
+    /// URL do `remix.wav` renderizado atualmente, usado pela ponte "Enviar remix para um Set…".
+    var arquivoDoRemixRenderizado: URL? {
+        guard let pasta = pastaDoRender else { return nil }
+        let wav = pasta.appendingPathComponent("remix.wav")
+        return FileManager.default.fileExists(atPath: wav.path) ? wav : nil
+    }
+
     // MARK: Catálogo de Sons (Requisito 3.8, 18.1–18.4)
 
     func atualizarStatusDoCatalogo() async {

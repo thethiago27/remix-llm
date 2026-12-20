@@ -1,0 +1,300 @@
+import Foundation
+
+public enum AuditSeverity: String, Codable, Hashable, Sendable {
+    case info
+    case warning
+    case critical
+}
+
+public struct AuditIssue: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var id: String { "\(code):\(target):\(message.prefix(24))" }
+    public let severity: AuditSeverity
+    public let target: String
+    public let code: String
+    public let message: String
+    public let suggestion: String
+}
+
+public struct TrackAudit: Codable, Equatable, Sendable {
+    public let index: Int
+    public let id: String
+    public let name: String
+    public let bpm: Double
+    public let key: String
+    public let effectiveKey: String
+    public let soloBeats: Int
+    public let cueInBarAligned: Bool
+    public let cueOutBarAligned: Bool
+    public let fxInSoloBounds: Bool
+}
+
+public struct TransitionAudit: Codable, Equatable, Sendable {
+    public let index: Int
+    public let fromID: String
+    public let toID: String
+    public let style: TransitionStyle
+    public let beats: Int
+    public let camelotScore: Double
+    public let bpmCompat: Double
+    public let maxBassOverlap: Double
+    public let faderBacktrack: Double
+    public let score: Double
+}
+
+public struct MixAudit: Codable, Equatable, Sendable {
+    public let score: Double
+    public let tracks: [TrackAudit]
+    public let transitions: [TransitionAudit]
+    public let issues: [AuditIssue]
+    public let styleEntropy: Double
+
+    public var criticalCount: Int { issues.filter { $0.severity == .critical }.count }
+    public var warningCount: Int { issues.filter { $0.severity == .warning }.count }
+    public var infoCount: Int { issues.filter { $0.severity == .info }.count }
+}
+
+/// Auditor determinístico de qualidade de `MixPlan` (equivalente nativo de `reviewer/audit.py`).
+public enum MixAuditor {
+    public static let soloForbiddenFX: Set<EffectKind> = [.vinylBrake, .backspin, .echoOut, .spiralEcho]
+    public static let soloLayerableFX: Set<EffectKind> = [.noiseRiser, .subDrop]
+
+    private static func shannonEntropyNorm(_ labels: [String]) -> Double {
+        let n = labels.count
+        guard n > 1 else { return 1.0 }
+        var counts: [String: Int] = [:]
+        for l in labels { counts[l, default: 0] += 1 }
+        guard counts.count > 1 else { return 0.0 }
+        let h = -counts.values.reduce(0.0) { acc, c in
+            let p = Double(c) / Double(n)
+            return acc + p * log2(p)
+        }
+        return min(1.0, max(0.0, h / log2(Double(n))))
+    }
+
+    private static func faderBacktrack(_ curves: AutomationCurves) -> Double {
+        var bt = 0.0
+        if curves.gainA.count > 1 {
+            for i in 1..<curves.gainA.count { bt += max(0.0, curves.gainA[i] - curves.gainA[i - 1]) }
+        }
+        if curves.gainB.count > 1 {
+            for i in 1..<curves.gainB.count { bt += max(0.0, curves.gainB[i - 1] - curves.gainB[i]) }
+        }
+        return bt
+    }
+
+    private static func filterBassAttenuation(_ knob: Double) -> Double {
+        // Aproximação analítica do HPF (knob > 0) para checar choque de grave
+        if knob <= 0.05 { return 1.0 }
+        return max(0.05, 1.0 - min(1.0, knob * 1.15))
+    }
+
+    private static func countReversals(_ arr: [Double], eps: Double = 0.015) -> Int {
+        guard arr.count >= 3 else { return 0 }
+        var lastSign = 0
+        var rev = 0
+        for i in 1..<arr.count {
+            let d = arr[i] - arr[i - 1]
+            let s = d > eps ? 1 : (d < -eps ? -1 : 0)
+            if s == 0 { continue }
+            if lastSign != 0 && s != lastSign { rev += 1 }
+            lastSign = s
+        }
+        return rev
+    }
+
+    public static func audit(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:]) -> MixAudit {
+        var issues: [AuditIssue] = []
+        var trackAudits: [TrackAudit] = []
+        var transitionAudits: [TransitionAudit] = []
+        let nTracks = plan.tracks.count
+
+        // 1. Auditoria por faixa
+        for (idx, entry) in plan.tracks.enumerated() {
+            let ana = analyses[entry.id] ?? analyses[entry.file]
+            let trIn = idx > 0 ? plan.transitions[idx - 1].beats : 0
+            let trOut = idx < nTracks - 1 ? plan.transitions[idx].beats : 0
+            let soloStart = entry.cueIn + trIn
+            let soloEnd = entry.cueOut - trOut
+            let skipped = entry.cuts.reduce(0) { $0 + $1.skippedBeats }
+            let loopExtra = entry.loops.reduce(0.0) { $0 + $1.extraBeats }
+            let soloBeats = max(0, Int((Double(soloEnd - soloStart - skipped) + loopExtra).rounded()))
+            let bpb = ana?.grid.beatsPerBar ?? 4
+            let phase = ana?.grid.downbeatPhase ?? 0
+            let totalBeats = ana?.grid.count ?? max(entry.cueOut + 4, 32)
+            let cueInAligned = ((entry.cueIn - phase) % bpb + bpb) % bpb == 0
+            let cueOutAligned = (((entry.cueOut - phase) % bpb + bpb) % bpb == 0) || (ana != nil && entry.cueOut >= totalBeats - 2)
+
+            if !cueInAligned && idx > 0 {
+                issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "CUE_IN_NOT_BAR_ALIGNED",
+                    message: "cue_in=\(entry.cueIn) em \(entry.id) não está alinhado ao tempo 1 do compasso.",
+                    suggestion: "Alinhe cue_in ao downbeat mais próximo (múltiplo de \(bpb) + \(phase))."))
+            }
+            if !cueOutAligned && idx < nTracks - 1 {
+                issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "CUE_OUT_NOT_BAR_ALIGNED",
+                    message: "cue_out=\(entry.cueOut) em \(entry.id) não está alinhado ao compasso.",
+                    suggestion: "Alinhe cue_out ao fim de compasso mais próximo."))
+            }
+            if soloBeats < 12 && totalBeats >= 36 {
+                issues.append(AuditIssue(severity: soloBeats >= 4 ? .warning : .critical, target: "track:\(entry.id)", code: "SOLO_TOO_SHORT",
+                    message: "Faixa \(entry.id) tem apenas \(soloBeats) batidas de trecho solo.",
+                    suggestion: "Amplie o intervalo útil (cue_in/cue_out) ou encurte transições adjacentes."))
+            }
+            if abs(entry.pitchShiftSemitones) > 1 {
+                issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "PITCH_SHIFT_EXCESSIVE",
+                    message: "Pitch-shift de \(entry.pitchShiftSemitones) semitons em \(entry.id) pode causar artefatos.",
+                    suggestion: "Mantenha pitch_shift_semitones em -1, 0 ou +1."))
+            }
+
+            var fxOK = true
+            for (fxI, fx) in entry.fx.enumerated() {
+                let fxEnd = fx.atBeat + fx.durationBeats
+                if fx.atBeat < Double(soloStart) - 0.5 || fxEnd > Double(soloEnd) + 0.5 {
+                    fxOK = false
+                    issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "FX_OUT_OF_BOUNDS",
+                        message: "FX solo '\(fx.kind.rawValue)' em \(entry.id) invade zona de transição.",
+                        suggestion: "Reposicione o FX solo dentro de [\(soloStart)..\(soloEnd)]."))
+                }
+                if soloForbiddenFX.contains(fx.kind) {
+                    issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "SOLO_STOP_FX",
+                        message: "FX solo '\(fx.kind.rawValue)' em \(entry.id) silencia o sinal seco no meio da faixa.",
+                        suggestion: "Substitua por 'filter_sweep', 'noise_riser', 'reverb_wash' ou 'phaser'."))
+                }
+                for prev in entry.fx.prefix(fxI) {
+                    let prevEnd = prev.atBeat + prev.durationBeats
+                    let overlaps = !(fx.atBeat >= prevEnd - 0.05 || fxEnd <= prev.atBeat + 0.05)
+                    if overlaps && !soloLayerableFX.contains(fx.kind) && !soloLayerableFX.contains(prev.kind) {
+                        issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "SOLO_FX_OVERLAP",
+                            message: "FX solo '\(prev.kind.rawValue)' e '\(fx.kind.rawValue)' colidem em \(entry.id).",
+                            suggestion: "Separe os efeitos em compassos distintos."))
+                        break
+                    }
+                }
+            }
+            for lp in entry.loops {
+                let lpEnd = lp.atBeat + lp.lengthBeats
+                if lp.atBeat < Double(soloStart) - 0.5 || lpEnd > Double(soloEnd) + 0.5 {
+                    fxOK = false
+                    issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "LOOP_OUT_OF_BOUNDS",
+                        message: "Loop solo em \(entry.id) invade zona de transição.",
+                        suggestion: "Mova o loop para dentro da zona solo [\(soloStart)..\(soloEnd)]."))
+                }
+            }
+            for c in entry.cuts where (((c.startBeat - phase) % bpb + bpb) % bpb != 0 || ((c.endBeat - phase) % bpb + bpb) % bpb != 0) {
+                issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "CUT_NOT_BAR_ALIGNED",
+                    message: "Corte interno [\(c.startBeat)..\(c.endBeat)] em \(entry.id) não está alinhado ao compasso.",
+                    suggestion: "Alinhe start_beat e end_beat a múltiplos de \(bpb) + \(phase)."))
+            }
+
+            let effKey = ((try? MusicalKey.parse(entry.key))?.transposed(by: entry.pitchShiftSemitones).camelot) ?? entry.key
+            trackAudits.append(TrackAudit(
+                index: idx, id: entry.id, name: URL(fileURLWithPath: entry.file).deletingPathExtension().lastPathComponent,
+                bpm: entry.bpm, key: entry.key, effectiveKey: effKey,
+                soloBeats: soloBeats, cueInBarAligned: cueInAligned, cueOutBarAligned: cueOutAligned, fxInSoloBounds: fxOK
+            ))
+        }
+
+        // 2. Auditoria por transição
+        for (idx, tr) in plan.transitions.enumerated() {
+            let ea = plan.tracks[idx]
+            let eb = plan.tracks[idx + 1]
+            let anaA = analyses[ea.id] ?? analyses[ea.file]
+            let anaB = analyses[eb.id] ?? analyses[eb.file]
+
+            var ka = try? MusicalKey.parse(ea.key).transposed(by: ea.pitchShiftSemitones)
+            var kb = try? MusicalKey.parse(eb.key).transposed(by: eb.pitchShiftSemitones)
+            if let aa = anaA, aa.hasModulation {
+                ka = aa.keyAtRange(ea.cueOut - tr.beats, ea.cueOut).transposed(by: ea.pitchShiftSemitones)
+            }
+            if let ab = anaB, ab.hasModulation {
+                kb = ab.keyAtRange(eb.cueIn, eb.cueIn + tr.beats).transposed(by: eb.pitchShiftSemitones)
+            }
+            let cam = (ka != nil && kb != nil) ? harmonicCompatibility(ka!, kb!, allowPitchShift: false).score : 0.8
+            let bpmC = bpmCompatibility(bpmA: ea.bpm, bpmB: eb.bpm)
+            let curves = tr.curves ?? .equalPower(points: 33)
+
+            var maxBassOv = 0.0
+            if !(tr.useStems && tr.stemMode == .vocalMashupA) {
+                let n = min(curves.gainA.count, curves.gainB.count, curves.eqALow.count, curves.eqBLow.count)
+                for i in 0..<n {
+                    let fa = i < curves.filterAKnob.count ? filterBassAttenuation(curves.filterAKnob[i]) : 1.0
+                    let fb = i < curves.filterBKnob.count ? filterBassAttenuation(curves.filterBKnob[i]) : 1.0
+                    let bass = (curves.gainA[i] * curves.eqALow[i] * fa) * (curves.gainB[i] * curves.eqBLow[i] * fb)
+                    if bass > maxBassOv { maxBassOv = bass }
+                }
+            }
+            let bt = faderBacktrack(curves)
+            let rev = countReversals(curves.gainA) + countReversals(curves.gainB) + countReversals(curves.filterAKnob) + countReversals(curves.filterBKnob)
+
+            var trScore = 100.0
+            if cam < 0.55 {
+                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "HARMONIC_CLASH",
+                    message: "Transição #\(idx + 1) (\(ea.id)→\(eb.id)): compatibilidade Camelot baixa (\(String(format: "%.2f", cam))).",
+                    suggestion: "Use corte curto ('echo_out', 'vinyl_brake_cut') ou ajuste pitch_shift ±1."))
+                trScore -= 18.0
+            }
+            if bpmC < 0.55 {
+                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "BPM_GAP_LARGE",
+                    message: "Transição #\(idx + 1): diferença de BPM alta (\(String(format: "%.1f→%.1f", ea.bpm, eb.bpm))).",
+                    suggestion: "Reduza a duração da transição ou use 'echo_out'/'backspin_cut'."))
+                trScore -= 15.0
+            }
+            if maxBassOv > 0.52 {
+                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "BASS_CLASH",
+                    message: "Transição #\(idx + 1): simultaneidade de grave elevada (\(String(format: "%.2f", maxBassOv))).",
+                    suggestion: "Troque o grave mais cedo/limpo ('bass_swap') ou atenue eq_a_low/eq_b_low."))
+                trScore -= 16.0
+            }
+            if bt > 0.08 {
+                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "FADER_BACKTRACK",
+                    message: "Transição #\(idx + 1): faders não monotônicos (backtrack=\(String(format: "%.2f", bt))).",
+                    suggestion: "Suavize gain_a (decrescente) e gain_b (crescente)."))
+                trScore -= 8.0
+            }
+            if rev > 6 {
+                issues.append(AuditIssue(severity: .info, target: "transition:\(idx)", code: "CURVE_JITTER",
+                    message: "Transição #\(idx + 1): curvas com \(rev) inversões de direção.",
+                    suggestion: "Suavize ou reotimize as curvas DDSP."))
+                trScore -= 5.0
+            }
+
+            if let aa = anaA, let ab = anaB {
+                let pa = aa.profile.sliceBeats(ea.cueOut - tr.beats, ea.cueOut)
+                let pb = ab.profile.sliceBeats(eb.cueIn, eb.cueIn + tr.beats)
+                let m = min(pa.count, pb.count)
+                if m > 0 {
+                    var clashes = 0
+                    for i in 0..<m where pa.vocalActivity[i] >= 0.35 && pb.vocalActivity[i] >= 0.35 { clashes += 1 }
+                    if clashes > 8 && !(tr.useStems && (tr.stemMode == .vocalBridgeA || tr.stemMode == .vocalMashupA || tr.stemMode == .vocalDuckA)) {
+                        issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "VOCAL_CLASH",
+                            message: "Transição #\(idx + 1): vocais ativos simultâneos por \(clashes) batidas.",
+                            suggestion: "Use 'stem_vocal_bridge', 'echo_out' ou desloque a janela."))
+                        trScore -= 12.0
+                    }
+                }
+            }
+
+            transitionAudits.append(TransitionAudit(
+                index: idx, fromID: ea.id, toID: eb.id, style: tr.style, beats: tr.beats,
+                camelotScore: cam, bpmCompat: bpmC, maxBassOverlap: maxBassOv,
+                faderBacktrack: bt, score: max(0.0, min(100.0, trScore))
+            ))
+        }
+
+        // 3. Variedade de estilos
+        let styleNames = plan.transitions.map { $0.style.rawValue }
+        let entropy = shannonEntropyNorm(styleNames)
+        if plan.transitions.count >= 3 {
+            for i in 2..<styleNames.count where styleNames[i] == styleNames[i - 1] && styleNames[i] == styleNames[i - 2] {
+                issues.append(AuditIssue(severity: .info, target: "transition:\(i)", code: "STYLE_REPETITION",
+                    message: "Três transições seguidas com o mesmo estilo '\(styleNames[i])'.",
+                    suggestion: "Varie com 'eq_blend', 'filter_sweep' ou 'loop_out_blend'."))
+            }
+        }
+
+        let baseScore = transitionAudits.isEmpty ? 100.0 : transitionAudits.reduce(0.0) { $0 + $1.score } / Double(transitionAudits.count)
+        let penalty = Double(issues.filter { $0.severity == .critical }.count) * 15.0
+            + Double(issues.filter { $0.severity == .warning && $0.target.hasPrefix("track:") }.count) * 4.0
+        let finalScore = max(0.0, min(100.0, baseScore - penalty))
+        return MixAudit(score: finalScore, tracks: trackAudits, transitions: transitionAudits, issues: issues, styleEntropy: entropy)
+    }
+}

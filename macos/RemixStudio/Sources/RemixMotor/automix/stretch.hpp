@@ -1,0 +1,53 @@
+// stretch.hpp: Time-stretching, warping sincronizado a TempoRamp e alinhamento fino de kick (< 1 ms).
+#pragma once
+
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+#include "automix/tempo_ramp.hpp"
+#include "comum/audio.hpp"
+#include "comum/cancelamento.hpp"
+
+namespace remix::automix {
+
+Audio ensure_stereo(const Audio &audio);
+Audio take_samples(const Audio &audio, int64_t start, int64_t length);
+Audio fit_length(const Audio &audio, int64_t target_samples);
+Audio shift_audio(const Audio &audio, int64_t shift_samples);
+
+Audio time_stretch_constant(const Audio &audio,
+                            double speed_ratio = 1.0,
+                            double pitch_shift_semitones = 0.0,
+                            bool high_quality = true);
+
+std::vector<double> tempo_ramp_source_times(const BeatGrid &grid,
+                                            double start_beat,
+                                            const TempoRamp &ramp,
+                                            const std::vector<double> &t_out);
+
+std::vector<double> tempo_ramp_output_times(const BeatGrid &grid,
+                                            double start_beat,
+                                            const TempoRamp &ramp,
+                                            const std::vector<double> &t_src);
+
+Audio warp_to_tempo_ramp(const Audio &audio,
+                         const BeatGrid &grid,
+                         double start_beat,
+                         const TempoRamp &ramp,
+                         double pitch_shift_semitones = 0.0,
+                         bool high_quality = true,
+                         int64_t pad_before = 0,
+                         int64_t pad_after = 0,
+                         const Cancelamento *cancelamento = nullptr);
+
+std::pair<int64_t, double> estimate_alignment_lag(const Audio &reference,
+                                                  const Audio &search,
+                                                  int64_t max_lag,
+                                                  double lowpass_hz = 1500.0);
+
+std::pair<int64_t, double> refine_kick_phase(const Audio &audio_a,
+                                             const Audio &audio_b,
+                                             double max_shift_ms = 35.0);
+
+}  // namespace remix::automix

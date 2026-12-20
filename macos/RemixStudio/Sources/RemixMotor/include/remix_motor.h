@@ -177,6 +177,26 @@ RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise 
 RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
                         RMTexto **metricas_json, RMTexto **erro) RM_NOEXCEPT;
 
+// AutoMix DSP nativo (ABI 10). Todas as operações são puras sobre RMAudio selado e JSON UTF-8.
+RMStatus rm_automix_eq_3bandas(const RMAudio *entrada, const char *opcoes_json,
+                               RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_filtro_svf(const RMAudio *entrada, const char *opcoes_json,
+                               RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_efeito_dj(RMJob *job, const RMAudio *entrada, const char *opcoes_json,
+                              RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_warp_rampa(RMJob *job, const RMAudio *entrada, const char *opcoes_json,
+                               RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_alinhar_kick(const RMAudio *audio_a, const RMAudio *audio_b, const char *opcoes_json,
+                                 RMTexto **resultado_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_waveform_rgb(const RMAudio *entrada, int32_t bins,
+                                 RMTexto **resultado_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_extrair_perfil_batidas(RMJob *job, const RMAudio *audio, const RMAudio *vocal_opcional,
+                                           const char *opcoes_json, RMTexto **saida_json,
+                                           RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_masterizar(const RMAudio *entrada, const char *opcoes_json,
+                               RMAudio **saida, RMTexto **relatorio_json,
+                               RMTexto **erro) RM_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif

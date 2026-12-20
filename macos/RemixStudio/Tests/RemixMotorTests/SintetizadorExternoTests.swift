@@ -73,10 +73,10 @@ private func senoide(canais: Int, amostras: Int, taxa: Double, freq: Double = 22
 
 @Suite("Sintetizador Externo (ABI 8)", .serialized)
 struct SintetizadorExternoTests {
-    @Test("rm_versao_abi está na versão 9")
+    @Test("rm_versao_abi está na versão 10")
     func versaoABI() {
-        #expect(rm_versao_abi() == 9)
-        #expect(VersaoDoMotor.abi == 9)
+        #expect(rm_versao_abi() == 10)
+        #expect(VersaoDoMotor.abi == 10)
     }
 
     @Test("callback retornando nil é bit-a-bit idêntico a sem callback")

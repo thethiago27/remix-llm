@@ -18,6 +18,15 @@ música (MP3, WAV, AIFF…)
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
+### Modo Set / AutoMix Nativo (ABI v10, zero Python)
+
+Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o `RemixStudio` inclui projetos **Set / AutoMix** (multi-faixa, armazenados em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`) com ponte direta **"Enviar remix para um Set…"** no player do remix:
+
+- **DSP DJ e DDSP zero-shot em C++20 (`RemixMotor`, ABI v10):** `TempoRamp` (`constant`/`linear`/`s_curve`), crossover LR4 3 bandas + AP2, filtro Cytomic TPT-SVF / DJ Color FX, warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, otimizador DDSP analítico (`Adam` + `CosineAnnealingLR`), perfil espectral por batida e masterização (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
+- **Análise e Planejador `v2` (Swift 6):** `AppleMusicAnalyzer` in-process, SSM/Foote/drops/loops, sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais, `MixPlanEditor` + undo/redo e `StyleLearner` convexo **Bradley-Terry com L2** (L-BFGS em Swift puro, persistência JSONL).
+- **Render, Exportação e Auditoria:** `AutoMixRendererV2` (transição isolada e set completo), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
+- **Agentes LLM Unificados e UI Nativa:** `AutoMixReviewerService` / `AutoMixComposerService` sobre Gemini/Meta existentes (cópia isolada + detecção de conflito + histórico JSON/MD), `DJConsoleEngine` dual-deck e `StudioAudioEngine` 100% `AVAudioEngine` in-process (abas Biblioteca, Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro YAML e Exportar).
+
 ## Requisitos
 
 - Mac com **Apple Silicon** e **macOS 27** ou superior (`Package.swift` exige `.macOS("27.0")`).

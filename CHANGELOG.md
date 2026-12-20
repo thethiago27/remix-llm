@@ -10,6 +10,26 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Fusão nativa do AutoMix ao RemixStudio (ABI v10, zero Python em runtime)**
+  (`Sources/RemixMotor/automix/`, `ponte/automix_dsp.cpp`, `Sources/RemixCore/AutoMix/`, `Sources/RemixStudio/State/AutoMixStore.swift`,
+  `Sources/RemixStudio/Views/AutoMix/`).
+  - **DSP DJ C++20 + ABI v10 (`rm_versao_abi() == 10`)**: `BeatGrid`/`TempoRamp` (rampa exata `constant`, `linear`, `s_curve`),
+    crossover LR4 3 bandas + AP2, Cytomic TPT-SVF / DJ Color Filter, warping com `CRubberBand`, alinhamento de kick `< 150 Hz`,
+    15 efeitos DJ beat-synced, waveform RGB 3-bandas, otimizador **DDSP zero-shot analítico** (reverse-mode autodiff + Adam +
+    CosineAnnealingLR), extrator de perfil espectral por batida e `rm_automix_masterizar` (EBU R128 + `BrickwallLimiter` True-Peak 4×).
+  - **Domínio, Análise e Planejador `v2` (Swift 6)**: `BeatGrid`, Camelot/Tonnetz/TIV/ERB, `MixPlan` (JSON + YAML puro),
+    `AppleMusicAnalyzer` in-process, SSM/Foote/drops/loops, sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos
+    11 estilos, mashups vocais, `MixPlanEditor` + `UndoStack` e `StyleLearner` convexo **Bradley-Terry com penalidade L2** (L-BFGS + JSONL).
+  - **Renderizador multi-deck `v2`, exportação e auditoria**: `TimelineCompiler`, `AutoMixRendererV2` (transição isolada e set completo),
+    `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
+  - **Agentes LLM unificados e skills DJ**: `AutoMixReviewerService` / `AutoMixComposerService` sobre `TransporteInteractions` (Gemini)
+    e `TransporteMetaResponses` (Meta), executando ferramentas em cópia isolada com detecção de conflito (`staleBaseRevision`),
+    histórico JSON/Markdown e `AutoMixSkillRetriever` em pt-BR.
+  - **Interface unificada `.remix` / `.set` e Console DJ in-process**: `DJConsoleEngine` (dual-deck `AVAudioEngine`), `StudioAudioEngine`,
+    projetos `.set` separados (`~/Library/Application Support/RemixStudio/Sets/<uuid>/`, preservando `projeto.json` 100% retrocompatível),
+    abas Biblioteca, Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro YAML e Exportar, e ponte **"Enviar remix para um Set…"** no player de `.remix`.
+  - **Descartados conforme decisão de arquitetura**: servidor FastAPI/Python, motor legado `v1` e CLI `TransitionPolicyNet` (PyTorch).
+
 - **Planejador Meta (Meta Model API), com catálogo Muse Wonder/Ember e esforço configurável**
   (`PlanejadorMeta.swift`, `ModelosMeta.swift`, `TransporteMeta.swift`, `CofreDeChavesMeta.swift`, `Pipeline.swift`).
   - Novo modo `meta` em `TipoDePlanejador` (6 modos no total): Responses API stateless (`store: false`, replay com
