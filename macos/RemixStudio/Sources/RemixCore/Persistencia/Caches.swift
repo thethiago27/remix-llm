@@ -123,6 +123,11 @@ public struct GerenciadorDeCaches: Sendable {
         raiz.appending(path: "rag/conhecimento.sqlite", directoryHint: .notDirectory)
     }
 
+    /// Índice SQLite do Catálogo de Sons (`~/Library/Caches/RemixStudio/catalogo-de-sons/indice.sqlite`).
+    public var arquivoIndiceCatalogo: URL {
+        raiz.appending(path: "catalogo-de-sons/indice.sqlite", directoryHint: .notDirectory)
+    }
+
     public func pastaStemsNativos(chave: String) -> URL {
         pastaDeStems.appending(path: "htdemucs-cpp/\(chave)", directoryHint: .isDirectory)
     }

@@ -63,6 +63,8 @@ private:
     // Com `semSubNoMolhado`, também devolve nele os sintes sem o sub do eco e do reverb (F-FX-SEM-SUB, tarefa 34.10).
     Audio tratarSintes(const std::vector<std::pair<Instrumento, Audio>> &camadas, const std::vector<std::int64_t> &kicks,
                        Audio *semSubNoMolhado = nullptr, const flags::ReverbDoPlano *reverbEstudio = nullptr);
+    std::optional<Audio> sintetizarExterno(std::string_view instrumento, const std::vector<double> &notas,
+                                           std::int64_t duracao, double desvio, bool acento, int canaisEsperados) const;
     void verificarCancelamento() const;
     void informar(double fracao, const std::string &etapa) const;
     void conferirMemoria(std::int64_t n, std::size_t camadas) const;
@@ -80,6 +82,7 @@ private:
     std::optional<BancoDeSilabas> silabasComFlags_;  // F-CHOPS-PITCH-NEURAL (Frente 2): sílabas com F0 neural, isolado de `silabas_`
     std::vector<Audio> caixasDeRolo_;
     std::map<std::tuple<int, std::vector<double>, std::int64_t>, Audio> notasCache_;
+    std::map<std::tuple<int, int, std::int64_t, bool, bool, std::int64_t>, Audio> notasBaixoCache_;
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
     // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada do esticamento, com o motor R2, num mapa próprio (o cache compartilhado é do R3).
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticadosComFlags_;

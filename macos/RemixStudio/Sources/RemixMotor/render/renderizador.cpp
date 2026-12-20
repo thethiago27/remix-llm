@@ -6,6 +6,7 @@
 #include <cmath>
 #include <new>
 #include <tuple>
+#include <unordered_map>
 
 #include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
@@ -705,6 +706,95 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<std::vector<std::int64_t>> kicksPorSecao;  // os mesmos kicks, por seção, para a F-GRAVE-DUCK (tarefa 34.1)
         std::vector<TrechoDeVocal> trechosVocal;
 
+        // ABI 9 (F-SONS-DO-CATALOGO): prepara os loops da tabela só quando a flag está ligada e há itens.
+        // Sem a flag (e com num_loops == 0), nada extra roda e os bits ficam idênticos (Requisito 14.12).
+        const bool sonsDoCatalogoAtivo = opcoes_.flags.ligada(flags::F_SONS_DO_CATALOGO);
+        std::unordered_map<std::string, Audio> loopsProntos;
+        std::unordered_map<std::string, const LoopDoCatalogo *> tabelaLoops;
+        if (sonsDoCatalogoAtivo && !entrada_.loops.empty()) {
+            const std::int64_t amostrasPorCompasso = grade_.amostra(1) - grade_.amostra(0);
+            for (const auto &loop : entrada_.loops) {
+                if (!loop.audio || loop.audio->amostras <= 0 || loop.compassos <= 0 || loop.ganho <= 0.0) continue;
+                tabelaLoops.emplace(loop.id, &loop);
+                const std::int64_t alvo = static_cast<std::int64_t>(loop.compassos) * amostrasPorCompasso;
+                if (alvo <= 0) continue;
+                const double fator = static_cast<double>(loop.audio->amostras) / static_cast<double>(alvo);
+                if (!std::isfinite(fator) || fator < 0.4 || fator > 2.5) continue;
+                const TipoDeStem tipoStretch = (loop.papel == flags::PapelDoLoop::percussao || loop.papel == flags::PapelDoLoop::bateria)
+                                                   ? TipoDeStem::bateria
+                                                   : TipoDeStem::harmonia;
+                Audio esticado = timeStretch(*loop.audio, SR_MIX, fator, loop.semitons, opcoesTimeStretchPorStem(tipoStretch));
+                Audio ajustado = estereoZerado(alvo);
+                const std::int64_t copiar = std::min(esticado.amostras, alvo);
+                for (int32_t c = 0; c < 2; ++c) {
+                    const int32_t srcC = std::min(c, esticado.canais - 1);
+                    if (copiar > 0) std::copy_n(esticado.canal(srcC), static_cast<std::size_t>(copiar), ajustado.canal(c));
+                }
+                loopsProntos.emplace(loop.id, std::move(ajustado));
+            }
+        }
+        // Cache de loops filtrados por (id, papel efetivo) para que cada papel aplique o próprio HPF (Requisito 14.6).
+        std::map<std::pair<std::string, int>, Audio> loopsFiltrados;
+        const auto obterLoopFiltrado = [&](const std::string &id, flags::PapelDoLoop papel) -> const Audio * {
+            const auto chave = std::make_pair(id, static_cast<int>(papel));
+            if (auto it = loopsFiltrados.find(chave); it != loopsFiltrados.end()) return &it->second;
+            auto itBase = loopsProntos.find(id);
+            if (itBase == loopsProntos.end()) return nullptr;
+            const double corteHPFHz = [&]() {
+                switch (papel) {
+                case flags::PapelDoLoop::percussao: return 220.0;
+                case flags::PapelDoLoop::bateria: return 30.0;
+                case flags::PapelDoLoop::baixo: return 30.0;
+                case flags::PapelDoLoop::harmonico: return 200.0;
+                case flags::PapelDoLoop::textura: return 180.0;
+                }
+                return 200.0;
+            }();
+            Audio filtrado = filtroPassaAltaDeQuartaOrdem(itBase->second, corteHPFHz, SR_MIX);
+            auto [inserido, ok] = loopsFiltrados.emplace(chave, std::move(filtrado));
+            return &inserido->second;
+        };
+        // Soma um loop repetido a cada `compassosDoLoop` dentro da seção, com fade de 5 ms só no início do primeiro bloco
+        // e no corte do fim da seção (Requisitos 14.4, 14.7 e 14.8).
+        const auto colocarLoopNaSecao = [&](const Audio &loopPronto, int compassosDoLoop, int inicioCompasso, int compassosDaSecao,
+                                            Audio &destino, double ganhoTotal, Audio *espelho) {
+            const int passo = std::max(1, compassosDoLoop);
+            const std::int64_t inicioSecao = grade_.amostra(inicioCompasso);
+            const std::int64_t fimDaSecao = grade_.amostra(inicioCompasso + compassosDaSecao);
+            const std::int64_t duracaoSecao = fimDaSecao - inicioSecao;
+            if (duracaoSecao <= 0 || loopPronto.amostras <= 0) return;
+            const std::int64_t fade = std::min<std::int64_t>(static_cast<std::int64_t>(std::llround(0.005 * SR_MIX)), duracaoSecao / 2);
+            const float ganhoF = static_cast<float>(ganhoTotal);
+            for (int k = 0; k < compassosDaSecao; k += passo) {
+                const std::int64_t pos = grade_.amostra(inicioCompasso + k);
+                const std::int64_t limite = std::min<std::int64_t>(loopPronto.amostras, fimDaSecao - pos);
+                if (limite <= 0) break;
+                const std::int64_t maxOut = std::min<std::int64_t>(limite, destino.amostras - pos);
+                for (int32_t c = 0; c < destino.canais; ++c) {
+                    const int32_t srcC = std::min(c, loopPronto.canais - 1);
+                    const float *src = loopPronto.canal(srcC);
+                    float *dst = destino.canal(c) + pos;
+                    float *esp = (espelho && c < espelho->canais) ? (espelho->canal(c) + pos) : nullptr;
+                    for (std::int64_t i = 0; i < maxOut; ++i) {
+                        const std::int64_t relSecao = (pos + i) - inicioSecao;
+                        float env = 1.0f;
+                        if (fade > 1) {
+                            if (relSecao < fade) {
+                                env = std::min(env, static_cast<float>(relSecao) / static_cast<float>(fade - 1));
+                            }
+                            const std::int64_t ateFim = (duracaoSecao - 1) - relSecao;
+                            if (ateFim < fade) {
+                                env = std::min(env, static_cast<float>(ateFim) / static_cast<float>(fade - 1));
+                            }
+                        }
+                        const float amostra = src[i] * ganhoF * env;
+                        dst[i] += amostra;
+                        if (esp) esp[i] += amostra;
+                    }
+                }
+            }
+        };
+
         etapa_ = "programar as seções";
         int inicio = 0;
         int indiceDaSecao = 0;
@@ -720,6 +810,43 @@ ResultadoDoRender Renderizador::executar() {
             if (secao.harmoniaOriginal) colocarHarmonia(secao, inicio, harmonia);
             kicksPorSecao.push_back(programarBateria(secao, inicio, bateria, indiceDaSecao));
             kicks.insert(kicks.end(), kicksPorSecao.back().begin(), kicksPorSecao.back().end());
+            if (sonsDoCatalogoAtivo && static_cast<std::size_t>(indiceDaSecao) < opcoes_.loopsDoPlano.size()) {
+                for (const auto &item : opcoes_.loopsDoPlano[static_cast<std::size_t>(indiceDaSecao)].itens) {
+                    auto itTab = tabelaLoops.find(item.id);
+                    if (itTab == tabelaLoops.end()) continue;
+                    const LoopDoCatalogo &info = *itTab->second;
+                    const flags::PapelDoLoop papel = item.papel.value_or(info.papel);
+                    const Audio *audioLoop = obterLoopFiltrado(item.id, papel);
+                    if (!audioLoop) continue;
+                    const double ganhoTotal = info.ganho * item.volume;
+                    switch (papel) {
+                    case flags::PapelDoLoop::percussao:
+                    case flags::PapelDoLoop::bateria:
+                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, bateria, ganhoTotal, aereosProgramados_);
+                        break;
+                    case flags::PapelDoLoop::baixo:
+                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, baixo, ganhoTotal, nullptr);
+                        if (notasComFlags) {
+                            colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, baixoNotasComFlags, ganhoTotal, nullptr);
+                        }
+                        break;
+                    case flags::PapelDoLoop::harmonico:
+                    case flags::PapelDoLoop::textura: {
+                        auto it = std::ranges::find_if(camadas, [&](const auto &par) { return par.first == Instrumento::pad; });
+                        if (it == camadas.end()) it = camadas.emplace(camadas.end(), Instrumento::pad, estereoZerado(n));
+                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, it->second, ganhoTotal, nullptr);
+                        if (sintesComFlags) {
+                            auto comFlags = std::ranges::find_if(camadasComFlags, [&](const auto &par) { return par.first == Instrumento::pad; });
+                            if (comFlags == camadasComFlags.end()) {
+                                comFlags = camadasComFlags.emplace(camadasComFlags.end(), Instrumento::pad, estereoZerado(n));
+                            }
+                            colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, comFlags->second, ganhoTotal, nullptr);
+                        }
+                        break;
+                    }
+                    }
+                }
+            }
             if (secao.chops) {
                 programarChops(secao, inicio, chops);
                 if (chopsComFlagsAtivos) {

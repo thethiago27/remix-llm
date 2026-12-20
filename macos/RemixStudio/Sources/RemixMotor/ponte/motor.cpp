@@ -15,7 +15,9 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
 // (decisão do usuário, R9): "perfil" no opcoes_render.json é RM_ERRO_ENTRADA, e o render.json não traz mais "perfil". 6: rm_exportar_midi
 // ganhou opcoes_json, com as mesmas "flags" do render, e o render e o MIDI aceitam "detalhes" (tarefa 36.11, decisão do condutor da R13).
 // 7: RMStemsDoRender ganhou `bateria_pecas[4]` (kick, snare, toms, cymbals) para a F-BATERIA-PECAS (Frente 3).
-extern "C" int rm_versao_abi(void) noexcept { return 7; }
+// 8: RMStemsDoRender ganhou `sintetizar_nota` e `contexto_sintetizador` (síntese externa opcional de notas/acordes).
+// 9: RMStemsDoRender substituiu loop_ritmico/loop_harmonico pela tabela `loops` (`RMLoopDoCatalogo *`) + `num_loops` (F-SONS-DO-CATALOGO).
+extern "C" int rm_versao_abi(void) noexcept { return 9; }
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {

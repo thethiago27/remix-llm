@@ -52,6 +52,7 @@ extension OrcamentoV2 {
         r.previas = max(0, previas - consumo.previas)
         r.verificacoes = max(0, verificacoes - consumo.verificacoes)
         r.trechosDeAudio = max(0, trechosDeAudio - consumo.trechosDeAudio)
+        r.buscasDeSons = max(0, buscasDeSons - consumo.buscasDeSons)
         return r
     }
 }
@@ -113,8 +114,11 @@ struct SessaoAgenticaV2: Sendable {
     /// `ErroDoProvedor` da conversa ou `CancellationError`.
     func planejar<C: ConversaV2>(_ conversa: C, chave: String, analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?,
                                  flags: Set<FlagDoMotor.ID>, limiares: Limiares, orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
-        let prompt = Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags, resumoDaLetra: resumoDaLetra(analise))
+        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
+        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
+        let prompt = Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags,
+                                        resumoDaLetra: resumoDaLetra(analise), resumoDeSons: resumoSons)
         return try await executar(conversa, chave: chave, contexto: contexto, prompt: prompt, pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
@@ -122,9 +126,14 @@ struct SessaoAgenticaV2: Sendable {
     func revisar<C: ConversaV2>(_ conversa: C, chave: String, analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor,
                                 relatorio: RelatorioDoVerificador, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares,
                                 restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
+        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
+        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
+        let fichaSons: String? = (retrato != nil && flags.contains(LimitesDoPlano.flagDosSons))
+            ? (try? Plano(json: planoAtual)).map { FerramentasV2.fichaDeSonsEmTexto(plano: $0, contexto: contexto) }
+            : nil
         let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,
-                                       resumoDaLetra: resumoDaLetra(analise))
+                                       resumoDaLetra: resumoDaLetra(analise), resumoDeSons: resumoSons, fichaDeSons: fichaSons)
         return try await executar(conversa, chave: chave, contexto: contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id),
                                   orcamento: restante)
     }
@@ -132,6 +141,11 @@ struct SessaoAgenticaV2: Sendable {
     /// O Resumo da Letra para o pedido, quando há Letra Alinhada no job (feature da Letra, 8.2); `nil` sem letra deixa o pedido byte a byte como hoje.
     private func resumoDaLetra(_ analise: Analise) -> String? {
         ferramentas.letra.map { Prompts.resumoDaLetra($0, analise: analise) }
+    }
+
+    private func resumoDeSons(analise: Analise, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo?) -> String? {
+        guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else { return nil }
+        return ResumoDoCatalogo.texto(retrato: retrato, analise: analise)
     }
 
     /// Algoritmo 8. O critério de parada, na ordem: cancelamento (sai como `CancellationError`), plano registrado e verificado, sem progresso, fim
@@ -161,9 +175,10 @@ struct SessaoAgenticaV2: Sendable {
         laco: while consumo.podeChamarModelo {
             try Task.checkCancellation()
             let audio = conversa.aceitaAudio && ferramentas.audioLigado(estado)
+            let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
             let planoDeInstrucoes = construtorDeInstrucoes.planejar(
                 orcamento: consumo.limites, audio: audio, catalogo: catalogo,
-                comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, contextoRAG: contextoRAG
+                comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
             )
             var declaracoes = ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado)
             if !conversa.aceitaAudio { declaracoes.removeAll { $0.nome == FerramentasV2.ouvirPrevia } }

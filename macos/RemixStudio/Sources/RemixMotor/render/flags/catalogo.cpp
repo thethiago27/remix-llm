@@ -35,6 +35,7 @@ void registrar_chops_pitch_neural(Catalogo &catalogo);   // render/flags/chops_p
 void registrar_bateria_pecas(Catalogo &catalogo);        // render/flags/bateria_pecas.cpp (Frente 3)
 void registrar_reverb_estudio(Catalogo &catalogo);       // render/flags/reverb_estudio.cpp (MADSP FDN)
 void registrar_comp_estudio(Catalogo &catalogo);         // render/flags/comp_estudio.cpp (MADSP Opto/VCA/FET)
+void registrar_sons_do_catalogo(Catalogo &catalogo);     // render/flags/sons_do_catalogo.cpp (Catálogo de Sons, ABI 9)
 
 namespace {
 
@@ -79,6 +80,7 @@ const Catalogo &catalogo() {
         registrar_bateria_pecas(registradas);
         registrar_reverb_estudio(registradas);
         registrar_comp_estudio(registradas);
+        registrar_sons_do_catalogo(registradas);
         return registradas;
     }();
     return tabela;

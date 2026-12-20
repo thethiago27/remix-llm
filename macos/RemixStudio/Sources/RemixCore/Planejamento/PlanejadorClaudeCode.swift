@@ -249,24 +249,36 @@ public struct PlanejadorClaudeCode: Sendable {
     /// Planeja com as skills e as ferramentas, como o `PlanejadorGeminiV2.planejarV2`.
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
                            limiares: Limiares) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
+        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
+        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
         return try await executarSessao(contexto, prompt: Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags,
-                                                                              resumoDaLetra: resumoDaLetra(analise)),
+                                                                              resumoDaLetra: resumoDaLetra(analise), resumoDeSons: resumoSons),
                                         pedido: pedido, portoes: [], orcamento: orcamento)
     }
 
     /// A revisão com o relatório do verificador, numa sessão nova com o orçamento que sobrou (`restante`).
     public func revisarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor, relatorio: RelatorioDoVerificador,
                           stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares, restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
+        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
+        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
+        let fichaSons: String? = (retrato != nil && flags.contains(LimitesDoPlano.flagDosSons))
+            ? (try? Plano(json: planoAtual)).map { FerramentasV2.fichaDeSonsEmTexto(plano: $0, contexto: contexto) }
+            : nil
         let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,
-                                       resumoDaLetra: resumoDaLetra(analise))
+                                       resumoDaLetra: resumoDaLetra(analise), resumoDeSons: resumoSons, fichaDeSons: fichaSons)
         return try await executarSessao(contexto, prompt: prompt, pedido: pedido, portoes: relatorio.portoes.map(\.id), orcamento: restante)
     }
 
     /// O Resumo da Letra para o pedido, quando há Letra Alinhada no job (feature da Letra, 8.2); `nil` sem letra deixa o pedido byte a byte como hoje.
     private func resumoDaLetra(_ analise: Analise) -> String? {
         ferramentas.letra.map { Prompts.resumoDaLetra($0, analise: analise) }
+    }
+
+    private func resumoDeSons(analise: Analise, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo?) -> String? {
+        guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else { return nil }
+        return ResumoDoCatalogo.texto(retrato: retrato, analise: analise)
     }
 
     /// O que chega ao supervisor: as linhas do processo, o aviso de parada da sessão, a inatividade e o cancelamento.
@@ -313,9 +325,10 @@ public struct PlanejadorClaudeCode: Sendable {
         let servidor = ServidorMCPLocal(ferramentas: sessao, token: token)
         let porta = try await servidor.iniciar()
         defer { servidor.parar() }
+        let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
         let planoDeInstrucoes = construtorDeInstrucoes.planejar(
             orcamento: limites, audio: false, catalogo: ferramentas.skills,
-            comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, contextoRAG: contextoRAG
+            comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
         )
         let sistema = planoDeInstrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
         let pasta = try PastaDaSessaoDoClaudeCode.criar(sistema: sistema, mcp: ArgumentosDoClaudeCode.configuracaoMCP(porta: porta, token: token))

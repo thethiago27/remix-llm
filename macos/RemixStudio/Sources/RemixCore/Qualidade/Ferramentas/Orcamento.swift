@@ -14,6 +14,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
     public var verificacoes = 2
     public var trechosDeAudio = 3
     public var segundosPorTrecho = 15.0
+    public var buscasDeSons = 6
 
     public static let padrao = OrcamentoV2()
     /// Os tetos do design: uma prévia tem até 32 compassos e um trecho de áudio até 15 s, qualquer que seja o ajuste.
@@ -23,7 +24,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
     public init() {}
 
     public init(chamadasDeModelo: Int, execucoesDeFerramenta: Int, skills: Int, previas: Int, compassosPorPrevia: Int, verificacoes: Int,
-                trechosDeAudio: Int, segundosPorTrecho: Double) {
+                trechosDeAudio: Int, segundosPorTrecho: Double, buscasDeSons: Int = 6) {
         self.chamadasDeModelo = chamadasDeModelo
         self.execucoesDeFerramenta = execucoesDeFerramenta
         self.skills = skills
@@ -32,6 +33,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
         self.verificacoes = verificacoes
         self.trechosDeAudio = trechosDeAudio
         self.segundosPorTrecho = segundosPorTrecho
+        self.buscasDeSons = buscasDeSons
     }
 
     /// O orçamento com cada limite em zero ou mais e os dois tetos do design respeitados.
@@ -39,7 +41,8 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
         OrcamentoV2(chamadasDeModelo: max(0, chamadasDeModelo), execucoesDeFerramenta: max(0, execucoesDeFerramenta), skills: max(0, skills),
                     previas: max(0, previas), compassosPorPrevia: min(max(1, compassosPorPrevia), Self.compassosPorPreviaMaximo),
                     verificacoes: max(0, verificacoes), trechosDeAudio: max(0, trechosDeAudio),
-                    segundosPorTrecho: min(max(1, segundosPorTrecho.isFinite ? segundosPorTrecho : Self.segundosPorTrechoMaximo), Self.segundosPorTrechoMaximo))
+                    segundosPorTrecho: min(max(1, segundosPorTrecho.isFinite ? segundosPorTrecho : Self.segundosPorTrechoMaximo), Self.segundosPorTrechoMaximo),
+                    buscasDeSons: max(0, buscasDeSons))
     }
 
     enum CodingKeys: String, CodingKey {
@@ -50,6 +53,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
         case verificacoes
         case trechosDeAudio = "trechos_de_audio"
         case segundosPorTrecho = "segundos_por_trecho"
+        case buscasDeSons = "buscas_de_sons"
     }
 
     /// Um campo que falta fica no padrão, para um ajuste gravado por uma versão anterior abrir.
@@ -64,12 +68,13 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
         verificacoes = try c.decodeIfPresent(Int.self, forKey: .verificacoes) ?? p.verificacoes
         trechosDeAudio = try c.decodeIfPresent(Int.self, forKey: .trechosDeAudio) ?? p.trechosDeAudio
         segundosPorTrecho = try c.decodeIfPresent(Double.self, forKey: .segundosPorTrecho) ?? p.segundosPorTrecho
+        buscasDeSons = try c.decodeIfPresent(Int.self, forKey: .buscasDeSons) ?? p.buscasDeSons
     }
 }
 
 /// O que uma ferramenta gasta além da execução.
 public enum GastoDeFerramenta: String, Sendable, CaseIterable {
-    case skill, previa, verificacao, trecho
+    case skill, previa, verificacao, trecho, buscaDeSons
 }
 
 /// O consumo do orçamento numa sessão. Cada contador só cresce e nunca passa do limite.
@@ -81,6 +86,7 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
     public private(set) var previas = 0
     public private(set) var verificacoes = 0
     public private(set) var trechosDeAudio = 0
+    public private(set) var buscasDeSons = 0
 
     public init(limites: OrcamentoV2) { self.limites = limites.limitado }
 
@@ -109,6 +115,7 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
         case .previa: previas < limites.previas
         case .verificacao: verificacoes < limites.verificacoes
         case .trecho: trechosDeAudio < limites.trechosDeAudio
+        case .buscaDeSons: buscasDeSons < limites.buscasDeSons
         }
     }
 
@@ -121,6 +128,7 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
         case .previa: previas += 1
         case .verificacao: verificacoes += 1
         case .trecho: trechosDeAudio += 1
+        case .buscaDeSons: buscasDeSons += 1
         }
         return true
     }
@@ -132,6 +140,7 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
         case .previa: "ERRO: orçamento de prévias esgotado (\(previas) de \(limites.previas)). Siga com o lint e registre o plano."
         case .verificacao: "ERRO: orçamento de verificações esgotado (\(verificacoes) de \(limites.verificacoes)). Registre o melhor plano e encerre."
         case .trecho: "ERRO: orçamento de trechos de áudio esgotado (\(trechosDeAudio) de \(limites.trechosDeAudio))."
+        case .buscaDeSons: "ERRO: orçamento de buscas de sons esgotado (\(buscasDeSons) de \(limites.buscasDeSons)). Escolha entre os IDs já retornados ou registre o plano."
         }
     }
 
@@ -152,6 +161,7 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
             ("execucoes_de_ferramenta", par(execucoesDeFerramenta, limites.execucoesDeFerramenta)),
             ("skills", par(skills, limites.skills)), ("previas", par(previas, limites.previas)),
             ("verificacoes", par(verificacoes, limites.verificacoes)), ("trechos_de_audio", par(trechosDeAudio, limites.trechosDeAudio)),
+            ("buscas_de_sons", par(buscasDeSons, limites.buscasDeSons)),
         ]))
     }
 
@@ -159,5 +169,6 @@ public struct ConsumoDoOrcamento: Sendable, Equatable {
     public var dentroDosLimites: Bool {
         chamadasDeModelo <= limites.chamadasDeModelo && execucoesDeFerramenta <= limites.execucoesDeFerramenta && skills <= limites.skills
             && previas <= limites.previas && verificacoes <= limites.verificacoes && trechosDeAudio <= limites.trechosDeAudio
+            && buscasDeSons <= limites.buscasDeSons
     }
 }

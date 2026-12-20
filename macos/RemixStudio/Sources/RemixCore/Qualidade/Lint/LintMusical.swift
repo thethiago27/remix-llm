@@ -139,15 +139,20 @@ struct ContextoDoLint {
     let detalhes: DetalhesDaAnalise?
     let flags: Set<FlagDoMotor.ID>
     let limiares: Limiares
+    let retrato: RetratoDoCatalogo?
+    let indiceDeCatalogo: IndiceDoCatalogo?
 
     func valor(_ id: String) -> Double? { limiares.entrada(id)?.valor }
 }
 
 /// Algoritmo 9. `stems` é o conjunto do job, como na validação (nil não restringe nada). Sem `detalhes`, as regras que os leem não rodam.
 public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
-                        limiares: Limiares) -> [AchadoDoLint] {
-    guard validarPlano(dados, analise: analise, stems: stems, flags: flags).ok, let plano = try? Plano(json: dados) else { return [] }
-    let contexto = ContextoDoLint(plano: plano, analise: analise, detalhes: detalhes, flags: flags, limiares: limiares)
+                        limiares: Limiares, retrato: RetratoDoCatalogo? = nil, indiceDeCatalogo: IndiceDoCatalogo? = nil) -> [AchadoDoLint] {
+    let ctxValidacao = (flags.contains(LimitesDoPlano.flagDosSons) && retrato != nil) ? ContextoDeValidacaoDeSons(retrato: retrato!) : nil
+    guard validarPlano(dados, analise: analise, stems: stems, flags: flags, sons: ctxValidacao).ok,
+          let plano = try? Plano(json: dados) else { return [] }
+    let contexto = ContextoDoLint(plano: plano, analise: analise, detalhes: detalhes, flags: flags, limiares: limiares,
+                                  retrato: retrato, indiceDeCatalogo: indiceDeCatalogo)
     var achados: [AchadoDoLint] = []
     for regra in RegrasDoLint.todas where !regra.usaDetalhes || detalhes != nil {
         for a in regra.avaliar(contexto) {
@@ -159,11 +164,142 @@ public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: Detalhes
 }
 
 public enum RegrasDoLint {
-    /// As 13 regras iniciais do Algoritmo 9, em ordem fixa por identificador.
+    /// As 13 regras iniciais do Algoritmo 9 + as 6 regras do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por identificador.
     public static let todas: [RegraDoLint] = [
         fonteSemTrava, oitoZeroOitoConfianca, buildsIguais, dropCurto, empilhamento, esticamento, fonteRepetida, frase8, harmoniaEmTudo,
         kick808, roloEBreque, swingVozReta, tomSemMargem,
+        loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido, timbreIncoerente,
     ].sorted { $0.id < $1.id }
+
+    // MARK: Regras dos sons (Requisitos 12.1–12.7)
+
+    static let loopChoque = RegraDoLint(
+        id: "L-LOOP-CHOQUE", severidade: .forte, skill: "camadas-e-loops", ancora: "compatibilidade-harmonica",
+        evidencia: "heurística", limiares: ["L-LOOP-COMPAT-MIN"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), let retrato = c.retrato,
+              let minimo = c.valor("L-LOOP-COMPAT-MIN") else { return [] }
+        let acordes = PerfilHarmonico.acordesPorSecao(
+            analise: c.analise, detalhes: c.detalhes, flags: c.flags, transporSemitons: c.plano.transporSemitons
+        )
+        let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: c.plano.tom, analise: c.analise, transporSemitons: c.plano.transporSemitons)
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        for item in c.secoes {
+            guard let secOrig = c.analise.secao(item.secao.fonte) else { continue }
+            for loop in item.secao.loops {
+                guard let r = retrato.porID[loop.id] else { continue }
+                let papel = loop.papel ?? r.papelPadrao ?? .textura
+                guard papel.ehTonal,
+                      let perfil = PerfilHarmonico.obterOuCalcular(recurso: r, indice: c.indiceDeCatalogo),
+                      !perfil.isEmpty else { continue }
+                let acs = acordes[secOrig.id] ?? []
+                let melhor = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: [acs], tomEfetivo: tomEfetivo, papel: papel)
+                if melhor.compat < minimo {
+                    achados.append(([item.numero], "O loop '\(r.nome)' (\(r.id)) tem compatibilidade harmônica \(TextoDoLint.numero(melhor.compat)) na seção \(item.secao.nome) (abaixo de \(TextoDoLint.numero(minimo))). Troque ou remova o loop.", "L-LOOP-COMPAT-MIN"))
+                }
+            }
+        }
+        return achados
+    }
+
+    static let loopEsticamento = RegraDoLint(
+        id: "L-LOOP-ESTICAMENTO", severidade: .aviso, skill: "camadas-e-loops", ancora: "esticamento-confortavel",
+        evidencia: "heurística", limiares: ["L-LOOP-ESTIC-MIN", "L-LOOP-ESTIC-MAX"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), let retrato = c.retrato,
+              let minEst = c.valor("L-LOOP-ESTIC-MIN"), let maxEst = c.valor("L-LOOP-ESTIC-MAX") else { return [] }
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        for item in c.secoes {
+            for loop in item.secao.loops {
+                guard let r = retrato.porID[loop.id], let bpmOrig = r.bpmOriginal, bpmOrig > 0 else { continue }
+                let est = c.plano.bpm / bpmOrig
+                if est < minEst || est > maxEst {
+                    let lim = est < minEst ? "L-LOOP-ESTIC-MIN" : "L-LOOP-ESTIC-MAX"
+                    achados.append(([item.numero], "O loop '\(r.nome)' (\(r.id)) está com esticamento \(TextoDoLint.numero(est)) na seção \(item.secao.nome) (fora de \(TextoDoLint.numero(minEst))–\(TextoDoLint.numero(maxEst))).", lim))
+                }
+            }
+        }
+        return achados
+    }
+
+    static let loopHarmoniaDupla = RegraDoLint(
+        id: "L-LOOP-HARMONIA-DUPLA", severidade: .aviso, skill: "camadas-e-loops", ancora: "evitar-camadas-duplas",
+        evidencia: "heurística", limiares: ["L-LOOP-DUPLO"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), c.valor("L-LOOP-DUPLO") != nil else { return [] }
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        for item in c.secoes where item.secao.harmoniaOriginal {
+            for loop in item.secao.loops {
+                let papel = loop.papel ?? c.retrato?.porID[loop.id]?.papelPadrao
+                if papel == .harmonico {
+                    achados.append(([item.numero], "A seção \(item.secao.nome) usa loop harmônico ('\(loop.id)') junto com harmonia_original: true.", "L-LOOP-DUPLO"))
+                }
+            }
+        }
+        return achados
+    }
+
+    static let loopBateriaDupla = RegraDoLint(
+        id: "L-LOOP-BATERIA-DUPLA", severidade: .aviso, skill: "camadas-e-loops", ancora: "evitar-camadas-duplas",
+        evidencia: "heurística", limiares: ["L-LOOP-DUPLO"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), c.valor("L-LOOP-DUPLO") != nil else { return [] }
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        for item in c.secoes where !item.secao.kick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            for loop in item.secao.loops {
+                let papel = loop.papel ?? c.retrato?.porID[loop.id]?.papelPadrao
+                if papel == .bateria {
+                    achados.append(([item.numero], "A seção \(item.secao.nome) combina loop de papel 'bateria' ('\(loop.id)') com kick programado; prefira 'percussao'.", "L-LOOP-DUPLO"))
+                }
+            }
+        }
+        return achados
+    }
+
+    static let loopRepetido = RegraDoLint(
+        id: "L-LOOP-REPETIDO", severidade: .sugestao, skill: "camadas-e-loops", ancora: "variedade-entre-secoes",
+        evidencia: "heurística", limiares: ["L-LOOP-REPETIDO-FRAC"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), let fracMin = c.valor("L-LOOP-REPETIDO-FRAC"),
+              !c.secoes.isEmpty else { return [] }
+        var presenca: [String: [Int]] = [:]
+        for item in c.secoes {
+            for id in Set(item.secao.loops.map(\.id)) {
+                presenca[id, default: []].append(item.numero)
+            }
+        }
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        for id in presenca.keys.sorted() {
+            let secs = presenca[id] ?? []
+            let frac = Double(secs.count) / Double(c.secoes.count)
+            if frac >= fracMin {
+                let pct = Int((frac * 100.0).rounded())
+                achados.append((secs, "O loop '\(id)' aparece em \(secs.count) de \(c.secoes.count) seções (\(pct)%); considere variar entre as seções.", "L-LOOP-REPETIDO-FRAC"))
+            }
+        }
+        return achados
+    }
+
+    static let timbreIncoerente = RegraDoLint(
+        id: "L-TIMBRE-INCOERENTE", severidade: .sugestao, skill: "camadas-e-loops", ancora: "timbres-por-genero",
+        evidencia: "heurística", limiares: ["L-TIMBRE-INCOERENTE"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), let retrato = c.retrato,
+              c.valor("L-TIMBRE-INCOERENTE") != nil, let timbres = c.plano.timbres else { return [] }
+        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
+        func conferir(_ mapa: [String: String]?, prefixo: String) {
+            guard let mapa else { return }
+            for chave in mapa.keys.sorted() {
+                guard let id = mapa[chave], id != "sintese", let r = retrato.porID[id] else { continue }
+                if !RanqueadorDeSons.categoriaCombina(recurso: r, instrumento: chave) {
+                    achados.append(([], "O timbre '\(id)' (categoria '\(r.categoria)') em timbres.\(prefixo).\(chave) pode não corresponder ao instrumento '\(chave)'.", "L-TIMBRE-INCOERENTE"))
+                }
+            }
+        }
+        conferir(timbres.sintes, prefixo: "sintes")
+        conferir(timbres.baixo, prefixo: "baixo")
+        return achados
+    }
 
     /// Os efeitos de tensão de um build ou breque (os da skill `tensao-e-drop`); o campo `breque` do formato 2 conta como a pausa.
     static let efeitosDeTensao: [Efeito] = [.filtroFechando, .riser, .sirene, .roloDeCaixa, .pausaAntesDoDrop]

@@ -48,7 +48,7 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
 
     static let rotulos = [
         "chamadas_de_modelo": "Chamadas do modelo", "execucoes_de_ferramenta": "Execuções de ferramenta", "skills": "Skills carregadas",
-        "previas": "Prévias", "verificacoes": "Verificações", "trechos_de_audio": "Trechos de áudio",
+        "previas": "Prévias", "verificacoes": "Verificações", "trechos_de_audio": "Trechos de áudio", "buscas_de_sons": "Buscas de sons",
     ]
 
     public init(_ sessao: ResultadoDoPlanejamentoV2, papel: PapelDaSessaoV2) {

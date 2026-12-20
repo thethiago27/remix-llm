@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -27,6 +28,7 @@
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
+#include "render/flags/sons_do_catalogo.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
 #include "render/programacao.hpp"
@@ -110,19 +112,41 @@ struct OpcoesDoRender {
     std::optional<F0VocalNeural> f0VocalNeural;
     // Peças da bateria original por seção (`secoes[].bateria_pecas`), lido só com F-BATERIA-PECAS (Frente 3)
     std::vector<std::optional<flags::BateriaPecasDaSecao>> bateriaPecas;
+    // Loops citados em `secoes[].loops`, lidos e validados só com F-SONS-DO-CATALOGO (ABI 9)
+    std::vector<flags::LoopsDaSecao> loopsDoPlano;
 };
+
+using CallbackSintetizarNota = std::function<std::optional<Audio>(
+    std::string_view instrumento,
+    const std::vector<double> &notasMidi,
+    std::int64_t duracaoAmostras,
+    double taxa,
+    double desvioSemitons,
+    bool acento,
+    int canaisEsperados)>;
 
 struct ContextoDoRender {
     const Cancelamento *cancelamento = nullptr;
     Progresso *progresso = nullptr;
     PoolDeThreads *pool = nullptr;
     CacheDeCompassos *cache = nullptr;  // sem cache, o render usa um próprio, só dele
+    CallbackSintetizarNota sintetizarNota;  // opcional (ABI 8): síntese externa de notas/acordes
+};
+
+struct LoopDoCatalogo {
+    std::string id;
+    const Audio *audio = nullptr;
+    int compassos = 0;  // 1, 2, 4 ou 8
+    double semitons = 0.0;
+    double ganho = 1.0;
+    flags::PapelDoLoop papel = flags::PapelDoLoop::percussao;
 };
 
 struct EntradaDoRender {
     const Analise *analise = nullptr;
     StemsParaEsticar stems;
     std::array<const Audio *, 4> samples{};  // kick, clap, hat, perc (já a 44.100 Hz)
+    std::vector<LoopDoCatalogo> loops;       // opcional (ABI 9): tabela de loops do Catálogo de Sons
 };
 
 struct ResultadoDoRender {

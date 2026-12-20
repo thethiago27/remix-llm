@@ -11,7 +11,7 @@ private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(Obje
 struct MasterDoPlanoTests {
     @Test("o catálogo do formato 2 tem master na raiz, honrado pela F-MASTER-ESTUDIO")
     func noCatalogo() throws {
-        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master", "bateria_pecas", "reverb"])
+        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master", "bateria_pecas", "reverb", "loops", "timbres"])
         let campo = try #require(CampoDoFormato2.catalogo.first { $0.nome == "master" })
         #expect(campo.nome == "master" && campo.flag == "F-MASTER-ESTUDIO" && campo.nivel == .raiz)
     }

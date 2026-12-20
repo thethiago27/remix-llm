@@ -86,7 +86,33 @@ public struct CampoDoFormato2: Sendable {
     /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1), `breque` com a F-BREQUE-COM-CAUDA (34.12) e `groove` com a F-GROOVE-SIMBOLICO
     /// (47.1), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos `camposDoPlano` e `camposDaRaiz` de
     /// cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao, .master, .bateriaPecas, .reverb]
+    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao, .master, .bateriaPecas, .reverb, .loops, .timbres]
+}
+
+/// Um loop do Catálogo de Sons citado em `secoes[].loops` (Requisito 10.1, F-SONS-DO-CATALOGO).
+public struct LoopDoPlano: Sendable, Hashable, Codable {
+    public var id: String
+    public var volume: Double
+    public var papel: PapelDoLoop?
+
+    public init(id: String, volume: Double = 1.0, papel: PapelDoLoop? = nil) {
+        self.id = id
+        self.volume = volume
+        self.papel = papel
+    }
+}
+
+/// Escolha explícita de timbres do sampler e kit de bateria na raiz do plano (Requisito 10.2, F-SONS-DO-CATALOGO).
+public struct TimbresDoPlano: Sendable, Hashable, Codable {
+    public var sintes: [String: String]?
+    public var baixo: [String: String]?
+    public var bateria: String?
+
+    public init(sintes: [String: String]? = nil, baixo: [String: String]? = nil, bateria: String? = nil) {
+        self.sintes = sintes
+        self.baixo = baixo
+        self.bateria = bateria
+    }
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {
@@ -105,6 +131,8 @@ public struct SecaoDoPlano: Sendable, Hashable {
     public var harmoniaOriginal = false
     public var chops: Chops?
     public var sintes: [Sinte] = []
+    /// Loops do Catálogo de Sons que tocam só nesta seção (`F-SONS-DO-CATALOGO`, Requisito 10.1).
+    public var loops: [LoopDoPlano] = []
     /// Os campos do formato 2 da seção (`CampoDoFormato2.catalogo`), como vieram no JSON, para chegarem ao motor e voltarem ao disco.
     public var camposDoFormato2 = ObjetoJSON()
     /// O condicionamento espacial da seção para o master Atmos (tarefa 48.2): sobrescreve, chave a chave, o da raiz. Só a exportação Atmos o lê;
@@ -124,6 +152,8 @@ public struct Plano: Sendable, Hashable {
     public var kit = Kit.house
     public var tom: Tonalidade?
     public var swing = 0.0
+    /// Timbres explícitos do catálogo (`F-SONS-DO-CATALOGO`, Requisito 10.2).
+    public var timbres: TimbresDoPlano?
     /// Os campos do formato 2 da raiz do plano (`CampoDoFormato2.catalogo` com o nível raiz), como vieram no JSON (47.9).
     public var camposDaRaiz = ObjetoJSON()
     /// O condicionamento espacial do master Atmos (tarefa 48.2): sem ele, o do `kit`. Só a exportação Atmos o lê; o JSON que vai ao motor não o
@@ -177,10 +207,59 @@ extension Plano {
             self.tom = Tonalidade(tonica: tonica, modo: modo)
         }
         swing = try Leitura.numero(dados["swing"], padrao: 0, "Plano: 'swing'")
+        if let t = dados["timbres"], t != .nulo {
+            self.timbres = try TimbresDoPlano(json: t, rotulo: "Plano: 'timbres'")
+        }
         if let e = dados["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "Plano: 'espacial'") }
         for campo in campos where campo.nivel == .raiz {
             if let valor = dados[campo.nome], valor != .nulo { camposDaRaiz[campo.nome] = valor }
         }
+    }
+}
+
+extension TimbresDoPlano {
+    init(json: JSONValor, rotulo: String) throws {
+        guard case .objeto(let o) = json else { throw ErroDeModelo("\(rotulo) precisa ser um objeto.") }
+        var sintesMap: [String: String]?
+        if let s = o["sintes"], s != .nulo {
+            guard case .objeto(let so) = s else { throw ErroDeModelo("\(rotulo).sintes precisa ser um objeto.") }
+            var mapa: [String: String] = [:]
+            for par in so.pares {
+                guard case .texto(let id) = par.valor else { throw ErroDeModelo("\(rotulo).sintes.\(par.chave) precisa ser um texto.") }
+                mapa[par.chave] = id
+            }
+            sintesMap = mapa
+        }
+        var baixoMap: [String: String]?
+        if let b = o["baixo"], b != .nulo {
+            guard case .objeto(let bo) = b else { throw ErroDeModelo("\(rotulo).baixo precisa ser um objeto.") }
+            var mapa: [String: String] = [:]
+            for par in bo.pares {
+                guard case .texto(let id) = par.valor else { throw ErroDeModelo("\(rotulo).baixo.\(par.chave) precisa ser um texto.") }
+                mapa[par.chave] = id
+            }
+            baixoMap = mapa
+        }
+        var bateriaID: String?
+        if let bat = o["bateria"], bat != .nulo {
+            guard case .texto(let id) = bat else { throw ErroDeModelo("\(rotulo).bateria precisa ser um texto.") }
+            bateriaID = id
+        }
+        self.init(sintes: sintesMap, baixo: baixoMap, bateria: bateriaID)
+    }
+
+    func paraDict() -> JSONValor {
+        var pares: [(String, JSONValor)] = []
+        if let sintes {
+            pares.append(("sintes", .objeto(ObjetoJSON(sintes.sorted { $0.key < $1.key }.map { ($0.key, .texto($0.value)) }))))
+        }
+        if let baixo {
+            pares.append(("baixo", .objeto(ObjetoJSON(baixo.sorted { $0.key < $1.key }.map { ($0.key, .texto($0.value)) }))))
+        }
+        if let bateria {
+            pares.append(("bateria", .texto(bateria)))
+        }
+        return .objeto(ObjetoJSON(pares))
     }
 }
 
@@ -253,6 +332,22 @@ extension SecaoDoPlano {
                 sinte.seguirOriginal = o["seguir_original"]?.ehVerdadeiro ?? true
                 sinte.volume = try Leitura.numero(o["volume"], padrao: 1, "\(rotulo): sintes[\(j)].volume")
                 sintes.append(sinte)
+            }
+        }
+        if case .lista(let listaLoops)? = s["loops"] {
+            for (j, item) in listaLoops.enumerated() {
+                guard case .objeto(let o) = item, case .texto(let id)? = o["id"] else {
+                    throw ErroDeModelo("\(rotulo): loops[\(j)] precisa ter 'id' em texto.")
+                }
+                let volume = try Leitura.numero(o["volume"], padrao: 1.0, "\(rotulo): loops[\(j)].volume")
+                var papel: PapelDoLoop?
+                if let p = o["papel"], p != .nulo {
+                    guard case .texto(let t) = p, let parsed = PapelDoLoop(rawValue: t) else {
+                        throw ErroDeModelo("\(rotulo): loops[\(j)].papel \(p.textoDoValor) desconhecido.")
+                    }
+                    papel = parsed
+                }
+                loops.append(LoopDoPlano(id: id, volume: volume, papel: papel))
             }
         }
         if let e = s["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "\(rotulo): 'espacial'") }
@@ -337,18 +432,29 @@ extension Plano {
                 ("chops", chopsJSON), ("sintes", sintesJSON),
             ]
             if comEspacial, let e = s.espacial { pares.append(("espacial", e.paraDict())) }
-            for par in s.camposDoFormato2.pares { pares.append((par.chave, par.valor)) }
+            if !s.loops.isEmpty {
+                let loopsJSON = JSONValor.lista(s.loops.map { loop in
+                    var lp: [(String, JSONValor)] = [("id", .texto(loop.id)), ("volume", .real(loop.volume))]
+                    if let p = loop.papel { lp.append(("papel", .texto(p.rawValue))) }
+                    return .objeto(ObjetoJSON(lp))
+                })
+                pares.append(("loops", loopsJSON))
+            }
+            for par in s.camposDoFormato2.pares where par.chave != "loops" { pares.append((par.chave, par.valor)) }
             return .objeto(ObjetoJSON(pares))
         }
         let tomJSON: JSONValor = tom.map { .objeto(ObjetoJSON([("tonica", .texto(Notas.nomes[$0.tonica])), ("modo", .texto($0.modo.rawValue))])) } ?? .nulo
-        let comCampos = camposDaRaiz.count > 0 || secoes.contains { $0.camposDoFormato2.count > 0 }
+        let camposRaizSemTimbres = camposDaRaiz.pares.filter { $0.chave != "timbres" }
+        let comCampos = !camposRaizSemTimbres.isEmpty || timbres != nil
+            || secoes.contains { !$0.loops.isEmpty || $0.camposDoFormato2.pares.contains { $0.chave != "loops" } }
         var pares: [(String, JSONValor)] = comCampos ? [("formato", .inteiro(2))] : []
         pares += [
             ("bpm", .real(bpm)), ("transpor_semitons", .inteiro(Int64(transporSemitons))), ("secoes", .lista(secoesJSON)),
             ("justificativa", .texto(justificativa)), ("kit", .texto(kit.rawValue)), ("tom", tomJSON), ("swing", .real(swing)),
         ]
         if comEspacial, let e = espacial { pares.append(("espacial", e.paraDict())) }
-        for par in camposDaRaiz.pares { pares.append((par.chave, par.valor)) }
+        if let timbres { pares.append(("timbres", timbres.paraDict())) }
+        for par in camposRaizSemTimbres { pares.append((par.chave, par.valor)) }
         return .objeto(ObjetoJSON(pares))
     }
 }

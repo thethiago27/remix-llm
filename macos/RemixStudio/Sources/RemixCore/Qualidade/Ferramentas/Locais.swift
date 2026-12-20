@@ -62,6 +62,9 @@ extension FerramentasV2 {
                                 "description": "Opcional: os ids das seções da original; sem ele, todas."]),
                 ], requeridos: [])))
         }
+        if flags.contains(LimitesDoPlano.flagDosSons), let retratoDeSons, !retratoDeSons.recursos.isEmpty {
+            lista.append(Self.declaracaoDeBuscarSons(analise: analise))
+        }
         lista += [
             DeclaracaoDeFerramenta(
                 nome: "lint_musical",
@@ -81,7 +84,7 @@ extension FerramentasV2 {
         if case .failure(let m) = Argumentos.ler(argumentos, ferramenta: "obter_schema_plano", chaves: [], formato: "obter_schema_plano(), sem argumentos") {
             return .recusa(m.texto)
         }
-        let schema = SchemaDoFormato2.para(contexto.analise, stems: contexto.stems, flags: contexto.flags)
+        let schema = SchemaDoFormato2.para(contexto.analise, stems: contexto.stems, flags: contexto.flags, retrato: contexto.retrato)
         return ResultadoDeFerramenta(texto: EscritorJSON.escrever(schema, indentacao: nil), aceita: true)
     }
 
@@ -239,9 +242,10 @@ extension FerramentasV2 {
         case .failure(let m): return .recusa(m.texto)
         case .success(let p): plano = p
         }
-        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags,
+                                     sons: contexto.contextoDeValidacaoDeSons)
         let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
-                                  limiares: contexto.limiares)
+                                  limiares: contexto.limiares, retrato: contexto.retrato, indiceDeCatalogo: contexto.indiceDeCatalogo)
         var saida = lintComoJSON(achados)
         if !validacao.ok { saida = saida.comChave("erros_de_validacao", .textos(validacao.erros)) }
         if !validacao.avisos.isEmpty { saida = saida.comChave("avisos_de_validacao", .textos(validacao.avisos)) }
@@ -257,13 +261,14 @@ extension FerramentasV2 {
             return .recusa(m.texto)
         case .success(let p): plano = p
         }
-        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
+        let validacao = validarPlano(plano, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags,
+                                     sons: contexto.contextoDeValidacaoDeSons)
         guard validacao.ok else {
             estado.ultimosErros = validacao.erros
             return .recusa("ERROS DE VALIDAÇÃO (corrija todos e chame registrar_plano novamente):\n- " + validacao.erros.joined(separator: "\n- "))
         }
         let achados = lintMusical(plano, analise: contexto.analise, detalhes: contexto.detalhes, stems: contexto.stems, flags: contexto.flags,
-                                  limiares: contexto.limiares)
+                                  limiares: contexto.limiares, retrato: contexto.retrato, indiceDeCatalogo: contexto.indiceDeCatalogo)
         let lintAnterior = estado.registros.last?.lint
         let deltaPlano = estado.cacheDeSnapshot.atualizar(com: plano)
         let deltaLint = lintAnterior.map { DeltaDeLint.calcular(de: $0, para: achados) }
@@ -271,6 +276,9 @@ extension FerramentasV2 {
         var pares: [(String, JSONValor)] = [
             ("registrado", true), ("registro", .inteiro(Int64(registro.numero))), ("avisos", .textos(validacao.avisos)), ("lint", lintComoJSON(achados)),
         ]
+        if contexto.flags.contains(LimitesDoPlano.flagDosSons), contexto.retrato != nil, let decodificado = try? Plano(json: plano) {
+            pares.append(("ficha_de_sons", Self.fichaDeSons(plano: decodificado, contexto: contexto)))
+        }
         if let deltaPlano { pares.append(("delta_plano", deltaPlano.paraJSON())) }
         if let deltaLint { pares.append(("delta_lint", deltaLint.paraJSON())) }
         if let resumoDelta = RenderizadorDeDeltaDeContexto.renderizar(plano: deltaPlano, lint: deltaLint) {
@@ -359,7 +367,49 @@ public enum SchemaDoFormato2 {
         ]
     }
 
-    public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>) -> JSONValor {
+    static func loopsSchema() -> JSONValor {
+        [
+            "type": "array", "maxItems": 3,
+            "items": [
+                "type": "object", "additionalProperties": false,
+                "properties": [
+                    "id": ["type": "string", "description": "ID retornado por buscar_sons."],
+                    "volume": ["type": "number", "minimum": 0.2, "maximum": 1.5],
+                    "papel": ["type": "string", "enum": .textos(PapelDoLoop.allCases.map(\.rawValue))],
+                ],
+                "required": ["id"],
+            ],
+            "description": "Só com a flag F-SONS-DO-CATALOGO: até 3 loops explícitos que tocam só nesta seção, repetidos e cortados no fim dela.",
+        ]
+    }
+
+    static func timbresSchema(retrato: RetratoDoCatalogo?) -> JSONValor {
+        var sintesProps: [(String, JSONValor)] = []
+        for inst in Instrumento.allCases {
+            let candidatos = retrato.map { RanqueadorDeSons.candidatosDeTimbre(instrumento: inst.rawValue, no: $0).prefix(5).map(\.id) } ?? []
+            let dica = candidatos.isEmpty ? "ID inst:/gm: ou \"sintese\"." : "ID inst:/gm: ou \"sintese\". Candidatos: \(candidatos.joined(separator: ", "))."
+            sintesProps.append((inst.rawValue, ["type": "string", "description": .texto(dica)]))
+        }
+        var baixoProps: [(String, JSONValor)] = []
+        for bx in TimbreDoBaixo.allCases {
+            let candidatos = retrato.map { RanqueadorDeSons.candidatosDeTimbre(instrumento: bx.rawValue, no: $0).prefix(5).map(\.id) } ?? []
+            let dica = candidatos.isEmpty ? "ID inst:/gm: ou \"sintese\"." : "ID inst:/gm: ou \"sintese\". Candidatos: \(candidatos.joined(separator: ", "))."
+            baixoProps.append((bx.rawValue, ["type": "string", "description": .texto(dica)]))
+        }
+        let kits = retrato.map { RanqueadorDeSons.candidatosDeKit(kit: .house, no: $0).prefix(5).map(\.id) } ?? []
+        let dicaKit = kits.isEmpty ? "ID kit: ou \"sintese\"." : "ID kit: ou \"sintese\". Candidatos: \(kits.joined(separator: ", "))."
+        return [
+            "type": "object", "additionalProperties": false,
+            "properties": [
+                "sintes": ["type": "object", "additionalProperties": false, "properties": .objeto(ObjetoJSON(sintesProps))],
+                "baixo": ["type": "object", "additionalProperties": false, "properties": .objeto(ObjetoJSON(baixoProps))],
+                "bateria": ["type": "string", "description": .texto(dicaKit)],
+            ],
+            "description": "Só com a flag F-SONS-DO-CATALOGO: timbres do sampler por instrumento, timbre do baixo e kit de bateria (ou \"sintese\" para a síntese C++20).",
+        ]
+    }
+
+    public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo? = nil) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
             $0.comChave("formato", ["type": "integer", "enum": [2], "description": "Opcional: sem ele, o plano já é do formato 2."])
@@ -376,6 +426,10 @@ public enum SchemaDoFormato2 {
         if ligados.contains("reverb") { schema = schema.atualizando(["properties"]) { $0.comChave("reverb", reverb) } }
         if ligados.contains("bateria_pecas"), let disponiveis = stems, Stems.subStemsDeBateriaDisponiveis.isSubset(of: disponiveis) {
             schema = schema.atualizando(secao) { $0.comChave("bateria_pecas", bateriaPecas) }
+        }
+        if flags.contains(LimitesDoPlano.flagDosSons) {
+            schema = schema.atualizando(secao) { $0.comChave("loops", loopsSchema()) }
+            schema = schema.atualizando(["properties"]) { $0.comChave("timbres", timbresSchema(retrato: retrato)) }
         }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema

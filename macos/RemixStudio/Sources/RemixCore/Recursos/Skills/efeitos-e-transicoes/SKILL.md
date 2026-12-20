@@ -1,71 +1,72 @@
 ---
 name: efeitos-e-transicoes
-description: O que cada efeito do plano faz no áudio (filtros, riser, virada, rolo de caixa, impacto, pausa, reverb, sirene e os da paleta 2), quando cortar seco e quando deixar cauda com o campo breque, e por que rolos, loops e stutters dividem em potências de dois. Use ao escolher a lista fx de cada seção, ao decidir entre pausa, breque e parada_de_fita, ou quando o lint apontar efeitos empilhados.
+description: Escolhe efeitos, cortes e caudas de cada seção sem empilhar transições. Distingue efeitos, loop vocal e loops do Catálogo de Sons. Use ao preencher fx ou breque e nos lints de empilhamento; tensão global pertence a tensao-e-drop.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
-  sintomas: "arranjo-sem-tensao"
-  ferramentas: "lint_musical previa_secoes"
+  versao: "0.3.0"
+  revisado_em: "2026-12-19"
+  sintomas: "arranjo-sem-tensao drop-fraco artefatos"
+  ferramentas: "obter_schema_plano lint_musical previa_secoes"
 ---
 
 # Efeitos e transições
 
 ## Quando usar
 
-- Ao escolher a lista `fx` de cada seção.
-- Ao decidir entre `pausa_antes_do_drop` e `breque`, e entre corte seco e cauda.
-- Quando o lint apontar `L-EMPILHAMENTO` ou `L-BUILDS-IGUAIS` (as regras de quantos efeitos usar estão em `tensao-e-drop`).
+- Ao escolher `fx` por seção ou decidir entre `pausa_antes_do_drop`, `breque` e `parada_de_fita`.
+- Ao decidir se uma transição termina seca ou deixa eco e reverb depois do corte.
+- Quando o lint apontar `L-EMPILHAMENTO`, `L-BUILDS-IGUAIS` ou `L-ROLO-E-BREQUE`.
 
 ## O que fazer
 
 ### O que cada efeito faz
 
-- Use `filtro_abrindo` (passa-baixas abrindo) para entrar devagar, na intro ou na volta de um break [heurística · F103]
-- Use `filtro_fechando` (passa-altas subindo) no build: ele tira o grave aos poucos e devolve tudo no drop [heurística · F103]
-- Use `riser` (ruído subindo) para apontar o drop; ele soma agudo e enche o fim do build [heurística · F103]
-- Use `virada` (rufar de palmas no último compasso) e `rolo_de_caixa` (rufar de caixa acelerando) para marcar o fim de uma frase [heurística · F103]
-- Use `impacto` (estrondo no começo do drop) só quando o drop não tiver outro ataque forte [heurística · F103]
-- Use `reverb_no_vocal` para afastar a voz no break [heurística · F103]
-- Use `sirene` como marca de virada do funk de baile, não como enchimento [heurística · F103]
+- Use `filtro_abrindo` para revelar a faixa na intro ou na volta do break, e `filtro_fechando` para retirar o grave durante o build [heurística · F103]
+- Use `riser` para indicar aproximação, `virada` ou `rolo_de_caixa` para fechar a frase e `impacto` somente quando o início do drop não tiver outro ataque dominante [heurística · F103]
+- Use `reverb_no_vocal` para afastar a voz numa passagem curta e `sirene` como marca do funk, não como enchimento recorrente [heurística · F103]
 
 ### Corte contra cauda
 
-- Para o drop bater, corte seco antes dele: `pausa_antes_do_drop`, ou `breque` com `cauda` falsa; um eco ou reverb que segue depois do corte só serve de respiro suave, com `breque` e `cauda` verdadeira [manual · a validar · F1]
-- Com `F-BREQUE-COM-CAUDA` ligada neste job, o campo `breque` usa `tempos` `1`, `2` ou `4` e `cauda` verdadeira para respiro com eco ou reverb depois do corte, e `cauda` falsa para corte seco; sem o campo, `tempos` vale `1` e `cauda` vale verdadeira [manual · direta · F113]
-- Não junte `breque` com `pausa_antes_do_drop` na mesma seção; use um só respiro, e o equivalente da pausa no campo é `tempos` `1` com `cauda` falsa [manual · direta · F113]
+- Para um drop seco, use `pausa_antes_do_drop` ou `breque` com `cauda: false`; para um respiro que ainda deixa eco ou reverb, use `breque` com `cauda: true` [manual · direta · F113]
+- Com `F-BREQUE-COM-CAUDA`, `breque.tempos` aceita `1`, `2` ou `4`; sem o campo, o motor usa a duração e a cauda padrão definidas pelo schema [manual · direta · F113]
+- Não junte `breque`, `pausa_antes_do_drop` e `parada_de_fita` na mesma seção; escolha a interrupção que comunica a transição [manual · direta · F113]
 
 ### Divisões em potências de dois
 
-- Rolos, loops e stutters dividem em metades: `loop_compassos` de `4`, `2` ou `1`, e rolos que aceleram por semicolcheias [manual · a validar · F2, F3]
+- Para o loop da voz, use `loop_compassos` de `1`, `2` ou `4`; rolos e stutters também soam mais previsíveis quando dividem a frase em metades [manual · a validar · F2, F3]
+- Não confunda `vocal: "loop"` com `secoes[].loops`: o primeiro recorta a voz da fonte, e o segundo cita áudio do Catálogo de Sons que toca como camada da seção [manual · direta · F113]
 
 ### Efeitos sem grave
 
-- Deixe o grave fora dos efeitos de cauda: eco e reverb no grave embolam o kick e o baixo [manual · a validar · F5]
+- Mantenha eco, reverb e outras caudas fora do subgrave; a cauda grave soma energia depois do corte e disputa com kick e baixo [manual · a validar · F5]
 
 ### Efeitos da paleta 2
 
-- Estes efeitos só existem com `F-PALETA-2` ligada neste job; sem a flag o schema não os lista e o motor não os honra [manual · direta · F113]
-- Use `downlifter` (ruído descendo) na saída do drop e `prato_reverso` (prato ao contrário) logo antes do drop que vem [manual · direta · F113]
-- Use `parada_de_fita` como tape stop no último tempo; não junte com `breque` nem com `pausa_antes_do_drop` na mesma seção [manual · direta · F113]
-- `eco_no_vocal` repete só o último tempo da voz; `gate_ritmico` corta harmonia e sintes em semicolcheias, sem cortar a voz [manual · direta · F113]
+- Com `F-PALETA-2`, use `downlifter` na saída do drop, `prato_reverso` antes da entrada, `parada_de_fita` no último tempo e `eco_no_vocal` para repetir apenas o fim da frase [manual · direta · F113]
+- `gate_ritmico` recorta harmonia e sintes, não a voz; use-o como movimento de acompanhamento, sem esperar que corrija um stutter vocal [manual · direta · F113]
+
+### Efeitos contra loops do catálogo
+
+- Trate a entrada ou saída de um loop como decisão de arranjo: o motor o repete e o corta no limite da seção; use `fx` somente se a passagem ainda precisar de um gesto próprio [manual · direta · F113]
 
 ## O que evitar
 
-- O começo do drop cheio de efeitos: `impacto`, `sirene` e `virada` juntos no `drop_3` de "Hot & Sexy" de 27/11 [heurística · F102]
-- `filtro_fechando`, `riser` e `sirene` em todos os builds (ver `tensao-e-drop`) [heurística · F101]
+- Começar o drop com `impacto`, `sirene` e `virada` juntos; o `drop_3` de "Hot & Sexy" mostra como três ataques escondem o próprio drop [heurística · F102]
+- Repetir `filtro_fechando`, `riser` e `sirene` em todos os builds [heurística · F101]
+- Usar um loop do catálogo como se fosse uma cauda de efeito ou esperar que `breque` altere o arquivo do loop [manual · direta · F113]
 
 ## Exemplos
 
-- `exemplos/ruim-drop-cheio-de-fx.json`: o `drop_3` de "Hot & Sexy" de 27/11, com três efeitos no começo do drop.
-- `exemplos/bom-corte-seco.json`: um build que corta seco com `breque` sem cauda e um drop só com o kick e o grave voltando.
-- `exemplos/bom-breque-com-cauda.json`: o respiro como campo `breque` com cauda e, logo depois, o corte seco equivalente sem cauda.
+- `exemplos/ruim-drop-cheio-de-fx.json`: drop com três ataques concorrentes.
+- `exemplos/bom-corte-seco.json`: build que termina sem cauda antes da volta do grave.
+- `exemplos/bom-breque-com-cauda.json`: contraste entre respiro com cauda e corte seco.
 
 ## Como conferir
 
-- `previa_secoes`: no drop, `impacto` com `delta_fluxo` e `delta_grave_db`; um drop que bate muda o espectro de uma vez.
-- `lint_musical`: `L-EMPILHAMENTO` e `L-BUILDS-IGUAIS` somem.
+- `obter_schema_plano`: confirme quais efeitos e campos a combinação de flags aceita.
+- `lint_musical`: elimine `L-EMPILHAMENTO`, `L-BUILDS-IGUAIS` e `L-ROLO-E-BREQUE`.
+- `previa_secoes`: ouça o último compasso do build e o primeiro do drop; o efeito deve revelar a entrada, não cobri-la.
 
 ## Fontes
 
-F1, F2, F3, F5, F101, F102, F103, F113
+F2, F3, F5, F101, F102, F103, F113

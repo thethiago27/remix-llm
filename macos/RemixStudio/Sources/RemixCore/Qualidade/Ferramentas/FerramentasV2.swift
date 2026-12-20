@@ -13,13 +13,38 @@ public struct ContextoDaSessaoV2: Sendable {
     public let stems: Set<String>?
     public let flags: Set<FlagDoMotor.ID>
     public let limiares: Limiares
+    /// Retrato imutável do Catálogo de Sons durante o job (`F-SONS-DO-CATALOGO`, Requisito 5.2).
+    public let retrato: RetratoDoCatalogo?
+    /// Índice SQLite usado só para persistir/reusar Perfis Harmônicos sob demanda.
+    public let indiceDeCatalogo: IndiceDoCatalogo?
+    /// Trava de Sons da versão (quando renderizando/editando versão travada).
+    public let travaDeSons: TravaDeSons?
+    /// Acordes por seção já transpostos (e de Viterbi quando aplicável, Requisitos 6.5, 6.6).
+    public let acordesTranspostos: [String: [Acorde]]
 
-    public init(analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares) {
+    public init(analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares,
+                retrato: RetratoDoCatalogo? = nil, indiceDeCatalogo: IndiceDoCatalogo? = nil, travaDeSons: TravaDeSons? = nil,
+                acordesTranspostos: [String: [Acorde]]? = nil) {
         self.analise = analise
         self.detalhes = detalhes
         self.stems = stems
         self.flags = flags
         self.limiares = limiares
+        self.retrato = retrato
+        self.indiceDeCatalogo = indiceDeCatalogo
+        self.travaDeSons = travaDeSons
+        self.acordesTranspostos = acordesTranspostos ?? PerfilHarmonico.acordesPorSecao(
+            analise: analise, detalhes: detalhes, flags: flags, transporSemitons: 0
+        )
+    }
+
+    public var sonsAtivos: Bool {
+        flags.contains(LimitesDoPlano.flagDosSons) && (retrato.map { !$0.recursos.isEmpty } ?? false)
+    }
+
+    public var contextoDeValidacaoDeSons: ContextoDeValidacaoDeSons? {
+        guard flags.contains(LimitesDoPlano.flagDosSons), let retrato else { return nil }
+        return ContextoDeValidacaoDeSons(retrato: retrato, trava: travaDeSons)
     }
 }
 
@@ -162,6 +187,8 @@ public struct FerramentasV2: Sendable {
     public static let buscarConhecimento = "buscar_conhecimento"
     /// A ferramenta da letra (feature da Letra, 7.1); só aparece quando há Letra Alinhada no job.
     public static let lerLetra = "ler_letra"
+    /// A ferramenta do Catálogo de Sons (`F-SONS-DO-CATALOGO`, Requisito 8.1); só aparece com flag e retrato não vazio.
+    public static let buscarSons = "buscar_sons"
 
     public let skills: CatalogoDeSkills
     /// O motor das prévias e da verificação; sem ele, só as ferramentas locais.
@@ -174,15 +201,19 @@ public struct FerramentasV2: Sendable {
     public let rag: ServicoRAGLocal?
     /// A Letra Alinhada do job (feature da Letra); presente, expõe `ler_letra`. Nil mantém as declarações byte a byte iguais (Property 10).
     public let letra: LetraAlinhada?
+    /// Retrato do Catálogo de Sons (presente só quando `F-SONS-DO-CATALOGO` está ligada e o índice tem recursos; Property 14).
+    public let retratoDeSons: RetratoDoCatalogo?
 
     public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false,
-                bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil, letra: LetraAlinhada? = nil) {
+                bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil, letra: LetraAlinhada? = nil,
+                retratoDeSons: RetratoDoCatalogo? = nil) {
         self.motor = motor
         self.skills = skills
         self.audioExperimental = audioExperimental
         self.bloquearLeituraDuplicada = bloquearLeituraDuplicada
         self.rag = rag
         self.letra = letra
+        self.retratoDeSons = retratoDeSons
     }
 
     /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
@@ -222,6 +253,7 @@ public struct FerramentasV2: Sendable {
         case Self.buscarConhecimento: await buscarConhecimento(chamada.argumentos, estado: estado)
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
         case Self.lerLetra: lerLetraDaFerramenta(chamada.argumentos, contexto)
+        case Self.buscarSons: buscarSonsDaFerramenta(chamada.argumentos, contexto, estado: estado, orcamento: &orcamento)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
         case "previa_secoes": try await previaSecoes(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)

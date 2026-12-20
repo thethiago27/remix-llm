@@ -34,6 +34,15 @@ final class EstudioStore {
     private(set) var diagnostico: DiagnosticoDoRender?
     /// O relatório do verificador do render aberto (`verificador.json`, tarefa 33.7); `nil` quando o job não pediu a verificação.
     private(set) var relatorioDoVerificador: RelatorioDoVerificador?
+    /// Procedência em memória dos timbres usados no último render deste projeto.
+    private(set) var procedenciaDosTimbres: [String: FonteDeTimbre] = [:]
+    /// Estado do Índice do Catálogo de Sons (Ajustes ▸ Timbres e indexação em 2º plano, Tarefas 18.1 e 18.2).
+    private(set) var contagemPorFonteCatalogo: [FonteDeSons: Int] = [:]
+    private(set) var ultimaIndexacaoCatalogo: [FonteDeSons: Date] = [:]
+    private(set) var indexandoCatalogo = false
+    private(set) var progressoCatalogo = 0.0
+    private(set) var etapaCatalogo = ""
+    private(set) var ignoradosCatalogo = 0
     /// O planejador v2 do render aberto (`lint.json` e os resumos de `sessao-llm.jsonl`) ou do último "Só planejar" com ele (tarefa 40.6).
     private(set) var lint: [AchadoDoLint] = []
     private(set) var sessoesV2: [ResumoDaSessaoV2] = []
@@ -118,6 +127,7 @@ final class EstudioStore {
         relatorio = nil
         diagnostico = nil
         relatorioDoVerificador = nil
+        procedenciaDosTimbres = [:]
         lint = []
         sessoesV2 = []
         skillsForaDoCatalogo = []
@@ -420,7 +430,10 @@ final class EstudioStore {
             verificacao = nil
             if let relatorio = r.relatorio { self.relatorio = relatorio }
             if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas, masterEstudio: r.masterEstudio) }
-            if r.render != nil { relatorioDoVerificador = r.relatorioDoVerificador }
+            if r.render != nil {
+                relatorioDoVerificador = r.relatorioDoVerificador
+                procedenciaDosTimbres = r.procedenciaDosTimbres
+            }
             if r.sessaoV2 != nil || r.render != nil {
                 // num render, carregarRender lê o mesmo de lint.json e de sessao-llm.jsonl; um render sem o v2 limpa a área
                 lint = r.lint
@@ -578,6 +591,72 @@ final class EstudioStore {
     private var pastaDoRender: URL? {
         guard let atual = projeto, let render = renderAtual else { return nil }
         return try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id)
+    }
+
+    // MARK: Catálogo de Sons (Requisito 3.8, 18.1–18.4)
+
+    func atualizarStatusDoCatalogo() async {
+        let urlIndice = caches.arquivoIndiceCatalogo
+        let snapshot = await foraDaTela { () -> ([FonteDeSons: Int], [FonteDeSons: Date]) in
+            guard let indice = try? IndiceDoCatalogo(url: urlIndice) else { return ([:], [:]) }
+            let todos = (try? indice.todosRecursos()) ?? []
+            var contagens: [FonteDeSons: Int] = [:]
+            for r in todos { contagens[r.fonte, default: 0] += 1 }
+            var datas: [FonteDeSons: Date] = [:]
+            for f in FonteDeSons.allCases {
+                if let d = indice.ultimaIndexacao(fonte: f) { datas[f] = d }
+            }
+            return (contagens, datas)
+        }
+        contagemPorFonteCatalogo = snapshot.0
+        ultimaIndexacaoCatalogo = snapshot.1
+    }
+
+    func indexarCatalogoEmSegundoPlano() {
+        guard !indexandoCatalogo else { return }
+        indexandoCatalogo = true
+        progressoCatalogo = 0
+        etapaCatalogo = "Preparando indexação…"
+        ignoradosCatalogo = 0
+        let pref = ajustesDaQualidade.timbres
+        let urlIndice = caches.arquivoIndiceCatalogo
+        let aoProgresso: @Sendable (ProgressoDaIndexacao) -> Void = { [weak self] p in
+            Task { @MainActor in
+                self?.progressoCatalogo = p.fracao
+                self?.etapaCatalogo = p.etapa
+                self?.ignoradosCatalogo = p.ignorados
+            }
+        }
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                let indice = try IndiceDoCatalogo(url: urlIndice)
+                let resumo = try indice.atualizar(
+                    fontes: pref.configuracaoDeFontes(),
+                    progresso: aoProgresso
+                )
+                var datas: [FonteDeSons: Date] = [:]
+                for f in FonteDeSons.allCases {
+                    if let d = indice.ultimaIndexacao(fonte: f) { datas[f] = d }
+                }
+                let datasFinais = datas
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.contagemPorFonteCatalogo = resumo.contagemPorFonte
+                    self.ultimaIndexacaoCatalogo = datasFinais
+                    self.ignoradosCatalogo = resumo.arquivosIgnorados
+                    self.progressoCatalogo = 1.0
+                    self.etapaCatalogo = "Catálogo atualizado (\(resumo.totalRecursos) sons, \(resumo.arquivosIgnorados) ignorados)."
+                    self.indexandoCatalogo = false
+                }
+            } catch {
+                let msg = error.localizedDescription
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.etapaCatalogo = "Erro ao indexar: \(msg)"
+                    self.indexandoCatalogo = false
+                }
+            }
+        }
     }
 
     func mostrar(_ erro: any Error) {

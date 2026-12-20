@@ -181,6 +181,8 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
     /// A Letra que o planejador viu nesta versão (feature da Letra, R10.8): origem, idioma, transcritor, nº de palavras e SHA-256 do texto. `nil`
     /// (e chave ausente no JSON) nas versões sem letra, então as versões de antes da feature abrem byte a byte iguais.
     public var letra: ResumoDaLetraNaVersao?
+    /// A Trava de Sons desta versão (`F-SONS-DO-CATALOGO`, Requisito 13.2). `nil` (e chave ausente no JSON) nas versões sem trava.
+    public var trava: TravaDeSons?
     public var criadoEm: Date
 
     public init(
@@ -195,6 +197,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         reparos: [ReparoAplicado] = [],
         partitura: String? = nil,
         letra: ResumoDaLetraNaVersao? = nil,
+        trava: TravaDeSons? = nil,
         criadoEm: Date
     ) {
         self.numero = numero
@@ -208,6 +211,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         self.reparos = reparos
         self.partitura = partitura
         self.letra = letra
+        self.trava = trava
         self.criadoEm = criadoEm
     }
 
@@ -223,6 +227,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         case reparos
         case partitura
         case letra
+        case trava
         case criadoEm = "criado_em"
     }
 
@@ -239,6 +244,7 @@ public struct VersaoDoPlano: Codable, Hashable, Sendable {
         reparos = try c.decodeIfPresent([ReparoAplicado].self, forKey: .reparos) ?? []
         partitura = try c.decodeIfPresent(String.self, forKey: .partitura)
         letra = try c.decodeIfPresent(ResumoDaLetraNaVersao.self, forKey: .letra)
+        trava = try c.decodeIfPresent(TravaDeSons.self, forKey: .trava)
         criadoEm = try c.decode(Date.self, forKey: .criadoEm)
     }
 }
@@ -256,6 +262,8 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
     public var perfil: String
     public var flagsEfetivas: [String]
     public var rotulo: String?
+    /// A Trava de Sons efetiva do render (`F-SONS-DO-CATALOGO`, Requisito 13.9). `nil` (e ausente do JSON) quando não houve trava.
+    public var trava: TravaDeSons?
     public var criadoEm: Date?
 
     /// O motor nativo tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e os renders dele se chamam "v2".
@@ -270,6 +278,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         perfil: String = RenderDoProjeto.perfilNativo,
         flagsEfetivas: [String] = [],
         rotulo: String? = nil,
+        trava: TravaDeSons? = nil,
         criadoEm: Date? = nil
     ) {
         self.job = job
@@ -280,6 +289,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         self.perfil = perfil
         self.flagsEfetivas = flagsEfetivas
         self.rotulo = rotulo
+        self.trava = trava
         self.criadoEm = criadoEm
     }
 
@@ -292,6 +302,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         case perfil
         case flagsEfetivas = "flags_efetivas"
         case rotulo
+        case trava
         case criadoEm = "criado_em"
     }
 
@@ -307,6 +318,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         perfil = lido == "v1" ? Self.perfilNativo : lido
         flagsEfetivas = try c.decodeIfPresent([String].self, forKey: .flagsEfetivas) ?? []
         rotulo = try c.decodeIfPresent(String.self, forKey: .rotulo)
+        trava = try c.decodeIfPresent(TravaDeSons.self, forKey: .trava)
         criadoEm = try c.decodeIfPresent(Date.self, forKey: .criadoEm)
     }
 }
@@ -406,11 +418,25 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         for (i, versao) in versoesDoPlano.enumerated() {
             try Self.validarCaminhoRelativo(versao.arquivo, campo: "versoes_do_plano[\(i)].arquivo")
             if let partitura = versao.partitura { try Self.validarCaminhoRelativo(partitura, campo: "versoes_do_plano[\(i)].partitura") }
+            if let trava = versao.trava {
+                for (j, item) in trava.itens.enumerated() {
+                    if !item.caminhoRelativo.isEmpty {
+                        try Self.validarCaminhoRelativo(item.caminhoRelativo, campo: "versoes_do_plano[\(i)].trava.itens[\(j)].caminho_relativo")
+                    }
+                }
+            }
         }
         for (i, render) in renders.enumerated() {
             try Self.validarCaminhoRelativo(render.pasta, campo: "renders[\(i)].pasta")
             for (j, arquivo) in render.arquivos.enumerated() {
                 try Self.validarCaminhoRelativo(arquivo, campo: "renders[\(i)].arquivos[\(j)]")
+            }
+            if let trava = render.trava {
+                for (j, item) in trava.itens.enumerated() {
+                    if !item.caminhoRelativo.isEmpty {
+                        try Self.validarCaminhoRelativo(item.caminhoRelativo, campo: "renders[\(i)].trava.itens[\(j)].caminho_relativo")
+                    }
+                }
             }
         }
     }

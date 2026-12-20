@@ -80,12 +80,52 @@ RMStatus rm_harmonia_do_instrumental(RMMotor *motor, RMJob *job, const RMAudio *
                                      RMAudio **harmonia, RMTexto **erro) RM_NOEXCEPT;  // HPSS com margem 4 por canal
 
 // Render, métricas e MIDI
+// Callback opcional (ABI 8) para síntese externa de notas/acordes (ex.: AVAudioUnitSampler).
+// `instrumento_utf8`: nome exato de `nome(Instrumento)` ou `nome(TimbreDoBaixo)`
+//   ("supersaw", "pluck", "piano", "orgao", "pad", "stab", "lead", "acid", "sino", "guitarra",
+//    "sintetizado", "808", "slap", "reese", "baixo_eletrico").
+// `notas_midi`: alturas MIDI (podem conter parte fracionária com `desvio_semitons`).
+// `saida`: quando retorna `true`, deve apontar para um `RMAudio*` selado (criado com `rm_audio_criar`),
+//   com `taxa` igual à pedida e 1 canal (baixos) ou 2 canais (camadas de sinte); o motor assume a posse
+//   e chama `rm_audio_destruir`. Retornando `false`, o motor usa a síntese C++20 original.
+typedef bool (*RMSintetizarNota)(
+    void *contexto,
+    const char *instrumento_utf8,
+    const double *notas_midi,
+    int32_t num_notas,
+    int64_t duracao_amostras,
+    double taxa,
+    double desvio_semitons,
+    bool acento,
+    RMAudio **saida
+);
+
+// Loop de áudio do Catálogo de Sons (ABI 9, F-SONS-DO-CATALOGO).
+// `id_utf8`: identificador estável do Recurso de Som citado em `secoes[].loops[].id`.
+// `audio`: selado, estéreo, 44.100 Hz; obrigatório para cada item da tabela.
+// `compassos`: duração musical do loop em compassos 4/4 (1, 2, 4 ou 8).
+// `semitons`: transposição em semitons (-12..12).
+// `ganho`: ganho de calibração linear (> 0).
+// `papel_utf8`: papel padrão ("percussao", "bateria", "baixo", "harmonico" ou "textura").
+typedef struct RMLoopDoCatalogo {
+    const char *id_utf8;
+    const RMAudio *audio;
+    int32_t compassos;
+    double semitons;
+    double ganho;
+    const char *papel_utf8;
+} RMLoopDoCatalogo;
+
 typedef struct RMStemsDoRender {
     const RMAudio *vocal;            // obrigatório, 44.100 Hz, estéreo
     const RMAudio *bateria;          // opcional
     const RMAudio *harmonia;         // opcional
     const RMAudio *samples[4];       // kick, clap, hat, perc (opcionais, já a 44.100 Hz)
     const RMAudio *bateria_pecas[4]; // kick, snare, toms, cymbals (opcionais, 44.100 Hz estéreo, ABI 7)
+    RMSintetizarNota sintetizar_nota; // opcional (ABI 8); NULL = síntese C++20
+    void *contexto_sintetizador;      // opcional (ABI 8)
+    const RMLoopDoCatalogo *loops;   // opcional (ABI 9): tabela de loops do Catálogo de Sons
+    int32_t num_loops;               // opcional (ABI 9): número de itens em `loops`
 } RMStemsDoRender;
 RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, const char *plano_json,
                        const RMStemsDoRender *stems, const char *opcoes_json,

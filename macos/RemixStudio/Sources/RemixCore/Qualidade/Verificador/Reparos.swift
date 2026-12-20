@@ -27,15 +27,18 @@ extension Verificador {
     /// caminho JSON. Uma edição que deixaria o plano inválido não entra. `nil` quando nenhum portão reprovado tem reparo. `flags` são as do job:
     /// com a F-GRAVE-DUCK, o reparo do grave somado usa o campo `grave` do formato 2 (tarefa 34.1).
     public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?,
-                        flags: Set<FlagDoMotor.ID> = []) -> (plano: JSONValor, reparos: [ReparoAplicado])? {
+                        flags: Set<FlagDoMotor.ID> = [], retrato: RetratoDoCatalogo? = nil,
+                        indiceDeCatalogo: IndiceDoCatalogo? = nil, detalhes: DetalhesDaAnalise? = nil) -> (plano: JSONValor, reparos: [ReparoAplicado])? {
         guard case .objeto(var raiz) = plano, case .lista(var secoes)? = raiz["secoes"] else { return nil }
+        let ctxSons = (flags.contains(LimitesDoPlano.flagDosSons) && retrato != nil) ? ContextoDeValidacaoDeSons(retrato: retrato!) : nil
         var reparos: [ReparoAplicado] = []
         for portao in relatorio.portoes where portao.tipo == .suave && portao.reprova {
             var candidatas = secoes
-            guard let edicao = Self.reparo(portao, &candidatas, flags: flags) else { continue }
+            guard let edicao = Self.reparo(portao, &candidatas, raiz: raiz, analise: analise, flags: flags,
+                                           retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes) else { continue }
             var candidato = raiz
             candidato["secoes"] = .lista(candidatas)
-            guard validarPlano(.objeto(candidato), analise: analise, stems: stems, flags: flags).ok else { continue }
+            guard validarPlano(.objeto(candidato), analise: analise, stems: stems, flags: flags, sons: ctxSons).ok else { continue }
             secoes = candidatas
             reparos.append(ReparoAplicado(portao: portao.id, edicao: edicao))
         }
@@ -45,18 +48,71 @@ extension Verificador {
     }
 
     /// O reparo de um portão em `secoes`, e a edição dele; `nil` sem reparo (o portão não tem, ou já não há o que mudar).
-    private static func reparo(_ portao: PortaoDoVerificador, _ secoes: inout [JSONValor], flags: Set<FlagDoMotor.ID>) -> String? {
+    private static func reparo(_ portao: PortaoDoVerificador, _ secoes: inout [JSONValor], raiz: ObjetoJSON,
+                               analise: Analise, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo?,
+                               indiceDeCatalogo: IndiceDoCatalogo?, detalhes: DetalhesDaAnalise?) -> String? {
         guard let primeira = portao.secoes.first else { return nil }
         switch portao.id {
         case "V-GRAVE-SOMADO":
             return flags.contains(CampoDoFormato2.grave.flag) ? kickDonoDoGrave(primeira - 1, &secoes) : baixarO808(primeira - 1, &secoes)
-        case "V-CHOQUE": return baixoNaTonica(primeira - 1, &secoes)
+        case "V-CHOQUE":
+            // Requisitos 17.1–17.3: com loop tonal na seção, remove o de menor compatibilidade antes do reparo antigo.
+            if let remocao = tirarLoopTonalComChoque(primeira - 1, &secoes, raiz: raiz, analise: analise, flags: flags,
+                                                     retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes) {
+                return remocao
+            }
+            return baixoNaTonica(primeira - 1, &secoes)
         case "V-SMR-DA-VOZ": return abrirEspacoParaAVoz(primeira - 1, &secoes)
         case "V-BUILD-MAIS-ALTO": return tirarEfeitoDoBuild(primeira - 1, &secoes)
         case "V-IMPACTO-DO-DROP":
             return flags.contains(CampoDoFormato2.breque.flag) ? brequeComCauda(primeira - 2, &secoes) : pausaAntesDoDrop(primeira - 2, &secoes)
         default: return nil
         }
+    }
+
+    /// Requisitos 17.1 e 17.2: remove o loop tonal (`baixo`, `harmonico`, `textura`) de menor compatibilidade harmônica da seção.
+    private static func tirarLoopTonalComChoque(_ i: Int, _ secoes: inout [JSONValor], raiz: ObjetoJSON,
+                                                analise: Analise, flags: Set<FlagDoMotor.ID>,
+                                                retrato: RetratoDoCatalogo?, indiceDeCatalogo: IndiceDoCatalogo?,
+                                                detalhes: DetalhesDaAnalise?) -> String? {
+        guard var s = secao(i, secoes), case .lista(var loops)? = s["loops"], !loops.isEmpty else { return nil }
+        let transpor = raiz["transpor_semitons"]?.comoNumero.map(Int.init) ?? 0
+        let tomBase: Tonalidade? = {
+            guard let t = raiz["tom"], case .objeto(let to) = t, let ton = classeDaNota(to["tonica"]),
+                  case .texto(let m)? = to["modo"], let modo = Modo(rawValue: m) else { return nil }
+            return Tonalidade(tonica: ton, modo: modo)
+        }()
+        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, flags: flags, transporSemitons: transpor)
+        let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: tomBase, analise: analise, transporSemitons: transpor)
+        let fonteID: String? = if case .texto(let f)? = s["fonte"], !f.isEmpty { f } else { nil }
+        let acs = fonteID.flatMap { acordes[$0] } ?? []
+
+        var pior: (indice: Int, id: String, compat: Double)?
+        for (j, item) in loops.enumerated() {
+            guard case .objeto(let obj) = item, case .texto(let id)? = obj["id"] else { continue }
+            let papelExplicito: PapelDoLoop? = if case .texto(let p)? = obj["papel"] { PapelDoLoop(rawValue: p) } else { nil }
+            let recurso = retrato?.porID[id]
+            let papel = papelExplicito ?? recurso?.papelPadrao
+            guard let papel, papel.ehTonal else { continue }
+            let compat: Double
+            if let recurso, let perfil = PerfilHarmonico.obterOuCalcular(recurso: recurso, indice: indiceDeCatalogo), !perfil.isEmpty {
+                compat = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: [acs], tomEfetivo: tomEfetivo, papel: papel).compat
+            } else {
+                compat = 0.0
+            }
+            if let atual = pior {
+                if compat < atual.compat - 1e-12 || (abs(compat - atual.compat) <= 1e-12 && id < atual.id) {
+                    pior = (j, id, compat)
+                }
+            } else {
+                pior = (j, id, compat)
+            }
+        }
+        guard let escolhido = pior else { return nil }
+        loops.remove(at: escolhido.indice)
+        s["loops"] = loops.isEmpty ? .nulo : .lista(loops)
+        secoes[i] = .objeto(s)
+        return "/secoes/\(i)/loops: -\(escolhido.id)"
     }
 
     /// Kick e 808 somando sub, sem a F-GRAVE-DUCK no job: baixa o volume do 808 um passo, até o mínimo da faixa.
@@ -189,16 +245,21 @@ public enum LacoDeVerificacao {
     /// descartada e encerra o laço. `plano` é o plano válido do `render`, e `relatorio` o verificador dele. Um portão duro reprovado no render
     /// que fica é `ErroDoVerificador.portaoDuro`.
     public static func executar<R>(plano: JSONValor, render: R, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?,
-                                   flags: Set<FlagDoMotor.ID> = [], renderizar: (JSONValor) async throws -> R,
+                                   flags: Set<FlagDoMotor.ID> = [], retrato: RetratoDoCatalogo? = nil,
+                                   indiceDeCatalogo: IndiceDoCatalogo? = nil, detalhes: DetalhesDaAnalise? = nil,
+                                   trava: TravaDeSons? = nil,
+                                   renderizar: (JSONValor) async throws -> R,
                                    verificar: (JSONValor, R) throws -> RelatorioDoVerificador) async throws -> Resultado<R> {
+        let ctxSons = (flags.contains(LimitesDoPlano.flagDosSons) && retrato != nil) ? ContextoDeValidacaoDeSons(retrato: retrato!, trava: trava) : nil
         var atual = (plano: plano, render: render, relatorio: relatorio)
         var aceitas: [Rodada<R>] = []
         var rodadas = 0
         let verificador = Verificador()
         while !atual.relatorio.aprovado, !atual.relatorio.temPortaoDuroReprovado, rodadas < rodadasMaximas {
             try Task.checkCancellation()
-            guard let (novo, reparos) = verificador.reparar(atual.plano, relatorio: atual.relatorio, analise: analise, stems: stems, flags: flags),
-                  validarPlano(novo, analise: analise, stems: stems, flags: flags).ok else { break }
+            guard let (novo, reparos) = verificador.reparar(atual.plano, relatorio: atual.relatorio, analise: analise, stems: stems, flags: flags,
+                                                            retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes),
+                  validarPlano(novo, analise: analise, stems: stems, flags: flags, sons: ctxSons).ok else { break }
             let novoRender = try await renderizar(novo)
             let novoRelatorio = try verificar(novo, novoRender)
             rodadas += 1

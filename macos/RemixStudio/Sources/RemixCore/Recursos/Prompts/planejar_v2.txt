@@ -3,7 +3,7 @@ Pedido do usuário: {pedido}
 Análise da música original (resumo; o detalhe vem de inspecionar_analise):
 ```json
 {resumo}
-```{letra}
+```{letra}{sons}
 
 Flags do motor neste job: {flags}.
 

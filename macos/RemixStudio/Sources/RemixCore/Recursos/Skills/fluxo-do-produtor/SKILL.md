@@ -1,50 +1,63 @@
 ---
 name: fluxo-do-produtor
-description: Como trabalhar no plano do remix com as ferramentas do v2, na ordem certa (ler a análise, esboçar, passar o lint, pedir prévia, registrar, verificar) e quando parar. Vai inteira na instrução de sistema, então não carregue esta skill com carregar_skill; releia quando não souber o próximo passo ou quando uma ferramenta recusar a chamada.
+description: Conduz uma sessão do planejador v2 da leitura do job ao plano verificado. Usa skills, RAG, letra, sons e áudio somente quando estão declarados e ajudam uma decisão. Esta skill já vai inteira na instrução de sistema.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-13"
+  versao: "0.4.0"
+  revisado_em: "2026-12-19"
   sintomas: "todos"
-  ferramentas: "obter_schema_plano carregar_skill inspecionar_analise lint_musical previa_secoes registrar_plano verificar_plano"
+  ferramentas: "obter_schema_plano carregar_skill buscar_conhecimento inspecionar_analise ler_letra buscar_sons lint_musical previa_secoes ouvir_previa registrar_plano verificar_plano"
 ---
 
 # Fluxo do produtor
 
 ## Quando usar
 
-- Sempre: esta skill vai inteira na instrução de sistema.
-- Quando uma ferramenta recusar a chamada, o lint der um achado `forte` ou o verificador reprovar um portão.
+- Sempre: esta skill já vai inteira na instrução de sistema; não a carregue de novo.
+- Quando uma ferramenta recusar a chamada, o lint trouxer achado `forte`, a Ficha de Sons divergir da intenção ou o verificador reprovar.
 
 ## O que fazer
 
-- Comece por `inspecionar_analise(secoes)` e escolha as fontes dos drops entre as seções de mais energia e com voz alta [heurística · F103]
-- Antes de decidir grave, tom ou grade, leia `inspecionar_analise(harmonia)` e `inspecionar_analise(confianca)`: a análise erra mais onde a confiança é baixa [heurística · F101]
-- Carregue só as skills que o pedido, o lint ou o verificador apontam; cada achado do lint diz a skill e o título [heurística · F104]
-- Esboce o plano inteiro e passe `lint_musical` antes de pedir prévia; corrija primeiro os achados `forte` [heurística · F23]
-- Peça `previa_secoes` só do trecho que decide: o fim de um build com o começo do drop, ou a seção que o lint apontou [heurística · F23]
-- Registre com `registrar_plano` e rode `verificar_plano` no plano registrado; só `registrar_plano` muda o plano [heurística · F23]
-- Use campo novo do formato `2` (`breque`, `grave`, `groove`, `bateria_pecas`, `saturacao`, `master`, `reverb`, `espacial`) só quando o pedido lista a flag dele neste job e o `obter_schema_plano` o expõe; sem a flag, o motor ignora o campo com aviso e o plano não muda [manual · direta · F113]
-- Não invente campo para flag de motor (`F-SWING-VOCAL`, `F-VOZ-MICRO-QUANT`, `F-VOZ-POR-SECAO`, `F-COMP-ESTUDIO`); flag é comportamento do motor neste job, não chave do plano. Carregue a skill do campo que o schema expôs (`groove` em tempo-e-groove, `master`, `saturacao` e `reverb` em loudness-e-dinamica, `bateria_pecas` em grave-808-e-kick, `breque` em efeitos-e-transicoes) [manual · direta · F113]
-- Quando o verificador reprovar um portão suave, mude só as seções que ele cita e registre de novo [heurística · F23]
-- Pare quando o plano registrado passar no verificador, quando dois registros seguidos derem os mesmos achados ou quando o orçamento acabar [heurística · F23]
+### Ler o job
+
+- Comece por `obter_schema_plano` e `inspecionar_analise(secoes)`; use somente campos, enums e ferramentas declarados neste job [manual · direta · F113]
+- Antes de decidir grave, tom ou grade, consulte `inspecionar_analise(harmonia)` e `inspecionar_analise(confianca)`; simplifique onde a confiança cair [heurística · F101]
+- Se a ferramenta de Letra Alinhada estiver declarada e palavras, Ganchos ou cortes afetarem a decisão, leia apenas os IDs da original relevantes e trate palavras incertas e tempos como incertos [manual · direta · F114]
+- Carregue só as skills apontadas pelo pedido, lint ou verificador; se a busca local de conhecimento estiver declarada, use-a para uma dúvida factual estreita sem gastar outro carregamento de skill [manual · direta · F104, F114]
+
+### Sons, quando disponíveis
+
+- Se houver Resumo do Catálogo e o schema expuser `loops` ou `timbres`, carregue `camadas-e-loops`; sem esses sinais, siga sem a busca de sons [manual · direta · F113]
+- Para loop tonal, passe em `secoes` os IDs da original usados como `fonte`; cite somente IDs devolvidos pela busca ou pelo schema [manual · direta · F113]
+
+### Propor, ouvir e registrar
+
+- Esboce o plano inteiro e rode `lint_musical` antes da prévia; corrija primeiro os achados `forte` [heurística · F23]
+- Peça `previa_secoes` apenas do trecho decisivo. Se a escuta experimental estiver declarada, crie a prévia com áudio e ouça só o recorte necessário; o relato não substitui métricas nem verificador [manual · direta · F114]
+- Chame `registrar_plano` após corrigir o esboço; só ela troca o plano registrado e, com sons ativos, devolve a `ficha_de_sons` [manual · direta · F113]
+- Rode `verificar_plano`; para portão suave, altere apenas as seções citadas, registre novamente e confira [heurística · F23]
+- Use campo condicional do formato `2` somente com sua flag e presença no schema; flag sem campo continua sendo comportamento do motor [manual · direta · F113]
+- Pare quando o plano registrado passar, duas tentativas repetirem os mesmos achados ou o orçamento acabar [heurística · F23]
 
 ## O que evitar
 
-- Não peça prévia de cada seção: a prévia gasta orçamento, e o lint já pega o que é de forma [heurística · F23]
-- Não mude `bpm`, `fonte` ou o total de compassos para fugir de um achado; mude a parte que ele aponta [heurística · F101]
-- Não trate uma regra `heurística` como lei: ela é um ponto de partida que o A/B confere [heurística · F104]
+- Não invente ID, caminho, enum, instrumento, campo ou ferramenta ausente da declaração [manual · direta · F113]
+- Não liste a biblioteca inteira nem repita uma leitura idêntica; refine a consulta ou use o resultado já presente [manual · direta · F113, F114]
+- Não peça prévia de todas as seções; forma e contrato passam primeiro pelo lint [heurística · F23]
+- Não altere BPM, fonte ou duração total só para esconder um problema localizado [heurística · F101]
+- Não trate heurística, transcrição ou relato de áudio como prova; confirme no render e no verificador [heurística · F104]
 
 ## Exemplos
 
-- `exemplos/sessao-enxuta.json`: a ordem das chamadas numa sessão que termina com o plano verificado.
+- `exemplos/sessao-enxuta.json`: sequência condicional com análise, letra, RAG, sons, lint, prévia, áudio opcional, registro e verificação.
 
 ## Como conferir
 
-- `lint_musical` devolve os achados com a severidade e o resumo por severidade.
-- `verificar_plano` devolve `aprovado` e cada portão com a situação; um portão `aviso` não reprova.
-- A recusa de uma ferramenta diz o formato esperado ou o orçamento que falta.
+- Toda chamada usa uma ferramenta declarada e argumentos do schema.
+- `lint_musical` não deixa achado `forte` sem resposta.
+- `registrar_plano` aceitou o JSON; com sons ativos, a Ficha corresponde ao plano.
+- `verificar_plano` devolve `aprovado`; aviso isolado não reprova.
 
 ## Fontes
 
-F23, F101, F103, F104, F113
+F23, F101, F104, F113, F114

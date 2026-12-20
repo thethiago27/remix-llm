@@ -6,36 +6,37 @@ import Testing
 // Tarefa 38.3, Propriedade 31 (Requisitos 38.1, 38.4 e 38.5): para toda skill do bundle, o frontmatter segue a especificação Agent Skills e o
 // nome é o do diretório; o corpo e as referências cabem no orçamento; as referências ficam a um nível do SKILL.md; o hash de cada arquivo bate
 // com o manifesto da versão; toda marca de evidência cita uma fonte de FONTES.md ou um limiar de limiares.json; toda regra validado ou
-// formalizado cita fonte conferida; e o resumo do catálogo tem os mesmos bytes para a mesma versão do bundle. Roda sobre o bundle real (as 13
-// skills das tarefas 38.4 a 38.8 e a skill punk-rock) e sobre skills de teste geradas.
+// formalizado cita fonte conferida; e o resumo do catálogo tem os mesmos bytes para a mesma versão do bundle. Roda sobre as 14
+// skills do bundle real e sobre skills de teste geradas.
 
 @Suite("Propriedade 31: catálogo de skills íntegro (tarefa 38.3)")
 struct SkillsTests {
-    static let esperadas = ["efeitos-e-transicoes", "espaco-da-voz", "fluxo-do-produtor", "forma-e-fraseado", "funk-de-baile", "grave-808-e-kick",
+    static let esperadas = ["camadas-e-loops", "efeitos-e-transicoes", "espaco-da-voz", "fluxo-do-produtor", "forma-e-fraseado", "funk-de-baile", "grave-808-e-kick",
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "punk-rock", "tempo-e-groove", "tensao-e-drop",
                             "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.4.0 (inclui campos/flags de estúdio MADSP: F-REVERB-ESTUDIO, F-COMP-ESTUDIO e saturacao.bypass_below_hz).
-    static let retratoDoResumo = (versao: "0.4.0", sha256: "b21d3c4d5411bd2bb295f492f1c5b059e36db11b84768115c5618c5a36a31384")
+    /// Retrato do bundle 0.6.0: reescrita integral das 14 skills para o Catálogo de Sons, loops, timbres e Ficha de Sons.
+    static let retratoDoResumo = (versao: "0.6.0", sha256: "3dd687738fd8654460bd1f2a05087d9d091748d3f7a7702dbfd81c59fa7851d3")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
-        "efeitos-e-transicoes": ("0.2.0", "67b008376bfbd2dcb1c69cff1ca78f1c63b2b75012742480f5a374b1c38ec926"),
-        "espaco-da-voz": ("0.2.0", "43db42524af060d87620c29f195aafef0e169925441bdb83b3acfdad69fd05c5"),
-        "fluxo-do-produtor": ("0.3.0", "7ddc39c2e559ac297bcb3f833572a24b2445180913d7ebf0c60c187339b34570"),
-        "forma-e-fraseado": ("0.2.0", "bdc73257ec5435597d68370dd3b4c45c38fd5b31ea43634c52920e5d631088d5"),
-        "funk-de-baile": ("0.2.0", "4d95ab89d6bc012e2112919f5c5f29b50f0debc34e3e88e43b22cd04562effd7"),
-        "grave-808-e-kick": ("0.2.0", "bdaf5676c24074accd68d9cc9a6543f30496c0f04549296ecd3a1c3f1716d529"),
-        "harmonia-e-afinacao": ("0.2.0", "899888c1ff06a66bca2cab0c2bb6d1f80fd465ab962975ad56a9b9b8d3696032"),
-        "house-e-vertentes": ("0.2.0", "47d7503530b5e6ca9bb8cd29e1c00029a46c44233360a6b142775ee7dd3cb49c"),
-        "loudness-e-dinamica": ("0.4.0", "1d7113eb65fdac5bfa3049f39f1ff27a0dcc324976eb1d3e7cc6b033ae03e3d0"),
-        "punk-rock": ("0.1.0", "84a81a8a6f83e3c98357129418f8b106e6f82b146b2f5f56b36bd6eafc0685b3"),
-        "tempo-e-groove": ("0.2.0", "8fd661002de2b13b720b9445da8a5a05578cb1834c59b643b028cc4f0f1abc77"),
-        "tensao-e-drop": ("0.2.0", "9d8b914e8ba7fd721bdaf74b098029e6777ff607314ebab738a956a1fc2d10b7"),
-        "voz-esticada-e-artefatos": ("0.3.0", "fd5b1109c5d19dd2c044e71307acc36cee6fa22de216a5fbb4ff7fe6717405dd"),
+        "camadas-e-loops": ("0.2.0", "afb9d0caf8fb1fd7242f60adf411a4cc44b0020c4b0cd9a749cea0e5e2882162"),
+        "efeitos-e-transicoes": ("0.3.0", "77ae37c670a6c0565eec4134b1898b2e164189644097af28cc01bfab17676d73"),
+        "espaco-da-voz": ("0.3.0", "be403aba24a03c0762635ba3fa6bbd069eb985d87a685864b00752d82d273d6d"),
+        "fluxo-do-produtor": ("0.4.0", "27c80817baab16d7687a8b4fcc641687a453737c7b54413bb9fffed71e0f17e5"),
+        "forma-e-fraseado": ("0.3.0", "197869c13d6c6c33973b962844608096a0b6622d3782353129decd4e7943ffad"),
+        "funk-de-baile": ("0.3.0", "73172a4c0b087f0b9f073d4c69243cb08d9b1dfa20fe926abd8b855b1cdee9cd"),
+        "grave-808-e-kick": ("0.3.0", "0053b65ef499a8bfd536590704fd3f6d551bf5d91654d5b6d86cf750163f40bc"),
+        "harmonia-e-afinacao": ("0.3.0", "fffb6b82101ac52704c85aa196351bbc42acb5f765e990dd2124c982fa277b0e"),
+        "house-e-vertentes": ("0.3.0", "1b55c0c081c7ba0fa7ed780c18dce3826e1c16d9f9894a366d3dfdfd6b161dea"),
+        "loudness-e-dinamica": ("0.5.0", "54f8a9096f96b838823caf92632a47a27100e7816b799b2d8d278d6a4c5ef020"),
+        "punk-rock": ("0.2.0", "e52f871c1c3ef046d62aefa437aec36886192c8a2b7d8a3331c0c2151c09b611"),
+        "tempo-e-groove": ("0.3.0", "e4343dbb6685ec98d4b104113ad31558c8d4164a6c846bc9babdc26815a38695"),
+        "tensao-e-drop": ("0.3.0", "ecef6ded3d916f0f5c22c121dadc54a47f7080c322ce31614b163c41ec67231f"),
+        "voz-esticada-e-artefatos": ("0.4.0", "cfdaab60b463a406b58948ef1e3b2bdffe83fc768d80b6d1fb03c0ed486a64f5"),
     ]
 
     // MARK: o bundle real
 
-    @Test("no bundle real, as 13 skills entram no catálogo, com o nome do diretório, a descrição, o orçamento e as referências a um nível")
+    @Test("no bundle real, as 14 skills entram no catálogo, com o nome do diretório, a descrição, o orçamento e as referências a um nível")
     func bundleReal() throws {
         let catalogo = try CatalogoDeSkills.carregarDoBundle()
         #expect(catalogo.foraDoCatalogo.isEmpty, "\(catalogo.foraDoCatalogo.map(\.mensagem))")

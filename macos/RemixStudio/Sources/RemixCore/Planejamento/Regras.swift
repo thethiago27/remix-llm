@@ -37,21 +37,71 @@ public struct PlanejadorPorRegras: Planejador {
     }
 
     /// O plano do estilo para a análise. `stems` diz se há harmonia (`harmonia_original` só entra com `other`, `harmonia` ou `instrumental`).
-    public func planejar(_ analise: Analise, stems: Set<String>?) -> JSONValor {
+    /// Com `F-SONS-DO-CATALOGO` e `retrato` (Requisitos 16.4–16.6), cita loops escolhidos pelo mesmo `RanqueadorDeSons`.
+    public func planejar(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = [],
+                         retrato: RetratoDoCatalogo? = nil, indiceDeCatalogo: IndiceDoCatalogo? = nil,
+                         detalhes: DetalhesDaAnalise? = nil) -> JSONValor {
         let refrao = Self.escolherRefrao(analise)
         let verso = Self.escolherVerso(analise, refrao)
         let temBaixoOriginal = analise.notasBaixo.contains { $0 >= 0 }
         let temHarmonia = stems.map { !LimitesDoPlano.stemsDeHarmonia.isDisjoint(with: $0) } ?? false
         let bpm = bpmAjustado(analise.bpm)
         let g = Contexto(analise: analise, refrao: refrao, verso: verso, bpm: bpm)
+        let base: JSONValor
         switch estilo {
-        case .house: return g.house(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .brazilianBass: return g.brazilianBass(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .pianoHouse: return g.pianoHouse(seguir: temBaixoOriginal)
-        case .bigRoom: return g.bigRoom(seguir: temBaixoOriginal)
-        case .funk: return g.funk(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .garage: return g.garage(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .house: base = g.house(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .brazilianBass: base = g.brazilianBass(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .pianoHouse: base = g.pianoHouse(seguir: temBaixoOriginal)
+        case .bigRoom: base = g.bigRoom(seguir: temBaixoOriginal)
+        case .funk: base = g.funk(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .garage: base = g.garage(seguir: temBaixoOriginal, harmonia: temHarmonia)
         }
+        guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else {
+            return base
+        }
+        return Self.anexarLoops(ao: base, analise: analise, bpm: bpm, kit: estilo == .funk ? .funk : .house,
+                                flags: flags, retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes)
+    }
+
+    /// Requisitos 16.4 e 16.5: cita o primeiro loop `percussao` nas seções com `kick` e o primeiro `harmonico` só onde compatibilidade >= 0,7.
+    private static func anexarLoops(
+        ao plano: JSONValor, analise: Analise, bpm: Double, kit: Kit,
+        flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo, indiceDeCatalogo: IndiceDoCatalogo?,
+        detalhes: DetalhesDaAnalise?
+    ) -> JSONValor {
+        guard case .objeto(var raiz) = plano, case .lista(var secoes)? = raiz["secoes"] else { return plano }
+        let perc = RanqueadorDeSons.buscar(
+            ConsultaDeSons(tipo: .loop, papel: .percussao, bpmAlvo: bpm, kit: kit, limite: 1),
+            no: retrato, indice: indiceDeCatalogo
+        ).first?.recurso
+        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, flags: flags, transporSemitons: 0)
+        let harmonicoCand = RanqueadorDeSons.buscar(
+            ConsultaDeSons(tipo: .loop, papel: .harmonico, secoes: analise.secoes, bpmAlvo: bpm,
+                           acordesPorSecao: acordes, tomEfetivo: analise.tonalidade, kit: kit, limite: 1),
+            no: retrato, indice: indiceDeCatalogo
+        ).first
+
+        var alterou = false
+        for i in secoes.indices {
+            guard case .objeto(var s) = secoes[i] else { continue }
+            var loops: [JSONValor] = []
+            if case .texto(let kick)? = s["kick"], !kick.isEmpty, let perc {
+                loops.append(.objeto(ObjetoJSON([("id", .texto(perc.id)), ("volume", .real(0.8)), ("papel", .texto(PapelDoLoop.percussao.rawValue))])))
+            }
+            if let harmonicoCand, !harmonicoCand.compatibilidadeIndisponivel,
+               case .texto(let fonteID)? = s["fonte"], !fonteID.isEmpty,
+               let compat = harmonicoCand.compatibilidadePorSecao[fonteID], compat >= 0.7 {
+                loops.append(.objeto(ObjetoJSON([("id", .texto(harmonicoCand.recurso.id)), ("volume", .real(0.6)), ("papel", .texto(PapelDoLoop.harmonico.rawValue))])))
+            }
+            if !loops.isEmpty {
+                s["loops"] = .lista(loops)
+                secoes[i] = .objeto(s)
+                alterou = true
+            }
+        }
+        guard alterou else { return plano }
+        raiz["secoes"] = .lista(secoes)
+        return .objeto(raiz)
     }
 
     /// O BPM do plano: o alvo limitado à faixa confortável (0,9× a 1,12× o original) e arredondado para inteiro sem sair dela.

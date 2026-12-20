@@ -1,71 +1,78 @@
 ---
 name: tempo-e-groove
-description: Como lidar com a trava da grade, o swing contra a voz reta, o tamborzão e o house sobre o fraseado pop, o primeiro tempo do compasso e o campo groove da seção. Use ao escolher fontes e swing, ao preencher groove, quando a análise mostrar a grade sem trava, quando o lint apontar L-SWING-VOZ-RETA ou L-FONTE-SEM-TRAVA ou quando o verificador reprovar V-ATRASO-DA-GRADE.
+description: Alinha fonte, voz, bateria programada e loops à grade sem apagar o caráter rítmico. Cobre swing, micro-timing, groove simbólico e esticamento rítmico de loops. Use em L-SWING-VOZ-RETA, L-FONTE-SEM-TRAVA ou V-ATRASO-DA-GRADE.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
-  sintomas: "voz-fora-do-tempo"
-  ferramentas: "inspecionar_analise previa_secoes verificar_plano"
+  versao: "0.3.0"
+  revisado_em: "2026-12-19"
+  sintomas: "voz-fora-do-tempo artefatos"
+  ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes verificar_plano"
 ---
 
 # Tempo e groove
 
 ## Quando usar
 
-- Ao escolher as fontes e o `swing` do plano.
-- Quando `inspecionar_analise(confianca)` mostrar blocos da grade sem trava.
+- Ao escolher fontes, BPM, `swing`, padrões e `groove`.
+- Ao colocar loops rítmicos no plano ou comparar o groove interno deles com a voz.
 - Quando o lint apontar `L-SWING-VOZ-RETA` ou `L-FONTE-SEM-TRAVA`, ou o verificador reprovar `V-ATRASO-DA-GRADE`.
 
 ## O que fazer
 
 ### Trava da grade
 
-- Evite como fonte uma seção da original cuja grade não trava, com contraste abaixo de 2 nos blocos dela: a voz e a bateria cortadas ali saem fora da grade [heurística · F101 · calibrável: L-GRADE-LOCAL-CONTRASTE-MIN]
+- Evite uma fonte cujo contraste local da grade fique abaixo de `2`; voz e bateria recortadas nesse trecho tendem a sair do pulso [heurística · F101 · calibrável: L-GRADE-LOCAL-CONTRASTE-MIN]
 
 ### Swing contra voz reta
 
-- Com a voz cantando reta (`vocal` "normal"), mantenha o `swing` em até 0,1; acima disso, as partes novas balançam e a voz não [heurística · F101, F103 · calibrável: L-SWING-MAX]
+- Com `vocal: "normal"`, mantenha `swing` em até `0,1`; acima disso, a base nova balança enquanto a voz permanece reta [heurística · F101, F103 · calibrável: L-SWING-MAX]
 
 ### Groove simbólico do formato dois
 
-- Com `F-GROOVE-SIMBOLICO` ligada neste job, `groove` ajusta a seção por `variacao`, `fills`, `humanizar` e `transicoes_baixo`; sem o campo, o motor já usa `0,5`, `frase`, `0,35` e verdadeira [manual · direta · F113]
-- `variacao` sobe hats fantasmas na segunda metade e a nota de aproximação do baixo; `fills` põe viradas no fim das frases e aceita `nenhum`, `sutil` ou `frase` [manual · direta · F113]
-- `humanizar` mexe em acentos e micro-timing de hat e perc em até `6` ms; não humaniza a voz, então confira o swing contra a voz reta antes de subir o valor [manual · direta · F113]
-- `transicoes_baixo` falsa tira a nota de aproximação antes de cada troca de nota do baixo; use só quando a troca direta é o desenho que você quer [manual · a validar · F113]
+- Com `F-GROOVE-SIMBOLICO`, `groove` controla `variacao`, `fills`, `humanizar` e `transicoes_baixo`; sem o campo, o motor usa os padrões do schema [manual · direta · F113]
+- Use `variacao` para acentos e notas de aproximação, `fills` para viradas de frase e `humanizar` para micro-timing de hat e percussão [manual · direta · F113]
+- `groove` altera as partes programadas, não reescreve o áudio interno de `secoes[].loops`; escolha um loop cujo movimento já combine com a seção [manual · direta · F113]
 
 ### Groove sem complicar
 
-- O kick nos quatro tempos já dá groove alto sem padrão complicado; não aumente a síncope esperando mais groove [validado · a validar · F52]
-- Num repertório amplo, mais síncope e mais notas mudam pouco o groove; o gosto pelo estilo pesa mais [validado · a validar · F52]
+- Kick nos quatro tempos pode produzir groove alto sem padrão complexo [validado · a validar · F52]
+- Mais síncope e mais notas não garantem mais groove; familiaridade com o estilo pesa mais [validado · a validar · F52]
 
 ### O primeiro tempo
 
-- Comece cada seção e cada troca de padrão no primeiro tempo do compasso, e faça o drop cair na cabeça da frase [heurística · a validar · F40, F86]
-- Não deixe o tempo forte da base cair sobre o tempo fraco da voz: confira os ataques da voz contra a grade nova [heurística · a validar · F86]
+- Comece seções e mudanças de padrão na cabeça do compasso e faça o drop cair no começo da frase [heurística · a validar · F40, F86]
+- Compare os ataques da voz com a nova grade para não pôr tempo forte da base sobre sílaba fraca [heurística · a validar · F86]
+
+### Loops na grade
+
+- Prefira loops com esticamento entre `0,9` e `1,12`; a faixa confortável do loop é verificada separadamente da razão de esticamento da voz [heurística · F103 · calibrável: L-LOOP-ESTIC-MIN, L-LOOP-ESTIC-MAX]
+- Para percussão e bateria, use o BPM e o caráter rítmico da busca; para loops tonais, acrescente também as seções para calcular compatibilidade [manual · direta · F113]
+- Um loop é repetido e cortado nos limites da seção; use o número de compassos retornado para prever onde o padrão reinicia [manual · direta · F113]
 
 ### Tamborzão e house sobre fraseado pop
 
-- Com tamborzão sob uma voz pop reta, mantenha o `kick` na cabeça do compasso e deixe a síncope para o `perc` [heurística · F105, F101]
-- No house, o kick nos quatro tempos e as palmas no segundo e no quarto seguram a voz pop sem disputar com ela [heurística · F52, F103]
+- Sob voz pop reta, deixe o kick do tamborzão na cabeça e concentre a síncope em `perc` [heurística · F101, F105]
+- No house, kick nos quatro tempos e palmas no dois e no quatro sustentam a voz sem competir com o fraseado [heurística · F52, F103]
 
 ## O que evitar
 
-- Cortar a fonte nos compassos 80 a 97 de "Hot & Sexy", onde a grade perde a trava (contraste de 1,3 a 1,5 contra 3 a 8 no resto) [heurística · F101 · calibrável: L-GRADE-LOCAL-CONTRASTE-MIN]
-- `swing` 0,12 com seções de voz `normal`, como em "Hot & Sexy" de 27/11 [heurística · F102 · calibrável: L-SWING-MAX]
+- Usar como fonte os compassos `80` a `97` de "Hot & Sexy", onde a grade medida perde trava [heurística · F101 · calibrável: L-GRADE-LOCAL-CONTRASTE-MIN]
+- `swing` de `0,12` com voz normal, como no plano de referência [heurística · F102 · calibrável: L-SWING-MAX]
+- Escolher um loop pelo BPM e ignorar que seu groove interno empurra contra a voz [heurística · F103]
 
 ## Exemplos
 
-- `exemplos/ruim-swing-voz-reta.json`: o cabeçalho e um drop de "Hot & Sexy" de 27/11, com swing acima do limite e voz normal.
-- `exemplos/bom-swing-leve.json`: o mesmo drop com swing leve e o kick na cabeça do compasso.
-- `exemplos/bom-groove-simbolico.json`: o mesmo drop com `groove` na seção, fills de frase e variação moderada.
-- `references/evidencias.md`: os estudos de groove e de desconforto de tempo, com as ressalvas.
+- `exemplos/ruim-swing-voz-reta.json`: swing excessivo sob voz reta.
+- `exemplos/bom-swing-leve.json`: swing reduzido e kick na cabeça.
+- `exemplos/bom-groove-simbolico.json`: variação e fill sem mudar o desenho principal.
+- `references/evidencias.md`: estudos de groove e desconforto temporal.
 
 ## Como conferir
 
-- `inspecionar_analise(confianca)`: o contraste da grade por bloco de 8 compassos e o atraso da bateria contra a grade.
-- `previa_secoes`: `voz_ataques_atraso_ms` (p90) nas seções com voz.
-- `verificar_plano`: `V-ATRASO-DA-GRADE` passa (limiar `L-GRADE-ATRASO-MAX-MS`).
+- `inspecionar_analise(confianca)`: veja contraste da grade e atraso da bateria por bloco.
+- `buscar_sons`: leia BPM original, esticamento e compassos do loop.
+- `previa_secoes`: compare `voz_ataques_atraso_ms` nas seções cantadas.
+- `verificar_plano`: `V-ATRASO-DA-GRADE` passa.
 
 ## Fontes
 

@@ -1,0 +1,49 @@
+{
+  "nota": "Estrutura de uso explícito de loops e timbres com F-SONS-DO-CATALOGO. Os IDs são ilustrativos: em um job real, substitua todos pelos IDs devolvidos por buscar_sons ou pelo schema.",
+  "plano": {
+    "formato": 2,
+    "bpm": 124,
+    "kit": "house",
+    "transpor_semitons": 0,
+    "timbres": {
+      "sintes": {
+        "piano": "inst:logic/piano/grand-piano"
+      },
+      "baixo": {
+        "baixo_eletrico": "gm:gm-macos/gs-instruments/baixo-eletrico"
+      },
+      "bateria": "sintese"
+    },
+    "secoes": [
+      {
+        "nome": "intro",
+        "compassos": 8,
+        "fonte": "",
+        "vocal": "nenhum",
+        "kick": "x...x...x...x...",
+        "clap": "",
+        "hat": "..x...x...x...x.",
+        "baixo": { "padrao": "", "graus": [1] },
+        "fx": ["filtro_abrindo"],
+        "loops": [
+          { "id": "loop:apple/perc/shaker-124", "volume": 0.65, "papel": "percussao" }
+        ]
+      },
+      {
+        "nome": "drop",
+        "compassos": 16,
+        "fonte": "S2",
+        "vocal": "normal",
+        "kick": "x...x...x...x...",
+        "clap": "....x.......x...",
+        "hat": "..x...x...x...x.",
+        "baixo": { "padrao": "..x...x...x...x.", "graus": [1], "seguir_original": true },
+        "fx": [],
+        "loops": [
+          { "id": "loop:apple/perc/shaker-124", "volume": 0.8, "papel": "percussao" },
+          { "id": "loop:apple/keys/house-chords-124", "volume": 0.55, "papel": "harmonico" }
+        ]
+      }
+    ]
+  }
+}

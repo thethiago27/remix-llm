@@ -39,6 +39,10 @@ struct RemixStudioApp: App {
                 .environment(chaves)
                 .environment(modelos)
                 .frame(minWidth: 980, minHeight: 640)
+                .task {
+                    await estudio.atualizarStatusDoCatalogo()
+                    estudio.indexarCatalogoEmSegundoPlano()
+                }
         }
         .commands { ComandosDoEstudio(estudio: estudio) }
         Window("Teste A/B", id: JanelaAB.id) {

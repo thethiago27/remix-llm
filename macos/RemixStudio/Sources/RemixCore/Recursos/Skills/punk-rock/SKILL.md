@@ -1,12 +1,12 @@
 ---
 name: punk-rock
-description: Roteiro heurístico para remixes com energia punk rock e pop-punk, com guitarra elétrica sintética, kit rock e baixo de palheta (só com F-PALETA-2) e a opção de preservar a bateria original. Use quando o pedido citar punk, pop-punk ou guitarras distorcidas.
+description: Cria energia punk rock e pop-punk com power chords, bateria direta e baixo elétrico. Com o Catálogo de Sons, separa a composição da escolha entre sampler e síntese. Use em pedidos de punk, pop-punk, kit rock ou guitarras distorcidas.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-11"
-  sintomas: "arranjo-sem-tensao grave-embolado"
-  ferramentas: "inspecionar_analise lint_musical previa_secoes"
+  versao: "0.2.0"
+  revisado_em: "2026-12-19"
+  sintomas: "arranjo-sem-tensao grave-embolado voz-escondida"
+  ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes registrar_plano"
 ---
 
 # Punk rock
@@ -14,41 +14,47 @@ metadata:
 ## Quando usar
 
 - Quando o pedido citar punk rock, pop-punk, power chords ou uma base de rock direta.
-- Quando a intenção for transformar um remix em uma versão mais orgânica e agressiva; não trate esta skill como substituta de uma banda gravada.
+- Quando a intenção for aproximar o remix de uma banda sem prometer uma gravação humana que o material não contém.
 
 ## O que fazer
 
 ### Guitarra
 
-- Com `F-PALETA-2`, use `guitarra` em uma camada de acordes; o timbre é uma síntese saturada e determinística, não uma gravação real de amplificador [heurística · F103]
-- Prefira acordes de quinta (`voicing: "5"`) e palhetadas repetidas em colcheias ou semínimas; deixe a análise da música determinar as notas [heurística · F103]
-- Reduza o volume da guitarra se ela encobrir a voz ou o ataque da bateria; ouça uma prévia antes de engrossar o arranjo [heurística · F103]
-- Se a original já tem guitarras e o stem de harmonia está em `stems_disponiveis`, prefira `harmonia_original: true`, que traz a guitarra gravada; a `guitarra` sintética só entra por cima se não embolar com ela [heurística · F103]
+- Com `F-PALETA-2`, use `guitarra` como camada de acordes e prefira `voicing: "5"` para power chords [heurística · F103]
+- Programe palhetadas em colcheias ou semínimas e deixe a análise fornecer as notas; retire a guitarra das partes contidas para criar contraste [heurística · F103]
+- Se o stem harmônico já traz guitarra gravada, use `harmonia_original: true` como primeira opção e acrescente outra guitarra somente quando a voz e a bateria ainda tiverem espaço [heurística · F103]
+- Com sons ativos, pesquise um instrumento de guitarra e escolha-o em `timbres.sintes.guitarra`, ou use `"sintese"`; essa escolha não altera acordes, padrão ou voicing [manual · direta · F113]
 
 ### Arranjo e ritmo
 
-- Com `F-PALETA-2`, escolha `kit: "rock"` para kick, caixa, chimbal e crash sintéticos; a caixa usa o campo `clap` e o crash, `perc` [heurística · F103]
-- Prefira a bateria `drums` original com `bateria_original: true` quando o pedido exigir uma bateria acústica gravada e o stem estiver disponível [heurística · F103]
-- Faça a caixa tocar nos tempos dois e quatro; use o chimbal em colcheias e reserve o crash para o início de frases, evitando uma parede contínua de pratos [heurística · F52, F103]
-- Com `F-PALETA-2`, use `baixo_eletrico` com `seguir_original: true` quando a análise do baixo for confiável; caso contrário, use fundamentais coerentes com os acordes [heurística · F103]
-- Use a guitarra em seções de refrão ou clímax e retire-a em partes mais contidas para criar contraste [heurística · F103]
+- Com `F-PALETA-2`, use `kit: "rock"`; programe caixa no dois e no quatro, chimbal em colcheias e crash apenas no início das frases [heurística · F52, F103]
+- Quando o pedido exigir bateria acústica gravada e o stem `drums` existir, prefira `bateria_original: true`; para uma substituição, escolha `timbres.bateria` pelo catálogo ou `"sintese"` [manual · direta · F113]
+- Use `baixo_eletrico` com `seguir_original: true` somente quando a confiança do baixo for suficiente; caso contrário, escreva fundamentais coerentes com os acordes [heurística · F103]
+- Busque o timbre de baixo separadamente da linha; o sampler não corrige notas ou sobreposição com o kick [manual · direta · F113]
+
+### Camadas e loops
+
+- Use loops de bateria completa com cautela: se o plano já programa kick e caixa, procure antes percussão ou textura para não duplicar o kit [manual · direta · F113]
+- Faça guitarras, loops e pratos acompanharem a forma, entrando nos refrões e saindo nos versos ou breaks [heurística · F103]
 
 ## O que evitar
 
-- Usar a guitarra em toda seção sem verificar se a voz continua inteligível [heurística · F103]
-- Descrever a guitarra, o baixo elétrico ou o kit rock como instrumentos gravados: são sínteses aproximadas [heurística · F103]
-- Inventar uma afinação, tonalidade ou progressão sem consultar a análise e os stems disponíveis [heurística · F103]
+- Guitarra em todas as seções sem verificar se a voz e o ataque da caixa continuam claros [heurística · F103]
+- Chamar todo resultado de "instrumento gravado": o som pode vir de stem, sampler, banco GM ou síntese [manual · direta · F113]
+- Inventar afinação, tonalidade, patch ou ID sem consultar análise, schema e catálogo [manual · direta · F113]
+- Trocar para um patch mais agressivo para compensar um arranjo sem contraste [heurística · F103]
 
 ## Exemplos
 
-- `exemplos/bom-power-chords.json`: guitarra em power chords, baixo elétrico e padrões para o kit rock.
+- `exemplos/bom-power-chords.json`: power chords de quinta, baixo elétrico e kit rock; o exemplo descreve a composição e deixa a fonte sonora para o job.
 
 ## Como conferir
 
-- `inspecionar_analise(secoes)`: confira harmonia, energia e disponibilidade do stem `drums`.
-- `lint_musical`: procure conflito de camadas e disputa de grave.
-- `previa_secoes`: confira se a guitarra mascara voz ou bateria antes de registrar o plano.
+- `inspecionar_analise(secoes)`: confirme harmonia, energia e disponibilidade de `drums` e harmonia.
+- `registrar_plano`: com sons ativos, leia a procedência resolvida na Ficha de Sons.
+- `lint_musical`: procure disputa de grave, duplicação de bateria e excesso de harmonia.
+- `previa_secoes`: confirme que guitarra, voz e caixa permanecem distinguíveis.
 
 ## Fontes
 
-F52, F103
+F52, F103, F113

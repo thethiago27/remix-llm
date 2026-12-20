@@ -133,6 +133,12 @@ void Renderizador::roloDeCaixa(int compasso, int total, int inicio, Audio &bus) 
     }
 }
 
+std::optional<Audio> Renderizador::sintetizarExterno(std::string_view instrumento, const std::vector<double> &notas,
+                                                      std::int64_t duracao, double desvio, bool acento, int canaisEsperados) const {
+    if (!contexto_.sintetizarNota) return std::nullopt;
+    return contexto_.sintetizarNota(instrumento, notas, duracao, SR_MIX, desvio, acento, canaisEsperados);
+}
+
 void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &bus, bool seco, bool comFlags, int indiceDaSecao) {
     if (secao.baixo.padrao.empty()) return;
     const Secao *fonte = secao.fonte.empty() ? nullptr : analise_.secao(secao.fonte);
@@ -170,6 +176,24 @@ void Renderizador::programarBaixo(const SecaoDoPlano &secao, int inicio, Audio &
         }
         const std::int64_t duracao = static_cast<std::int64_t>(
             static_cast<double>(std::min(b - a, grade_.amostra(inicio + k + 1) - grade_.amostra(inicio + k))) * 0.97);
+        if (contexto_.sintetizarNota) {
+            const std::int64_t duracaoCache = ((duracao + 3) / 4) * 4;
+            const auto desvioKey = static_cast<std::int64_t>(std::llround(desvio * 10000.0));
+            const bool acento = simbolo == 'x';
+            const auto chave = std::make_tuple(static_cast<int>(secao.baixo.timbre), midi, duracaoCache, seco, acento, desvioKey);
+            auto it = notasBaixoCache_.find(chave);
+            if (it == notasBaixoCache_.end()) {
+                const double notaMidi = static_cast<double>(midi) + desvio;
+                auto externo = sintetizarExterno(nome(secao.baixo.timbre), {notaMidi}, duracaoCache, desvio, acento, 1);
+                if (externo) {
+                    it = notasBaixoCache_.emplace(chave, std::move(*externo)).first;
+                }
+            }
+            if (it != notasBaixoCache_.end()) {
+                somar(bus, a, it->second, velocidadeDoSimbolo(simbolo) * secao.baixo.volume, duracao);
+                continue;
+            }
+        }
         Audio nota = secao.baixo.timbre == TimbreDoBaixo::b808           ? sintese::nota_808(midi, duracao, SR_MIX, seco, desvio)
                      : secao.baixo.timbre == TimbreDoBaixo::slap         ? sintese::nota_slap(midi, duracao, SR_MIX, desvio)
                      : secao.baixo.timbre == TimbreDoBaixo::reese        ? sintese::nota_reese(midi, duracao, SR_MIX, desvio)
@@ -223,8 +247,13 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
             const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), std::move(chaveDasNotas), duracaoCache);
             auto it = notasCache_.find(chave);
             if (it == notasCache_.end()) {
-                it = notasCache_.emplace(chave, sintese::tocar_paleta_2(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX, notaAnterior,
-                                                                        acento)).first;
+                auto externo = sintetizarExterno(nome(camada.instrumento), notas, duracaoCache, desvio, acento, 2);
+                if (externo) {
+                    it = notasCache_.emplace(chave, std::move(*externo)).first;
+                } else {
+                    it = notasCache_.emplace(chave, sintese::tocar_paleta_2(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX,
+                                                                            notaAnterior, acento)).first;
+                }
             }
             if (!notas.empty()) notaAnterior = *std::ranges::max_element(notas);
             somar(bus, comeco, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
@@ -232,7 +261,14 @@ void Renderizador::programarSinte(const Sinte &camada, const SecaoDoPlano &secao
         }
         const auto chave = std::make_tuple(static_cast<int>(camada.instrumento), notas, duracaoCache);
         auto it = notasCache_.find(chave);
-        if (it == notasCache_.end()) it = notasCache_.emplace(chave, sintese::tocar(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX)).first;
+        if (it == notasCache_.end()) {
+            auto externo = sintetizarExterno(nome(camada.instrumento), notas, duracaoCache, desvio, simbolo == 'x', 2);
+            if (externo) {
+                it = notasCache_.emplace(chave, std::move(*externo)).first;
+            } else {
+                it = notasCache_.emplace(chave, sintese::tocar(std::string(nome(camada.instrumento)), notas, duracaoCache, SR_MIX)).first;
+            }
+        }
         somar(bus, comeco, it->second, velocidadeDoSimbolo(simbolo) * camada.volume, duracao);
     }
 }

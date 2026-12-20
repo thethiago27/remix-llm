@@ -13,6 +13,18 @@ struct DiagnosticoView: View {
                 if let d = estudio.diagnostico {
                     Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
                         .font(Tema.numero)
+                    if !estudio.procedenciaDosTimbres.isEmpty {
+                        let resumo = estudio.procedenciaDosTimbres
+                            .sorted { $0.key < $1.key }
+                            .map { "\($0.key) (\($0.value.rotuloCurto))" }
+                            .joined(separator: " · ")
+                        Text("Timbres: \(resumo)")
+                            .font(Tema.legenda)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let trava = estudio.renderAtual?.trava, !trava.itens.isEmpty {
+                        TravaDeSonsView(trava: trava)
+                    }
                     if let m = d.masterEstudio {
                         Text("Master estúdio (\(m.perfil)): largura \(String(format: "%.2f", m.largura)) · cola \(String(format: "%.2f", m.cola)) · spread \(String(format: "%.2f×", m.fatorSpread)) · correlação \(String(format: "%.2f→%.2f", m.correlacaoAntes, m.correlacaoDepois)) · release \(String(format: "%.0f ms", m.releaseEstagio2Ms)) · pico \(String(format: "%.1f dB", m.reducaoPicoDb))")
                             .font(Tema.legenda)
@@ -170,6 +182,46 @@ struct DiagnosticoView: View {
             guard let relatorio else { return "não rodou neste render" }
             let avisos = relatorio.portoes.filter { !$0.reprova }.count, reprovados = relatorio.portoes.filter(\.reprova).count
             return "\(relatorio.aprovado ? "aprovado" : "reprovado") · \(reprovados) reprovado(s), \(avisos) aviso(s) · \(relatorio.rodadasDeReparo) rodada(s) de reparo"
+        }
+    }
+
+    /// Requisito 18.6: exibe os loops por seção e o timbre por instrumento a partir da Trava de Sons do render aberto.
+    private struct TravaDeSonsView: View {
+        let trava: TravaDeSons
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Sons do Catálogo (Trava \(trava.assinaturaCatalogo.prefix(8)))")
+                    .font(.callout)
+                if let porSecao = trava.loopsPorSecao, !porSecao.isEmpty {
+                    ForEach(porSecao.keys.sorted(), id: \.self) { secao in
+                        let ids = porSecao[secao] ?? []
+                        let descricoes = ids.compactMap { id -> String? in
+                            guard let item = trava.item(id: id) else { return id }
+                            let nome = item.nome ?? item.id
+                            let papel = item.papel?.rawValue ?? "loop"
+                            let est = item.esticamento.map { String(format: "%.2f×", $0) } ?? "-"
+                            return "\(nome) [\(papel), \(est)]"
+                        }
+                        if !descricoes.isEmpty {
+                            Text("• \(secao): \(descricoes.joined(separator: " · "))")
+                                .font(Tema.legenda)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let timbres = trava.timbresResolvidos, !timbres.isEmpty {
+                    let itens = timbres.keys.sorted().map { chave -> String in
+                        let id = timbres[chave] ?? "sintese"
+                        if id == "sintese" { return "\(chave): síntese" }
+                        let fonte = trava.item(id: id)?.fonte.rotulo ?? "catálogo"
+                        return "\(chave): \(id) (\(fonte))"
+                    }
+                    Text("Timbres travados: \(itens.joined(separator: " · "))")
+                        .font(Tema.legenda)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 

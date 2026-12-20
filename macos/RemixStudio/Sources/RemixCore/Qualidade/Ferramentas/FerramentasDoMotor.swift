@@ -13,6 +13,12 @@ public protocol MotorDasFerramentasV2: Sendable {
     func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?)
     /// O trecho da prévia `id` de `inicioS` a `fimS`, em mono.
     func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM
+    /// Trocas de timbre ocorridas desde a última consulta (Requisito 11.4).
+    func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)]
+}
+
+public extension MotorDasFerramentasV2 {
+    func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)] { [] }
 }
 
 /// Um trecho de áudio para o LLM (WAV PCM de 16 bits).
@@ -95,29 +101,45 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
     let analise: Analise
     let stems: StemsDoRender
     let opcoes: OpcoesDeRender
+    let sessaoDeSons: SessaoDeSonsDoJob?
     private var audios: [String: AudioNativo] = [:]
 
     /// `pesosDeSaturacao` (tarefa 47.9): a pasta dos modelos da F-SAT-NEURAL, a mesma do render do job, para a prévia medir o mesmo som.
     public init(motor: MotorNativo, analise: Analise, stems: StemsDoRender, flags: Set<FlagDoMotor.ID>, detalhes: DetalhesDaAnalise?,
-                limiteDeMemoriaMB: Int?, pesosDeSaturacao: URL? = nil) {
+                limiteDeMemoriaMB: Int?, pesosDeSaturacao: URL? = nil, sessaoDeSons: SessaoDeSonsDoJob? = nil) {
         self.motor = motor
         self.analise = analise
         self.stems = stems
+        self.sessaoDeSons = sessaoDeSons
         opcoes = OpcoesDeRender(buses: [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB, flags: flags, detalhes: detalhes,
                                 pesosDeSaturacao: pesosDeSaturacao)
     }
 
+    private func stemsComSons(_ plano: Plano) throws -> StemsDoRender {
+        guard let sessaoDeSons else { return stems }
+        return try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes, flags: opcoes.flags).stems
+    }
+
     public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
-        let render = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
+        let stemsEfetivos = try stemsComSons(plano)
+        let render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("A prévia não trouxe as métricas v2.") }
         if guardarAudio { audios[id] = render.master }
         return (metricas, render.masterEstudio)
     }
 
     public func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?) {
-        let render = try await motor.renderizar(analise: analise, plano: plano, stems: stems, opcoes: opcoes)
+        let stemsEfetivos = try stemsComSons(plano)
+        let render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("O render da verificação não trouxe as métricas v2.") }
         return (metricas, SinalDoMaster(render.master), render.masterEstudio)
+    }
+
+    public func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)] {
+        guard let sessaoDeSons else { return [] }
+        let trocas = sessaoDeSons.trocasDeTimbre()
+        sessaoDeSons.limparTrocasDeTimbre()
+        return trocas
     }
 
     public func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM {
@@ -193,7 +215,8 @@ extension FerramentasV2 {
         case .booleano(let b)?: comAudio = b
         default: return .recusa(args.recusa("'com_audio' é true ou false.").texto)
         }
-        let validacao = validarPlano(dados, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags)
+        let validacao = validarPlano(dados, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags,
+                                     sons: contexto.contextoDeValidacaoDeSons)
         guard validacao.ok else {
             return .recusa("ERRO: o plano não passou na validação; corrija antes de pedir a prévia:\n- " + validacao.erros.joined(separator: "\n- "))
         }
@@ -219,6 +242,12 @@ extension FerramentasV2 {
             ("metricas", .objeto(ObjetoJSON([("global", .objeto(metricas.global)), ("secoes", .lista(metricas.secoes.map { .objeto($0) }))]))),
         ]
         if let master = retorno.masterEstudio { paresSaida.append(("master_estudio", master.paraJSON())) }
+        let trocas = await motor.consumirTrocasDeTimbre()
+        if !trocas.isEmpty {
+            paresSaida.append(("trocas_de_timbre", .lista(trocas.map {
+                .objeto(ObjetoJSON([("instrumento", .texto($0.instrumento)), ("falhou", .texto($0.falhou)), ("usado", .texto($0.usado))]))
+            })))
+        }
         let saida: JSONValor = .objeto(ObjetoJSON(paresSaida))
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
     }
@@ -254,6 +283,12 @@ extension FerramentasV2 {
         }
         saida["reparos_sugeridos"] = .lista(sugeridos.map { ["portao": .texto($0.portao), "edicao": .texto($0.edicao)] })
         if let masterEstudio { saida["master_estudio"] = masterEstudio.paraJSON() }
+        let trocas = await motor.consumirTrocasDeTimbre()
+        if !trocas.isEmpty {
+            saida["trocas_de_timbre"] = .lista(trocas.map {
+                .objeto(ObjetoJSON([("instrumento", .texto($0.instrumento)), ("falhou", .texto($0.falhou)), ("usado", .texto($0.usado))]))
+            })
+        }
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(.objeto(saida)), aceita: true)
     }
 
@@ -310,6 +345,8 @@ extension FerramentasV2 {
     func nomesDisponiveis(_ estado: EstadoDaSessaoV2) -> [String] {
         var locais = Self.nomesLocais
         if rag != nil { locais.insert(Self.buscarConhecimento, at: 2) }
+        if letra != nil { locais.append(Self.lerLetra) }
+        if let retratoDeSons, !retratoDeSons.recursos.isEmpty { locais.append(Self.buscarSons) }
         return locais + (motor == nil ? [] : Self.nomesDoMotor) + (audioLigado(estado) ? [Self.ouvirPrevia] : [])
     }
 

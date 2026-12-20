@@ -8,7 +8,7 @@ public struct ErroDeModelo: Error, Equatable, Sendable, LocalizedError, CustomSt
     public var description: String { mensagem }
 }
 
-public enum Modo: String, Sendable, Hashable, CaseIterable { case maior, menor }
+public enum Modo: String, Sendable, Hashable, CaseIterable, Codable { case maior, menor }
 
 public struct Tonalidade: Sendable, Hashable {
     /// Classe de altura 0...11 (0 = Dó).

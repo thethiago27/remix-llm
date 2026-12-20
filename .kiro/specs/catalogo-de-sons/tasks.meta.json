@@ -1,0 +1,465 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Tipos do catálogo (`Catalogo/RecursoDeSom.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493251
+      },
+      {
+        "executionId": "a2250e49-26fe-41c0-8b91-7aab3fdb688f",
+        "chatSessionId": "sess_f71188cc-ccf3-434a-ba77-87093d6c8d31",
+        "timestamp": 1797707978803
+      }
+    ],
+    "1.2 Formador de ID (`Catalogo/FormadorDeID.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493343
+      }
+    ],
+    "1.3 Teste de propriedade do ID (`Tests/RemixCoreTests/CatalogoIDTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493419
+      }
+    ],
+    "2.1 Varredura das fontes e metadados por nome": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493452
+      }
+    ],
+    "2.2 Atribuição de papel e exclusões (`Catalogo/AtribuidorDePapel.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493511
+      }
+    ],
+    "2.3 Teste de propriedade do BPM pelos tempos (`Tests/RemixCoreTests/CatalogoMetadadosTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493542
+      }
+    ],
+    "2.4 Teste de propriedade do BPM inferido": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493567
+      }
+    ],
+    "2.5 Teste de propriedade do papel e das exclusões": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493599
+      }
+    ],
+    "3.1 Índice SQLite incremental e transacional": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493627
+      }
+    ],
+    "3.2 Teste de propriedade do índice incremental": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493653
+      }
+    ],
+    "4.1 Retrato, dedup, filtros e assinatura": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493683
+      }
+    ],
+    "4.2 Teste de propriedade da assinatura": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493708
+      }
+    ],
+    "5.1 Croma por compasso com cache no índice": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493735
+      }
+    ],
+    "5.2 Compatibilidade, alinhamento, transposição e Krumhansl": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493766
+      }
+    ],
+    "5.3 Teste de propriedade do perfil ida e volta": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493801
+      }
+    ],
+    "5.4 Teste de propriedade da compatibilidade": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493827
+      }
+    ],
+    "5.5 Teste de propriedade da transposição": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493851
+      }
+    ],
+    "5.6 Teste de propriedade do Krumhansl sem acorde": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493878
+      }
+    ],
+    "6.1 Filtro, pontuação e ordenação": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493907
+      }
+    ],
+    "6.2 Teste de propriedade dos filtros": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493936
+      }
+    ],
+    "6.3 Teste de propriedade da ordenação": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493966
+      }
+    ],
+    "6.4 Teste de propriedade do determinismo": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707493994
+      }
+    ],
+    "6.5 Checkpoint: `swift build && swift test` do núcleo do catálogo": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494030
+      }
+    ],
+    "7.1 Campos `loops` e `timbres` no plano (`Models/Plano.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494059
+      }
+    ],
+    "7.2 Validação com e sem a flag (`Planejamento/Validacao.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494086
+      }
+    ],
+    "7.3 Testes de validação (`Tests/RemixCoreTests/LoopsDoPlanoTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494117
+      }
+    ],
+    "8.1 Orçamento e contexto da sessão": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494146
+      }
+    ],
+    "8.2 Declaração, execução e resposta": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494175
+      }
+    ],
+    "8.3 Teste de propriedade da presença da ferramenta": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494200
+      }
+    ],
+    "8.4 Teste de propriedade dos argumentos": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494227
+      }
+    ],
+    "8.5 Teste de propriedade da privacidade da resposta": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494257
+      }
+    ],
+    "9.1 Ficha em `registrar_plano` e na revisão": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494285
+      }
+    ],
+    "9.2 Teste de propriedade da ficha": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494310
+      }
+    ],
+    "10.1 Resumo do Catálogo e schema (`Catalogo/ResumoDoCatalogo.swift`, `Qualidade/Ferramentas/Locais.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494337
+      }
+    ],
+    "10.2 Prompts e instrução com a flag (`Recursos/Prompts`, `Planejamento/ConstrutorDeInstrucoes.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494368
+      }
+    ],
+    "10.3 Teste de propriedade do resumo limitado": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494398
+      }
+    ],
+    "10.4 Teste de paridade de bytes sem a flag": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494425
+      }
+    ],
+    "11.1 Regras do lint (`Qualidade/Lint/LintMusical.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494459
+      }
+    ],
+    "11.2 Skill `camadas-e-loops` (`Recursos/Skills/camadas-e-loops`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494509
+      }
+    ],
+    "11.3 Checkpoint: `swift build && swift test` do planejamento com sons": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494536
+      }
+    ],
+    "12.1 Tabela de loops na ABI (`include/remix_motor.h`, `ponte/motor.cpp`, `ponte/render.cpp`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494567
+      }
+    ],
+    "12.2 Flag e campos (`render/flags/sons_do_catalogo.cpp`, `render/flags/catalogo.cpp`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494593
+      }
+    ],
+    "12.3 Colocação no render (`render/renderizador.cpp`, `programacao_render.cpp`, `renderizador_interno.hpp`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494619
+      }
+    ],
+    "12.4 Testes do motor (`Tests/RemixMotorTests/SonsDoCatalogoMotorTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494649
+      }
+    ],
+    "12.5 Teste de propriedade dos bits": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494677
+      }
+    ],
+    "13.1 Carregar por ID com fallback": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494703
+      }
+    ],
+    "13.2 Teste de propriedade da nota do sampler": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494733
+      }
+    ],
+    "14.1 Resolver o plano em loops e timbres": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494760
+      }
+    ],
+    "14.2 Montar a Trava de Sons (`Catalogo/TravaDeSons.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494792
+      }
+    ],
+    "14.3 Teste de propriedade da trava ida e volta": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494825
+      }
+    ],
+    "15.1 Trava na versão e no render (`Models/Projeto.swift`, `Persistencia/RepositorioDeProjetos.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494853
+      }
+    ],
+    "15.2 Teste de propriedade das versões sem trava": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494885
+      }
+    ],
+    "16.1 Ponte da ABI 9 (`Motor/MotorNativo+Render.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494916
+      }
+    ],
+    "16.2 Retrato, resolução e trava no job (`State/Pipeline.swift`, `Pipeline+Contexto.swift`, `Pipeline+Render.swift`, `Pipeline+Planejamento.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494942
+      }
+    ],
+    "16.3 Planejador por Regras cita loops (`Planejamento/Regras.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707494969
+      }
+    ],
+    "16.4 Reparo de choque com loop (`Qualidade/Verificador/Reparos.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495001
+      }
+    ],
+    "16.5 Fim da injeção automática e migração (`Timbres`, `State/AjustesDaQualidade.swift`, `State/FilaDeJobs.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495033
+      }
+    ],
+    "16.6 Testes de integração do pipeline (`Tests/RemixCoreTests/SonsPipelineTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495065
+      }
+    ],
+    "16.7 Checkpoint: `swift build && swift test` ponta a ponta no motor": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495094
+      }
+    ],
+    "17.1 `buscar_sons` no Servidor MCP": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495127
+      }
+    ],
+    "18.1 Ajustes ▸ Timbres (`Views/Ajustes/Timbres.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495158
+      }
+    ],
+    "18.2 Indexação em segundo plano (`State/EstudioStore.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495187
+      }
+    ],
+    "18.3 Diagnóstico dos sons (`Views/Diagnostico/DiagnosticoView.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495225
+      }
+    ],
+    "19.1 Suíte de Avaliação dos Sons (`Tests/RemixCoreTests/SonsAvaliacaoTests.swift`)": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495260
+      }
+    ],
+    "19.2 Checkpoint final: `swift build --disable-sandbox && swift test --disable-sandbox`": [
+      {
+        "executionId": "4d233894-e5da-4299-a6ba-8a39a7670dfb",
+        "chatSessionId": "sess_1cbb416b-7032-4e4f-8314-1628f0b5195f",
+        "timestamp": 1797707495293
+      }
+    ]
+  }
+}

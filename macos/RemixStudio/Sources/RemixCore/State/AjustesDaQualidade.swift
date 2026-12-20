@@ -29,6 +29,8 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var esforcoMeta: EsforcoMeta? = .high
     public var modeloRevisaoMeta = CatalogoMeta.idPadraoRevisao
     public var esforcoRevisaoMeta: EsforcoMeta? = .high
+    /// Banco de Timbres Híbrido (preferência global: Automático = Logic local → Banco Livre → Síntese).
+    public var timbres = PreferenciaDeTimbres.automatico
 
     public static let chaveNosPadroes = "qualidade.ajustes"
 
@@ -79,6 +81,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         esforcoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
         modeloRevisaoMeta = try c.decodeIfPresent(String.self, forKey: .modeloRevisaoMeta) ?? CatalogoMeta.idPadraoRevisao
         esforcoRevisaoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoRevisaoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
+        timbres = try c.decodeIfPresent(PreferenciaDeTimbres.self, forKey: .timbres) ?? .automatico
     }
 
     /// O áudio só vai a um job depois da confirmação.
@@ -98,6 +101,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         opcoes.esforcoMeta = esforcoMeta
         opcoes.modeloRevisaoMeta = modeloRevisaoMeta
         opcoes.esforcoRevisaoMeta = esforcoRevisaoMeta
+        opcoes.timbres = timbres
     }
 
     /// Um job com o Claude escolhido e sem o aviso confirmado precisa mostrá-lo antes: só o planejamento chama o Claude.
@@ -174,5 +178,6 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         case esforcoMeta = "esforco_meta"
         case modeloRevisaoMeta = "modelo_revisao_meta"
         case esforcoRevisaoMeta = "esforco_revisao_meta"
+        case timbres = "timbres"
     }
 }

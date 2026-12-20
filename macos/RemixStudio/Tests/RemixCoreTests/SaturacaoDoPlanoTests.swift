@@ -12,11 +12,11 @@ private func objeto(_ pares: (String, JSONValor)...) -> JSONValor { .objeto(Obje
 struct SaturacaoDoPlanoTests {
     @Test("o catálogo do formato 2 tem a saturacao no nível da raiz, honrada pela F-SAT-NEURAL; grave, breque e groove seguem nas seções")
     func noCatalogo() throws {
-        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master", "bateria_pecas", "reverb"])
+        #expect(CampoDoFormato2.catalogo.map(\.nome) == ["grave", "breque", "groove", "saturacao", "master", "bateria_pecas", "reverb", "loops", "timbres"])
         let campo = try #require(CampoDoFormato2.catalogo.first { $0.nome == "saturacao" })
         #expect(campo.flag == "F-SAT-NEURAL" && campo.nivel == .raiz)
-        #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .raiz }.map(\.nome) == ["saturacao", "master", "reverb"])
-        #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .secao }.map(\.nome) == ["grave", "breque", "groove", "bateria_pecas"])
+        #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .raiz }.map(\.nome) == ["saturacao", "master", "reverb", "timbres"])
+        #expect(CampoDoFormato2.catalogo.filter { $0.nivel == .secao }.map(\.nome) == ["grave", "breque", "groove", "bateria_pecas", "loops"])
     }
 }
 

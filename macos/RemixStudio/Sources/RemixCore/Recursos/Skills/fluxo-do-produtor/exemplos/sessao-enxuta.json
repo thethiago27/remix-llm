@@ -1,13 +1,77 @@
 {
   "tipo": "bom",
-  "comentario": "Sessão que lê a análise, passa o lint antes da prévia, pede uma prévia só do trecho que decide e para quando o plano registrado passa no verificador.",
+  "comentario": "Sessão que usa apenas ferramentas declaradas, passa o lint antes da prévia e encerra quando o plano registrado passa no verificador.",
   "chamadas": [
-    {"ferramenta": "inspecionar_analise", "argumento": {"aspecto": "secoes"}, "por_que": "achar as fontes com voz alta e mais energia"},
-    {"ferramenta": "inspecionar_analise", "argumento": {"aspecto": "confianca"}, "por_que": "ver onde o baixo e a grade não são confiáveis"},
-    {"ferramenta": "carregar_skill", "argumento": {"nome": "tensao-e-drop"}, "por_que": "o pedido fala em drop forte"},
-    {"ferramenta": "lint_musical", "argumento": {"plano": "<esboço>"}, "por_que": "achar empilhamento e frases fora de 8 antes de gastar prévia"},
-    {"ferramenta": "previa_secoes", "argumento": {"secoes": ["build_1", "drop_1"]}, "por_que": "o trecho que decide se o drop bate"},
-    {"ferramenta": "registrar_plano", "argumento": {"plano": "<plano corrigido>"}, "por_que": "só ele muda o plano"},
-    {"ferramenta": "verificar_plano", "argumento": {}, "por_que": "conferir o render inteiro; aprovado, a sessão para"}
+    {
+      "ferramenta": "obter_schema_plano",
+      "argumento": {},
+      "por_que": "confirmar campos, enums e flags disponíveis"
+    },
+    {
+      "ferramenta": "inspecionar_analise",
+      "argumento": {"aspecto": "secoes"},
+      "por_que": "achar fontes com voz e energia adequadas"
+    },
+    {
+      "ferramenta": "inspecionar_analise",
+      "argumento": {"aspecto": "confianca"},
+      "por_que": "ver onde baixo e grade não são confiáveis"
+    },
+    {
+      "condicao": "ler_letra está declarada e a escolha do refrão depende das palavras ou dos Ganchos",
+      "ferramenta": "ler_letra",
+      "argumento": {"secoes": ["S2", "S4"]},
+      "por_que": "comparar somente as fontes candidatas e preservar o aviso de transcrição incerta"
+    },
+    {
+      "ferramenta": "carregar_skill",
+      "argumento": {"nome": "tensao-e-drop"},
+      "por_que": "o pedido exige um drop forte"
+    },
+    {
+      "condicao": "buscar_conhecimento está declarada e ainda falta confirmar uma regra específica",
+      "ferramenta": "buscar_conhecimento",
+      "argumento": {"consulta": "retirada do grave no build", "tipo": "evidencia", "limite": 3},
+      "por_que": "buscar trechos citados sem carregar outra skill inteira"
+    },
+    {
+      "condicao": "há Resumo do Catálogo e o schema expõe loops",
+      "ferramenta": "carregar_skill",
+      "argumento": {"nome": "camadas-e-loops"},
+      "por_que": "aplicar o contrato de seleção de sons"
+    },
+    {
+      "condicao": "a mesma condição anterior",
+      "ferramenta": "buscar_sons",
+      "argumento": {"tipo": "loop", "papel": "percussao", "secoes": ["S2"], "limite": 3},
+      "por_que": "obter IDs reais para o drop sem listar a biblioteca"
+    },
+    {
+      "ferramenta": "lint_musical",
+      "argumento": {"plano_json": "<esboço>"},
+      "por_que": "achar problemas antes de gastar prévia"
+    },
+    {
+      "ferramenta": "previa_secoes",
+      "argumento": {"plano_json": "<esboço corrigido>", "secoes": "build_1,drop_1"},
+      "argumento_opcional_quando_a_escuta_esta_declarada": {"com_audio": true},
+      "por_que": "renderizar o trecho decisivo e só guardar áudio quando a escuta experimental estiver disponível"
+    },
+    {
+      "condicao": "ouvir_previa está declarada e ouvir resolve uma dúvida que as métricas não resolvem",
+      "ferramenta": "ouvir_previa",
+      "argumento": {"id_previa": "<id devolvido>", "compasso_inicial": 1, "compassos": 2},
+      "por_que": "ouvir um recorte curto sem transformar o relato em aprovação"
+    },
+    {
+      "ferramenta": "registrar_plano",
+      "argumento": {"plano_json": "<plano corrigido>"},
+      "por_que": "registrar e, com sons ativos, conferir a ficha_de_sons"
+    },
+    {
+      "ferramenta": "verificar_plano",
+      "argumento": {},
+      "por_que": "conferir o render inteiro e encerrar se aprovado"
+    }
   ]
 }

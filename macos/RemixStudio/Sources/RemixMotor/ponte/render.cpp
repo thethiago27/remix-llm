@@ -1,7 +1,9 @@
 // rm_renderizar e o acesso ao resultado (tarefa 15.5): lê a análise, o plano e as opções, confere as invariantes mínimas e chama o
 // Renderizador (Algoritmo 3). O render.json segue o Modelo 4 do design, com `null` onde não há valor, mais as flags efetivas e
 // os avisos delas (Modelo 7, tarefa 33.1).
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -22,10 +24,13 @@
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
+#include "render/flags/sons_do_catalogo.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/smart_tempo.hpp"
 #include "render/flags/tom_confianca.hpp"
 #include "render/renderizador.hpp"
+#include <unordered_map>
+#include <unordered_set>
 
 namespace {
 
@@ -99,6 +104,34 @@ void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, c
     for (int i = 0; i < 4; ++i) {
         if (stems.bateria_pecas[i]) conferirStem(stems.bateria_pecas[i], nomesPecas[static_cast<std::size_t>(i)]);
     }
+    if (stems.num_loops < 0 || (stems.num_loops > 0 && !stems.loops)) {
+        throw ErroDeEntrada("render: tabela loops inválida.");
+    }
+    std::unordered_set<std::string> idsDeLoops;
+    for (int32_t i = 0; i < stems.num_loops; ++i) {
+        const auto &loop = stems.loops[i];
+        const std::string rotulo = "loops[" + std::to_string(i) + "]";
+        if (!loop.id_utf8 || !*loop.id_utf8) {
+            throw ErroDeEntrada("render: " + rotulo + ".id_utf8 ausente.");
+        }
+        const std::string id(loop.id_utf8);
+        if (!idsDeLoops.insert(id).second) {
+            throw ErroDeEntrada("render: " + rotulo + ".id_utf8 repetido ('" + id + "').");
+        }
+        conferirStem(loop.audio, (rotulo + " (" + id + ")").c_str());
+        if (loop.compassos != 1 && loop.compassos != 2 && loop.compassos != 4 && loop.compassos != 8) {
+            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') precisa de compassos em {1, 2, 4, 8}.");
+        }
+        if (!std::isfinite(loop.semitons) || loop.semitons < -12.0 || loop.semitons > 12.0) {
+            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') tem transposição fora de -12..12.");
+        }
+        if (!std::isfinite(loop.ganho) || loop.ganho <= 0.0) {
+            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') precisa de ganho positivo.");
+        }
+        if (!loop.papel_utf8 || !remix::flags::parsearPapelDoLoop(loop.papel_utf8)) {
+            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') tem papel inválido.");
+        }
+    }
     for (const auto &secao : plano.secoes) {
         if (secao.compassos <= 0) throw ErroDeEntrada("render: a seção '" + secao.nome + "' precisa de compassos positivos.");
         const bool usaFonte = secao.vocal != remix::ModoVocal::nenhum || secao.bateriaOriginal || secao.harmoniaOriginal;
@@ -162,6 +195,15 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
                 entrada.stems.bateriaPecas[static_cast<std::size_t>(i)] = {stems->bateria_pecas[i]->id, &stems->bateria_pecas[i]->audio};
             }
         }
+        std::unordered_map<std::string, remix::flags::PapelDoLoop> tabelaPapeisLoops;
+        entrada.loops.reserve(static_cast<std::size_t>(stems->num_loops));
+        for (int32_t i = 0; i < stems->num_loops; ++i) {
+            const auto &l = stems->loops[i];
+            const auto papel = *remix::flags::parsearPapelDoLoop(l.papel_utf8);
+            const std::string id(l.id_utf8);
+            tabelaPapeisLoops.emplace(id, papel);
+            entrada.loops.push_back(remix::LoopDoCatalogo{id, &l.audio->audio, l.compassos, l.semitons, l.ganho, papel});
+        }
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");
         opcoes.render.flags = remix::flags::resolver(opcoes.pedido, remix::flags::catalogo(), {&plano, &entrada, detalhes, &analise});
@@ -188,6 +230,10 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         }
         if (opcoes.render.flags.ligada(remix::flags::F_REVERB_ESTUDIO)) {
             opcoes.render.reverbEstudio = remix::flags::lerReverb(planoJSON);
+        }
+        if (opcoes.render.flags.ligada(remix::flags::F_SONS_DO_CATALOGO)) {
+            remix::flags::validarTimbresDoPlano(planoJSON);
+            opcoes.render.loopsDoPlano = remix::flags::lerLoopsDoPlano(planoJSON, tabelaPapeisLoops);
         }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
@@ -246,6 +292,28 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         contexto.progresso = job ? &job->progresso : nullptr;
         contexto.pool = &motor->pool;
         contexto.cache = (grade || analiseSmart || neural) ? nullptr : &motor->cache_compassos;
+        if (stems->sintetizar_nota) {
+            const RMSintetizarNota cb = stems->sintetizar_nota;
+            void *ctx = stems->contexto_sintetizador;
+            contexto.sintetizarNota = [cb, ctx](std::string_view instrumento, const std::vector<double> &notas,
+                                                std::int64_t duracao, double taxa, double desvio, bool acento,
+                                                int canaisEsperados) -> std::optional<remix::Audio> {
+                if (duracao <= 0 || notas.empty()) return std::nullopt;
+                const std::string nomeInst(instrumento);
+                RMAudio *bruto = nullptr;
+                const bool ok = cb(ctx, nomeInst.c_str(), notas.data(), static_cast<int32_t>(notas.size()), duracao, taxa, desvio, acento, &bruto);
+                std::unique_ptr<RMAudio, decltype(&rm_audio_destruir)> guarda(bruto, &rm_audio_destruir);
+                if (!ok || !guarda || !guarda->selado) return std::nullopt;
+                if (guarda->audio.taxa != taxa || guarda->audio.canais != canaisEsperados) return std::nullopt;
+                if (guarda->audio.amostras == duracao) return std::move(guarda->audio);
+                remix::Audio ajustado(canaisEsperados, duracao, taxa);
+                const std::int64_t copiar = std::min(guarda->audio.amostras, duracao);
+                for (int32_t c = 0; c < canaisEsperados; ++c) {
+                    if (copiar > 0) std::copy_n(guarda->audio.canal(c), static_cast<std::size_t>(copiar), ajustado.canal(c));
+                }
+                return ajustado;
+            };
+        }
 
         auto resultado = remix::renderizar(plano, entrada, opcoes.render, contexto);
         if (job) job->cancelamento.verificar();

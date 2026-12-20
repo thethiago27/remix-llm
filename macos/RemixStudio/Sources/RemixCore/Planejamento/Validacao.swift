@@ -35,6 +35,7 @@ public enum LimitesDoPlano {
     /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos de cada enum, que só valem com a flag (D23). As listas de cima ficam como estão,
     /// e as mensagens de sempre também; com a flag, a validação, o schema e a partitura somam estas a elas.
     public static let flagDaPaleta2: FlagDoMotor.ID = "F-PALETA-2"
+    public static let flagDosSons: FlagDoMotor.ID = "F-SONS-DO-CATALOGO"
     public static let instrumentosDaPaleta2 = ["pad", "stab", "lead", "acid", "sino", "guitarra"]
     public static let timbresDoBaixoDaPaleta2 = ["reese", "baixo_eletrico"]
     public static let efeitosDaPaleta2 = ["downlifter", "prato_reverso", "parada_de_fita", "eco_no_vocal", "gate_ritmico"]
@@ -51,16 +52,28 @@ public enum LimitesDoPlano {
     public static func efeitos(flags: Set<FlagDoMotor.ID>) -> [String] { flags.contains(flagDaPaleta2) ? efeitos + efeitosDaPaleta2 : efeitos }
 }
 
+/// Contexto opcional do Catálogo de Sons usado por `validarPlano` quando `F-SONS-DO-CATALOGO` está ligada (Requisitos 10.4–10.8, 13.5).
+public struct ContextoDeValidacaoDeSons: Sendable {
+    public let retrato: RetratoDoCatalogo
+    public let trava: TravaDeSons?
+
+    public init(retrato: RetratoDoCatalogo, trava: TravaDeSons? = nil) {
+        self.retrato = retrato
+        self.trava = trava
+    }
+}
+
 /// `flags` são as do job: só com a `F-PALETA-2` os valores da paleta 2 valem (tarefa 46.8). Sem flags, a validação de sempre, que os recusa com
 /// uma mensagem que diz a flag.
-public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = []) -> ResultadoValidacao {
-    validarPlano(dados, analise: analise, stems: stems, camposDoFormato2: CampoDoFormato2.catalogo, flags: flags)
+public func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = [],
+                         sons: ContextoDeValidacaoDeSons? = nil) -> ResultadoValidacao {
+    validarPlano(dados, analise: analise, stems: stems, camposDoFormato2: CampoDoFormato2.catalogo, flags: flags, sons: sons)
 }
 
 /// O mesmo, com os campos do formato 2 dados (os testes usam um catálogo sintético, porque o de verdade nasce vazio).
 func validarPlano(_ dados: JSONValor, analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2],
-                  flags: Set<FlagDoMotor.ID> = []) -> ResultadoValidacao {
-    var v = Validador(analise: analise, stems: stems, camposDoFormato2: camposDoFormato2, flags: flags)
+                  flags: Set<FlagDoMotor.ID> = [], sons: ContextoDeValidacaoDeSons? = nil) -> ResultadoValidacao {
+    var v = Validador(analise: analise, stems: stems, camposDoFormato2: camposDoFormato2, flags: flags, sons: sons)
     v.validar(dados)
     return v.resultado
 }
@@ -73,13 +86,18 @@ private struct Validador {
     let camposDoFormato2: [CampoDoFormato2]
     /// A `F-PALETA-2` está entre as flags do job (tarefa 46.8)
     let paleta2: Bool
+    let sonsAtivo: Bool
+    let sons: ContextoDeValidacaoDeSons?
     var resultado = ResultadoValidacao()
 
-    init(analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2], flags: Set<FlagDoMotor.ID>) {
+    init(analise: Analise, stems: Set<String>?, camposDoFormato2: [CampoDoFormato2], flags: Set<FlagDoMotor.ID>,
+         sons: ContextoDeValidacaoDeSons? = nil) {
         self.analise = analise
         self.stems = stems
         self.camposDoFormato2 = camposDoFormato2
         paleta2 = flags.contains(LimitesDoPlano.flagDaPaleta2)
+        sonsAtivo = flags.contains(LimitesDoPlano.flagDosSons)
+        self.sons = sons
     }
 
     /// O valor é da paleta 2 e a flag não está ligada: a mensagem diz a flag, em vez da lista de sempre.
@@ -136,6 +154,9 @@ private struct Validador {
         }
         var total = 0
         for (i, secao) in secoes.enumerated() { total += validarSecao(i + 1, secao) }
+        if sonsAtivo, let sons {
+            validarSonsComRetrato(plano: plano, secoes: secoes, sons: sons)
+        }
         if total > LimitesDoPlano.maximoDeCompassos { erro("O remix tem \(total) compassos; o máximo é \(LimitesDoPlano.maximoDeCompassos).") }
         let algumaUsaVocal = secoes.contains { s in
             guard case .objeto(let o) = s else { return false }
@@ -604,5 +625,168 @@ extension CampoDoFormato2 {
             }
         }
         return valido ? [] : ["\(prefixo): bateria_pecas deve ser uma lista não vazia, sem repetição, de kick, snare, toms e cymbals."]
+    }
+
+    /// `secoes[].loops` (Requisito 10.1, 10.7): até 3 itens `{id, volume?, papel?}` sem repetição na seção.
+    public static let loops = CampoDoFormato2(nome: "loops", flag: "F-SONS-DO-CATALOGO") { valor, _, prefixo in
+        guard case .lista(let itens) = valor else {
+            return ["\(prefixo): loops deve ser uma lista com até 3 itens {id, volume?, papel?}."]
+        }
+        if itens.count > 3 {
+            return ["\(prefixo): loops aceita no máximo 3 itens por seção (recebi \(itens.count))."]
+        }
+        var erros: [String] = []
+        var vistos: Set<String> = []
+        let papeis = PapelDoLoop.allCases.map(\.rawValue)
+        for (j, item) in itens.enumerated() {
+            let p = "\(prefixo).loops[\(j)]"
+            guard case .objeto(let obj) = item else {
+                erros.append("\(p): deve ser um objeto {id, volume?, papel?}.")
+                continue
+            }
+            let desconhecidas = obj.chaves.filter { !["id", "volume", "papel"].contains($0) }
+            if !desconhecidas.isEmpty {
+                erros.append("\(p): só aceita 'id', 'volume' e 'papel' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+            }
+            if case .texto(let id)? = obj["id"], !id.isEmpty {
+                if !vistos.insert(id).inserted {
+                    erros.append("\(p).id: loop repetido na seção ('\(id)').")
+                }
+            } else {
+                erros.append("\(p).id: deve ser um texto não vazio.")
+            }
+            if let vol = obj["volume"], vol != .nulo, !(vol.ehNumeroFinito && Validador.dentro(vol, 0.2, 1.5)) {
+                erros.append("\(p).volume: deve ser um número entre 0.2 e 1.5.")
+            }
+            if let papel = obj["papel"], papel != .nulo, !Validador.pertence(papel, papeis) {
+                erros.append("\(p).papel: deve ser um de \(papeis.joined(separator: ", ")).")
+            }
+        }
+        return erros
+    }
+
+    /// `timbres` na raiz do plano (Requisito 10.2): `{sintes?, baixo?, bateria?}`.
+    public static let timbres = CampoDoFormato2(nome: "timbres", flag: "F-SONS-DO-CATALOGO", nivel: .raiz) { valor, _, _ in
+        guard case .objeto(let obj) = valor else {
+            return ["timbres deve ser um objeto com 'sintes', 'baixo' e/ou 'bateria'."]
+        }
+        var erros: [String] = []
+        let desconhecidas = obj.chaves.filter { !["sintes", "baixo", "bateria"].contains($0) }
+        if !desconhecidas.isEmpty {
+            erros.append("timbres só aceita 'sintes', 'baixo' e 'bateria' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+        }
+        if let sintes = obj["sintes"], sintes != .nulo {
+            guard case .objeto(let so) = sintes else {
+                erros.append("timbres.sintes deve ser um objeto mapeando instrumento para ID ou \"sintese\".")
+                return erros
+            }
+            let validos = Set(Instrumento.allCases.map(\.rawValue))
+            for par in so.pares {
+                if !validos.contains(par.chave) {
+                    erros.append("timbres.sintes.\(par.chave): instrumento desconhecido.")
+                }
+                guard case .texto(let id) = par.valor, !id.isEmpty else {
+                    erros.append("timbres.sintes.\(par.chave): deve ser um ID de som ou \"sintese\".")
+                    continue
+                }
+            }
+        }
+        if let baixo = obj["baixo"], baixo != .nulo {
+            guard case .objeto(let bo) = baixo else {
+                erros.append("timbres.baixo deve ser um objeto mapeando timbre do baixo para ID ou \"sintese\".")
+                return erros
+            }
+            let validos = Set(TimbreDoBaixo.allCases.map(\.rawValue))
+            for par in bo.pares {
+                if !validos.contains(par.chave) {
+                    erros.append("timbres.baixo.\(par.chave): timbre do baixo desconhecido.")
+                }
+                guard case .texto(let id) = par.valor, !id.isEmpty else {
+                    erros.append("timbres.baixo.\(par.chave): deve ser um ID de som ou \"sintese\".")
+                    continue
+                }
+            }
+        }
+        if let bateria = obj["bateria"], bateria != .nulo {
+            guard case .texto(let id) = bateria, !id.isEmpty else {
+                erros.append("timbres.bateria: deve ser um ID de kit ou \"sintese\".")
+                return erros
+            }
+        }
+        return erros
+    }
+}
+
+private extension Validador {
+    /// Requisitos 10.4–10.8 e 13.5: valida IDs, tipos, esticamento e papéis contra o Retrato (ou Trava).
+    mutating func validarSonsComRetrato(plano: ObjetoJSON, secoes: [JSONValor], sons: ContextoDeValidacaoDeSons) {
+        let bpmPlano = plano["bpm"]?.comoNumero
+        let idsTrava = sons.trava?.ids ?? []
+
+        // 1. `secoes[].loops`
+        for (i, itemSecao) in secoes.enumerated() {
+            guard case .objeto(let secObj) = itemSecao, case .lista(let loops)? = secObj["loops"] else { continue }
+            for (j, itemLoop) in loops.enumerated() {
+                guard case .objeto(let lo) = itemLoop, case .texto(let id)? = lo["id"], !id.isEmpty else { continue }
+                let caminho = "secoes[\(i)].loops[\(j)].id"
+                if let recurso = sons.retrato.porID[id] {
+                    if recurso.tipo != .loop {
+                        erro("\(caminho): '\(id)' é do tipo '\(recurso.tipo.rawValue)', mas loops aceita apenas 'loop'.")
+                        continue
+                    }
+                    if let bpmPlano, bpmPlano.isFinite, bpmPlano > 0, let bpmOrig = recurso.bpmOriginal, bpmOrig > 0 {
+                        let est = bpmPlano / bpmOrig
+                        if !RanqueadorDeSons.faixaEsticamento.contains(est) {
+                            let minBPM = Int((bpmOrig * RanqueadorDeSons.faixaEsticamento.lowerBound).rounded(.up))
+                            let maxBPM = Int((bpmOrig * RanqueadorDeSons.faixaEsticamento.upperBound).rounded(.down))
+                            erro("secoes[\(i)].loops[\(j)]: esticamento \(String(format: "%.2f", est)) para '\(id)' fora de 0.80–1.25 (use BPM entre \(minBPM) e \(maxBPM)).")
+                        }
+                    }
+                    if case .texto(let pStr)? = lo["papel"], let papel = PapelDoLoop(rawValue: pStr) {
+                        if !recurso.papeisPermitidos.contains(papel) {
+                            let aceitos = recurso.papeisPermitidos.map(\.rawValue).joined(separator: ", ")
+                            erro("secoes[\(i)].loops[\(j)].papel: '\(pStr)' não é permitido para '\(id)' (aceitos: \(aceitos)).")
+                        }
+                    }
+                } else if !idsTrava.contains(id) {
+                    let parecidos = CatalogoDeSons.sugerirSimilares(para: id, tipo: .loop, em: sons.retrato, limite: 3)
+                    let dica = parecidos.isEmpty ? "" : " Parecidos: \(parecidos.joined(separator: ", "))."
+                    erro("\(caminho): ID '\(id)' não existe no catálogo.\(dica)")
+                }
+            }
+        }
+
+        // 2. `timbres`
+        guard case .objeto(let timbres)? = plano["timbres"] else { return }
+        func validarTimbre(chave: String, id: String, aceitos: Set<TipoDeRecurso>) {
+            guard id != "sintese" else { return }
+            if let recurso = sons.retrato.porID[id] {
+                if !aceitos.contains(recurso.tipo) {
+                    let lista = aceitos.map(\.rawValue).sorted().joined(separator: ", ")
+                    erro("\(chave): '\(id)' é do tipo '\(recurso.tipo.rawValue)', mas o campo aceita \(lista) ou \"sintese\".")
+                }
+            } else if !idsTrava.contains(id) {
+                let parecidos = CatalogoDeSons.sugerirSimilares(para: id, tipos: aceitos, em: sons.retrato, limite: 3)
+                let dica = parecidos.isEmpty ? "" : " Parecidos: \(parecidos.joined(separator: ", "))."
+                erro("\(chave): ID '\(id)' não existe no catálogo.\(dica)")
+            }
+        }
+        if case .objeto(let sintes)? = timbres["sintes"] {
+            for par in sintes.pares {
+                if case .texto(let id) = par.valor, !id.isEmpty {
+                    validarTimbre(chave: "timbres.sintes.\(par.chave)", id: id, aceitos: [.inst, .gm])
+                }
+            }
+        }
+        if case .objeto(let baixo)? = timbres["baixo"] {
+            for par in baixo.pares {
+                if case .texto(let id) = par.valor, !id.isEmpty {
+                    validarTimbre(chave: "timbres.baixo.\(par.chave)", id: id, aceitos: [.inst, .gm])
+                }
+            }
+        }
+        if case .texto(let bat)? = timbres["bateria"], !bat.isEmpty {
+            validarTimbre(chave: "timbres.bateria", id: bat, aceitos: [.kit])
+        }
     }
 }

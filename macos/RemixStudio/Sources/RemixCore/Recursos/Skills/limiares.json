@@ -966,6 +966,60 @@
       "status": "a validar",
       "origem": "lint L-KICK-808 da Q4 (tarefa 39.1), que aplica a skill grave-808-e-kick (padrões do kick e do 808): em \"Guess\" de 27/11, o 808 copia o kick em 5 seções (F101, F102); 1 é o 'mesmo padrão' do Algoritmo 9 (toda nota do 808 sob um kick), sem fonte que dê um número menor",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-LOOP-COMPAT-MIN",
+      "tipo": "skill",
+      "valor": 0.5,
+      "unidade": "compatibilidade harmônica mínima (0 a 1) de um loop tonal numa seção",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-CHOQUE (Catálogo de Sons, F-SONS-DO-CATALOGO, Requisito 12.1): abaixo de 0,5 um loop tonal briga com os acordes da seção",
+      "data": "2026-12-19"
+    },
+    {
+      "id": "L-LOOP-ESTIC-MIN",
+      "tipo": "skill",
+      "valor": 0.9,
+      "unidade": "razão mínima confortável de esticamento (bpm_plano / bpm_original) para loops",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-ESTICAMENTO (Catálogo de Sons, Requisito 12.2): mesma faixa confortável de vozesticada",
+      "data": "2026-12-19"
+    },
+    {
+      "id": "L-LOOP-ESTIC-MAX",
+      "tipo": "skill",
+      "valor": 1.12,
+      "unidade": "razão máxima confortável de esticamento (bpm_plano / bpm_original) para loops",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-ESTICAMENTO (Catálogo de Sons, Requisito 12.2): mesma faixa confortável de vozesticada",
+      "data": "2026-12-19"
+    },
+    {
+      "id": "L-LOOP-REPETIDO-FRAC",
+      "tipo": "skill",
+      "valor": 0.8,
+      "unidade": "fração de seções com o mesmo loop a partir da qual o lint sugere variar",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-REPETIDO (Catálogo de Sons, Requisito 12.5): loop citado em pelo menos 80% das seções",
+      "data": "2026-12-19"
+    },
+    {
+      "id": "L-LOOP-DUPLO",
+      "tipo": "skill",
+      "valor": 1,
+      "unidade": "sinalizador para regras de camada dupla de harmonia ou bateria com loops",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-HARMONIA-DUPLA e L-LOOP-BATERIA-DUPLA (Catálogo de Sons, Requisitos 12.3 e 12.4)",
+      "data": "2026-12-19"
+    },
+    {
+      "id": "L-TIMBRE-INCOERENTE",
+      "tipo": "skill",
+      "valor": 1,
+      "unidade": "sinalizador para verificação de coerência entre instrumento e categoria do timbre escolhido",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-TIMBRE-INCOERENTE (Catálogo de Sons, Requisito 12.6)",
+      "data": "2026-12-19"
     }
   ]
 }

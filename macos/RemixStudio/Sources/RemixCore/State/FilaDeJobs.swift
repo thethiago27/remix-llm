@@ -100,6 +100,9 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var esforcoMeta: EsforcoMeta? = .high
     public var modeloRevisaoMeta = CatalogoMeta.idPadraoRevisao
     public var esforcoRevisaoMeta: EsforcoMeta? = .high
+    /// Banco de Timbres Híbrido: o default em `OpcoesDoJob()` é `.sintese` para preservar 100% de compatibilidade
+    /// nos testes existentes; a GUI copia `AjustesDaQualidade().timbres` (padrão `.automatico`).
+    public var timbres = PreferenciaDeTimbres.sintese
 
     public init() {}
 }
@@ -173,6 +176,10 @@ public struct ResultadoDoJob: Sendable {
     public var skillsForaDoCatalogo: [SkillForaDoCatalogo] = []
     /// A Letra Alinhada que o planejador v2 viu neste job (feature da Letra); `nil` quando o job seguiu sem letra.
     public var letra: LetraAlinhada?
+    /// Procedência em memória dos timbres usados no render entregue.
+    public var procedenciaDosTimbres: [String: FonteDeTimbre] = [:]
+    /// Trava de Sons efetiva do render entregue (`F-SONS-DO-CATALOGO`, Requisito 13.9).
+    public var travaDeSons: TravaDeSons?
 
     public init() {}
 }

@@ -35,7 +35,9 @@ struct PromptSistemaV2Tests {
         let padrao = Prompts.sistemaV2(orcamento: .padrao, audio: false, catalogo: catalogo)
         #expect(padrao.contains("no máximo 8 carregamentos") && padrao.contains("até 32 compassos") && padrao.contains("no máximo 4 prévias"))
         #expect(padrao.contains("no máximo 2 verificações") && padrao.contains("16 respostas suas e 40 chamadas de ferramenta"))
-        #expect(!padrao.contains("ouvir_previa"))
+        for ferramentaOpcional in ["ouvir_previa", "buscar_conhecimento", "ler_letra", "buscar_sons"] {
+            #expect(!padrao.contains(ferramentaOpcional), "\(ferramentaOpcional) vazou para a instrução sem estar disponível")
+        }
         var outro = OrcamentoV2.padrao
         outro.previas = 2
         outro.compassosPorPrevia = 64  // o teto do design é 32
@@ -44,6 +46,12 @@ struct PromptSistemaV2Tests {
         let comAudio = Prompts.sistemaV2(orcamento: .padrao, audio: true, catalogo: catalogo)
         #expect(comAudio.contains("ouvir_previa(id_previa, compasso_inicial, compassos), experimental: um trecho mono de até 15 s"))
         #expect(comAudio.contains("no máximo 3 trechos") && comAudio.replacingOccurrences(of: comAudio.linhaQueComeca("- ouvir_previa") + "\n", with: "") == padrao)
+
+        let comFerramentasOpcionais = Prompts.sistemaV2(orcamento: .padrao, audio: true, catalogo: catalogo,
+                                                        comBuscaRAG: true, comLetra: true, comSons: true)
+        for ferramentaOpcional in ["ouvir_previa", "buscar_conhecimento", "ler_letra", "buscar_sons"] {
+            #expect(comFerramentasOpcionais.contains(ferramentaOpcional), "\(ferramentaOpcional) não entrou quando disponível")
+        }
     }
 
     @Test("a descrição do formato do PROMPT_SISTEMA está lá, sem as receitas de estilo e sem o fluxo de ferramentas do clássico")

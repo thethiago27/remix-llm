@@ -1,19 +1,19 @@
 ---
 name: tensao-e-drop
-description: Como montar build, respiro e drop num remix de pista para o drop bater, com um efeito de tensão dominante por build. Use ao planejar ou revisar builds, breques e drops, quando o lint apontar L-EMPILHAMENTO, L-BUILDS-IGUAIS ou L-ROLO-E-BREQUE, ou quando o verificador reprovar V-IMPACTO-DO-DROP ou V-BUILD-MAIS-ALTO. Para ler a métrica e corrigir o nível, use loudness-e-dinamica; para o que cada efeito faz, efeitos-e-transicoes.
+description: Constrói build, respiro e drop por retirada e retorno de elementos, com um recurso dominante por build. Inclui entrada e saída de loops como arranjo. Use em L-EMPILHAMENTO, L-BUILDS-IGUAIS, L-ROLO-E-BREQUE, V-IMPACTO-DO-DROP ou V-BUILD-MAIS-ALTO.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
-  sintomas: "arranjo-sem-tensao drop-fraco"
-  ferramentas: "previa_secoes lint_musical verificar_plano"
+  versao: "0.3.0"
+  revisado_em: "2026-12-19"
+  sintomas: "arranjo-sem-tensao drop-fraco arranjo-repetitivo"
+  ferramentas: "lint_musical previa_secoes verificar_plano"
 ---
 
 # Tensão e drop
 
 ## Quando usar
 
-- Ao planejar ou revisar builds, breques e drops.
+- Ao planejar builds, breques, breaks e drops.
 - Quando o lint apontar `L-EMPILHAMENTO`, `L-BUILDS-IGUAIS` ou `L-ROLO-E-BREQUE`.
 - Quando o verificador reprovar `V-IMPACTO-DO-DROP` ou `V-BUILD-MAIS-ALTO`.
 
@@ -21,47 +21,49 @@ metadata:
 
 ### Build, respiro e drop
 
-- Faça o build crescer até o fim e termine com um respiro curto antes do drop: `pausa_antes_do_drop` ou `breque` [heurística · a validar · F35, F40]
-- O respiro pode ser o campo `breque` do formato dois em vez de `pausa_antes_do_drop` nos fx; tempos, cauda e quando não juntar os dois estão em efeitos-e-transicoes [manual · direta · F113]
-- No build, tire o `kick` ou deixe só caixa, palmas e chimbal marcando os tempos; guarde o kick e o grave para o drop [heurística · a validar · F35, F40]
-- Traga de volta no drop, de uma vez, o kick e o grave: na rotina de breakdown, build e drop, o drop é a seção de maior resposta do corpo [validado · a validar · F36, F37]
-- No drop, mude o timbre de uma vez (o grave e as camadas novas entram juntos), não só o volume: a força do drop acompanha a mudança do espectro, não a energia média [validado · a validar · F36, F37]
+- Faça o build crescer até um respiro curto e use `pausa_antes_do_drop` ou `breque` para separar a volta [heurística · a validar · F35, F40]
+- Retire kick e subgrave do build, ou deixe somente caixa, palmas e chimbal marcando o pulso [heurística · a validar · F35, F40]
+- Traga kick, grave e as camadas centrais de volta juntos no drop [validado · a validar · F36, F37]
+- Mude o espectro e a densidade de uma vez; o impacto depende mais dessa mudança que do nível médio [validado · a validar · F36, F37]
 
 ### Um recurso dominante por build
 
-- Use no máximo 2 efeitos de tensão por build ou breque, entre `filtro_fechando`, `riser`, `sirene`, `rolo_de_caixa` e `pausa_antes_do_drop` [heurística · F101 · calibrável: L-FX-POR-BUILD]
+- Use no máximo `2` efeitos de tensão entre filtro, riser, sirene, rolo e pausa; escolha um deles como gesto principal [heurística · F101 · calibrável: L-FX-POR-BUILD]
 
 ### Variedade entre builds
 
-- Dê a cada build um recurso dominante diferente: por exemplo, `filtro_fechando` no primeiro, `rolo_de_caixa` no segundo e `sirene` no terceiro [heurística · F101, F102]
+- Dê a cada build um recurso dominante diferente e varie também quais camadas ou loops saem antes do drop [heurística · F101, F102]
+- Use loops como partes do arranjo: retire textura ou harmonia no build e introduza percussão ou outra camada no drop quando isso reforçar a forma [manual · direta · F113]
 
 ### O que não combinar
 
-- Não junte rolo de kick em semicolcheias no fim do build com `pausa_antes_do_drop`: o rolo prepara um ataque que a pausa corta [heurística · F102]
+- Não junte rolo de kick no fim do build com uma pausa que corta o ataque preparado [heurística · F102]
+- Não use loop `bateria` no drop junto de kick programado; procure `percussao` quando quiser acrescentar movimento [manual · direta · F113]
 
 ### Build abaixo do drop
 
-- O fim do build não pode soar mais alto que o começo do drop; tire efeitos e camadas do build antes de subir o drop [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
-- O drop precisa subir sobre o fim do build no Momentary; se não sobe, tire uma camada do build em vez de pôr `impacto` [heurística · calibrável: L-DROP-IMPACTO-MIN-LU]
+- Se o fim do build superar o começo do drop, retire efeitos e camadas do build antes de subir o drop [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
+- Se o Momentary não subir no drop, crie contraste por entrada e retirada antes de acrescentar `impacto` [heurística · calibrável: L-DROP-IMPACTO-MIN-LU]
 
 ## O que evitar
 
-- O mesmo empilhamento em todos os builds: em "Guess" e em "Hot & Sexy", builds e breques usam juntos `filtro_fechando`, `riser`, `sirene` e `pausa_antes_do_drop` [heurística · F101, F102]
-- O `build_1` de "Guess": rolo de kick em semicolcheias no último compasso junto com `pausa_antes_do_drop` [heurística · F102]
-- Drop mais baixo que o fim do build: nos dois planos de 27/11, o drop ficou de 1,0 a 1,4 LU abaixo em 2 de 3 transições [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
+- Repetir filtro, riser, sirene e pausa em todos os builds [heurística · F101, F102]
+- Rolo de kick e pausa no mesmo final de build, como em "Guess" [heurística · F102]
+- Drop de `1,0` a `1,4` LU abaixo do build, como nas transições medidas [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
+- Deixar o mesmo loop em build e drop e tentar criar contraste apenas com volume [heurística · F103 · calibrável: L-LOOP-REPETIDO-FRAC]
 
 ## Exemplos
 
-- `exemplos/ruim-guess-builds.json`: os três builds de "Guess" de 27/11, empilhados e iguais, com o rolo de kick junto da pausa.
-- `exemplos/bom-builds-alternados.json`: os mesmos três, corrigidos, cada um com um recurso dominante.
-- `references/evidencias.md`: os estudos de breakdown, build e drop, com os números e as ressalvas.
+- `exemplos/ruim-guess-builds.json`: builds empilhados, iguais e com rolo junto da pausa.
+- `exemplos/bom-builds-alternados.json`: builds com gestos dominantes diferentes.
+- `references/evidencias.md`: evidências sobre breakdown, build e drop.
 
 ## Como conferir
 
-- `lint_musical`: `L-EMPILHAMENTO`, `L-BUILDS-IGUAIS` e `L-ROLO-E-BREQUE` somem.
-- `previa_secoes` do fim do build com o começo do drop: no drop, `impacto` traz `delta_momentary_lu`, `delta_grave_db` e `delta_fluxo`; os três devem subir.
+- `lint_musical`: elimine `L-EMPILHAMENTO`, `L-BUILDS-IGUAIS` e `L-ROLO-E-BREQUE`.
+- `previa_secoes`: renderize o fim do build e o começo do drop; compare `delta_momentary_lu`, `delta_grave_db` e `delta_fluxo`.
 - `verificar_plano`: `V-IMPACTO-DO-DROP` e `V-BUILD-MAIS-ALTO` passam.
 
 ## Fontes
 
-F35, F36, F37, F38, F40, F101, F102, F113
+F35, F36, F37, F38, F40, F101, F102, F103, F113

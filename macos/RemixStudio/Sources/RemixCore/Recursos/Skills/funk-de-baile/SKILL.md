@@ -1,67 +1,76 @@
 ---
 name: funk-de-baile
-description: Receita do funk de baile no plano, revista com fontes próprias, com o BPM do funk clássico e do funk 150, o tamborzão no kick e no perc, o 808 sem atropelar o kick, o breque, a sirene e a voz do MC. Use quando o pedido for funk, baile funk ou funk 150, ou quando o plano tiver kit funk. Não é o house; BPM e grave do house estão em house-e-vertentes.
+description: Constrói funk carioca clássico ou funk 150 com tamborzão, breque, voz do MC e grave controlado. Traduz o estilo em padrões e consultas ao Catálogo de Sons sem inventar IDs. Use em pedidos de funk ou com kit funk; house pertence a house-e-vertentes.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
+  versao: "0.3.0"
+  revisado_em: "2026-12-19"
   sintomas: "voz-fora-do-tempo grave-embolado arranjo-sem-tensao"
-  ferramentas: "inspecionar_analise lint_musical previa_secoes registrar_plano verificar_plano"
+  ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes registrar_plano verificar_plano"
 ---
 
 # Funk de baile
 
 ## Quando usar
 
-- Quando o pedido for funk, baile funk, funk carioca ou funk 150.
-- Quando o plano tiver `kit` "funk".
+- Quando o pedido citar funk carioca, baile funk, tamborzão ou funk 150.
+- Quando o plano usar `kit: "funk"`.
+- Quando a intenção for manter a voz do MC na frente de uma base rítmica direta.
 
 ## O que fazer
 
 ### BPM
 
-- O funk carioca clássico anda perto de 130 BPM, e o funk 150, a 150 BPM [heurística · F106 · calibrável: L-FUNK-BPM, L-FUNK-150-BPM]
-- Escolha o andamento que deixa a voz dentro da faixa de esticamento, de 0,9 a 1,1 da original: uma original perto de 130 fica a 130 [heurística · F86, F106 · calibrável: L-FUNK-BPM, L-ESTICAMENTO-MIN, L-ESTICAMENTO-MAX]
+- Use perto de 130 BPM para o funk clássico e de 150 BPM para o funk 150 [heurística · F106 · calibrável: L-FUNK-BPM, L-FUNK-150-BPM]
+- Escolha dentro do estilo o andamento que deixa a voz entre `0,9` e `1,1` da original; não acelere só para alcançar o rótulo do gênero [heurística · F86, F106 · calibrável: L-ESTICAMENTO-MIN, L-ESTICAMENTO-MAX]
 
 ### Tamborzão
 
-- Escreva o tamborzão como uma célula de dois tempos: o grave (`kick`) na cabeça da célula, e os tambores (`perc`) fazendo a síncope por cima, no "tum pa-pá pum pá" [heurística · F105]
-- Mantenha o `kick` na cabeça de cada compasso e deixe o `perc` preencher os espaços; a força vem do enlace do grave com os tambores [heurística · F105]
+- Escreva o tamborzão como célula de dois tempos: o kick marca a cabeça, e `perc` faz a síncope do "tum pa-pá pum pá" [heurística · F105]
+- Deixe o kick sustentar o pulso e use tambores, congas e percussão para preencher os espaços [heurística · F105]
+- Com o Catálogo de Sons ativo, procure loop `percussao` para complementar a célula ou um kit coerente; não use loop `bateria` junto do kick programado [manual · direta · F113]
 
 ### 808
 
-- O `808` do funk acompanha o kick; para os dois não somarem no grave, diga o dono em `grave.dono` ou baixe o `volume` do `808` [heurística · F101, F103]
+- Faça o `808` conversar com o kick sem duplicá-lo: use os espaços, notas mais longas ou `grave.dono` para declarar quem lidera o subgrave [heurística · F101, F103]
+- A escolha em `timbres.baixo` muda a fonte sonora, não o padrão nem o dono do grave; use `"sintese"` quando quiser preservar o comportamento dedicado do 808 [manual · direta · F113]
 
 ### Breque
 
-- Use o breque (`pausa_antes_do_drop` ou `breque`) só antes do drop e não junte com rolo de kick [heurística · F101, F102]
+- Use `pausa_antes_do_drop` ou `breque` antes do drop e não combine o corte com rolo de kick que termina no mesmo ponto [heurística · F101, F102]
 
 ### Sirene
 
-- Use a `sirene` como marca de virada, não em toda virada, e nunca no mesmo build com `riser` e `filtro_fechando` [heurística · F101 · calibrável: L-FX-POR-BUILD]
+- Use `sirene` como assinatura de uma virada, no máximo junto de outro recurso de tensão no build [heurística · F101 · calibrável: L-FX-POR-BUILD]
 
 ### Voz
 
-- Deixe a voz do MC na frente e seca; não a deixe sozinha e não a estique além da faixa de esticamento [heurística · F86, F106 · calibrável: L-ESTICAMENTO-MAX]
-- No funk 150 dos bailes, as vozes ficavam mais agudas porque o DJ acelerava a música; o app estica sem mudar a altura, então subir para 150 BPM não muda o tom da voz [heurística · F106 · calibrável: L-FUNK-150-BPM]
-- O campo `groove` do formato dois pode preencher o tamborzão com fills na virada; o desenho do tamborzão continua seu, em `kick` e `perc`, e o campo é assunto de tempo-e-groove [manual · direta · F113]
+- Mantenha a voz do MC seca, apoiada pela base e dentro da faixa de esticamento; um breque curto pode expô-la, mas o drop precisa de sustentação [heurística · F86, F106 · calibrável: L-ESTICAMENTO-MAX]
+- Acelerar para o funk 150 no app não torna a voz mais aguda por si só; use `transpor_semitons` apenas por razão harmônica [heurística · F106 · calibrável: L-FUNK-150-BPM]
+- Com `F-GROOVE-SIMBOLICO`, use `groove` para variação e fills, sem entregar ao campo o desenho principal de kick e `perc` [manual · direta · F113]
+
+### Sons do catálogo
+
+- Pesquise por papel e caráter, como percussão seca, tamborzão ou kit eletrônico; cite apenas o ID retornado e confirme a resolução na Ficha de Sons [manual · direta · F113]
 
 ## O que evitar
 
-- O funk a 120 BPM sobre "Guess" (130 BPM) e "Hot & Sexy" (125 BPM), como nos planos de 27/11: abaixo do funk clássico e esticando a voz sem precisar [heurística · F102, F106 · calibrável: L-FUNK-BPM]
-- O `808` no mesmo padrão do kick com `volume` de 1,45 a 1,5 [heurística · F102 · calibrável: L-808-VOL]
-- A `sirene` em todos os builds e breques junto com `riser` [heurística · F101, F102]
+- Levar uma original perto de `130` BPM para `120` sem necessidade, como nos planos de referência [heurística · F102, F106 · calibrável: L-FUNK-BPM]
+- Copiar o kick no `808` e usar `volume` de `1,45` a `1,5` [heurística · F102 · calibrável: L-808-VOL]
+- Usar `sirene`, `riser` e `filtro_fechando` em todos os builds [heurística · F101, F102]
+- Escolher um loop apenas porque o nome contém "funk" sem conferir papel, esticamento e compatibilidade [manual · direta · F113]
 
 ## Exemplos
 
-- `exemplos/ruim-funk-120.json`: o cabeçalho e o `drop_1` de "Guess" de 27/11, a 120 BPM sobre uma original de 130.
-- `exemplos/bom-funk-130.json`: o mesmo drop a 130 BPM, com o kick como dono do grave e o `808` nos espaços.
-- `references/evidencias.md`: o que as fontes dizem do Volt Mix, do tamborzão e do 150 BPM, e o que é leitura minha.
+- `exemplos/ruim-funk-120.json`: plano abaixo do andamento clássico e com esticamento desnecessário.
+- `exemplos/bom-funk-130.json`: base corrigida com o kick como dono e 808 nos espaços.
+- `references/evidencias.md`: fontes sobre Volt Mix, tamborzão e funk 150.
 
 ## Como conferir
 
-- `lint_musical`: `L-KICK-808`, `L-EMPILHAMENTO` e `L-ESTICAMENTO` somem.
-- `previa_secoes`: `grave_parcela_do_pico` e `limiter_reducao_db` (p95) no drop.
+- `lint_musical`: elimine `L-KICK-808`, `L-EMPILHAMENTO`, `L-ESTICAMENTO` e duplicação de bateria por loop.
+- `registrar_plano`: com sons ativos, confira kit, percussões e timbres na Ficha de Sons.
+- `previa_secoes`: leia `grave_parcela_do_pico` e `limiter_reducao_db` no drop.
 - `verificar_plano`: `V-GRAVE-SOMADO` e `V-IMPACTO-DO-DROP` passam.
 
 ## Fontes

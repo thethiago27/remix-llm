@@ -83,12 +83,3 @@ public struct CacheDeAnalise: Sendable {
         return (analise, false)
     }
 }
-
-private extension Optional {
-    func asyncMap<T>(_ transformar: (Wrapped) async throws -> T) async rethrows -> T? {
-        switch self {
-        case .some(let valor): try await transformar(valor)
-        case .none: nil
-        }
-    }
-}

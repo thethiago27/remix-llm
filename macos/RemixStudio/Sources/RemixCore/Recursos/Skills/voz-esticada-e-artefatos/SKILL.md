@@ -1,62 +1,70 @@
 ---
 name: voz-esticada-e-artefatos
-description: Como escolher o BPM do remix pela razão de esticamento da voz, quando transpor, como usar stutter, loop e chops sem picotar a voz e onde a separação de fontes aparece. Use ao escolher bpm e transpor_semitons, ao usar vocal stutter ou loop e chops, quando o lint apontar L-ESTICAMENTO ou quando o verificador reprovar V-EMENDAS. Não cobre trava da grade nem swing; isso é tempo-e-groove.
+description: Protege a voz ao escolher BPM, transposição, cortes, stutter, loop vocal e chops. Distingue o esticamento da voz do esticamento dos loops do Catálogo de Sons. Use em L-ESTICAMENTO ou V-EMENDAS; grade e swing pertencem a tempo-e-groove.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-13"
-  sintomas: "artefatos"
-  ferramentas: "inspecionar_analise previa_secoes verificar_plano"
+  versao: "0.4.0"
+  revisado_em: "2026-12-19"
+  sintomas: "artefatos voz-fora-do-tempo"
+  ferramentas: "inspecionar_analise ler_letra buscar_sons lint_musical previa_secoes verificar_plano"
 ---
 
 # Voz esticada e artefatos
 
 ## Quando usar
 
-- Ao escolher `bpm` e `transpor_semitons`.
-- Ao usar `vocal` "stutter" ou "loop", `loop_compassos` e `chops`.
+- Ao escolher `bpm`, `transpor_semitons`, `vocal`, `loop_compassos` ou chops.
+- Ao diferenciar o loop da voz dos loops externos citados em `secoes[].loops`.
 - Quando o lint apontar `L-ESTICAMENTO` ou o verificador reprovar `V-EMENDAS`.
 
 ## O que fazer
 
 ### Razão de esticamento
 
-- Escolha o `bpm` do remix entre 0,9 e 1,1 do BPM da original: fora dessa faixa, o desconforto de quem ouve sobe [validado · a validar · F86 · calibrável: L-ESTICAMENTO-MIN, L-ESTICAMENTO-MAX]
-- Quando o gênero pede um BPM fora da faixa, prefira o BPM mais perto da original dentro do gênero a esticar a voz [heurística · F86, F103]
+- Mantenha o BPM do remix entre `0,9` e `1,1` do BPM original quando a voz for central [validado · a validar · F86 · calibrável: L-ESTICAMENTO-MIN, L-ESTICAMENTO-MAX]
+- Se o gênero pedir outro andamento, escolha o valor mais próximo da original que ainda preserve a intenção [heurística · F86, F103]
+- Verifique separadamente os loops do catálogo: a faixa confortável deles é de `0,9` a `1,12`, calculada com o BPM original de cada recurso [heurística · F103 · calibrável: L-LOOP-ESTIC-MIN, L-LOOP-ESTIC-MAX]
 
 ### Transposição
 
-- Use `transpor_semitons` só para casar o tom; cada semitom a mais na voz separada soma artefato [heurística · F101, F103]
-- Nos `chops`, prefira graus perto das notas que a voz já canta: o motor limita quanto cada sílaba pode subir ou descer [heurística · calibrável: L-CHOPS-LIMITE-SEMITONS]
+- Use `transpor_semitons` por necessidade harmônica; cada deslocamento adicional da voz separada aumenta o risco de artefato [heurística · F101, F103]
+- Nos chops, escolha graus próximos das notas cantadas; o motor limita quanto cada sílaba pode se afastar [heurística · calibrável: L-CHOPS-LIMITE-SEMITONS]
+- A transposição devolvida por `buscar_sons` pertence ao loop pesquisado e não deve ser somada manualmente em outro campo [manual · direta · F113]
 
 ### Stutter, loop e chops
 
-- Use `vocal` "stutter" e "loop" só em build ou breque, com `loop_compassos` de `1`, `2` ou `4`: cortes alinhados à batida e em potências de dois emendam melhor [heurística · a validar · F69]
-- `gate_ritmico` (paleta dois) corta harmonia e sintes, não a voz; ele não protege sílaba picotada, então mantenha stutter e loop fora do drop como acima [manual · direta · F113]
+- Use `vocal: "stutter"` ou `vocal: "loop"` em build ou breque, com `loop_compassos` de `1`, `2` ou `4`, alinhado às bordas da frase [heurística · a validar · F69]
+- Se `ler_letra` estiver declarado, leia o ID da fonte para respeitar inícios, finais, anacruses e linhas que terminam depois da seção; trate tempos e palavras incertos como aproximações [manual · direta · F114]
+- `secoes[].loops` não recorta a voz: ele cita recursos do Catálogo de Sons que o motor repete e corta no limite da seção [manual · direta · F113]
+- `gate_ritmico` recorta harmonia e sintes, não protege sílabas do stutter vocal [manual · direta · F113]
 
 ### Onde a separação aparece
 
-- A voz vem de separação de fontes e tem vazamento: não a deixe sozinha num trecho longo, e não a exponha sem base num drop [heurística · F22, F103]
-- Evite cortar ou trocar de seção no meio de uma frase da voz; prefira as bordas das frases [validado · a validar · F17]
-- Com `F-REVERB-ESTUDIO` ligada neste job, `reverb` na raiz (`sala`, `pre_delay_ms` de `0` a `80` e `mono_maker_hz` de `40` a `250`) troca o reverb metálico por um tanque FDN modulado com pré-atraso que separa a voz da cauda [manual · direta · F113]
-- Com `F-COMP-ESTUDIO` ligada neste job, o compressor Opto com Stereo Link nivela a voz com soltura natural em dois estágios sem precisar de campo no plano [manual · direta · F113]
+- A voz separada contém vazamento; mantenha apoio sob ela e evite expô-la por muito tempo no drop [heurística · F22, F103]
+- Faça cortes e trocas nas bordas das frases, não no meio de palavras sustentadas [validado · a validar · F17]
+- Com `F-REVERB-ESTUDIO`, use `reverb` para sala, pré-atraso e grave mono; o campo muda a cauda, não repara um corte ruim [manual · direta · F113]
+- Com `F-COMP-ESTUDIO`, o compressor da voz funciona sem campo novo; não invente parâmetros para ele [manual · direta · F113]
 
 ## O que evitar
 
-- Esticar a voz para cair num BPM de gênero, como levar uma original de 100 BPM a 128 (razão de 1,28) [heurística · calibrável: L-ESTICAMENTO-MAX]
-- `vocal` "stutter" num drop: o drop pede a frase inteira do refrão [heurística · F103]
+- Levar uma voz de `100` BPM a `128` apenas para alcançar um gênero [heurística · calibrável: L-ESTICAMENTO-MAX]
+- Usar `vocal: "stutter"` durante o refrão inteiro do drop [heurística · F103]
+- Confundir `loop_compassos` com a duração de um item de `secoes[].loops` [manual · direta · F113]
+- Rejeitar um loop externo pelo esticamento da voz ou aceitar a voz porque o loop externo está confortável; são medidas independentes [manual · direta · F113]
 
 ## Exemplos
 
-- `exemplos/ruim-esticar-demais.json`: um plano que leva a voz para fora da faixa de esticamento para caber no gênero.
-- `exemplos/bom-bpm-perto-da-original.json`: o mesmo pedido com o BPM perto da original.
+- `exemplos/ruim-esticar-demais.json`: BPM de gênero que força a voz além do limite.
+- `exemplos/bom-bpm-perto-da-original.json`: andamento ajustado para preservar a voz.
 
 ## Como conferir
 
-- `inspecionar_analise(esticamento)`: a razão de esticamento por seção; `inspecionar_analise(frases_vocais)`: onde as frases da voz começam e acabam.
-- `previa_secoes`: `emendas_queda_db_mediana` (a queda do envelope da voz nas emendas).
-- `verificar_plano`: `V-EMENDAS` passa (limiar `L-EMENDA-QUEDA-MAX-DB`).
+- `inspecionar_analise(esticamento)`: confira a razão da voz por seção.
+- `inspecionar_analise(frases_vocais)`: localize inícios, finais e pausas.
+- `buscar_sons`: para loops externos, leia o esticamento calculado pelo catálogo.
+- `previa_secoes`: compare `emendas_queda_db_mediana` nas bordas editadas.
+- `verificar_plano`: `V-EMENDAS` passa.
 
 ## Fontes
 
-F17, F22, F69, F86, F101, F103, F113
+F17, F22, F69, F86, F101, F103, F113, F114

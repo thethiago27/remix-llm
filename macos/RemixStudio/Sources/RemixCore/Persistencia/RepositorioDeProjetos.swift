@@ -22,6 +22,7 @@ public protocol RepositorioDeProjetos: Sendable {
         reparos: [ReparoAplicado],
         partitura: Partitura?,
         letra: ResumoDaLetraNaVersao?,
+        trava: TravaDeSons?,
         em id: Projeto.ID
     ) async throws -> VersaoDoPlano
 }
@@ -30,7 +31,26 @@ public extension RepositorioDeProjetos {
     /// Sobrecarga curta do Componente 8 (sem metadados opcionais de LLM/skills, sem flags).
     func salvarVersaoDoPlano(_ plano: JSONValor, origem: OrigemDoPlano, em id: Projeto.ID) async throws -> VersaoDoPlano {
         try await salvarVersaoDoPlano(plano, origem: origem, planejador: nil, transporte: nil, modelo: nil, skills: [],
-                                      flagsEfetivas: [], reparos: [], partitura: nil, letra: nil, em: id)
+                                      flagsEfetivas: [], reparos: [], partitura: nil, letra: nil, trava: nil, em: id)
+    }
+
+    /// Sobrecarga de compatibilidade sem `trava`.
+    func salvarVersaoDoPlano(
+        _ plano: JSONValor,
+        origem: OrigemDoPlano,
+        planejador: String?,
+        transporte: String?,
+        modelo: String?,
+        skills: [SkillRegistrada],
+        flagsEfetivas: [String],
+        reparos: [ReparoAplicado],
+        partitura: Partitura?,
+        letra: ResumoDaLetraNaVersao?,
+        em id: Projeto.ID
+    ) async throws -> VersaoDoPlano {
+        try await salvarVersaoDoPlano(plano, origem: origem, planejador: planejador, transporte: transporte, modelo: modelo,
+                                      skills: skills, flagsEfetivas: flagsEfetivas, reparos: reparos,
+                                      partitura: partitura, letra: letra, trava: nil, em: id)
     }
 }
 
@@ -235,6 +255,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         reparos: [ReparoAplicado] = [],
         partitura: Partitura? = nil,
         letra: ResumoDaLetraNaVersao? = nil,
+        trava: TravaDeSons? = nil,
         em id: Projeto.ID
     ) throws -> VersaoDoPlano {
         var projeto = try carregar(id)
@@ -280,6 +301,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             reparos: reparos,
             partitura: caminhoDaPartitura,
             letra: letra,
+            trava: trava,
             criadoEm: agora
         )
         projeto.versoesDoPlano.append(versao)

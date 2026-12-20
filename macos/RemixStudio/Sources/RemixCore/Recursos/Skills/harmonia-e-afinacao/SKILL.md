@@ -1,66 +1,75 @@
 ---
 name: harmonia-e-afinacao
-description: Como lidar com o tom e a margem do tom, quando corrigir o campo tom, acordes e voicing, o choque por compasso e os graus dos chops nas notas que a voz canta. Use ao escrever tom, graus, chops e sintes, quando a análise mostrar o tom empatado, quando o lint apontar L-TOM-SEM-MARGEM ou quando o verificador reprovar V-CHOQUE. Não cobre a voz enterrada pelas camadas; isso é espaco-da-voz.
+description: Decide tom, graus, acordes, voicing, chops e compatibilidade de loops tonais por seção. Use quando a análise do tom estiver ambígua, no lint L-TOM-SEM-MARGEM ou no portão V-CHOQUE. Mascaramento da voz pertence a espaco-da-voz.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-11"
+  versao: "0.3.0"
+  revisado_em: "2026-12-19"
   sintomas: "choque-harmonico"
-  ferramentas: "inspecionar_analise previa_secoes verificar_plano"
+  ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes registrar_plano verificar_plano"
 ---
 
 # Harmonia e afinação
 
 ## Quando usar
 
-- Ao escrever `tom`, os `graus` do baixo e dos `chops`, e os `sintes` com `voicing`.
-- Quando `inspecionar_analise(harmonia, confianca)` mostrar dois tons com notas parecidas.
-- Quando o lint apontar `L-TOM-SEM-MARGEM` ou o verificador reprovar `V-CHOQUE`.
+- Ao escrever `tom`, `transpor_semitons`, graus, chops, sintes ou `voicing`.
+- Ao escolher um loop de papel `baixo`, `harmonico` ou `textura`.
+- Quando a análise mostrar tons próximos, o lint apontar `L-TOM-SEM-MARGEM` ou o verificador reprovar `V-CHOQUE`.
 
 ## O que fazer
 
 ### Tom e margem do tom
 
-- Leia a margem do tom antes de escrever graus: com margem abaixo de 0,05, o modo do tom (maior ou menor) não é confiável [heurística · F101 · calibrável: L-TOM-MARGEM]
+- Leia a margem antes de escrever graus; abaixo de `0,05`, a diferença entre os candidatos não sustenta uma troca confiante de modo [heurística · F101 · calibrável: L-TOM-MARGEM]
 
 ### Quando corrigir tom
 
-- Corrija `tom` só quando os acordes das seções mostram outro tom com folga; com a margem baixa, deixe o tom da análise e use `voicing: "5"` nos acordes [heurística · F101, F103 · calibrável: L-TOM-MARGEM]
+- Corrija `tom` somente quando os acordes por seção sustentarem outro candidato; com margem baixa, preserve o tom analisado e use `voicing: "5"` quando a terça for incerta [heurística · F101, F103 · calibrável: L-TOM-MARGEM]
 
 ### Choque por compasso
 
-- Confira o choque compasso a compasso, não só o tom: a consonância entre as partes que soam juntas prevê o agrado melhor que casar os tons pela roda das quintas [validado · a validar · F87]
+- Julgue as partes que soam juntas em cada compasso, não apenas a relação global entre tons [validado · a validar · F87]
+- Se `V-CHOQUE` reprovar uma seção com loop tonal, retire primeiro o loop de menor compatibilidade; sem loop tonal, corrija a parte programada que criou a dissonância [heurística · F87 · calibrável: L-LOOP-COMPAT-MIN]
 
 ### Acordes e voicing
 
-- Use `voicing: "5"` quando a terça for duvidosa e `voicing: "7"` só nas vertentes de house com piano ou órgão [heurística · F103]
-- Deixe `seguir_original` nos acordes e arpejos: eles seguem os acordes detectados na fonte, e a nota errada sai do plano [heurística · F103]
-- Instrumentos da paleta dois com papel acordes ou arpejo seguem os acordes detectados na fonte como os demais sintes; o de papel melodia segue os graus do tom [manual · direta · F113]
+- Use `voicing: "5"` quando a terça for duvidosa e `voicing: "7"` quando a linguagem do estilo pedir extensões, como piano ou órgão house [heurística · F103]
+- Use `seguir_original` em acordes e arpejos quando quiser acompanhar os acordes detectados; melodias continuam seguindo os graus definidos [manual · direta · F113]
+- Escolher outro patch em `timbres.sintes` não muda notas, voicing ou papel harmônico [manual · direta · F113]
 
 ### Chops nas notas da voz
 
-- Escreva os `graus` dos `chops` nas notas que a voz canta naquela seção; evite nota meio tom acima de uma nota do acorde do compasso [heurística · F101, F103]
-- Na dúvida, use a pentatônica do modo nos `chops` e nas melodias [heurística · F103]
+- Coloque os graus dos chops perto das notas cantadas e evite a classe meio tom acima de uma nota do acorde quando ela não pertence ao acorde [heurística · F101, F103]
+- Na dúvida, prefira a pentatônica do modo para chops e melodias [heurística · F103]
+
+### Loops tonais por seção
+
+- Em `buscar_sons`, passe os IDs das seções da original usadas como `fonte` onde o loop tonal tocará e escolha compatibilidade de pelo menos `0,5` em cada uma [heurística · F87 · calibrável: L-LOOP-COMPAT-MIN]
+- Use a transposição calculada pela busca; o motor aplica essa transposição ao loop, enquanto `transpor_semitons` continua sendo a decisão global do plano [manual · direta · F113]
+- Não use o mesmo resultado harmônico em seções cujos acordes mudam sem conferir a compatibilidade de cada seção [heurística · F87 · calibrável: L-LOOP-COMPAT-MIN]
 
 ### Afinação de referência
 
-- Um desvio de afinação abaixo de 5 cents não pede nada no plano: a síntese fica no lugar [heurística · calibrável: L-AFINACAO-REFERENCIA-CENTS]
+- Um desvio abaixo de `5` cents não pede mudança no plano [heurística · calibrável: L-AFINACAO-REFERENCIA-CENTS]
 
 ## O que evitar
 
-- Trocar Dó maior por Dó menor com a margem de 0,006 de "Guess" (0,607 contra 0,601), como no plano de 27/11 [heurística · F101, F102 · calibrável: L-TOM-MARGEM]
-- O `808` a meio tom da classe mais forte da voz: 5% dos compassos em "Guess" e 15% em "Hot & Sexy" [heurística · F101 · calibrável: L-CHOQUE-MAX]
+- Trocar Dó maior por Dó menor com margem de `0,006`, como em "Guess" [heurística · F101, F102 · calibrável: L-TOM-MARGEM]
+- Manter 808 ou loop tonal a meio tom da classe forte da voz [heurística · F101 · calibrável: L-CHOQUE-MAX]
+- Escolher timbre pelo nome e supor que ele corrigirá uma progressão ou transposição errada [manual · direta · F113]
 
 ## Exemplos
 
-- `exemplos/ruim-guess-tom.json`: o `tom` corrigido para Dó menor em "Guess", com o tom empatado.
-- `exemplos/bom-tom-da-analise.json`: o mesmo plano sem corrigir o tom, com `voicing: "5"` e os chops nos graus que valem nos dois modos.
+- `exemplos/ruim-guess-tom.json`: correção de modo sem margem suficiente.
+- `exemplos/bom-tom-da-analise.json`: tom preservado, voicing de quinta e chops compatíveis.
 
 ## Como conferir
 
-- `inspecionar_analise(harmonia)`: o tom, o candidato rival e a margem; os acordes e o baixo por compasso.
-- `previa_secoes`: `choque_por_compasso` baixa nos compassos com voz.
-- `verificar_plano`: `V-CHOQUE` passa (limiar `L-CHOQUE-MAX`).
+- `inspecionar_analise(harmonia)`: leia tom, rival, margem, acordes e baixo por compasso.
+- `buscar_sons`: confira compatibilidade e transposição por seção para loops tonais.
+- `previa_secoes`: `choque_por_compasso` cai nas partes com voz.
+- `verificar_plano`: `V-CHOQUE` passa; com sons ativos, a Ficha confirma o loop realmente usado.
 
 ## Fontes
 

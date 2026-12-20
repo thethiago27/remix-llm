@@ -46,7 +46,7 @@ struct LintTests {
     func regrasReferenciadas() throws {
         let titulos = try titulosDoBundle()
         let limiares = try Limiares.doBundle()
-        #expect(RegrasDoLint.todas.count == 13)
+        #expect(RegrasDoLint.todas.count == 19)
         #expect(RegrasDoLint.todas.map(\.id) == RegrasDoLint.todas.map(\.id).sorted())
         for regra in RegrasDoLint.todas {
             let niveis = titulos[regra.skill]?[regra.ancora]

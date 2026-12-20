@@ -13,10 +13,11 @@ struct AjustesView: View {
             AjustesMetaView().tabItem { Label("Meta", systemImage: "wand.and.stars") }
             AjustesSeparacaoView().tabItem { Label("Separação", systemImage: "waveform.path") }
             AjustesModelosView().tabItem { Label("Modelos", systemImage: "cpu") }
+            AjustesTimbresView().tabItem { Label("Timbres", systemImage: "pianokeys") }
             AjustesArmazenamentoView().tabItem { Label("Armazenamento", systemImage: "internaldrive") }
             AjustesQualidadeView().tabItem { Label("Qualidade", systemImage: "slider.horizontal.3") }
         }
-        .frame(width: 600, height: 480)
+        .frame(width: 660, height: 480)
     }
 }
 

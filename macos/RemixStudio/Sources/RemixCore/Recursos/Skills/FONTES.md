@@ -19,11 +19,11 @@ Conferência feita em 03/12/2026 (R14), a partir das Seções 3, 4 e 5 e da matr
 
 | Situação | Quantas |
 |---|---|
-| conferida | 33 |
+| conferida | 34 |
 | só resumo | 0 |
 | só preprint | 6 |
 | a conferir | 74 |
-| total | 113 |
+| total | 114 |
 
 Correções do material que a conferência achou (detalhe em cada entrada): o "F(1,55, 1,47)" de Solberg & Dibben está assim no artigo, e é o artigo que erra (F36); o Tech 3342 não diz que o LRA é inválido abaixo de 1 minuto (F82); a URL do Gebhardt et al. no material abre outro artigo, e o título do DAFx-15 é outro (F87); os números lidos em figuras pelo material (por exemplo, "≈ 780 transições em 32 batidas" e "−9 dB na banda Low") não estão no texto das fontes (F10, F14); a primeira autora do EDM-CUE é Giulia Argüello (F15); o estudo de 2025 de Turrell et al. não compara drops curtos e longos, então "sustentar o drop por 8 a 16 compassos" é inferência do material (F38).
 
@@ -695,12 +695,19 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Usada em: loudness-e-dinamica
 - Observações: descreve o app, não a percepção; as regras que dependem do ouvido ficam `a validar` até o A/B da tarefa 48.10.
 
-**F113.** O schema do plano formato 2 do app: `CampoDoFormato2` em `Sources/RemixCore/Planejamento/Validacao.swift` e `SchemaDoFormato2` em `Sources/RemixCore/Qualidade/Ferramentas/Locais.swift` (campos `breque`, `groove`, `saturacao`, `master`, `grave`, `bateria_pecas` e `reverb`, cada um só com a flag que o honra, os valores da paleta 2 com `F-PALETA-2`, e as flags de estúdio `F-COMP-ESTUDIO` e `F-REVERB-ESTUDIO`).
+**F113.** O contrato atual do plano formato 2 e das ferramentas do app: `CampoDoFormato2` em `Sources/RemixCore/Planejamento/Validacao.swift`, `SchemaDoFormato2` e `registrar_plano` em `Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`, e `buscar_sons` em `Sources/RemixCore/Qualidade/Ferramentas/SonsDoCatalogo.swift`.
 - Situação: conferida
-- Conferido: lido em 13/12/2026: `breque` com `tempos` 1, 2 ou 4 e `cauda` booleana, incompatível com `pausa_antes_do_drop` e `parada_de_fita` na mesma seção; `groove` com `variacao`, `fills`, `humanizar` e `transicoes_baixo` e os padrões do motor; `saturacao` na raiz com `perfil`, `drive`, `buses` e `bypass_below_hz` opcional (`0` full-band padrão ou `30` a `250` Hz), sem mudar o nível do bus; `master` na raiz com `perfil`, `largura` e `cola`; `reverb` na raiz com `sala` (`vocal_hall`, `chamber`, `room`, `dense_room`, `airy`), `pre_delay_ms` (`0` a `80`) e `mono_maker_hz` (`0` ou `40` a `250`); `grave` com `dono` e `ducking` só com dono definido; `bateria_pecas` com as peças isoladas da bateria original; `F-COMP-ESTUDIO` sem campo no plano (compressor multi-circuito com Stereo Link); e os efeitos, instrumentos e timbre da paleta 2.
-- Data: 2026-12-13
-- Usada em: fluxo-do-produtor, forma-e-fraseado, tensao-e-drop, efeitos-e-transicoes, grave-808-e-kick, espaco-da-voz, harmonia-e-afinacao, tempo-e-groove, loudness-e-dinamica, funk-de-baile, house-e-vertentes, voz-esticada-e-artefatos
-- Observações: descreve o formato do app, não o gosto; as regras de uso ficam `a validar` até o A/B conferir, e as de existência e valores são `manual`.
+- Conferido: relido em 19/12/2026. O schema liga cada campo à flag que o honra e inclui `breque`, `groove`, `saturacao`, `master`, `grave`, `bateria_pecas`, `reverb`, `loops` e `timbres`; `F-PALETA-2` libera os valores adicionais; `F-COMP-ESTUDIO` não cria campo. Com `F-SONS-DO-CATALOGO` e retrato não vazio, `buscar_sons` pesquisa loops, instrumentos e kits por metadados e devolve IDs, esticamento, transposição e compatibilidade por seção, sem caminho ou áudio; `secoes[].loops` aceita até 3 itens `{id, volume?, papel?}`, com volume de 0,2 a 1,5; `timbres` escolhe instrumentos, baixos e kit ou `"sintese"`; `registrar_plano` devolve a Ficha de Sons. O app resolve omissões automaticamente e persiste a Trava de Sons sem o planejador escrevê-la. Também foram reconferidos os contratos anteriores: `breque`, `groove`, `saturacao`, `master`, `reverb`, `grave`, `bateria_pecas`, paleta 2 e as flags de estúdio.
+- Data: 2026-12-19
+- Usada em: camadas-e-loops, efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, loudness-e-dinamica, punk-rock, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos
+- Observações: descreve o formato e o comportamento observável do app, não o gosto; as regras de existência e valores são `manual`, e as recomendações musicais continuam heurísticas ou a validar.
+
+**F114.** As ferramentas opcionais do planejador v2: `ler_letra` em `Sources/RemixCore/Qualidade/Ferramentas/Letra.swift`, `buscar_conhecimento` em `Locais.swift` e `ouvir_previa` em `FerramentasDoMotor.swift`, com as declarações montadas por `Prompts.swift` e `ConstrutorDeInstrucoes.swift`.
+- Situação: conferida
+- Conferido: lido em 19/12/2026. `ler_letra` só é declarado quando o job tem Letra Alinhada e aceita IDs das seções da original; devolve linhas, Ganchos, palavras incertas, origem, idioma, confiança e avisos de que transcrição ou tempos podem errar. `buscar_conhecimento` só aparece com o RAG local e busca trechos citados de skills, evidências, exemplos, limiares e flags sem gastar o orçamento de `carregar_skill`. `ouvir_previa` só aparece com áudio experimental, lê um trecho curto de uma prévia criada com `com_audio: true`, e o relato do modelo fica no registro sem decidir aprovação.
+- Data: 2026-12-19
+- Usada em: fluxo-do-produtor, forma-e-fraseado, voz-esticada-e-artefatos
+- Observações: descreve disponibilidade e resposta das ferramentas do app; a letra pode conter erros e o áudio experimental nunca substitui as métricas nem o verificador.
 
 ## Pesquisa própria: funk de baile (tarefa 38.7)
 
