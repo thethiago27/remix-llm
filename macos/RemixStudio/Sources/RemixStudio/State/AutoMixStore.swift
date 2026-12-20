@@ -3,24 +3,20 @@ import Observation
 import RemixCore
 
 public enum AutoMixTab: String, CaseIterable, Identifiable, Sendable {
-    case library = "Biblioteca"
+    case library = "Faixas"
     case mix = "Mix"
-    case console = "Console DJ"
-    case camelot = "Camelot"
-    case fxLab = "FX Lab"
-    case roteiro = "Roteiro"
-    case export = "Exportar"
+    case camelot = "Harmonia"
+    case console = "Decks"
+    case fxLab = "FX"
 
     public var id: String { rawValue }
     public var systemImage: String {
         switch self {
         case .library: return "music.note.list"
-        case .mix: return "slider.horizontal.3"
-        case .console: return "hifispeaker.2"
+        case .mix: return "point.3.connected.trianglepath.dotted"
         case .camelot: return "dial.medium"
-        case .fxLab: return "waveform.badge.magnifyingglass"
-        case .roteiro: return "doc.text"
-        case .export: return "square.and.arrow.up"
+        case .console: return "dot.radiowaves.left.and.right"
+        case .fxLab: return "waveform.path"
         }
     }
 }
@@ -156,9 +152,10 @@ final class AutoMixStore {
 
     // MARK: - Ponte .remix -> .set
 
-    func importarRemixNoSet(remixWAV: URL, titulo: String, bpm: Double?, key: String?, setID: UUID) async {
+    /// `origem` é o UUID do projeto de remix (guardado em `sourceRemixID`, para sobreviver a renomear); `titulo` só aparece no status.
+    func importarRemixNoSet(remixWAV: URL, titulo: String, origem: String? = nil, bpm: Double?, key: String?, setID: UUID) async {
         do {
-            let proj = try await repositorio.importarAudio(remixWAV, em: setID, sourceRemixID: titulo, bpm: bpm, key: key)
+            let proj = try await repositorio.importarAudio(remixWAV, em: setID, sourceRemixID: origem ?? titulo, bpm: bpm, key: key)
             await recarregarSets()
             if setAtivo?.id == setID { setAtivo = proj }
             statusText = "Remix “\(titulo)” enviado para o set “\(proj.nome)”."

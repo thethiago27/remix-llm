@@ -2,77 +2,69 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum SelecaoLateral: Hashable {
-    case remix(Projeto.ID)
-    case set(AutoMixSetProject.ID)
-}
-
-/// A janela principal (Componente 7 + fusão AutoMix): barra lateral unificada com projetos Remix (.remix) e Sets / AutoMix (.set).
+/// A janela principal: um estúdio com dois tipos de projeto. A lista de fontes à esquerda (Remixes e Sets); a área de trabalho do projeto no
+/// centro, com a barra de ferramentas do contexto; um transporte só embaixo; o inspetor técnico à direita (⌥⌘I), fechado por padrão.
 struct JanelaPrincipalView: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(AutoMixStore.self) private var autoMix
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
     @Environment(\.openWindow) private var abrirJanela
-    @State private var selecionado: SelecaoLateral?
 
     var body: some View {
         NavigationSplitView {
-            ListaDeProjetosView(selecionado: $selecionado)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            ListaLateralView()
+                .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
         } detail: {
-            switch selecionado {
-            case .remix:
-                if estudio.projeto != nil {
-                    ProjetoView()
-                } else {
-                    telaVazia
-                }
-            case .set:
-                if autoMix.setAtivo != nil {
-                    AutoMixWorkspaceView()
-                } else {
-                    telaVazia
-                }
+            AreaDeTrabalhoView()
+        }
+        .onChange(of: navegacao.selecao) { anterior, nova in
+            switch nova {
+            case let .remix(id):
+                navegacao.remixDentroDoSet = nil
+                if estudio.projeto?.id != id { Task { await estudio.abrir(id) } }
+            case let .set(id):
+                if case .set(let antes) = anterior, antes != id { navegacao.remixDentroDoSet = nil }
+                if case .remix = anterior { navegacao.remixDentroDoSet = nil }
+                if autoMix.setAtivo?.id != id { Task { await autoMix.abrirSet(id) } }
             case nil:
-                if estudio.projeto != nil {
-                    ProjetoView()
-                } else {
-                    telaVazia
-                }
+                navegacao.remixDentroDoSet = nil
             }
         }
-        .toolbar { BarraDeFerramentas() }
-        .onChange(of: selecionado) { _, novo in
-            switch novo {
-            case let .remix(id):
-                Task { await estudio.abrir(id) }
-            case let .set(id):
-                Task { await autoMix.abrirSet(id) }
-            case nil:
-                Task { await estudio.abrir(nil) }
-            }
+        .onChange(of: navegacao.contexto) { anterior, _ in
+            // um transporte só: o player do contexto que saiu de cena para de tocar
+            if anterior == .remix { estudio.player.pausar() }
+            if anterior == .set, autoMix.player.isPlaying { autoMix.player.pause() }
         }
         .onChange(of: estudio.projeto?.id) { _, novo in
-            if let novo, case .remix(let cur) = selecionado, cur != novo {
-                selecionado = .remix(novo)
-            } else if let novo, selecionado == nil {
-                selecionado = .remix(novo)
+            guard let novo, navegacao.remixDentroDoSet == nil else { return }
+            switch navegacao.selecao {
+            case .remix(let atual) where atual != novo: navegacao.selecao = .remix(novo)
+            case nil: navegacao.selecao = .remix(novo)
+            default: break
             }
         }
         .onChange(of: autoMix.setAtivo?.id) { _, novo in
-            if let novo, selecionado != .set(novo) {
-                selecionado = .set(novo)
+            guard let novo else { return }
+            if case .set(let atual) = navegacao.selecao, atual == novo { return }
+            if case .remix = navegacao.selecao, navegacao.remixDentroDoSet == nil, estudio.projeto != nil {
+                // `enviar(paraSet:)` de um remix solto cria o set sem tirar o usuário do remix
+                return
             }
+            navegacao.selecao = .set(novo)
         }
         .task {
             await estudio.recarregar()
             await autoMix.recarregarSets()
             if CommandLine.arguments.contains("--abrir-ab") { abrirJanela(id: JanelaAB.id) }
+            if let pasta = ProcessInfo.processInfo.environment["REMIX_CAPTURA"] {
+                await CapturaDaJanela(estudio: estudio, autoMix: autoMix, navegacao: navegacao, pasta: URL(fileURLWithPath: pasta)).rodar()
+            }
         }
         .confirmationDialog(GerenciadorDePesos.perguntaDoDownload,
                             isPresented: Binding(get: { estudio.pedidoDosPesos != nil }, set: { if !$0 { estudio.pedidoDosPesos = nil } })) {
             Button("Baixar") { estudio.confirmarDownloadDosPesos() }
         } message: {
-            Text("A separação nativa precisa deles uma vez. Depois tudo roda sem rede. Sem baixar, use stems prontos (Fonte ▸ Separação).")
+            Text("A separação nativa precisa deles uma vez. Depois tudo roda sem rede. Sem baixar, use stems prontos (Música ▸ Stems prontos).")
         }
         .confirmationDialog("Usar o seu Claude Code como planejador?",
                             isPresented: Binding(get: { estudio.pedidoDoAvisoDoClaude != nil }, set: { if !$0 { estudio.pedidoDoAvisoDoClaude = nil } })) {
@@ -80,51 +72,96 @@ struct JanelaPrincipalView: View {
         } message: {
             Text(AjustesDaQualidade.avisoDoClaude)
         }
-        .alert("Remix Studio", isPresented: Binding(get: { estudio.mensagem != nil }, set: { if !$0 { estudio.mensagem = nil } })) {
+        .alert("Remix", isPresented: Binding(get: { estudio.mensagem != nil }, set: { if !$0 { estudio.mensagem = nil } })) {
             Button("OK") { estudio.mensagem = nil }
         } message: {
             Text(estudio.mensagem ?? "")
         }
-        .alert("AutoMix", isPresented: Binding(get: { autoMix.mensagem != nil }, set: { if !$0 { autoMix.mensagem = nil } })) {
+        .alert("Set", isPresented: Binding(get: { autoMix.mensagem != nil }, set: { if !$0 { autoMix.mensagem = nil } })) {
             Button("OK") { autoMix.mensagem = nil }
         } message: {
             Text(autoMix.mensagem ?? "")
         }
     }
+}
 
-    private var telaVazia: some View {
-        ContentUnavailableView {
-            Label("Nenhum projeto aberto", systemImage: "waveform")
-        } description: {
-            Text("Crie um Remix (faixa única), um Set AutoMix (multi-faixa) ou gere a música de teste.")
-        } actions: {
-            Button("Novo Remix") {
-                Task {
-                    await estudio.novoProjeto()
-                    if let id = estudio.projeto?.id { selecionado = .remix(id) }
+/// A coluna de detalhe: a área do contexto, o transporte embaixo e o inspetor à direita.
+struct AreaDeTrabalhoView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
+
+    var body: some View {
+        @Bindable var navegacao = navegacao
+        // o transporte fica embaixo numa pilha, não como inset: HSplitView e Table não repassam a área segura e o fim deles ficaria sob a barra
+        VStack(spacing: 0) {
+            Group {
+                switch navegacao.contexto {
+                case .remix where estudio.projeto != nil:
+                    AreaDoRemixView()
+                case .set where autoMix.setAtivo != nil:
+                    AreaDoSetView()
+                default:
+                    EstadoInicialView()
                 }
             }
-            Button("Novo Set / AutoMix") {
-                Task {
-                    await autoMix.novoSet()
-                    if let id = autoMix.setAtivo?.id { selecionado = .set(id) }
-                }
-            }
-            Button("Música de teste") {
-                Task {
-                    await estudio.criarMusicaDeTeste()
-                    if let id = estudio.projeto?.id { selecionado = .remix(id) }
-                }
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TransporteView()
+        }
+        .inspector(isPresented: $navegacao.inspetorAberto) {
+            InspetorView()
+                .inspectorColumnWidth(min: Tema.inspetor.min, ideal: Tema.inspetor.ideal, max: Tema.inspetor.max)
         }
     }
 }
 
-/// Barra lateral unificada com projetos Remix e Sets AutoMix.
-struct ListaDeProjetosView: View {
+/// O botão do inspetor, sempre o último da barra (como no Xcode e no Logic). Cada contexto o põe no fim do seu grupo de ações.
+struct BotaoDoInspetor: View {
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
+
+    var body: some View {
+        Button { navegacao.inspetorAberto.toggle() } label: {
+            Label("Inspetor", systemImage: "sidebar.right")
+        }
+        .help(navegacao.inspetorAberto ? "Ocultar o inspetor (⌥⌘I)" : "Mostrar o inspetor (⌥⌘I)")
+    }
+}
+
+/// Nada aberto: o que dá para começar, e soltar uma música aqui já cria o remix.
+struct EstadoInicialView: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(AutoMixStore.self) private var autoMix
-    @Binding var selecionado: SelecaoLateral?
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
+
+    var body: some View {
+        let acoes = AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao)
+        ContentUnavailableView {
+            Label("Comece um remix ou um set", systemImage: "waveform")
+        } description: {
+            Text("Um remix transforma uma faixa num estilo novo, com a voz original intacta. Um set encadeia várias faixas com transições. "
+                 + "Solte uma música aqui para começar um remix.")
+        } actions: {
+            HStack {
+                Button("Novo remix") { Task { await acoes.novoRemix() } }
+                    .buttonStyle(.borderedProminent)
+                Button("Novo set") { Task { await acoes.novoSet() } }
+            }
+            Button("Gerar a música de teste") { Task { await acoes.musicaDeTeste() } }
+                .buttonStyle(.link)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: \.isFileURL) else { return false }
+            Task { await acoes.novoRemix(com: url) }
+            return true
+        }
+    }
+}
+
+/// A lista de fontes: os remixes e os sets, com o "+" do rodapé para criar.
+struct ListaLateralView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
     @State private var renomeando: Projeto?
     @State private var renomeandoSet: AutoMixSetProject?
     @State private var novoNome = ""
@@ -132,68 +169,60 @@ struct ListaDeProjetosView: View {
     @State private var apagandoSet: AutoMixSetProject?
 
     var body: some View {
-        List(selection: $selecionado) {
+        @Bindable var navegacao = navegacao
+        let acoes = AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao)
+        List(selection: $navegacao.selecao) {
             Section("Remixes") {
+                if estudio.projetos.isEmpty {
+                    Text("Nenhum remix").foregroundStyle(.tertiary).selectionDisabled()
+                }
                 ForEach(estudio.projetos) { projeto in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(projeto.nome)
-                        Text(projeto.musica.map { URL(fileURLWithPath: $0.arquivo).lastPathComponent } ?? "sem música")
-                            .font(Tema.legenda).foregroundStyle(.secondary)
-                    }
-                    .tag(SelecaoLateral.remix(projeto.id))
-                    .contextMenu {
-                        Button("Renomear…") { novoNome = projeto.nome; renomeando = projeto }
-                        Button("Revelar no Finder") { estudio.revelarNoFinder(projeto.id) }
-                        Divider()
-                        Button("Apagar…", role: .destructive) { apagando = projeto }
-                    }
+                    LinhaLateral(titulo: projeto.nome, subtitulo: subtitulo(de: projeto), simbolo: "waveform")
+                        .tag(SelecaoLateral.remix(projeto.id))
+                        .contextMenu {
+                            Button("Renomear…") { novoNome = projeto.nome; renomeando = projeto }
+                            Button("Mostrar no Finder") { estudio.revelarNoFinder(projeto.id) }
+                            Divider()
+                            Button("Apagar…", role: .destructive) { apagando = projeto }
+                        }
                 }
             }
-            Section("Sets / AutoMix") {
+            Section("Sets") {
+                if autoMix.sets.isEmpty {
+                    Text("Nenhum set").foregroundStyle(.tertiary).selectionDisabled()
+                }
                 ForEach(autoMix.sets) { set in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(set.nome)
-                        Text("\(set.library.count) faixa(s)")
-                            .font(Tema.legenda).foregroundStyle(.secondary)
-                    }
-                    .tag(SelecaoLateral.set(set.id))
-                    .contextMenu {
-                        Button("Renomear…") { novoNome = set.nome; renomeandoSet = set }
-                        Divider()
-                        Button("Apagar…", role: .destructive) { apagandoSet = set }
-                    }
+                    LinhaLateral(titulo: set.nome, subtitulo: subtitulo(de: set), simbolo: "square.stack.3d.up")
+                        .tag(SelecaoLateral.set(set.id))
+                        .contextMenu {
+                            Button("Renomear…") { novoNome = set.nome; renomeandoSet = set }
+                            Divider()
+                            Button("Apagar…", role: .destructive) { apagandoSet = set }
+                        }
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 6) {
-                HStack {
-                    Button {
-                        Task {
-                            await estudio.novoProjeto()
-                            if let id = estudio.projeto?.id { selecionado = .remix(id) }
-                        }
-                    } label: { Label("Remix", systemImage: "plus") }
-                    Spacer()
-                    Button {
-                        Task {
-                            await autoMix.novoSet()
-                            if let id = autoMix.setAtivo?.id { selecionado = .set(id) }
-                        }
-                    } label: { Label("Set", systemImage: "hifispeaker.2") }
-                    Spacer()
-                    Button {
-                        Task {
-                            await estudio.criarMusicaDeTeste()
-                            if let id = estudio.projeto?.id { selecionado = .remix(id) }
-                        }
-                    } label: { Label("Teste", systemImage: "music.note") }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Menu {
+                    Button("Novo remix") { Task { await acoes.novoRemix() } }
+                    Button("Novo set") { Task { await acoes.novoSet() } }
+                    Divider()
+                    Button("Gerar a música de teste") { Task { await acoes.musicaDeTeste() } }
+                } label: {
+                    Label("Novo", systemImage: "plus")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Novo remix (⌘N) ou novo set (⇧⌘N)")
+                Spacer()
             }
-            .buttonStyle(.borderless)
-            .padding(Tema.espaco)
+            .padding(.horizontal, Tema.espaco)
+            .padding(.vertical, Tema.espacoPequeno)
         }
-        .alert("Renomear projeto", isPresented: Binding(get: { renomeando != nil }, set: { if !$0 { renomeando = nil } })) {
+        .alert("Renomear remix", isPresented: Binding(get: { renomeando != nil }, set: { if !$0 { renomeando = nil } })) {
             TextField("Nome", text: $novoNome)
             Button("Renomear") { if let p = renomeando { Task { await estudio.renomear(p.id, para: novoNome) } } }
             Button("Cancelar", role: .cancel) {}
@@ -204,53 +233,58 @@ struct ListaDeProjetosView: View {
             Button("Cancelar", role: .cancel) {}
         }
         .confirmationDialog("Apagar “\(apagando?.nome ?? "")”?", isPresented: Binding(get: { apagando != nil }, set: { if !$0 { apagando = nil } })) {
-            Button("Apagar projeto", role: .destructive) { if let p = apagando { Task { await estudio.apagar(p.id) } } }
+            Button("Apagar remix", role: .destructive) {
+                if let p = apagando {
+                    navegacao.vinculos.esquecer(projeto: p.id)
+                    Task { await estudio.apagar(p.id) }
+                }
+            }
         } message: {
             Text("A pasta do projeto (música copiada, stems, planos e renders) vai para o lixo do disco e não volta.")
         }
         .confirmationDialog("Apagar set “\(apagandoSet?.nome ?? "")”?", isPresented: Binding(get: { apagandoSet != nil }, set: { if !$0 { apagandoSet = nil } })) {
-            Button("Apagar set", role: .destructive) { if let s = apagandoSet { Task { await autoMix.apagarSet(s.id) } } }
+            Button("Apagar set", role: .destructive) {
+                if let s = apagandoSet {
+                    navegacao.vinculos.esquecer(set: s.id)
+                    Task { await autoMix.apagarSet(s.id) }
+                }
+            }
         } message: {
             Text("Os áudios copiados, análises, revisões e renders deste set serão removidos.")
         }
     }
+
+    private func subtitulo(de projeto: Projeto) -> String {
+        if let v = navegacao.vinculos.vinculo(de: projeto.id), let set = autoMix.sets.first(where: { $0.id == v.setID }) {
+            return "Do set \(set.nome)"
+        }
+        // o nome do arquivo como gente escreve: sem extensão e sem os sublinhados que alguns downloads põem no lugar dos espaços
+        return projeto.musica.map {
+            URL(fileURLWithPath: $0.arquivo).deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
+        } ?? "Sem música"
+    }
+
+    private func subtitulo(de set: AutoMixSetProject) -> String {
+        let n = set.library.count
+        let faixas = n == 1 ? "1 faixa" : "\(n) faixas"
+        return set.plan == nil ? faixas : "\(faixas) · montado"
+    }
 }
 
-/// O projeto aberto: configuração à esquerda, resultados à direita.
-struct ProjetoView: View {
-    @Environment(EstudioStore.self) private var estudio
+private struct LinhaLateral: View {
+    let titulo: String
+    let subtitulo: String
+    let simbolo: String
 
     var body: some View {
-        HSplitView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Tema.espaco) {
-                    FonteView()
-                    DirecaoView()
-                    PlanejadorView()
-                    SaidaView()
-                }
-                .padding(Tema.margem)
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(titulo).lineLimit(1)
+                Text(subtitulo).font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(minWidth: 320, idealWidth: 380, maxWidth: 460)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Tema.espaco) {
-                    ProgressoView()
-                    PlayerView()
-                    AnaliseView()
-                    LetraView()
-                    CriticaView()
-                    DiagnosticoView()
-                    PlanoView()
-                }
-                .padding(Tema.margem)
-            }
-            .frame(minWidth: 480)
+        } icon: {
+            Image(systemName: simbolo)
         }
-        .navigationTitle(estudio.projeto?.nome ?? "Remix Studio")
-        .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first, url.isFileURL else { return false }
-            Task { await estudio.abrirMusica(url) }
-            return true
-        }
+        .padding(.vertical, 2)
     }
 }

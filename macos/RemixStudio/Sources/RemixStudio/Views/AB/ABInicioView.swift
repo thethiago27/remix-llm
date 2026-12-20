@@ -55,7 +55,7 @@ struct ABInicioView: View {
     }
 
     private var sessoesSalvas: some View {
-        Cartao(titulo: "Sessões salvas") {
+        Painel(titulo: "Sessões salvas") {
             ForEach(store.ab.sessoes) { s in
                 HStack {
                     VStack(alignment: .leading) {
@@ -73,7 +73,7 @@ struct ABInicioView: View {
     }
 
     private var novaSessao: some View {
-        Cartao(titulo: "Nova sessão") {
+        Painel(titulo: "Nova sessão") {
             Picker("Tipo", selection: $tipo) {
                 Text("ABX (paridade)").tag(TipoDeSessaoAB.abx)
                 Text("Preferência (qualidade)").tag(TipoDeSessaoAB.preferencia)

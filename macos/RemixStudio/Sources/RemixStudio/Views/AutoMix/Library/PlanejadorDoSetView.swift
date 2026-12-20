@@ -1,0 +1,87 @@
+import RemixCore
+import SwiftUI
+
+/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta e Claude Code (com o modelo dos Ajustes).
+struct PlanejadorDoSetView: View {
+    @Environment(AutoMixStore.self) private var store
+    @Environment(ChavesDosProvedores.self) private var chaves
+    @State private var temChave = true
+    @State private var temChaveMeta = true
+    @State private var outroModelo = ""
+
+    var body: some View {
+        @Bindable var store = store
+        let ajustes = store.estudio.ajustesDaQualidade
+        Picker("Planejador", selection: $store.planejador) {
+            ForEach(PlanejadorDoSet.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+        }
+        .task(id: store.planejador) {
+            // o Keychain só é lido quando o usuário escolhe o provedor correspondente
+            if store.planejador == .geminiV2 { temChave = chaves.gemini.temChave() }
+            if store.planejador == .meta { temChaveMeta = chaves.meta.temChave() }
+            // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
+            if store.planejador == .claudeCode, store.estudio.situacaoDoClaude == nil { await store.estudio.verificarOClaude() }
+        }
+        Group {
+            switch store.planejador {
+            case .automatico:
+                Text("Usa o Gemini v2 quando há chave em Ajustes ▸ Gemini, senão a Meta quando há chave dela; sem nenhuma, fica o set das regras.")
+            case .geminiV2:
+                Text("Gemini v2: parte do set das regras e refaz ordem, transições, cues, efeitos e loops com as ferramentas de DJ, dentro do "
+                     + "orçamento de Ajustes ▸ Qualidade.")
+            case .meta:
+                Text("Meta Model API (stateless): \(CatalogoMeta.buscar(ajustes.modeloMeta)?.nome ?? ajustes.modeloMeta) "
+                     + "(\(ajustes.esforcoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
+            case .claudeCode:
+                Text("Claude pelo seu Claude Code (assinatura), sem áudio. Modelo \(ajustes.modeloClaude.rotulo), esforço "
+                     + "\(ajustes.esforcoClaude?.rawValue ?? "padrão do modelo"); troque em Ajustes ▸ Qualidade ▸ Claude Code.")
+            }
+        }
+        .font(Tema.legenda).foregroundStyle(.secondary)
+        if store.planejador == .geminiV2 {
+            if !temChave { Aviso(texto: ErroGemini.mensagemSemChave, simbolo: "key.slash") }
+            modelo
+            nivel
+        }
+        if store.planejador == .meta, !temChaveMeta {
+            Aviso(texto: ErroMeta.mensagemSemChave, simbolo: "key.slash")
+        }
+        if store.planejador == .claudeCode {
+            if let situacao = store.estudio.situacaoDoClaude, !situacao.pronto {
+                Aviso(texto: situacao.avisoDeCobranca ?? situacao.linhaDoLogin)
+            }
+            if !ajustes.claudeConfirmado {
+                Text(AutoMixStore.avisoDoClaude).font(Tema.legenda)
+                Button("Usar o Claude") { store.confirmarAvisoDoClaude() }
+            }
+        }
+    }
+
+    private var modeloEscolhido: ModeloGemini? { CatalogoGemini.buscar(store.modeloGemini ?? CatalogoGemini.idPadrao) }
+
+    @ViewBuilder private var modelo: some View {
+        Picker("Modelo", selection: Binding(
+            get: { modeloEscolhido == nil ? "outro" : (store.modeloGemini ?? CatalogoGemini.idPadrao) },
+            set: { novo in
+                store.modeloGemini = novo == "outro" ? (outroModelo.isEmpty ? "gemini-" : outroModelo) : novo
+                if let m = CatalogoGemini.buscar(novo), let n = store.nivelGemini, !m.aceita(n) { store.nivelGemini = nil }
+            })) {
+            ForEach(CatalogoGemini.modelos) { Text($0.nome).tag($0.id) }
+            Text("Outro ID gemini-…").tag("outro")
+        }
+        if modeloEscolhido == nil {
+            TextField("ID do modelo (gemini-…)", text: Binding(get: { store.modeloGemini ?? "" },
+                                                            set: { outroModelo = $0; store.modeloGemini = $0 }))
+        } else if let descricao = modeloEscolhido?.descricao {
+            Ajuda(descricao)
+        }
+    }
+
+    @ViewBuilder private var nivel: some View {
+        @Bindable var store = store
+        Picker("Raciocínio", selection: $store.nivelGemini) {
+            Text("Padrão do modelo").tag(NivelDeRaciocinio?.none)
+            ForEach(modeloEscolhido?.niveisOferecidos ?? NivelDeRaciocinio.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+        }
+    }
+}

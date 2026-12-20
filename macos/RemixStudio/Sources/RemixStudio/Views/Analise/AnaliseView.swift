@@ -1,64 +1,69 @@
 import RemixCore
 import SwiftUI
 
-/// Análise: BPM, tom com Camelot, compassos, duração, stems disponíveis e a timeline de seções (rótulo, energia, vocal e acordes).
-struct AnaliseView: View {
+/// O topo da área do remix: o nome da música e o que a análise mediu (BPM, tom com Camelot, compassos, duração, stems).
+struct CabecalhoDaFaixa: View {
     @Environment(EstudioStore.self) private var estudio
 
     var body: some View {
-        if let analise = estudio.analise {
-            Cartao(titulo: "Análise") {
-                Grid(alignment: .leading, horizontalSpacing: Tema.margem, verticalSpacing: Tema.espacoPequeno) {
-                    GridRow {
-                        dado("BPM", String(format: "%.1f", analise.bpm))
-                        dado("Tom", "\(analise.tonalidade.nome) (\(analise.tonalidade.camelot))")
-                        dado("Compassos", "\(analise.nCompassos)")
-                        dado("Duração", String(format: "%.1f s", analise.duracao))
-                    }
+        let nome = estudio.projeto?.musica.map { URL(fileURLWithPath: $0.arquivo).deletingPathExtension().lastPathComponent }
+        VStack(alignment: .leading, spacing: Tema.espaco) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(nome ?? "Sem música").font(Tema.titulo).lineLimit(2).textSelection(.enabled)
+                if let projeto = estudio.projeto, projeto.nome != nome {
+                    Text(projeto.nome).font(.subheadline).foregroundStyle(.secondary)
                 }
-                Text("Stems: " + (estudio.stemsDisponiveis.isEmpty ? "—" : estudio.stemsDisponiveis.sorted().joined(separator: ", ")))
-                    .font(Tema.legenda).foregroundStyle(.secondary)
-                TimelineDeSecoes(analise: analise)
             }
-        }
-    }
-
-    private func dado(_ rotulo: String, _ valor: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(rotulo).font(Tema.legenda).foregroundStyle(.secondary)
-            Text(valor).font(Tema.numero)
+            if let analise = estudio.analise {
+                HStack(alignment: .top, spacing: Tema.grande) {
+                    Metrica(rotulo: "BPM", valor: String(format: "%.1f", analise.bpm), destaque: true)
+                    Metrica(rotulo: "Tom", valor: "\(analise.tonalidade.camelot)  \(analise.tonalidade.nome)", destaque: true)
+                    Metrica(rotulo: "Compassos", valor: "\(analise.nCompassos)", destaque: true)
+                    Metrica(rotulo: "Duração", valor: Formato.tempo(analise.duracao), destaque: true)
+                    Metrica(rotulo: "Stems", valor: estudio.stemsDisponiveis.isEmpty ? "–" : estudio.stemsDisponiveis.sorted().joined(separator: ", "))
+                        .frame(maxWidth: 260, alignment: .leading)
+                }
+            } else if estudio.projeto?.musica != nil {
+                Ajuda("Ainda sem análise. Gere o remix (⌘R) ou rode Etapas ▸ Só analisar para medir BPM, tom e seções.")
+            }
         }
     }
 }
 
-private struct TimelineDeSecoes: View {
+/// A estrutura da música original: as seções em proporção dos compassos, com a energia no tom do acento e a presença da voz numa linha embaixo.
+struct EstruturaDaOriginal: View {
     let analise: Analise
 
     var body: some View {
-        GeometryReader { geo in
-            let total = max(1, analise.nCompassos)
-            HStack(spacing: 1) {
-                ForEach(analise.secoes, id: \.id) { secao in
-                    VStack(spacing: 2) {
-                        Text(secao.rotulo).font(.caption.bold())
-                        Text(secao.id).font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Tema.espacoPequeno) {
+            GeometryReader { geo in
+                let total = max(1, analise.nCompassos)
+                HStack(spacing: 2) {
+                    ForEach(analise.secoes, id: \.id) { secao in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(secao.rotulo).font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(secao.id).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .padding(.horizontal, Tema.micro + 2)
+                        .frame(width: max(10, geo.size.width * CGFloat(secao.compassos) / CGFloat(total) - 2), height: geo.size.height, alignment: .leading)
+                        .background(Color.accentColor.opacity(0.08 + 0.32 * secao.energia), in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(.primary.opacity(0.55)).frame(height: max(0.5, 3 * CGFloat(secao.vocal)))
+                                .padding(.horizontal, 3).padding(.bottom, 3)
+                        }
+                        .help(ajuda(secao))
                     }
-                    .frame(width: max(8, geo.size.width * CGFloat(secao.compassos) / CGFloat(total) - 1), height: geo.size.height)
-                    .background(Color.accentColor.opacity(0.15 + 0.6 * secao.energia), in: RoundedRectangle(cornerRadius: 4))
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(.green.opacity(0.8)).frame(height: 3 * CGFloat(secao.vocal) + 0.5)
-                    }
-                    .help(ajuda(secao))
                 }
             }
+            .frame(height: 40)
+            Ajuda("Cor mais forte, mais energia; a linha embaixo mostra quanto de voz tem a seção.")
         }
-        .frame(height: 44)
     }
 
     private func ajuda(_ secao: Secao) -> String {
         let fim = secao.compassoInicio + secao.compassos
         let acordes = (secao.compassoInicio..<min(fim, analise.acordes.count)).map { analise.nomeDoAcorde($0) }
         return "\(secao.id) (\(secao.rotulo)): compassos \(secao.compassoInicio + 1)–\(fim), energia \(String(format: "%.2f", secao.energia)), "
-            + "vocal \(Int((secao.vocal * 100).rounded()))%\nAcordes: \(acordes.joined(separator: " "))"
+            + "voz \(Int((secao.vocal * 100).rounded()))%\nAcordes: \(acordes.joined(separator: " "))"
     }
 }

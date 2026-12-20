@@ -3,64 +3,74 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Fonte: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, kit de bateria, separação e "Recalcular análise".
-struct FonteView: View {
+/// Preparo ▸ Música: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, kit de bateria, separação e "Recalcular análise".
+struct SecaoDaMusica: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
     @Environment(ControladorDeModelos.self) private var modelos
     /// Os modelos que o separador escolhido exige e que não estão instalados (Ajustes ▸ Modelos).
     @State private var faltando: [ModeloOpcional] = []
 
     var body: some View {
         @Bindable var estudio = estudio
-        Cartao(titulo: "Fonte") {
-            HStack {
-                Image(systemName: "music.note")
-                Text(estudio.projeto?.musica.map { URL(fileURLWithPath: $0.arquivo).lastPathComponent } ?? "Arraste a música para a janela")
-                    .lineLimit(1).truncationMode(.middle)
-                    .foregroundStyle(estudio.projeto?.musica == nil ? .secondary : .primary)
-                Spacer()
-                Button("Abrir música…") { escolher(tipos: [.audio], pastas: false) { await estudio.abrirMusica($0[0]) } }
-            }
-            Divider()
-            LabeledContent("Stems prontos") {
-                HStack {
-                    Button("Escolher…") { escolher(tipos: [.wav], pastas: true, varios: true) { await estudio.definirStemsProntos($0) } }
-                    Button("Limpar") { Task { await estudio.limparStemsProntos() } }.disabled(estudio.projeto?.stemsProntos.isEmpty ?? true)
+        let projeto = estudio.projeto
+        Section {
+            LabeledContent("Música") {
+                HStack(spacing: Tema.espacoPequeno) {
+                    Text(projeto?.musica.map { URL(fileURLWithPath: $0.arquivo).lastPathComponent } ?? "Nenhuma")
+                        .lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(projeto?.musica == nil ? .secondary : .primary)
+                    Button(projeto?.musica == nil ? "Abrir…" : "Trocar…") {
+                        escolher(tipos: [.audio], pastas: false) { await estudio.abrirMusica($0[0]) }
+                    }
+                    .controlSize(.small)
                 }
             }
-            Text(estudio.projeto.map { $0.stemsProntos.isEmpty ? "vocals.wav obrigatório; drums, bass, other, instrumental e harmonia opcionais"
-                                                               : $0.stemsProntos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
-                .font(Tema.legenda).foregroundStyle(.secondary)
-            LabeledContent("Kit de bateria") {
-                HStack {
-                    Button("Escolher…") { escolher(tipos: [.wav], pastas: false, varios: true) { await estudio.definirSamples($0) } }
-                    Button("Limpar") { Task { await estudio.limparSamples() } }.disabled(estudio.projeto?.samples.isEmpty ?? true)
-                }
-            }
-            Text(estudio.projeto.map { $0.samples.isEmpty ? "kick, clap, hat e perc em WAV; sem eles, o kit sintetizado"
-                                                          : $0.samples.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
-                .font(Tema.legenda).foregroundStyle(.secondary)
             Picker("Separação", selection: $estudio.opcoes.separador) {
                 ForEach(TipoDeSeparador.ordemNaTela, id: \.self) { Text($0.rotulo).tag($0) }
             }
             if !faltando.isEmpty {
                 HStack {
-                    Label("Falta instalar: \(faltando.map(\.nome).joined(separator: " e ")).", systemImage: "exclamationmark.triangle.fill")
-                        .font(Tema.legenda).foregroundStyle(.orange)
+                    Aviso(texto: "Falta instalar: \(faltando.map(\.nome).joined(separator: " e ")).")
                     Spacer()
-                    SettingsLink { Text("Ajustes ▸ Modelos…") }
+                    SettingsLink { Text("Ajustes…") }.controlSize(.small)
                 }
             }
             if estudio.opcoes.separador != .stemsProntos {
-                HStack {
-                    Text("Usa os stems do cache quando já existem (separados antes).")
-                        .font(Tema.legenda).foregroundStyle(.secondary)
-                    Spacer()
+                LabeledContent {
                     Button("Separar de novo") { estudio.executar(.separar, separarDeNovo: true) }
-                        .disabled(estudio.projeto?.musica == nil || estudio.ocupado)
+                        .controlSize(.small)
+                        .disabled(projeto?.musica == nil || estudio.ocupado || autoMix.isBusy)
+                } label: {
+                    Text("Stems em cache")
+                    Text("Reusa os stems já separados desta música.")
                 }
             }
-            Toggle("Recalcular análise", isOn: $estudio.opcoes.recalcularAnalise)
+            LabeledContent {
+                HStack(spacing: Tema.micro) {
+                    Button("Escolher…") { escolher(tipos: [.wav], pastas: true, varios: true) { await estudio.definirStemsProntos($0) } }
+                    Button("Limpar") { Task { await estudio.limparStemsProntos() } }.disabled(projeto?.stemsProntos.isEmpty ?? true)
+                }
+                .controlSize(.small)
+            } label: {
+                Text("Stems prontos")
+                Text(projeto.map { $0.stemsProntos.isEmpty ? "vocals.wav obrigatório; drums, bass, other, instrumental e harmonia opcionais"
+                                                          : $0.stemsProntos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
+            }
+            LabeledContent {
+                HStack(spacing: Tema.micro) {
+                    Button("Escolher…") { escolher(tipos: [.wav], pastas: false, varios: true) { await estudio.definirSamples($0) } }
+                    Button("Limpar") { Task { await estudio.limparSamples() } }.disabled(projeto?.samples.isEmpty ?? true)
+                }
+                .controlSize(.small)
+            } label: {
+                Text("Kit de bateria")
+                Text(projeto.map { $0.samples.isEmpty ? "kick, clap, hat e perc em WAV; sem eles, o kit sintetizado"
+                                                     : $0.samples.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
+            }
+            Toggle("Recalcular a análise", isOn: $estudio.opcoes.recalcularAnalise)
+        } header: {
+            Text("Música")
         }
         .task(id: ChaveDosModelos(separador: estudio.opcoes.separador, versao: modelos.versao)) {
             faltando = await modelos.faltando(para: estudio.opcoes.separador)

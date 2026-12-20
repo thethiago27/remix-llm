@@ -50,7 +50,7 @@ private struct ReproducaoView: View {
     let player: PlayerAB
 
     var body: some View {
-        Cartao(titulo: "Ouça") {
+        Painel(titulo: "Ouça") {
             HStack(spacing: Tema.espaco) {
                 ForEach(ensaio.botoes, id: \.rotulo) { botao in
                     Button { player.tocar(botao.rotulo) } label: {
@@ -101,7 +101,7 @@ private struct FormularioDeRespostaView: View {
     }
 
     private var abx: some View {
-        Cartao(titulo: "X é A ou B?") {
+        Painel(titulo: "X é A ou B?") {
             HStack(spacing: Tema.margem) {
                 Button { responder(RespostaAB(xE: .a)) } label: { Text("X é A").frame(minWidth: 90) }
                 Button { responder(RespostaAB(xE: .b)) } label: { Text("X é B").frame(minWidth: 90) }
@@ -113,7 +113,7 @@ private struct FormularioDeRespostaView: View {
 
     private var preferencia: some View {
         VStack(alignment: .leading, spacing: Tema.margem) {
-            Cartao(titulo: "Qual soa melhor no geral?") {
+            Painel(titulo: "Qual soa melhor no geral?") {
                 Picker("Preferência", selection: $geral) {
                     Text("X").tag(EscolhaGeral.x)
                     Text("Y").tag(EscolhaGeral.y)
@@ -121,7 +121,7 @@ private struct FormularioDeRespostaView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
-            Cartao(titulo: "Nota por sintoma") {
+            Painel(titulo: "Nota por sintoma") {
                 Text("−2: X muito melhor · 0: sem diferença · +2: Y muito melhor. O que você não mexer fica como sem diferença.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
                 ForEach(Criterio.sintomas, id: \.self) { sintoma in

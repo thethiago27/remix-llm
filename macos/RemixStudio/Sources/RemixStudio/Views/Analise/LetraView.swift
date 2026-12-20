@@ -13,11 +13,12 @@ struct LetraView: View {
 
     var body: some View {
         if estudio.projeto != nil {
-            Cartao(titulo: "Letra") {
+            SecaoDaArea("Letra") {
+                seletorDeIdioma
+            } conteudo: {
                 if !estudio.letraLigada {
                     rotulo("A letra está desligada em Ajustes ▸ Qualidade; o planejador não vai recebê-la.")
                 }
-                seletorDeIdioma
                 if let letra = estudio.letra {
                     cabecalho(letra)
                     corpo(letra)
@@ -60,8 +61,9 @@ struct LetraView: View {
     private func linhaView(_ linha: LinhaDaLetra) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let g = linha.gancho {
-                Text(g).font(.caption2.bold()).padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(Color.accentColor.opacity(0.25), in: Capsule())
+                Text(g).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.separator))
             }
             if linha.palavras.isEmpty {
                 Text(linha.texto)
@@ -85,15 +87,20 @@ struct LetraView: View {
             ForEach(idiomas, id: \.self) { Text($0).tag($0) }
         }
         .pickerStyle(.menu)
-        .font(Tema.legenda)
+        .controlSize(.small)
+        .fixedSize()
     }
 
     private var editorDaColada: some View {
         VStack(alignment: .leading, spacing: Tema.espacoPequeno) {
             Text("Letra colada (opcional)").font(Tema.legenda).foregroundStyle(.secondary)
             TextEditor(text: $texto)
-                .font(.callout).frame(minHeight: 80)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(.quaternary))
+                .font(.callout).frame(minHeight: 96)
+                .scrollContentBackground(.hidden)
+                .padding(Tema.micro)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Tema.raio))
+                .overlay(RoundedRectangle(cornerRadius: Tema.raio).strokeBorder(.separator))
+                .frame(maxWidth: 680)
             HStack {
                 let excede = texto.count > EstudioStore.limiteDaLetraColada
                 Text(excede ? "\(texto.count)/\(EstudioStore.limiteDaLetraColada) — passou do limite" : "\(texto.count)/\(EstudioStore.limiteDaLetraColada)")
@@ -102,9 +109,9 @@ struct LetraView: View {
                 Button("Remover") { Task { await estudio.removerLetra(); texto = "" } }
                     .disabled(estudio.letraColadaAtual.isEmpty)
                 Button("Salvar letra") { Task { await estudio.colarLetra(texto) } }
-                    .keyboardShortcut(.defaultAction)
                     .disabled(excede)
             }
+            .frame(maxWidth: 680)
         }
         .task(id: estudio.projeto?.id) { texto = estudio.letraColadaAtual }
     }

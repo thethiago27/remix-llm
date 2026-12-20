@@ -45,6 +45,7 @@ Instead of garbling audio or producing robotic vocals, Remix Studio isolates and
   - EN: *"Built for macOS. Harness the full performance of your machine for breathtaking results."*
 - **Footer restraint:** Do not place a "Feito para macOS" / "Built for macOS" badge or note in the footer.
 - **Voice:** Direct, musical, confident, and grounded in what the DJ controls and hears — never developer-centric or hype-filled.
+- **Native app look (decided 2026-12-20):** the macOS app is "macOS puro": no brand identity of its own, Apple's standard executed well (craft bar: Logic Pro, Música, the Xcode inspector), system colors, native controls. Remix and Set/AutoMix share one shell; technical panels live in a collapsible inspector. The poster-press identity in DESIGN.md belonged to the removed site and does not apply to the app.
 
 ## Evidence on Hand
 

@@ -21,6 +21,7 @@ struct RemixStudioApp: App {
     @State private var chaves: ChavesDosProvedores
     @State private var modelos: ControladorDeModelos
     @State private var armazenamento: ArmazenamentoDoEstudio
+    @State private var navegacao: NavegacaoDoEstudio
 
     init() {
         let store = AppStore()
@@ -28,11 +29,12 @@ struct RemixStudioApp: App {
         _store = State(initialValue: store)
         let estudio = EstudioStore(motor: store.motor, ambiente: ambiente)  // um motor só: um job do motor por vez no app inteiro
         _estudio = State(initialValue: estudio)
-        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, estudio: estudio, cofreGemini: ambiente.cofre,
-                                                    cofreMeta: ambiente.cofreMeta))
+        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, estudio: estudio, raizSets: ambiente.raizDosSets,
+                                                    cofreGemini: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))
         _armazenamento = State(initialValue: ArmazenamentoDoEstudio(pastaDosProjetos: ambiente.repositorio.raiz, caches: ambiente.caches))
+        _navegacao = State(initialValue: NavegacaoDoEstudio(arquivoDosVinculos: ambiente.arquivoDosVinculos))
     }
 
     var body: some Scene {
@@ -43,13 +45,15 @@ struct RemixStudioApp: App {
                 .environment(autoMix)
                 .environment(chaves)
                 .environment(modelos)
-                .frame(minWidth: 980, minHeight: 640)
+                .environment(navegacao)
+                .frame(minWidth: 1040, minHeight: 660)
                 .task {
                     await estudio.atualizarStatusDoCatalogo()
                     estudio.indexarCatalogoEmSegundoPlano()
                 }
         }
-        .commands { ComandosDoEstudio(estudio: estudio) }
+        .defaultSize(width: 1360, height: 860)
+        .commands { ComandosDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
         Window("Teste A/B", id: JanelaAB.id) {
             ABView()
                 .environment(store)

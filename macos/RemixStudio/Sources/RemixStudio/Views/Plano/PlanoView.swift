@@ -3,29 +3,28 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Plano: timeline clicável (monta o preview parcial), editor JSON com Formatar, Validar e "Aplicar e renderizar", avisos,
-/// histórico de versões e Importar plano JSON.
-struct PlanoView: View {
+/// Inspetor ▸ Plano: o plano da versão atual em JSON (Formatar, Validar, "Aplicar e renderizar", Importar) ou a partitura, os avisos e o
+/// histórico de versões. A faixa clicável das seções, que monta o preview parcial, fica na área principal (`ArranjoDoRemixView`).
+struct EditorDoPlanoView: View {
     @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
     @State private var selecao: TextSelection?
     @State private var aba = Aba.json
 
-    /// A aba do cartão: o editor do plano em JSON ou a partitura da versão atual (tarefa 46.3).
     enum Aba: String, CaseIterable, Identifiable {
-        case json = "Plano JSON"
+        case json = "JSON"
         case partitura = "Partitura"
         var id: String { rawValue }
     }
 
     var body: some View {
-        Cartao(titulo: "Plano") {
-            Picker("Aba", selection: $aba) {
+        VStack(alignment: .leading, spacing: Tema.espaco) {
+            Picker("Mostrar", selection: $aba) {
                 ForEach(Aba.allCases) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
-            TimelineDoPlano(secoes: estudio.secoesDoPlano, escolhidas: escolhidas) { estudio.alternarSecaoDoPreview($0) }
+            .pickerStyle(.segmented).labelsHidden()
             if aba == .partitura {
-                PartituraView()
+                ScrollView { PartituraView().frame(maxWidth: .infinity, alignment: .leading) }
             } else {
                 editor
             }
@@ -36,42 +35,54 @@ struct PlanoView: View {
     @ViewBuilder private var editor: some View {
         @Bindable var estudio = estudio
         TextEditor(text: $estudio.textoDoPlano, selection: $selecao)
-            .font(.system(.caption, design: .monospaced))
-            .frame(minHeight: 180, maxHeight: 360)
+            .font(Tema.codigo)
+            .frame(minHeight: 220, maxHeight: .infinity)
             .scrollContentBackground(.hidden)
-            .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+            .padding(Tema.micro)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Tema.raio))
+            .overlay(RoundedRectangle(cornerRadius: Tema.raio).strokeBorder(.separator))
+            .overlay {
+                if estudio.textoDoPlano.isEmpty {
+                    Text("Sem plano ainda. Ele aparece depois de planejar.").font(Tema.legenda).foregroundStyle(.secondary)
+                }
+            }
         HStack {
             Button("Formatar") { estudio.formatarPlano() }
             Button("Validar") { posicionar(estudio.validarPlano()) }
-            Button("Aplicar e renderizar") { estudio.aplicarERenderizar(); posicionar(estudio.verificacao) }
-                .buttonStyle(.borderedProminent).disabled(estudio.ocupado || estudio.textoDoPlano.isEmpty)
             Spacer()
-            Button("Importar plano JSON…") { importar() }
+            Menu {
+                Button("Importar plano em JSON…") { importar() }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Mais ações do plano")
         }
+        .controlSize(.small)
+        Button("Aplicar e renderizar") { estudio.aplicarERenderizar(); posicionar(estudio.verificacao) }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .disabled(estudio.ocupado || autoMix.isBusy || estudio.textoDoPlano.isEmpty)
         verificacao
         if !estudio.avisos.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Avisos").font(Tema.legenda).foregroundStyle(.secondary)
-                ForEach(estudio.avisos, id: \.self) { Label($0, systemImage: "info.circle").font(.callout) }
+            VStack(alignment: .leading, spacing: Tema.micro) {
+                Text("Avisos").font(Tema.secao)
+                ForEach(estudio.avisos, id: \.self) { Label($0, systemImage: "info.circle").font(Tema.legenda) }
             }
         }
-    }
-
-    private var escolhidas: Set<Int> {
-        Set(estudio.opcoes.secoes.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) })
     }
 
     @ViewBuilder private var verificacao: some View {
         switch estudio.verificacao {
         case .jsonInvalido(let mensagem, _, _)?:
-            Label(mensagem, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+            Estado(tipo: .erro, texto: mensagem)
         case .reprovado(let erros)?:
-            VStack(alignment: .leading, spacing: 2) {
-                Text("O plano não passou na validação; nada foi renderizado.").foregroundStyle(.red)
-                ForEach(erros, id: \.self) { Label($0, systemImage: "xmark.circle").font(.callout) }
+            VStack(alignment: .leading, spacing: Tema.micro) {
+                Estado(tipo: .erro, texto: "O plano não passou na validação; nada foi renderizado.")
+                ForEach(erros, id: \.self) { Text($0).font(Tema.legenda) }
             }
         case .aprovado?:
-            Label("Plano válido.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Estado(tipo: .ok, texto: "Plano válido.")
         case nil:
             EmptyView()
         }
@@ -79,22 +90,26 @@ struct PlanoView: View {
 
     @ViewBuilder private var historico: some View {
         if let projeto = estudio.projeto, !projeto.versoesDoPlano.isEmpty {
-            DisclosureGroup("Histórico de versões (\(projeto.versoesDoPlano.count))") {
-                ForEach(projeto.versoesDoPlano.reversed(), id: \.numero) { versao in
-                    HStack {
-                        Text(String(format: "%04d", versao.numero)).font(Tema.numero)
-                        Text(versao.origem.rawValue)
-                        if let modelo = versao.modelo { Text(modelo).foregroundStyle(.secondary) }
-                        Text(versao.criadoEm.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                        Spacer()
-                        if versao.numero == projeto.versaoAtual {
-                            Text("atual").font(Tema.legenda).foregroundStyle(.secondary)
-                        } else {
-                            Button("Usar esta") { Task { await estudio.usarVersao(versao.numero) } }.controlSize(.small)
+            DisclosureGroup("Versões do plano (\(projeto.versoesDoPlano.count))") {
+                VStack(alignment: .leading, spacing: Tema.micro) {
+                    ForEach(projeto.versoesDoPlano.reversed(), id: \.numero) { versao in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(String(format: "%04d", versao.numero)).font(Tema.numeroPequeno)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(versao.origem.rawValue + (versao.modelo.map { " · \($0)" } ?? ""))
+                                Text(versao.criadoEm.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if versao.numero == projeto.versaoAtual {
+                                Text("Atual").foregroundStyle(.secondary)
+                            } else {
+                                Button("Usar") { Task { await estudio.usarVersao(versao.numero) } }.controlSize(.small)
+                            }
                         }
+                        .font(Tema.legenda)
                     }
-                    .font(.callout)
                 }
+                .padding(.top, Tema.micro)
             }
         }
     }
@@ -122,35 +137,51 @@ struct PlanoView: View {
     }
 }
 
-/// As seções do plano em proporção dos compassos; clicar liga ou desliga a seção no preview parcial.
-private struct TimelineDoPlano: View {
-    let secoes: [SecaoDoPlano]
-    let escolhidas: Set<Int>
-    let aoClicar: (Int) -> Void
+/// O arranjo do remix na área principal: as seções do plano em proporção dos compassos. Clicar liga ou desliga a seção no preview parcial
+/// ("ouvir uma seção antes de gerar a música inteira").
+struct ArranjoDoRemixView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    private var escolhidas: Set<Int> {
+        Set(estudio.opcoes.secoes.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) })
+    }
 
     var body: some View {
+        let secoes = estudio.secoesDoPlano
         if !secoes.isEmpty {
-            GeometryReader { geo in
-                let total = max(1, secoes.reduce(0) { $0 + $1.compassos })
-                HStack(spacing: 1) {
-                    ForEach(Array(secoes.enumerated()), id: \.offset) { i, secao in
-                        let ligada = escolhidas.contains(i + 1)
-                        Button { aoClicar(i + 1) } label: {
-                            VStack(spacing: 1) {
-                                Text(secao.nome).font(.caption.bold()).lineLimit(1)
-                                Text("\(secao.compassos)c").font(.caption2)
+            VStack(alignment: .leading, spacing: Tema.espacoPequeno) {
+                GeometryReader { geo in
+                    let total = max(1, secoes.reduce(0) { $0 + $1.compassos })
+                    HStack(spacing: 2) {
+                        ForEach(Array(secoes.enumerated()), id: \.offset) { i, secao in
+                            let ligada = escolhidas.contains(i + 1)
+                            Button { estudio.alternarSecaoDoPreview(i + 1) } label: {
+                                let largura = max(14, geo.size.width * CGFloat(secao.compassos) / CGFloat(total) - 2)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    // bloco estreito fica só com a cor; o nome e os compassos vão para a dica
+                                    if largura >= 44 {
+                                        Text(secao.nome).font(.caption.weight(.semibold)).lineLimit(1)
+                                        Text("\(secao.compassos) c").font(Tema.numeroPequeno).foregroundStyle(ligada ? .white.opacity(0.85) : .secondary)
+                                    }
+                                }
+                                .padding(.horizontal, Tema.micro + 2)
+                                .frame(width: largura, height: geo.size.height, alignment: .leading)
+                                .foregroundStyle(ligada ? .white : .primary)
+                                .background(ligada ? Color.accentColor : Color.secondary.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 4))
+                                .contentShape(Rectangle())
                             }
-                            .frame(width: max(10, geo.size.width * CGFloat(secao.compassos) / CGFloat(total) - 1), height: geo.size.height)
-                            .background(ligada ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                            .buttonStyle(.plain)
+                            .help("Seção \(i + 1): \(secao.nome), \(secao.compassos) compassos, fonte \(secao.fonte.isEmpty ? "–" : secao.fonte), voz \(secao.vocal.rawValue)")
+                            .accessibilityAddTraits(ligada ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .help("Seção \(i + 1): \(secao.nome), fonte \(secao.fonte.isEmpty ? "-" : secao.fonte), vocal \(secao.vocal.rawValue)")
                     }
                 }
+                .frame(height: 40)
+                Ajuda(escolhidas.isEmpty
+                      ? "Clique nas seções para ouvir só elas no próximo render (preview parcial)."
+                      : "Preview parcial: seções \(escolhidas.sorted().map(String.init).joined(separator: ", ")). Clique de novo para tirar.")
             }
-            .frame(height: 36)
-            Text(escolhidas.isEmpty ? "Clique nas seções para montar um preview parcial." : "Preview parcial: seções \(escolhidas.sorted().map(String.init).joined(separator: ", ")).")
-                .font(Tema.legenda).foregroundStyle(.secondary)
         }
     }
 }

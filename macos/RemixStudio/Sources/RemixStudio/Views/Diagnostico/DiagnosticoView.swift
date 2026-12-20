@@ -9,10 +9,18 @@ struct DiagnosticoView: View {
 
     var body: some View {
         if estudio.diagnostico != nil || !estudio.sessoesV2.isEmpty {
-            Cartao(titulo: "Diagnóstico") {
+            SecaoDaArea("Diagnóstico do render") {
                 if let d = estudio.diagnostico {
-                    Text("LUFS \(numero(d.lufsIntegrado, 1)) · true peak \(numero(d.truePeakDBTP, 2)) dBTP · PLR \(numero(d.plrDB, 1)) dB · LRA \(numero(d.lraLU, 1)) LU")
-                        .font(Tema.numero)
+                    Grid(alignment: .leading, horizontalSpacing: Tema.medio, verticalSpacing: Tema.espacoPequeno) {
+                        GridRow {
+                            Metrica(rotulo: "LUFS", valor: numero(d.lufsIntegrado, 1))
+                            Metrica(rotulo: "True peak", valor: numero(d.truePeakDBTP, 2) + " dBTP")
+                        }
+                        GridRow {
+                            Metrica(rotulo: "PLR", valor: numero(d.plrDB, 1) + " dB")
+                            Metrica(rotulo: "LRA", valor: numero(d.lraLU, 1) + " LU")
+                        }
+                    }
                     if !estudio.procedenciaDosTimbres.isEmpty {
                         let resumo = estudio.procedenciaDosTimbres
                             .sorted { $0.key < $1.key }
@@ -39,7 +47,8 @@ struct DiagnosticoView: View {
                     PorCompassoView(diagnostico: d, picos: estudio.formaDeOnda, duracao: estudio.duracaoDoRemix)
                         .frame(height: 150)
                     legenda
-                    Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 2) {
+                    ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: Tema.espaco, verticalSpacing: 3) {
                         GridRow {
                             ForEach(["Seção", "LUFS", "ST p50", "Limiter p95", "Grave/pico", "Emendas", "Ataques p90", "Impacto (LU · grave · fluxo)"], id: \.self) {
                                 Text($0).font(Tema.legenda).foregroundStyle(.secondary)
@@ -56,8 +65,10 @@ struct DiagnosticoView: View {
                                 Text(s.ataquesAtrasoP90Ms.map { String(format: "%.0f ms", $0) } ?? "-")
                                 Text(impacto(s))
                             }
-                            .font(Tema.numero)
+                            .font(Tema.numeroPequeno)
                         }
+                    }
+                    .padding(.bottom, Tema.micro)
                     }
                     Divider()
                     VerificadorView(relatorio: estudio.relatorioDoVerificador)

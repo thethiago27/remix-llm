@@ -2,112 +2,247 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct AutoMixLibraryView: View {
-    @Environment(AutoMixStore.self) private var store
-    @State private var showImporter = false
-    @State private var showOpcoes = false
+/// Set ▸ Faixas: o preparo do set à esquerda (quem monta, a direção, as regras, a análise) e a biblioteca à direita, numa tabela com o que a
+/// análise mediu. Daqui uma faixa vai para um deck, toca no transporte ou vira remix sem sair do set.
+struct FaixasDoSetView: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            PreparoDoSetView()
+                .frame(width: Tema.colunaDePreparo)
+            Divider()
+            TabelaDeFaixasView()
+                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// O preparo do set: tudo o que o próximo "Montar set" e a próxima análise usam. Fica guardado no set.
+struct PreparoDoSetView: View {
+    @Environment(AutoMixStore.self) private var autoMix
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Tema.espaco) {
-            HStack {
-                Text("Biblioteca do Set").font(Tema.titulo)
-                Spacer()
-                Button { showImporter = true } label: {
-                    Label("Importar Áudios…", systemImage: "plus")
-                }
-                Button { store.analisarBiblioteca() } label: {
-                    Label("Analisar Tudo", systemImage: "waveform.path.ecg")
-                }
-                .disabled(store.isBusy || (store.setAtivo?.library.isEmpty ?? true))
-                Button("Opções…") { showOpcoes = true }
-                    .disabled(store.isBusy)
-                Button { store.planejarSet() } label: {
-                    Label("Montar Set", systemImage: "sparkles")
-                }
-                .help("Monta o set com \(store.planejador.rotulo); troque em Opções…")
-                .buttonStyle(.borderedProminent)
-                .disabled(store.isBusy || store.analyses.isEmpty)
+        @Bindable var autoMix = autoMix
+        Form {
+            Section {
+                PlanejadorDoSetView()
+                TextField("Direção", text: $autoMix.direcao, prompt: Text("Ex.: começar calmo e terminar no pico"), axis: .vertical)
+                    .lineLimit(2...5)
+            } header: {
+                Text("Quem monta")
             }
-            HStack {
-                @Bindable var store = store
-                Toggle("Separar stems na análise", isOn: $store.separarStems)
-                    .help("Sem isso, só os stems que já estão no cache (de um remix da mesma música). Com eles, vocal, baixo e bateria entram na análise e nas transições com stems.")
-                Picker("Separador", selection: $store.separador) {
+            Section {
+                Picker("Arco de energia", selection: $autoMix.opcoesDoSet.energyArc) {
+                    ForEach(EnergyArc.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+                }
+                Picker("Modo", selection: $autoMix.opcoesDoSet.mixMode) {
+                    ForEach(MixMode.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+                }
+                Picker("Criatividade", selection: $autoMix.opcoesDoSet.creativity) {
+                    ForEach(CreativityLevel.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+                }
+                Toggle("Usar stems quando houver", isOn: $autoMix.opcoesDoSet.useStems)
+                Toggle("Permitir loops", isOn: $autoMix.opcoesDoSet.allowLoops)
+                Toggle("Permitir cortes internos", isOn: $autoMix.opcoesDoSet.allowCuts)
+                Toggle("Permitir mashups vocais", isOn: $autoMix.opcoesDoSet.allowMashups)
+            } header: {
+                Text("Regras do set base")
+            } footer: {
+                Ajuda("As regras montam o set base; o modelo escolhido o refaz com as ferramentas de DJ.")
+            }
+            Section {
+                Toggle(isOn: $autoMix.separarStems) {
+                    Text("Separar stems na análise")
+                    Text("Voz, baixo e bateria entram na análise e nas transições com stems")
+                }
+                Picker("Separador", selection: $autoMix.separador) {
                     Text("HTDemucs nativo").tag(TipoDeSeparador.demucsNativo)
                     Text("HTDemucs CoreML").tag(TipoDeSeparador.demucsCoreML)
                     Text("HTDemucs + RoFormer").tag(TipoDeSeparador.demucsCoreMLPro)
                 }
-                .frame(maxWidth: 260)
-                .disabled(!store.separarStems)
-                Spacer()
+                .disabled(!autoMix.separarStems)
+            } header: {
+                Text("Análise")
+            } footer: {
+                Ajuda("Sem separar, só entram os stems que já estão no cache (de um remix da mesma música).")
             }
-            .font(.callout)
+        }
+        .formStyle(.grouped)
+    }
+}
 
-            let items = store.setAtivo?.library ?? []
-            if items.isEmpty {
+/// A biblioteca do set numa tabela ordenável, com a barra de ações da faixa selecionada embaixo.
+struct TabelaDeFaixasView: View {
+    @Environment(EstudioStore.self) private var estudio
+    @Environment(AutoMixStore.self) private var autoMix
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
+    @State private var selecao: AutoMixLibraryItem.ID?
+    @State private var ordem = [KeyPathComparator(\AutoMixLibraryItem.addedAt)]
+
+    var body: some View {
+        let itens = (autoMix.setAtivo?.library ?? []).sorted(using: ordem)
+        VStack(spacing: 0) {
+            if itens.isEmpty {
                 ContentUnavailableView {
                     Label("Sem faixas no set", systemImage: "music.note.list")
                 } description: {
-                    Text("Arraste arquivos WAV/AIFF/M4A/MP3 aqui ou envie um remix pronto a partir de um projeto Remix.")
+                    Text("Solte arquivos WAV, AIFF, M4A ou MP3 aqui, ou mande um remix pronto para cá pelo menu Exportar do remix.")
                 } actions: {
-                    Button("Importar Áudios…") { showImporter = true }
+                    Button("Importar faixas…") { acoes.importarFaixasNoSet() }
+                        .buttonStyle(.borderedProminent)
                 }
             } else {
-                List {
-                    ForEach(items) { item in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.filename).font(.body.weight(.medium))
-                                if let src = item.sourceRemixID {
-                                    Text("Origem: Remix “\(src)”").font(.caption2).foregroundStyle(.secondary)
-                                }
+                Table(itens, selection: $selecao, sortOrder: $ordem) {
+                    TableColumn("Faixa", value: \.filename) { item in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((item.filename as NSString).deletingPathExtension).lineLimit(1)
+                            if let origem = item.origem(em: estudio.projetos) {
+                                Text("Remix de \(origem)").font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            Spacer()
-                            if let bpm = item.bpm {
-                                BadgePill(text: String(format: "%.1f BPM", bpm), color: .blue)
-                            }
-                            if let key = item.key {
-                                BadgePill(text: key, color: .purple)
-                            }
-                            if let lufs = item.lufs {
-                                BadgePill(text: String(format: "%.1f LUFS", lufs), color: .green)
-                            }
-                            if item.analysisRelativePath == nil {
-                                BadgePill(text: "Pendente", color: .orange)
-                            }
-                            Button("Deck A") {
-                                if let set = store.setAtivo {
-                                    let url = store.repositorio.pasta(de: set.id).appending(path: item.relativePath)
-                                    store.console.load(url: url, onto: true, bpm: item.bpm ?? 120, key: item.key ?? "8A")
-                                    store.activeTab = .console
-                                }
-                            }.buttonStyle(.borderless).font(.caption)
-                            Button("Deck B") {
-                                if let set = store.setAtivo {
-                                    let url = store.repositorio.pasta(de: set.id).appending(path: item.relativePath)
-                                    store.console.load(url: url, onto: false, bpm: item.bpm ?? 120, key: item.key ?? "8A")
-                                    store.activeTab = .console
-                                }
-                            }.buttonStyle(.borderless).font(.caption)
                         }
-                        .padding(.vertical, 4)
                     }
+                    .width(min: 160, ideal: 260)
+                    TableColumn("BPM", value: \.bpmParaOrdem) { item in
+                        Text(Formato.bpm(item.bpm)).font(Tema.numero).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .width(min: 52, ideal: 60, max: 80)
+                    TableColumn("Tom", value: \.tomParaOrdem) { item in
+                        Text(item.key ?? "–").font(Tema.numero)
+                    }
+                    .width(min: 40, ideal: 48, max: 64)
+                    TableColumn("LUFS", value: \.lufsParaOrdem) { item in
+                        Text(Formato.numero(item.lufs, 1)).font(Tema.numero).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .width(min: 48, ideal: 56, max: 72)
+                    TableColumn("Duração", value: \.duracaoParaOrdem) { item in
+                        Text(item.durationS.map(Formato.tempo) ?? "–").font(Tema.numero).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .width(min: 56, ideal: 64, max: 80)
+                    TableColumn("Estado") { item in
+                        if autoMix.analyses[item.id] != nil || item.analysisRelativePath != nil {
+                            Estado(tipo: .ok, texto: "Analisada")
+                        } else {
+                            Estado(tipo: .pendente, texto: "Pendente")
+                        }
+                    }
+                    .width(min: 80, ideal: 92)
                 }
-                .listStyle(.inset)
-            }
-        }
-        .padding(Tema.margem)
-        .dropDestination(for: URL.self) { urls, _ in
-            let fileURLs = urls.filter(\.isFileURL)
-            guard !fileURLs.isEmpty else { return false }
-            Task { await store.importarAudios(fileURLs) }
-            return true
-        }
-        .sheet(isPresented: $showOpcoes) { CreateMixSheet() }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
-            if case let .success(urls) = result {
-                Task { await store.importarAudios(urls) }
+                .contextMenu(forSelectionType: AutoMixLibraryItem.ID.self) { ids in
+                    if let item = item(ids.first) {
+                        Button("Tocar") { tocar(item) }
+                        Button("Remixar esta faixa") { remixar(item) }
+                        Divider()
+                        Button("Carregar no deck A") { carregar(item, noDeckA: true) }
+                        Button("Carregar no deck B") { carregar(item, noDeckA: false) }
+                    }
+                } primaryAction: { ids in
+                    if let item = item(ids.first) { tocar(item) }
+                }
+                Divider()
+                barraDeAcoes
             }
         }
     }
+
+    private var acoes: AcoesDoEstudio { AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
+
+    /// As ações da faixa selecionada, à vista (o menu de contexto e o duplo clique fazem o mesmo).
+    private var barraDeAcoes: some View {
+        let item = item(selecao)
+        return HStack(spacing: Tema.espacoPequeno) {
+            Button { if let item { tocar(item) } } label: { Label("Tocar", systemImage: "play.fill") }
+            Button { if let item { remixar(item) } } label: { Label("Remixar faixa", systemImage: "wand.and.stars") }
+                .help("Abre um remix desta faixa aqui mesmo; quando renderizar, Devolver ao set põe o remix ao lado da original")
+            Divider().frame(height: 16)
+            Button("Deck A") { if let item { carregar(item, noDeckA: true) } }
+            Button("Deck B") { if let item { carregar(item, noDeckA: false) } }
+            Spacer()
+            Text(item.map { ($0.filename as NSString).deletingPathExtension } ?? "Selecione uma faixa")
+                .font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .controlSize(.small)
+        .disabled(item == nil)
+        .padding(.horizontal, Tema.espaco)
+        .padding(.vertical, Tema.espacoPequeno)
+        .background(.bar)
+    }
+
+    private func item(_ id: AutoMixLibraryItem.ID?) -> AutoMixLibraryItem? {
+        guard let id else { return nil }
+        return autoMix.setAtivo?.library.first { $0.id == id }
+    }
+
+    private func url(_ item: AutoMixLibraryItem) -> URL? {
+        guard let set = autoMix.setAtivo else { return nil }
+        return autoMix.repositorio.pasta(de: set.id).appending(path: item.relativePath)
+    }
+
+    private func tocar(_ item: AutoMixLibraryItem) {
+        guard let url = url(item) else { return }
+        autoMix.player.load(url: url, autoPlay: true)
+    }
+
+    private func remixar(_ item: AutoMixLibraryItem) {
+        guard let set = autoMix.setAtivo else { return }
+        autoMix.player.pause()
+        Task { await acoes.remixar(item, doSet: set) }
+    }
+
+    private func carregar(_ item: AutoMixLibraryItem, noDeckA: Bool) {
+        guard let url = url(item) else { return }
+        autoMix.console.load(url: url, onto: noDeckA, bpm: item.bpm ?? 120, key: item.key ?? "8A")
+        autoMix.activeTab = .console
+    }
+}
+
+extension EnergyArc {
+    var rotulo: String {
+        switch self {
+        case .warmupPeakCooldown: "Aquece, pico e esfria"
+        case .ascending: "Sempre subindo"
+        case .clubPeak: "Pico de pista"
+        case .chill: "Tranquilo"
+        case .keepOrder: "Manter a ordem"
+        }
+    }
+}
+
+extension MixMode {
+    var rotulo: String {
+        switch self {
+        case .full: "Faixas inteiras"
+        case .club: "Pista"
+        case .quickMix: "Mix rápido"
+        case .festival: "Festival"
+        }
+    }
+}
+
+extension CreativityLevel {
+    var rotulo: String {
+        switch self {
+        case .subtle: "Sutil"
+        case .club: "Pista"
+        case .festival: "Festival"
+        }
+    }
+}
+
+extension TransitionStyle {
+    /// O nome de pista (os DJs falam assim), sem o sublinhado do JSON.
+    var rotulo: String { rawValue.replacingOccurrences(of: "_", with: " ").capitalizedPrimeiraLetra }
+}
+
+extension EffectKind {
+    var rotulo: String { rawValue.replacingOccurrences(of: "_", with: " ").capitalizedPrimeiraLetra }
+}
+
+extension String {
+    var capitalizedPrimeiraLetra: String { prefix(1).uppercased() + dropFirst() }
+}
+
+extension AutoMixLibraryItem {
+    var bpmParaOrdem: Double { bpm ?? 0 }
+    var tomParaOrdem: String { key ?? "" }
+    var lufsParaOrdem: Double { lufs ?? -100 }
+    var duracaoParaOrdem: Double { durationS ?? 0 }
 }

@@ -29,7 +29,7 @@ struct ABResumoView: View {
     }
 
     private func comparacao(_ sessao: SessaoAB) -> some View {
-        Cartao(titulo: "O que foi comparado") {
+        Painel(titulo: "O que foi comparado") {
             LabeledContent("Linha de base", value: sessao.comparacao.linhaDeBase.descricao)
             LabeledContent("Candidata", value: sessao.comparacao.candidata.descricao)
             LabeledContent("Músicas", value: Set(sessao.estimulos.map(\.musica)).sorted().joined(separator: ", "))
@@ -38,7 +38,7 @@ struct ABResumoView: View {
     }
 
     private func paridade(_ abx: ResumoABX) -> some View {
-        Cartao(titulo: "ABX") {
+        Painel(titulo: "ABX") {
             LabeledContent("Acertos", value: "\(abx.acertos) de \(abx.n)")
             LabeledContent("Proporção") { Text(abx.proporcao.map(porcentagem) ?? "—") }
             LabeledContent("IC de 95% (Clopper-Pearson)") { Text(abx.ic95.map(intervalo) ?? "—") }
@@ -53,7 +53,7 @@ struct ABResumoView: View {
     }
 
     private func tabela(_ resumo: ResumoAB) -> some View {
-        Cartao(titulo: "Preferência da candidata, por critério") {
+        Painel(titulo: "Preferência da candidata, por critério") {
             Grid(alignment: .trailing, horizontalSpacing: Tema.espaco, verticalSpacing: Tema.espacoPequeno) {
                 GridRow {
                     Text("Critério").gridColumnAlignment(.leading)
@@ -82,7 +82,7 @@ struct ABResumoView: View {
     }
 
     private func notas(_ resumo: ResumoAB) -> some View {
-        Cartao(titulo: "Confiabilidade da sessão") {
+        Painel(titulo: "Confiabilidade da sessão") {
             LabeledContent("Ensaios contados", value: "\(resumo.ensaiosContados)")
             LabeledContent("Consistência entre repetições") { Text(resumo.consistencia.map(porcentagem) ?? "sem pares repetidos") }
             LabeledContent(resumo.tipo == .abx ? "Viés de lado nos controles (A)" : "Viés de lado nos controles (X)") {
@@ -97,7 +97,7 @@ struct ABResumoView: View {
     }
 
     private func decisao(_ ab: ControladorAB) -> some View {
-        Cartao(titulo: "Aprovar a correção?") {
+        Painel(titulo: "Aprovar a correção?") {
             Picker("Sintoma-alvo", selection: $sintomaAlvo) {
                 ForEach(Criterio.sintomas, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
             }

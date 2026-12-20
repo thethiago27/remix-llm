@@ -1,100 +1,122 @@
 import RemixCore
 import SwiftUI
 
+/// Set ▸ Harmonia: a roda de Camelot com os tons das faixas do set marcados; escolher um tom mostra os vizinhos compatíveis e as faixas que
+/// caem neles.
 struct CamelotWheelView: View {
-    @Environment(AutoMixStore.self) private var store
-    @State private var selectedHour: Int = 8
-    @State private var selectedLetter: String = "A"
+    @Environment(AutoMixStore.self) private var autoMix
+    @State private var hora: Int = 8
+    @State private var letra: String = "A"
 
-    private var selectedCode: String { "\(selectedHour)\(selectedLetter)" }
+    private var codigo: String { "\(hora)\(letra)" }
 
-    private func isCompatible(hour: Int, letter: String) -> Bool {
-        if hour == selectedHour { return true }
-        let dist = abs(camelotWheelSteps(from: selectedHour, to: hour))
-        return letter == selectedLetter && dist == 1
+    private var compativeis: [String] {
+        [
+            "\(hora)\(letra)",
+            "\(hora)\(letra == "A" ? "B" : "A")",
+            "\(((hora - 2 + 12) % 12) + 1)\(letra)",
+            "\((hora % 12) + 1)\(letra)",
+        ]
     }
 
     var body: some View {
-        let libraryKeys = Set((store.setAtivo?.library ?? []).compactMap(\.key))
-        VStack(alignment: .leading, spacing: Tema.espaco) {
-            Text("Roda de Camelot").font(Tema.titulo)
-            HStack(spacing: Tema.margem) {
-                GeometryReader { geo in
-                    let side = min(geo.size.width, geo.size.height)
-                    let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-                    ZStack {
-                        ForEach(1...12, id: \.self) { hour in
-                            let angle = Double(hour - 1) * (2.0 * .pi / 12.0) - .pi / 2.0
-                            let outerR = side * 0.40
-                            let innerR = side * 0.26
-                            wheelButton(hour: hour, letter: "B", radius: outerR, angle: angle, center: center, activeKeys: libraryKeys)
-                            wheelButton(hour: hour, letter: "A", radius: innerR, angle: angle, center: center, activeKeys: libraryKeys)
-                        }
-                        VStack(spacing: 4) {
-                            Text(selectedCode).font(.title.bold())
-                            Text(selectedLetter == "A" ? "Menor" : "Maior").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .position(center)
+        let biblioteca = autoMix.setAtivo?.library ?? []
+        let tonsDoSet = Set(biblioteca.compactMap(\.key))
+        HSplitView {
+            GeometryReader { geo in
+                let lado = min(geo.size.width, geo.size.height)
+                let centro = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+                ZStack {
+                    Circle().strokeBorder(.separator).frame(width: lado * 0.92, height: lado * 0.92).position(centro)
+                    Circle().strokeBorder(.separator).frame(width: lado * 0.62, height: lado * 0.62).position(centro)
+                    ForEach(1...12, id: \.self) { h in
+                        let angulo = Double(h - 1) * (2.0 * .pi / 12.0) - .pi / 2.0
+                        botao(hora: h, letra: "B", raio: lado * 0.38, angulo: angulo, centro: centro, tonsDoSet: tonsDoSet)
+                        botao(hora: h, letra: "A", raio: lado * 0.24, angulo: angulo, centro: centro, tonsDoSet: tonsDoSet)
                     }
-                }
-                .frame(minWidth: 320, minHeight: 320)
-
-                VStack(alignment: .leading, spacing: Tema.espaco) {
-                    Cartao(titulo: "Tonalidade Selecionada: \(selectedCode)") {
-                        let compatCodes = [
-                            "\(selectedHour)\(selectedLetter)",
-                            "\(selectedHour)\(selectedLetter == "A" ? "B" : "A")",
-                            "\(((selectedHour - 2 + 12) % 12) + 1)\(selectedLetter)",
-                            "\((selectedHour % 12) + 1)\(selectedLetter)",
-                        ]
-                        HStack {
-                            ForEach(compatCodes, id: \.self) { BadgePill(text: $0, color: .green) }
-                        }
-                        let matching = (store.setAtivo?.library ?? []).filter { item in
-                            guard let k = item.key else { return false }
-                            return compatCodes.contains(k)
-                        }
-                        if matching.isEmpty {
-                            Text("Nenhuma faixa analisada nesta região harmônica.").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            ForEach(matching) { item in
-                                HStack {
-                                    Text(item.filename).font(.callout)
-                                    Spacer()
-                                    if let k = item.key { BadgePill(text: k, color: .purple) }
-                                    if let bpm = item.bpm { BadgePill(text: String(format: "%.1f", bpm), color: .blue) }
-                                }
-                            }
-                        }
+                    VStack(spacing: 2) {
+                        Text(codigo).font(.title.weight(.semibold)).monospacedDigit()
+                        Text(letra == "A" ? "Menor" : "Maior").font(Tema.legenda).foregroundStyle(.secondary)
                     }
-                    Spacer()
+                    .position(centro)
                 }
-                .frame(minWidth: 280, maxWidth: 380)
             }
+            .frame(minWidth: 340, minHeight: 340)
+            .padding(Tema.margem)
+
+            List {
+                Section("Compatíveis com \(codigo)") {
+                    Text(compativeis.joined(separator: "  ·  ")).font(Tema.numero)
+                }
+                Section("Faixas nesses tons") {
+                    let combinam = biblioteca.filter { $0.key.map(compativeis.contains) ?? false }
+                    if combinam.isEmpty {
+                        Text("Nenhuma faixa analisada nesta região.").foregroundStyle(.secondary)
+                    }
+                    ForEach(combinam) { item in
+                        HStack {
+                            Text((item.filename as NSString).deletingPathExtension).lineLimit(1)
+                            Spacer()
+                            Text(item.key ?? "").font(Tema.numeroPequeno).foregroundStyle(.secondary)
+                            Text(Formato.bpm(item.bpm)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        }
+                    }
+                }
+                Section {
+                    HStack(spacing: Tema.espaco) {
+                        legenda(Color.accentColor, "Escolhido")
+                        legenda(Color.accentColor.opacity(0.25), "Compatível")
+                        HStack(spacing: 4) {
+                            Circle().fill(.primary).frame(width: 5, height: 5)
+                            Text("Tem faixa no set").font(Tema.legenda).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
         }
-        .padding(Tema.margem)
+        .onAppear {
+            // começa no tom da primeira faixa analisada, não num 8A arbitrário
+            guard let tom = biblioteca.compactMap(\.key).first, let h = Int(tom.dropLast()), let l = tom.last.map(String.init) else { return }
+            hora = h
+            letra = l
+        }
     }
 
-    private func wheelButton(hour: Int, letter: String, radius: CGFloat, angle: Double, center: CGPoint, activeKeys: Set<String>) -> some View {
-        let code = "\(hour)\(letter)"
-        let x = center.x + CGFloat(cos(angle)) * radius
-        let y = center.y + CGFloat(sin(angle)) * radius
-        let isSelected = (code == selectedCode)
-        let compat = isCompatible(hour: hour, letter: letter)
-        let hasTrack = activeKeys.contains(code)
-        let bg: Color = isSelected ? .accentColor : (compat ? .green.opacity(0.35) : (hasTrack ? .purple.opacity(0.28) : .secondary.opacity(0.12)))
+    private func legenda(_ cor: Color, _ texto: String) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 3).fill(cor).frame(width: 12, height: 8)
+            Text(texto).font(Tema.legenda).foregroundStyle(.secondary)
+        }
+    }
 
+    private func compativel(_ h: Int, _ l: String) -> Bool {
+        if h == hora { return true }
+        return l == letra && abs(camelotWheelSteps(from: hora, to: h)) == 1
+    }
+
+    private func botao(hora h: Int, letra l: String, raio: CGFloat, angulo: Double, centro: CGPoint, tonsDoSet: Set<String>) -> some View {
+        let c = "\(h)\(l)"
+        let escolhido = c == codigo
+        let temFaixa = tonsDoSet.contains(c)
+        let fundo: Color = escolhido ? .accentColor : (compativel(h, l) ? .accentColor.opacity(0.25) : .secondary.opacity(0.1))
         return Button {
-            selectedHour = hour
-            selectedLetter = letter
+            hora = h
+            letra = l
         } label: {
-            Text(code)
-                .font(.caption.bold())
-                .frame(width: 42, height: 30)
-                .background(bg, in: Capsule())
-                .overlay(Capsule().stroke(hasTrack ? Color.purple : .clear, lineWidth: 1.5))
+            VStack(spacing: 1) {
+                Text(c).font(.caption.weight(.semibold)).monospacedDigit()
+                Circle().fill(temFaixa ? (escolhido ? Color.white : Color.primary) : .clear).frame(width: 4, height: 4)
+            }
+            .foregroundStyle(escolhido ? .white : .primary)
+            .frame(width: 44, height: 32)
+            .background(fundo, in: RoundedRectangle(cornerRadius: Tema.raio))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .position(x: x, y: y)
+        .position(x: centro.x + CGFloat(cos(angulo)) * raio, y: centro.y + CGFloat(sin(angulo)) * raio)
+        .help(temFaixa ? "\(c): tem faixa no set" : c)
+        .accessibilityAddTraits(escolhido ? .isSelected : [])
     }
 }
