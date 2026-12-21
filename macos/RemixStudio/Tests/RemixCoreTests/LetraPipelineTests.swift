@@ -51,6 +51,34 @@ struct LetraPipelineTests {
                                                  opcoes: opcoes, faixa: .planejamento, stream.continuation)
     }
 
+    @Test("A abertura reúne análise, stems e letra sem transcrever e invalida tudo quando a voz muda")
+    func aberturaComCache() async throws {
+        let t = TranscritorFalso(disponivel: false)
+        let b = try Self.bancada(t)
+        defer { try? FileManager.default.removeItem(at: b.raiz) }
+        let criado = try await b.repositorio.criar(nome: "Teste")
+        #expect(b.pipeline.estadoEmCache(de: criado) == nil)
+        let p = try await b.repositorio.importarMusica(b.voz, em: criado.id)
+        let musica = try #require(p.musica)
+        let mix = try b.repositorio.resolverCaminho(musica.arquivo, em: p.id)
+        let pasta = b.repositorio.pastaDeStems(p.id)
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        let voz = pasta.appending(path: "vocals.wav")
+        try FileManager.default.copyItem(at: b.voz, to: voz)
+        #expect(b.pipeline.estadoEmCache(de: p) == nil)
+        _ = try b.pipeline.cacheDeAnalise.gravar(Self.analise(vocal: 0.9), mix: mix, vocal: voz)
+        let semLetra = try #require(b.pipeline.estadoEmCache(de: p))
+        #expect(semLetra.letra == nil && semLetra.stems == ["vocals"])
+        try await b.repositorio.salvarLetraColada("vai embora", em: p.id)
+        let completo = try #require(b.pipeline.estadoEmCache(de: p))
+        #expect(completo.analise.bpm == 120 && completo.letra != nil)
+        #expect(completo.letra == b.pipeline.letraEmCache(de: p))
+        #expect(completo.stems == b.pipeline.analiseEmCache(de: p)?.stems)
+        try Data(repeating: 9, count: 2048).write(to: voz)
+        #expect(b.pipeline.estadoEmCache(de: p) == nil)
+        #expect(t.chamadasTranscrever == 0)
+    }
+
     @Test("Chave desligada em Ajustes ▸ Qualidade pula a letra e não chama o transcritor")
     func chaveDesligada() async throws {
         let t = TranscritorFalso(porIdioma: ["pt-BR": Self.transcricao()])

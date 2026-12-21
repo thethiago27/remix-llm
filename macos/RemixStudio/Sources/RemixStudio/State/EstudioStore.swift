@@ -467,13 +467,13 @@ final class EstudioStore {
             textoDoPlano = EscritorJSON.escrever(plano, indentacao: 2)
         }
         let pipeline = pipeline
-        let (guardada, letraGuardada) = await foraDaTela { (pipeline.analiseEmCache(de: aberto), pipeline.letraEmCache(de: aberto)) }
+        let guardada = await foraDaTela { pipeline.estadoEmCache(de: aberto) }
         guard aindaAberto() else { return }
         if let guardada {
             analise = guardada.analise
             stemsDisponiveis = guardada.stems
         }
-        letra = letraGuardada
+        letra = guardada?.letra
         if let render = aberto.renders.last { await carregarRender(render) }
         else { try? player.carregar(remix: nil, original: musicaURL(aberto)) }
     }

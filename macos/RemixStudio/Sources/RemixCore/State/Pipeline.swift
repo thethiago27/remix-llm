@@ -237,6 +237,10 @@ public struct Pipeline: Sendable {
 
     /// A análise já guardada no cache para a música e os stems do projeto, sem rodar o motor (para reabrir o projeto com os painéis cheios).
     public func analiseEmCache(de projeto: Projeto) -> (analise: Analise, stems: Set<String>)? {
+        lerAnaliseEStems(de: projeto).map { ($0.analise, $0.stems.disponiveis) }
+    }
+
+    func lerAnaliseEStems(de projeto: Projeto) -> (analise: Analise, stems: StemsEncontrados)? {
         guard let musica = projeto.musica, let mix = try? repositorio.resolverCaminho(musica.arquivo, campo: "musica.arquivo", em: projeto.id),
               let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id),
                                              separador: TipoDeSeparador(salvo: projeto.opcoes.separador)) else { return nil }
@@ -244,7 +248,7 @@ public struct Pipeline: Sendable {
         guard let analise = try? cacheDeAnalise.ler(mix: mix, vocal: stems.pasta.appendingPathComponent("vocals.wav"),
                                                     base: caminho(Self.baseDaAnalise(stems.disponiveis)),
                                                     harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis))) else { return nil }
-        return (analise, stems.disponiveis)
+        return (analise, stems)
     }
 
     // MARK: Execução

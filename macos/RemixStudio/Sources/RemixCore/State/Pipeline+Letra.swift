@@ -76,10 +76,17 @@ extension Pipeline {
     /// A Letra Alinhada montada sem job, para a Tela de Análise (R11.6): a Transcrição do cache (se houver) + a Letra Colada, pelo Alinhador —
     /// espelha `analiseEmCache`. Nunca transcreve. `nil` sem análise em cache, ou sem transcrição nem colada.
     public func letraEmCache(de projeto: Projeto) -> LetraAlinhada? {
-        guard let musica = projeto.musica, let (analise, _) = analiseEmCache(de: projeto),
-              let stems = caches.buscarStems(chave: musica.chave, pastaDoProjeto: repositorio.pasta(de: projeto.id),
-                                             separador: TipoDeSeparador(salvo: projeto.opcoes.separador)) else { return nil }
+        estadoEmCache(de: projeto)?.letra
+    }
+
+    /// A abertura usa a mesma leitura da análise e a mesma pasta de stems para alinhar a letra.
+    public func estadoEmCache(de projeto: Projeto) -> (analise: Analise, stems: Set<String>, letra: LetraAlinhada?)? {
+        guard let (analise, stems) = lerAnaliseEStems(de: projeto) else { return nil }
         let voz = stems.pasta.appendingPathComponent("vocals.wav")
+        return (analise, stems.disponiveis, letraEmCache(de: projeto, analise: analise, voz: voz))
+    }
+
+    private func letraEmCache(de projeto: Projeto, analise: Analise, voz: URL) -> LetraAlinhada? {
         let colada = repositorio.lerLetraColada(projeto.id)
         let coladaLinhas = colada.map(LetraColada.ler) ?? []
         let id = fabricaDoTranscritor().identificador
