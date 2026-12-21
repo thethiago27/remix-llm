@@ -243,6 +243,20 @@ As marcas `_Requirements:_`, `**Property N:**` e `**Validates:**` ficam em ingl�
     - App inteiro compilado e testado; teste manual de um remix com a flag ligada, comparando com a flag desligada
     - _Requirements: 14.12, 16.1, 18.6_
 
+- [x] 20. Tags livres (`Catalogo/TagsDeSom.swift`, `Catalogo/RanqueadorDeSons.swift`, `Qualidade/Ferramentas/SonsDoCatalogo.swift`)
+  - [x] 20.1 Tags e casamento (`Catalogo/TagsDeSom.swift`)
+    - Tags do recurso (gênero, categoria, subcategoria, descritores, pacote), palavras sem maiúsculas, acentos e pontuação, plural com "s", tag exata 20 e por palavra 14, tradução curta do português, facetas com teto
+    - _Requirements: 21.3, 21.4, 21.6_
+  - [x] 20.2 Ranqueador: tags e consulta só pontuam (`Catalogo/RanqueadorDeSons.swift`)
+    - `candidatos(_:no:)` com os filtros duros; `ConsultaDeSons.tags`; `ResultadoDeSom.casou`; palpite do kit só sem tags; família house no kit house
+    - _Requirements: 7.1, 7.3, 21.2, 21.5, 21.7_
+  - [x] 20.3 `buscar_sons` com tags (`Qualidade/Ferramentas/SonsDoCatalogo.swift`, `Planejamento/Prompts.swift`, `Ferramentas/Orcamento.swift`, `Views/Ajustes/AjustesView.swift`)
+    - Argumento `tags`, `limite` até 12, `tags` e `casou` nos resultados, `candidatos`, `tags_disponiveis` e `nao_encontradas`; diagnóstico sem `consulta`; orçamento padrão de 12 com stepper em Ajustes ▸ Qualidade; a linha da instrução de sistema
+    - _Requirements: 8.3, 8.7, 8.12, 21.1, 21.6, 21.8_
+  - [x] 20.4 Testes (`Tests/RemixCoreTests/CatalogoTagsTests.swift`, `Tests/RemixCoreTests/SonsTagsFerramentaTests.swift`)
+    - **Property 24: tags e consulta nunca tiram resultado**, **Property 25: casar uma tag pedida nunca piora a posição**, **Property 26: tags disponíveis contam os candidatos**; exemplos da resposta, da recusa, do orçamento e da declaração; vistos vermelhos antes do código e contra dois mutantes temporários (filtro escondido e `== "house"`)
+    - **Validates: Requirements 7.1, 21.1–21.8**
+
 ## Notes
 
 - Escopo: `RemixCore`, `RemixMotor`, `RemixStudio` e os testes. A ABI 8 (callback de síntese) do rascunho fica; a ABI 9 é redefinida como tabela `loops` (os dois `RMLoopExterno` do rascunho saem).

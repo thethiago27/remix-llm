@@ -135,7 +135,7 @@ struct InterfaceV2Tests {
             .init(rotulo: "Chamadas do modelo", usadas: 2, limite: 16), .init(rotulo: "Execuções de ferramenta", usadas: 1, limite: 40),
             .init(rotulo: "Skills carregadas", usadas: 1, limite: 8), .init(rotulo: "Prévias", usadas: 1, limite: 4),
             .init(rotulo: "Verificações", usadas: 0, limite: 2), .init(rotulo: "Trechos de áudio", usadas: 0, limite: 3),
-            .init(rotulo: "Buscas de sons", usadas: 0, limite: 6),
+            .init(rotulo: "Buscas de sons", usadas: 0, limite: 12),
         ])
         #expect(primeiro.skills.map(\.nome) == ["fluxo-do-produtor", "tensao-e-drop"] && primeiro.motivoDaParada == .verificado)
         #expect(primeiro.registro == 1 && primeiro.registros == 1 && primeiro.vereditosDeAudio.isEmpty && primeiro.audioDesligado == nil)

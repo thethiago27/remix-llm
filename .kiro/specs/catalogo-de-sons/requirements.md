@@ -31,7 +31,7 @@ O que a arquitetura segue, da pesquisa feita para esta spec:
 Convenções deste documento, as mesmas das specs `app-nativo-macos` e `letra-da-musica`:
 
 - Prosa em pt-BR. Identificadores, chaves JSON, nomes de arquivos e as palavras-chave EARS (WHEN, WHILE, IF/THEN, WHERE, THE, SHALL) ficam como estão.
-- Os números (0,8 a 1,25 de esticamento, 0,5 e 0,7 de compatibilidade, 6 buscas, 1.200 caracteres, 96 caracteres de ID) são valores iniciais, a calibrar com a Suíte de Avaliação dos Sons.
+- Os números (0,8 a 1,25 de esticamento, 0,5 e 0,7 de compatibilidade, 12 buscas, 1.200 caracteres, 96 caracteres de ID, os pontos das tags) são valores iniciais, a calibrar com a Suíte de Avaliação dos Sons.
 - A ABI 8 e a ABI 9 do motor só existem no diff não commitado. A ABI 9 é redefinida aqui, sem camada de compatibilidade com o rascunho.
 
 ## Glossary
@@ -181,9 +181,9 @@ Convenções deste documento, as mesmas das specs `app-nativo-macos` e `letra-da
 
 #### Acceptance Criteria
 
-1. THE Ranqueador de Sons SHALL devolver só os Recursos de Som do Retrato do Catálogo que passam em todos os filtros pedidos.
+1. THE Ranqueador de Sons SHALL devolver só os Recursos de Som do Retrato do Catálogo que passam em todos os filtros pedidos de tipo, papel e instrumento. As tags e os termos da consulta não são filtros (Requisito 21).
 2. THE Ranqueador de Sons SHALL devolver só loops com Esticamento de 0,8 a 1,25 para o BPM alvo.
-3. THE Ranqueador de Sons SHALL pontuar cada loop pela Compatibilidade Harmônica média nas seções consideradas, pela distância do Esticamento até 1, pelos termos da consulta encontrados no nome, no pacote, na categoria, na subcategoria, no gênero e nos descritores, e pela coincidência do gênero com o kit do plano.
+3. THE Ranqueador de Sons SHALL pontuar cada loop pela Compatibilidade Harmônica média nas seções consideradas, pela distância do Esticamento até 1, pelas tags pedidas que casam com as tags do recurso, pelos termos da consulta encontrados no nome, no pacote, na categoria, na subcategoria, no gênero e nos descritores, e, quando a busca não pede tags, pela coincidência do gênero com o kit do plano.
 4. THE Ranqueador de Sons SHALL ordenar os resultados pela pontuação decrescente e, no empate, pelo ID do Recurso em ordem crescente.
 5. THE Ranqueador de Sons SHALL pôr os loops com Compatibilidade Harmônica indisponível depois dos que a têm, quando a busca considera seções.
 6. THE Ranqueador de Sons SHALL produzir o mesmo resultado para o mesmo Retrato do Catálogo, a mesma análise e os mesmos argumentos.
@@ -197,16 +197,16 @@ Convenções deste documento, as mesmas das specs `app-nativo-macos` e `letra-da
 
 1. WHERE a Flag dos Sons está ligada e o Retrato do Catálogo tem pelo menos um Recurso de Som, THE Ferramentas do v2 SHALL declarar a ferramenta `buscar_sons`.
 2. WHERE a Flag dos Sons está desligada ou o Retrato do Catálogo está vazio, THE Ferramentas do v2 SHALL declarar as mesmas ferramentas, com os mesmos bytes, de antes desta feature.
-3. THE Ferramentas do v2 SHALL aceitar em `buscar_sons` os argumentos `tipo` (`loop`, `instrumento` ou `kit`, padrão `loop`), `papel`, `instrumento`, `consulta` (até 120 caracteres), `secoes` (ids de Seções da Original), `bpm_alvo`, `ids` (até 8 IDs do Recurso), `limite` (1 a 8, padrão 5) e `formato` (`conciso` ou `detalhado`, padrão `conciso`).
+3. THE Ferramentas do v2 SHALL aceitar em `buscar_sons` os argumentos `tipo` (`loop`, `instrumento` ou `kit`, padrão `loop`), `papel`, `instrumento`, `tags` (Requisito 21.1), `consulta` (até 120 caracteres), `secoes` (ids de Seções da Original), `bpm_alvo`, `ids` (até 8 IDs do Recurso), `limite` (1 a 12, padrão 5) e `formato` (`conciso` ou `detalhado`, padrão `conciso`).
 4. IF um argumento de `buscar_sons` está fora do formato, THEN THE Ferramentas do v2 SHALL recusar a chamada com a mensagem do formato esperado, sem executar a busca.
 5. WHEN `bpm_alvo` falta, THE Ferramentas do v2 SHALL usar o BPM do último plano registrado na sessão ou, sem plano registrado, o BPM da original.
 6. THE Ferramentas do v2 SHALL dizer na resposta de `buscar_sons` o BPM alvo usado e de onde ele veio.
-7. THE Ferramentas do v2 SHALL responder `buscar_sons` com o total de resultados e, para cada resultado, o ID do Recurso, o nome, o papel padrão, o BPM original, o Esticamento, os compassos, a transposição escolhida e a Compatibilidade Harmônica por seção pedida.
+7. THE Ferramentas do v2 SHALL responder `buscar_sons` com o total de resultados e, para cada resultado, o ID do Recurso, o nome, o papel padrão, o BPM original, o Esticamento, os compassos, a transposição escolhida, a Compatibilidade Harmônica por seção pedida e as tags do recurso (Requisito 21.6).
 8. WHERE `formato` é `detalhado`, THE Ferramentas do v2 SHALL acrescentar a cada resultado o pacote, a categoria, a subcategoria, o gênero, os descritores, o tom original, a Fonte de Sons e os papéis permitidos.
 9. WHEN `ids` vem na chamada, THE Ferramentas do v2 SHALL devolver esses Recursos de Som no formato detalhado, na ordem pedida, sem aplicar os outros filtros.
 10. IF um ID pedido em `ids` não está no Retrato do Catálogo, THEN THE Ferramentas do v2 SHALL dizer na resposta que o ID não existe e sugerir até 3 IDs do Recurso do mesmo tipo com o nome mais parecido.
 11. IF a busca não acha nenhum resultado, THEN THE Ferramentas do v2 SHALL dizer na resposta qual filtro, tirado sozinho, devolveria mais resultados e quantos seriam.
-12. THE Ferramentas do v2 SHALL contar cada chamada de `buscar_sons` no orçamento de buscas de sons da sessão, com padrão de 6 buscas.
+12. THE Ferramentas do v2 SHALL contar cada chamada de `buscar_sons` no orçamento de buscas de sons da sessão, com padrão de 12 buscas.
 13. IF o orçamento de buscas de sons da sessão acabou, THEN THE Ferramentas do v2 SHALL recusar a chamada de `buscar_sons` com o motivo.
 14. THE Ferramentas do v2 SHALL responder `buscar_sons` sem caminho de arquivo, sem áudio e sem bytes de arquivo de som.
 15. THE Servidor MCP Local SHALL expor `buscar_sons` ao Planejador Claude Code com a mesma declaração e a mesma resposta das outras sessões do Planejador v2.
@@ -374,3 +374,20 @@ Convenções deste documento, as mesmas das specs `app-nativo-macos` e `letra-da
 1. THE Suíte de Avaliação dos Sons SHALL rodar só com a variável de ambiente `REMIX_AVALIACAO_SONS` definida e uma chave de provedor configurada.
 2. THE Suíte de Avaliação dos Sons SHALL ter pelo menos 8 tarefas de pedido realistas sobre a música de teste e um catálogo de teste, cada uma com um critério verificável no plano final.
 3. WHEN a Suíte de Avaliação dos Sons termina, THE Suíte de Avaliação dos Sons SHALL imprimir, por tarefa, o sucesso, as chamadas de ferramenta, as chamadas de `buscar_sons`, os IDs inválidos citados, as recusas, os tokens e o choque máximo da verificação.
+
+### Requirement 21: Tags livres
+
+Emenda de 2026-12-20 (`docs/superpowers/specs/2026-12-20-tags-livres-nos-sons-design.md`). Nas sessões gravadas, 7 de 18 buscas voltaram vazias, todas com `consulta`, e os descritores da Apple não entravam na nota.
+
+**User Story:** Como planejador LLM, quero navegar à vontade pelas tags dos sons (gênero, categoria, subcategoria, descritores e pacote), sem que uma tag ou uma palavra esvazie a busca, para achar o som do estilo pedido.
+
+#### Acceptance Criteria
+
+1. THE Ferramentas do v2 SHALL aceitar em `buscar_sons` o argumento `tags`, uma lista de até 8 textos de 1 a 40 caracteres, e recusar com a mensagem do formato uma lista fora disso.
+2. THE Ranqueador de Sons SHALL usar as tags e os termos da consulta só para pontuar, sem tirar da resposta nenhum Recurso de Som que passa nos filtros de tipo, papel, instrumento e Esticamento.
+3. THE Catálogo de Sons SHALL tratar como tags de um Recurso de Som o gênero, a categoria, a subcategoria, os descritores e o pacote, nessa ordem, sem vazios e sem repetir.
+4. THE Ranqueador de Sons SHALL dar a uma tag pedida 20 pontos quando ela é igual a uma tag do recurso e 14 quando todas as palavras dela estão numa tag do recurso, comparando sem maiúsculas, acentos e pontuação, com uma palavra igual a outra com ou sem um "s" final, depois de traduzir as palavras comuns em português da tabela do Catálogo.
+5. WHEN a busca pede tags, THE Ranqueador de Sons SHALL deixar de somar a coincidência do gênero com o kit do plano.
+6. THE Ferramentas do v2 SHALL acrescentar à resposta de `buscar_sons`: as tags de cada resultado, em qualquer formato; as tags e palavras pedidas que casaram com cada resultado, quando a busca pede tags ou consulta; o número de candidatos que passam nos filtros; as tags e palavras pedidas que nenhum candidato tem; e as tags disponíveis, por faceta as mais comuns entre os candidatos, com a contagem, em ordem de contagem decrescente e de nome, até 12 por faceta e até 20 descritores.
+7. THE Ranqueador de Sons SHALL dar a nota do kit house a todo gênero que tem a palavra "house".
+8. THE app SHALL mostrar em Ajustes ▸ Qualidade o orçamento de buscas de sons da sessão, para o usuário mudar.

@@ -110,6 +110,7 @@ struct AjustesQualidadeView: View {
                 Stepper("Trechos de áudio: \(orcamento.trechosDeAudio)", value: $estudio.ajustesDaQualidade.orcamentoV2.trechosDeAudio, in: 0...8)
                 Stepper("Segundos por trecho: \(Int(orcamento.segundosPorTrecho))", value: $estudio.ajustesDaQualidade.orcamentoV2.segundosPorTrecho,
                         in: 1...OrcamentoV2.segundosPorTrechoMaximo, step: 1)
+                Stepper("Buscas de sons: \(orcamento.buscasDeSons)", value: $estudio.ajustesDaQualidade.orcamentoV2.buscasDeSons, in: 0...32)
                 Button("Restaurar o padrão") { estudio.ajustesDaQualidade.orcamentoV2 = .padrao }.disabled(orcamento == .padrao)
             }
             Section("Áudio experimental para o LLM") {

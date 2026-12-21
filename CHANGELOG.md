@@ -8,6 +8,20 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Alterado
+
+- **Tags livres no `buscar_sons`** (`Catalogo/TagsDeSom.swift`, `Catalogo/RanqueadorDeSons.swift`, `Qualidade/Ferramentas/SonsDoCatalogo.swift`;
+  Requisito 21 de `.kiro/specs/catalogo-de-sons`, design em `docs/superpowers/specs/2026-12-20-tags-livres-nos-sons-design.md`)
+  - O agente pede `tags` (gênero, categoria, subcategoria, descritores da Apple e pacote) e combina à vontade. Tags e `consulta` só
+    reordenam: nenhuma tira resultado (antes a `consulta` exigia todas as palavras, e 7 de 18 buscas reais voltaram vazias).
+  - Cada resultado traz `tags` e `casou`; a resposta traz `candidatos`, `tags_disponiveis` (as tags mais comuns entre os candidatos, com a
+    contagem) e `nao_encontradas`. Português comum vira o vocabulário da Apple (escuro → Dark, seco → Dry, chimbal → Hi-hat).
+  - Com tags pedidas, o palpite de gênero do kit não conta. No kit house, todo gênero com "house" ganha a nota (antes "Bass House" e
+    "Electro House" valiam 0).
+  - `limite` vai até 12 (era 8) e o orçamento padrão é de 12 buscas por sessão (era 6), com stepper em Ajustes ▸ Qualidade. Um ajuste já
+    gravado continua valendo.
+  - Sem a `F-SONS-DO-CATALOGO`, as declarações e os prompts saem com os mesmos bytes (Property 19).
+
 ### Adicionado
 
 - **Remix para DJ** (Arquivo ▸ Exportar): o `remix.wav` com o BPM e o tom nas tags ID3 (TBPM e TKEY) e, ao lado, um XML do Rekordbox com a grade de batidas e um hot cue em cada seção. Exportar um set em WAV ou AIFF grava também o XML, com um cue no começo de cada faixa.

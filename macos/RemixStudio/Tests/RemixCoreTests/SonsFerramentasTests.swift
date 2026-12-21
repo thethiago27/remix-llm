@@ -133,7 +133,7 @@ struct SonsFerramentasTests {
             ["bpm_alvo": 0],
             ["ids": .textos((0..<9).map { "loop:a/\($0)" })],
             ["limite": 0],
-            ["limite": 9],
+            ["limite": 13],
             ["formato": "xml"],
         ]
 

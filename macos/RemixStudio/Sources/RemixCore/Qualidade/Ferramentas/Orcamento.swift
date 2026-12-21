@@ -14,7 +14,8 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
     public var verificacoes = 2
     public var trechosDeAudio = 3
     public var segundosPorTrecho = 15.0
-    public var buscasDeSons = 6
+    /// Buscas de `buscar_sons` por sessão (Requisito 8.12, padrão 12 desde as tags livres do Requisito 21).
+    public var buscasDeSons = 12
 
     public static let padrao = OrcamentoV2()
     /// Os tetos do design: uma prévia tem até 32 compassos e um trecho de áudio até 15 s, qualquer que seja o ajuste.
@@ -24,7 +25,7 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
     public init() {}
 
     public init(chamadasDeModelo: Int, execucoesDeFerramenta: Int, skills: Int, previas: Int, compassosPorPrevia: Int, verificacoes: Int,
-                trechosDeAudio: Int, segundosPorTrecho: Double, buscasDeSons: Int = 6) {
+                trechosDeAudio: Int, segundosPorTrecho: Double, buscasDeSons: Int = 12) {
         self.chamadasDeModelo = chamadasDeModelo
         self.execucoesDeFerramenta = execucoesDeFerramenta
         self.skills = skills

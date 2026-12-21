@@ -191,7 +191,7 @@ public enum RanqueadorDeSons {
 }
 ```
 
-Função pura e determinística (Property 15). Filtra pelos critérios (Property 12: todo resultado satisfaz os filtros; esticamento em `[0.8,1.25]`), pontua por compatibilidade média + proximidade de esticamento a 1 + termos + gênero×kit, e ordena por pontuação decrescente, ID crescente no empate, com compatibilidade indisponível por último (Property 13). Candidatos de timbre vêm com a Fonte Instrumentos do Logic antes da Fonte Banco Livre (Property 14). O Ranqueador é o ponto único que o LLM, o Resumo, o Planejador por Regras e a resolução automática chamam.
+Função pura e determinística (Property 15). Filtra só por tipo, papel, instrumento e esticamento em `[0.8,1.25]` (`candidatos(_:no:)`, Property 12), pontua por compatibilidade média + proximidade de esticamento a 1 + tags pedidas (`TagsDeSom`: 20 exata, 14 por palavra) + termos (10 no nome, 5 nas outras tags) + gênero×kit (só sem tags pedidas), e ordena por pontuação decrescente, ID crescente no empate, com compatibilidade indisponível por último (Property 13). Tags e termos nunca filtram (Requisito 21, Property 24); cada resultado diz em `casou` o que casou com ele. Candidatos de timbre vêm com a Fonte Instrumentos do Logic antes da Fonte Banco Livre (Property 14). O Ranqueador é o ponto único que o LLM, o Resumo, o Planejador por Regras e a resolução automática chamam.
 
 ### Componente 7: `buscar_sons` e Ficha de Sons (`Qualidade/Ferramentas/SonsDoCatalogo.swift`)
 
@@ -203,7 +203,7 @@ Estende `FerramentasV2`:
 - A resposta nunca traz caminho, áudio ou bytes (Property 19, privacidade).
 - `registrar_plano` numa sessão com retrato devolve a Ficha de Sons (determinística, Property 20), e a revisão recebe a ficha no pedido.
 
-Orçamento: `OrcamentoV2.buscasDeSons = 6` (novo campo com decode tolerante, padrão 6, como os outros).
+Orçamento: `OrcamentoV2.buscasDeSons = 12` (novo campo com decode tolerante, padrão 12 desde o Requisito 21, como os outros), com stepper em Ajustes ▸ Qualidade.
 
 ### Componente 8: Resumo e instruções (`Catalogo/ResumoDoCatalogo.swift`, `ConstrutorDeInstrucoes`, `Prompts`)
 
@@ -278,11 +278,16 @@ Ajustes ▸ Timbres: cada fonte com toggle, contagem e data; adicionar/remover p
 ### Modelo 2: resposta de `buscar_sons` (conciso)
 
 ```json
-{ "bpm_alvo": 124.0, "bpm_alvo_de": "plano", "total": 2, "resultados": [
+{ "bpm_alvo": 124.0, "bpm_alvo_de": "plano", "candidatos": 163, "total": 2, "resultados": [
   { "id": "loop:apple/...", "nome": "Bounty Hunter Verse Drums", "papel": "percussao",
     "bpm_original": 112.0, "esticamento": 1.11, "compassos": 2, "transposicao": 0,
-    "compatibilidade": { "S2": 0.0 } } ] }
+    "compatibilidade": { "S2": 0.0 },
+    "tags": ["Hip Hop", "Drums", "Electronic Beats", "Dark", "Grooving", "Step Sequencer"], "casou": ["dark"] } ],
+  "nao_encontradas": ["tamborzao"],
+  "tags_disponiveis": { "genero": { "Electronic/Dance": 60, "House": 31 }, "descritores": { "Grooving": 90, "Dark": 12 } } }
 ```
+
+`casou` só vem quando a busca pede `tags` ou `consulta`; `nao_encontradas` só quando alguma pedida não casa com nenhum candidato (Requisito 21.6).
 
 ### Modelo 3: Trava de Sons
 
@@ -356,7 +361,7 @@ Para qualquer croma médio e qualquer Tom Efetivo, a Compatibilidade Harmônica 
 **Validates: Requirements 6.9**
 
 ### Property 11: Ranqueador filtra e limita o esticamento
-Para qualquer Retrato e qualquer consulta, todo resultado satisfaz todos os filtros pedidos e, sendo loop, tem Esticamento em [0,8;1,25] para o BPM alvo.
+Para qualquer Retrato e qualquer consulta, todo resultado satisfaz os filtros pedidos de tipo, papel e instrumento e, sendo loop, tem Esticamento em [0,8;1,25] para o BPM alvo.
 **Validates: Requirements 7.1, 7.2**
 
 ### Property 12: Ranqueador ordena de forma estável
@@ -406,6 +411,18 @@ Para qualquer pedido de nota, o áudio devolvido pelo Renderizador de Sampler te
 ### Property 23: Bits idênticos sem a flag
 Para qualquer plano e stems, com a Flag dos Sons desligada, `num_loops==0` e `sintetizar_nota` nulo, o render do Motor é bit-a-bit igual ao de antes desta feature, e duas renderizações das mesmas entradas dão os mesmos bits.
 **Validates: Requirements 14.12, 14.13**
+
+### Property 24: Tags e consulta nunca tiram resultado
+Para qualquer Retrato e qualquer combinação de tags e termos pedidos, o Ranqueador de Sons devolve o mesmo conjunto de Recursos de Som que devolve sem eles, e esse conjunto é o de `candidatos(_:no:)`.
+**Validates: Requirements 7.1, 21.2**
+
+### Property 25: Casar uma tag pedida nunca piora a posição
+Para dois Recursos de Som iguais, menos uma tag que só um deles tem, uma busca que pede essa tag põe na frente o que a tem, com a diferença de pontos de uma tag exata, e diz em `casou` que ela casou.
+**Validates: Requirements 21.4, 21.6**
+
+### Property 26: Tags disponíveis contam os candidatos
+Para qualquer lista de recursos, cada faceta de `tags_disponiveis` conta quantos recursos têm cada tag, em ordem de contagem decrescente e de nome, até o teto da faceta.
+**Validates: Requirements 21.6**
 
 ## Design Decisions
 
