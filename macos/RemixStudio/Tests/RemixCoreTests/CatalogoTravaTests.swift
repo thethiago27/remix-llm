@@ -86,12 +86,12 @@ struct CatalogoTravaTests {
             {
               "job": "j\(numero)",
               "pasta": "renders/j\(numero)",
-              "versaoDoPlano": \(numero),
+              "versao_do_plano": \(numero),
               "secoes": "",
               "arquivos": ["remix.wav"],
               "perfil": "v2",
-              "flagsEfetivas": [],
-              "criadoEm": "2026-01-01T00:00:00Z"
+              "flags_efetivas": ["F-GRADE-NEURAL"],
+              "criado_em": "2026-01-01T00:00:00Z"
             }
             """
             do {
@@ -101,6 +101,8 @@ struct CatalogoTravaTests {
                 #expect(!vOut.contains("\"trava\""))
 
                 let r = try dec.decode(RenderDoProjeto.self, from: Data(jsonRender.utf8))
+                #expect(r.versaoDoPlano == numero && r.flagsEfetivas == ["F-GRADE-NEURAL"])
+                #expect(r.criadoEm == v.criadoEm)
                 #expect(r.trava == nil)
                 let rOut = String(decoding: try enc.encode(r), as: UTF8.self)
                 #expect(!rOut.contains("\"trava\""))
