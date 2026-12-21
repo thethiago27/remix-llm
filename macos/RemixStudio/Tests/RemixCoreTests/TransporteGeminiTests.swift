@@ -227,14 +227,14 @@ struct TransporteGeminiTests {
         #expect(corpo1["previous_interaction_id"] == nil)
         #expect(corpo1["system_instruction"] == .texto("Instrução de sistema exata"))
         #expect(corpo1["generation_config"] == ["thinking_level": "high"])
-        #expect(corpo1["tools"]?.lista?.count == 2)
+        #expect(corpo1["tools"]?.lista?.compactMap { $0["name"]?.texto } == ["obter_schema_plano", "sugerir_variacoes", "registrar_plano"])
 
         let corpo2 = try LeitorJSON.ler(String(decoding: try #require(lista[1].corpo), as: UTF8.self))
         #expect(corpo2["store"] == .booleano(true))
         #expect(corpo2["previous_interaction_id"] == .texto("interacao_001"))
         #expect(corpo2["system_instruction"] == .texto("Instrução de sistema exata"))
         #expect(corpo2["generation_config"] == ["thinking_level": "high"])
-        #expect(corpo2["tools"]?.lista?.count == 2)
+        #expect(corpo2["tools"]?.lista?.compactMap { $0["name"]?.texto } == ["obter_schema_plano", "sugerir_variacoes", "registrar_plano"])
     }
 
     @Test("interpretação de outputs, model_output, MALFORMED_FUNCTION_CALL e bloqueio de segurança")

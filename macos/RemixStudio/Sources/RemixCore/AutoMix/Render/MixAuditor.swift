@@ -220,7 +220,7 @@ public enum MixAuditor {
             let rev = countReversals(curves.gainA) + countReversals(curves.gainB) + countReversals(curves.filterAKnob) + countReversals(curves.filterBKnob)
 
             var trScore = 100.0
-            if cam < 0.55 {
+            if cam < HarmonicMatch.minimumBlendScore {
                 issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "HARMONIC_CLASH",
                     message: "Transição #\(idx + 1) (\(ea.id)→\(eb.id)): compatibilidade Camelot baixa (\(String(format: "%.2f", cam))).",
                     suggestion: "Use corte curto ('echo_out', 'vinyl_brake_cut') ou ajuste pitch_shift ±1."))

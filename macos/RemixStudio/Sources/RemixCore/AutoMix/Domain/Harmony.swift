@@ -85,6 +85,9 @@ public struct MusicalKey: Codable, Equatable, Hashable, Sendable, CustomStringCo
 }
 
 public struct HarmonicMatch: Equatable, Hashable, Sendable {
+    /// Abaixo deste valor o auditor sinaliza conflito e as variações ficam restritas a cortes.
+    static let minimumBlendScore = 0.55
+
     public let score: Double
     public let relation: String
     public let pitchShift: Int

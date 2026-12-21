@@ -56,10 +56,11 @@ public struct PlanejadorPorRegras: Planejador {
         case .funk: base = g.funk(seguir: temBaixoOriginal, harmonia: temHarmonia)
         case .garage: base = g.garage(seguir: temBaixoOriginal, harmonia: temHarmonia)
         }
+        let variado = VariacaoDeArranjo.aplicarAosPresets(base)
         guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else {
-            return base
+            return variado
         }
-        return Self.anexarLoops(ao: base, analise: analise, bpm: bpm, kit: estilo == .funk ? .funk : .house,
+        return Self.anexarLoops(ao: variado, analise: analise, bpm: bpm, kit: estilo == .funk ? .funk : .house,
                                 flags: flags, retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes)
     }
 

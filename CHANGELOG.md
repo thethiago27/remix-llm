@@ -10,6 +10,8 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Alterado
 
+- Os seis presets de remix variam o efeito das subidas e o chimbal dos drops repetidos. O Gemini clássico e os produtores v2 podem consultar `sugerir_variacoes` antes de registrar o arranjo.
+- O AutoMix considera as transições recentes para variar passagens repetidas. A ferramenta `suggest_transitions` compara estilos na mesma janela e devolve opções auditadas para o DJ aplicar com `update_transition`.
 - O cálculo de croma dos loops aplica a janela de Hann uma vez por trecho e reaproveita o sinal nas frequências analisadas.
 - O Gemini mantém somente as entradas necessárias ao modo de retenção escolhido. O planejamento de remix reaproveita instruções e ferramentas por sessão e as atualiza quando o Gemini recusa áudio. A Meta deixa de receber a opção `com_audio` das prévias.
 - O Set valida os argumentos de DJ antes de editar o plano e encerra o lote na primeira proposta válida. Alterar o plano invalida o render, os tempos da tracklist e as medições anteriores.

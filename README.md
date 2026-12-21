@@ -31,6 +31,10 @@ Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o 
 
 As ferramentas de DJ conferem campos obrigatórios, tipos, listas e opções antes de editar a cópia. Índices começam em zero e precisam ser inteiros. O ajuste de pitch segue a faixa do editor, de −2 a +2 semitons. Para remover um loop, envie somente `transition_index` e `deck`. Para defini-lo, informe também `at_beat` e `length_beats` juntos. A primeira chamada válida de `propose_plan` encerra o lote. Quando o plano muda, renderize novamente para exportar o áudio e a tracklist da nova versão.
 
+Quando três transições seguidas teriam o mesmo estilo, o AutoMix tenta variar a terceira. Ele considera os oito estilos anteriores e o estilo seguinte, preserva as escolhas explícitas e os mashups e deixa o modo sutil como está.
+
+Com as duas faixas analisadas, o DJ pode chamar `suggest_transitions(index)` para comparar alternativas sem editar o set. Cada opção inclui a nota da transição, os efeitos e os argumentos de `update_transition`. As opções mantêm os cues e a duração e precisam alcançar pelo menos a nota atual na auditoria. A lista fica vazia quando a passagem usa stems ou loops, ou quando nenhuma troca atende às restrições musicais.
+
 ## Requisitos
 
 - Mac com **Apple Silicon** e **macOS 27** ou superior (`Package.swift` exige `.macOS("27.0")`).
@@ -127,6 +131,8 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 - **`gemini`**: planejador clássico com loop de validação/crítica.
 - **`regras`**: gerador determinístico offline para 6 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`).
 
+Nos seis presets de regras, as subidas alternam o efeito principal e mantêm a pausa antes do drop. Quando a bateria se repete, o segundo drop ganha uma resposta de chimbal a cada dois compassos. O primeiro compasso, o kick e o baixo permanecem iguais. O Gemini clássico e os produtores v2 podem consultar essas variações e manter uma repetição intencional.
+
 ### Ferramentas do produtor (`FerramentasV2`)
 
 | Ferramenta | Papel |
@@ -136,6 +142,7 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 | `buscar_conhecimento` | busca híbrida local (vetorial `vDSP` + FTS5 BM25, offline) em skills, evidências, exemplos, limiares e flags sem gastar orçamento de `carregar_skill` |
 | `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
 | `ler_letra` | devolve a letra alinhada por seção da original (origem, idioma, confiança, fração ancorada, Ganchos e seções sem letra) ou as linhas da letra colada sem tempos; sem letra no job, recusa com aviso e o planejamento segue sem ela |
+| `sugerir_variacoes` | recebe um rascunho válido em `plano_json` e sugere mudanças em `fx` ou `hat`, com motivo e número da seção a partir de 1. A consulta não registra o plano |
 | `lint_musical` | aponta conflitos musicais e estruturais no plano antes do render |
 | `registrar_plano` | valida atomicamente, registra nova versão e retorna delta de lint/plano |
 | `previa_secoes` | renderiza prévias curtas no motor e devolve métricas v2 por seção |

@@ -162,15 +162,43 @@ public enum StyleRules {
         return StyleDecision(style: chosen, ruleID: rule.ruleID, reason: rule.reason)
     }
 
+    static let historyLength = 8
+
+    /// Menos recente primeiro. Empates mantêm a ordem musical da tabela de alternativas.
+    static func variations(for style: TransitionStyle, facts f: RuleFacts, camelotScore: Double, options: PlanOptions,
+                           recent: [TransitionStyle], next: TransitionStyle?, hasLoop: Bool) -> [TransitionStyle] {
+        guard f.vocalClashBeats <= AutoMixWindows.vocalClashMaxBeats, style != .stemVocalBridge else { return [] }
+        let candidates = (alternatives[style] ?? []).filter { candidate in
+            guard admissible(candidate, facts: f, options: options) else { return false }
+            let isCut = [TransitionStyle.vinylBrakeCut, .backspinCut, .echoOut].contains(candidate)
+            if camelotScore < HarmonicMatch.minimumBlendScore && !isCut { return false }
+            if candidate == .loopOutBlend && !hasLoop { return false }
+            if !f.deliversDropB && (candidate == .dropSwap || candidate == .riserDropSwap) { return false }
+            if f.stretchCost > stretchFar { return isCut }
+            if f.stretchCost > stretchWide { return [.filterSweep, .echoOut].contains(candidate) }
+            if f.deliversDropB && (style == .dropSwap || style == .riserDropSwap) {
+                return candidate == .dropSwap || candidate == .riserDropSwap
+            }
+            return candidate != .eqBlend || f.tiv >= 0.70
+        }
+        func rank(_ candidate: TransitionStyle) -> Int {
+            if candidate == next { return recent.count }
+            return recent.lastIndex(of: candidate) ?? -1
+        }
+        return candidates.sorted { rank($0) < rank($1) }
+    }
+
     public static func enforceVariety(_ decisions: [TransitionDecision], options: PlanOptions) -> [TransitionDecision] {
         var out = decisions
         if options.creativity == .subtle || out.count < 3 { return out }
         for i in 2..<out.count {
-            let same = out[i].style == out[i - 1].style && out[i].style == out[i - 2].style
-            if same && out[i].origin == .rule {
-                if let alt = (alternatives[out[i].style] ?? []).first(where: { admissible($0, facts: out[i].facts, options: options) }) {
-                    out[i] = out[i].replacing(style: alt, origin: .variety)
-                }
+            let d = out[i]
+            guard d.origin == .rule, !d.mashup, d.style == out[i - 1].style, d.style == out[i - 2].style else { continue }
+            let recent = out[..<i].suffix(historyLength).map(\.style)
+            let next = i + 1 < out.count ? out[i + 1].style : nil
+            if let alt = variations(for: d.style, facts: d.facts, camelotScore: d.camelotScore, options: options, recent: recent,
+                                    next: next, hasLoop: d.loopA != nil).first {
+                out[i] = d.replacing(style: alt, origin: .variety)
             }
         }
         return out

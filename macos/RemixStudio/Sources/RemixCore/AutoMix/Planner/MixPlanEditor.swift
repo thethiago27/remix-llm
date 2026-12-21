@@ -134,6 +134,17 @@ public enum MixPlanEditor {
         return candidate
     }
 
+    /// O DJ compara estilos na mesma janela que a edição vai recompilar.
+    static func measureTransition(_ ea: TrackEntry, _ eb: TrackEntry, _ fa: TrackFacts, _ fb: TrackFacts,
+                                  beats: Int, options: PlanOptions) -> (WindowDecision, RuleFacts) {
+        let meas = AutoMixWindows.measureWindow(fa, fb, cueOutA: ea.cueOut, cueInB: eb.cueIn, length: beats, pitchA: ea.pitchShiftSemitones, pitchB: eb.pitchShiftSemitones)
+        let drops = fb.drops.map { $0 - eb.cueIn }.filter { $0 >= 4 && $0 <= beats - 4 }
+        let swap = drops.first ?? max(1, beats / 2)
+        let win = WindowDecision(cueOutA: ea.cueOut, cueInB: eb.cueIn, beats: beats, archetype: meas.archetype, vocalOverlap: meas.vocalOverlap, harmonicClash: meas.harmonicClash, tivSimilarity: meas.tiv, energyJump: meas.energyJump, score: 0, swapBeat: swap)
+        let rf = StyleRules.ruleFacts(fa, fb, win, options: options, pitchA: ea.pitchShiftSemitones, pitchB: eb.pitchShiftSemitones, stemsNeural: options.useStems)
+        return (win, rf)
+    }
+
     public static func editTransition(
         _ plan: MixPlan,
         index: Int,
@@ -168,11 +179,7 @@ public enum MixPlanEditor {
         if let aa = analyses[ea.id] ?? analyses[ea.file],
            let ab = analyses[eb.id] ?? analyses[eb.file] {
             let fa = factsCache.get(aa), fb = factsCache.get(ab)
-            let meas = AutoMixWindows.measureWindow(fa, fb, cueOutA: ea.cueOut, cueInB: eb.cueIn, length: beats, pitchA: ea.pitchShiftSemitones, pitchB: eb.pitchShiftSemitones)
-            let drops = fb.drops.map { $0 - eb.cueIn }.filter { $0 >= 4 && $0 <= beats - 4 }
-            let swap = drops.first ?? max(1, beats / 2)
-            let win = WindowDecision(cueOutA: ea.cueOut, cueInB: eb.cueIn, beats: beats, archetype: meas.archetype, vocalOverlap: meas.vocalOverlap, harmonicClash: meas.harmonicClash, tivSimilarity: meas.tiv, energyJump: meas.energyJump, score: 0, swapBeat: swap)
-            let rf = StyleRules.ruleFacts(fa, fb, win, options: opts, pitchA: ea.pitchShiftSemitones, pitchB: eb.pitchShiftSemitones, stemsNeural: useStems)
+            let (win, rf) = measureTransition(ea, eb, fa, fb, beats: beats, options: opts)
             let ka = (try? MusicalKey.parse(ea.key))?.transposed(by: ea.pitchShiftSemitones)
             let kb = (try? MusicalKey.parse(eb.key))?.transposed(by: eb.pitchShiftSemitones)
             let cam = (ka != nil && kb != nil) ? harmonicCompatibility(ka!, kb!, allowPitchShift: false).score : 1.0

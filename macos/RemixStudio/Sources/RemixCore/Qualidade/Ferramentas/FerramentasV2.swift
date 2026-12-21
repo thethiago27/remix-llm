@@ -183,7 +183,7 @@ public struct VereditoDeAudio: Sendable, Equatable {
 }
 
 public struct FerramentasV2: Sendable {
-    public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
+    public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "sugerir_variacoes", "lint_musical", "registrar_plano"]
     public static let buscarConhecimento = "buscar_conhecimento"
     /// A ferramenta da letra (feature da Letra, 7.1); só aparece quando há Letra Alinhada no job.
     public static let lerLetra = "ler_letra"
@@ -254,6 +254,9 @@ public struct FerramentasV2: Sendable {
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
         case Self.lerLetra: lerLetraDaFerramenta(chamada.argumentos, contexto)
         case Self.buscarSons: buscarSonsDaFerramenta(chamada.argumentos, contexto, estado: estado, orcamento: &orcamento)
+        case "sugerir_variacoes":
+            Self.sugerirVariacoes(chamada.argumentos, analise: contexto.analise, stems: contexto.stems,
+                                  flags: contexto.flags, sons: contexto.contextoDeValidacaoDeSons)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
         case "previa_secoes": try await previaSecoes(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)

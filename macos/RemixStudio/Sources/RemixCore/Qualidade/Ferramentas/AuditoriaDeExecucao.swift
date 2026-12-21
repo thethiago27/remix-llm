@@ -9,7 +9,7 @@ import Foundation
 public struct DetectorDeLeituraSemAvanco: Sendable, Equatable {
     public static let ferramentasMutantes: Set<String> = ["registrar_plano", "editar_secao", "registrar_partitura", "verificar_plano"]
     public static let ferramentasDeLeitura: Set<String> = [
-        "obter_schema_plano", "carregar_skill", "buscar_conhecimento", "inspecionar_analise", "ler_letra", "lint_musical", "previa_secoes", "ouvir_previa",
+        "obter_schema_plano", "carregar_skill", "buscar_conhecimento", "inspecionar_analise", "ler_letra", "sugerir_variacoes", "lint_musical", "previa_secoes", "ouvir_previa",
     ]
 
     public let limiteLeiturasConsecutivas: Int

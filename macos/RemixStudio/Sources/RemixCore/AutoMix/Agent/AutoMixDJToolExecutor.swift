@@ -50,6 +50,15 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
             parametros: nil
         ),
         DeclaracaoDeFerramenta(
+            nome: "suggest_transitions",
+            descricao: "Compara estilos para a transição index sem alterar cues, duração ou plano. Retorna opções com argumentos de update_transition e auditoria técnica.",
+            parametros: [
+                "type": "object",
+                "properties": ["index": ["type": "integer"]],
+                "required": ["index"],
+            ]
+        ),
+        DeclaracaoDeFerramenta(
             nome: "update_transition",
             descricao: "Atualiza estilo, duração (beats) ou modo de stems de uma transição.",
             parametros: [
@@ -270,6 +279,15 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Listou \(workingPlan.tracks.count) faixas"))
                 return try encodeJSON(workingPlan.tracks)
 
+            case "suggest_transitions":
+                guard let idx = intArg("index"), workingPlan.transitions.indices.contains(idx),
+                      let a = analise(daFaixa: idx), let b = analise(daFaixa: idx + 1) else {
+                    return try json(["error": "index fora do set ou transição sem as duas análises"])
+                }
+                let resposta = try sugerirTransicoes(idx, a, b)
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Comparou estilos para a transição #\(idx + 1)"))
+                return resposta
+
             case "update_transition":
                 guard let idx = intArg("index") else { return #"{"error":"parâmetro index obrigatório"}"# }
                 if let beats = intArg("beats"), workingPlan.transitions.indices.contains(idx) {
@@ -427,6 +445,42 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         } catch {
             return (try? json(["error": error.localizedDescription])) ?? #"{"error":"falha ao executar ferramenta"}"#
         }
+    }
+
+    private func sugerirTransicoes(_ i: Int, _ a: AutoMixTrackAnalysis, _ b: AutoMixTrackAnalysis) throws -> String {
+        let plano = workingPlan
+        let atual = plano.transitions[i]
+        let cache = FactsCache()
+        let (_, fatos) = MixPlanEditor.measureTransition(plano.tracks[i], plano.tracks[i + 1], cache.get(a), cache.get(b),
+                                                        beats: atual.beats, options: opcoes)
+        let recentes = plano.transitions[..<i].suffix(StyleRules.historyLength).map(\.style)
+        let proximo = plano.transitions.dropFirst(i + 1).first?.style
+        let auditoria = MixAuditor.audit(plan: plano, analyses: analyses).transitions[i]
+        var opcoesDJ = [[String: Any]]()
+        // A troca de estilo recompila as curvas e apaga loops manuais. Preserve as passagens especiais.
+        if !atual.useStems && atual.loopA == nil && atual.loopB == nil {
+            let estilos = StyleRules.variations(for: atual.style, facts: fatos, camelotScore: auditoria.camelotScore,
+                                               options: opcoes, recent: recentes, next: proximo, hasLoop: false)
+            for estilo in estilos {
+                guard let candidato = try? MixPlanEditor.editTransition(plano, index: i, request: DressRequest(style: estilo),
+                                                                        analyses: analyses, factsCache: cache) else { continue }
+                let tr = candidato.transitions[i]
+                guard tr.curves != atual.curves || tr.fxOut != atual.fxOut || tr.fxIn != atual.fxIn else { continue }
+                let audit = MixAuditor.audit(plan: candidato, analyses: analyses).transitions[i]
+                guard audit.score >= auditoria.score else { continue }
+                opcoesDJ.append([
+                    "update_transition": ["index": i, "style": estilo.rawValue] as [String: Any],
+                    "audit_score": audit.score, "bass_overlap": Self.arredondar(audit.maxBassOverlap),
+                    "recent_uses": recentes.filter { $0 == estilo }.count, "same_as_next": proximo == estilo,
+                    "fx": [tr.fxOut, tr.fxIn].compactMap { $0?.kind.rawValue },
+                ])
+            }
+        }
+        return try json([
+            "style": atual.style.rawValue, "beats": atual.beats, "audit_score": auditoria.score,
+            "vocal_clash_beats": fatos.vocalClashBeats, "drop_at_swap": fatos.deliversDropB,
+            "alternatives": opcoesDJ,
+        ])
     }
 
     private func encodeJSON<T: Encodable>(_ value: T) throws -> String {

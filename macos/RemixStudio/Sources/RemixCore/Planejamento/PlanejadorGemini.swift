@@ -102,13 +102,14 @@ public struct PlanejadorGemini: PlanejadorRevisor {
     public static let lembreteDeChamada =
         "A chamada de função anterior veio malformada. Chame `registrar_plano(plano_json=...)` passando o plano completo como uma string JSON válida."
 
-    /// Declarações exatas das ferramentas do planejador clássico (`obter_schema_plano` e `registrar_plano`).
+    /// O planejador clássico compartilha as sugestões de arranjo com o v2.
     public static let ferramentasClassicas: [DeclaracaoDeFerramenta] = [
         DeclaracaoDeFerramenta(
             nome: "obter_schema_plano",
             descricao: Prompts.descricaoDeObterSchemaPlano,
             parametros: nil
         ),
+        FerramentasV2.declaracaoDeVariacoes,
         DeclaracaoDeFerramenta(
             nome: "registrar_plano",
             descricao: Prompts.descricaoDeRegistrarPlano,
@@ -353,6 +354,11 @@ public struct PlanejadorGemini: PlanejadorRevisor {
                 erros: [],
                 avisos: []
             )
+
+        case "sugerir_variacoes":
+            let resultado = FerramentasV2.sugerirVariacoes(chamada.argumentos, analise: analise, stems: stems)
+            return ResultadoDeFerramenta(texto: resultado.texto, aceita: resultado.aceita,
+                                         erros: resultado.aceita ? [] : [resultado.texto], avisos: [])
 
         case "registrar_plano":
             let valorBruto: JSONValor

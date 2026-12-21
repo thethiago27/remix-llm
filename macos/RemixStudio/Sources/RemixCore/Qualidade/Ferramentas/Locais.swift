@@ -66,6 +66,7 @@ extension FerramentasV2 {
             lista.append(Self.declaracaoDeBuscarSons(analise: analise))
         }
         lista += [
+            Self.declaracaoDeVariacoes,
             DeclaracaoDeFerramenta(
                 nome: "lint_musical",
                 descricao: "Confere o plano com as regras de produção das skills e devolve os achados (forte, aviso ou sugestão), cada um com a skill e o título que explicam a regra. Não registra nem bloqueia.",
@@ -231,6 +232,28 @@ extension FerramentasV2 {
             saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
         }
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
+    }
+
+    static let declaracaoDeVariacoes = DeclaracaoDeFerramenta(
+        nome: "sugerir_variacoes",
+        descricao: "Propõe substituições de fx nas subidas e de hat nos drops repetidos do rascunho válido. Seções a partir de 1. Não registra.",
+        parametros: Self.parametros([("plano_json", Self.planoJSON)], requeridos: ["plano_json"]))
+
+    static func sugerirVariacoes(_ argumentos: JSONValor, analise: Analise, stems: Set<String>?,
+                                 flags: Set<FlagDoMotor.ID> = [], sons: ContextoDeValidacaoDeSons? = nil) -> ResultadoDeFerramenta {
+        let dados: JSONValor
+        switch Argumentos.ler(argumentos, ferramenta: "sugerir_variacoes", chaves: ["plano_json"],
+                              formato: "sugerir_variacoes(plano_json: o plano como string JSON)").flatMap({ $0.plano() }) {
+        case .failure(let m): return .recusa(m.texto)
+        case .success(let p): dados = p
+        }
+        let validacao = validarPlano(dados, analise: analise, stems: stems, flags: flags, sons: sons)
+        guard validacao.ok else { return .recusa(validacao.erros.joined(separator: "\n")) }
+        guard let plano = try? Plano(json: dados) else { return .recusa("Não consegui ler o plano.") }
+        let sugestoes: [JSONValor] = VariacaoDeArranjo.sugerir(plano).map { v in
+            ["secao": .inteiro(Int64(v.indice + 1)), "campos": .objeto(ObjetoJSON([(v.campo, v.valor)])), "motivo": .texto(v.motivo)]
+        }
+        return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(["sugestoes": .lista(sugestoes)]), aceita: true)
     }
 
     // MARK: lint_musical e registrar_plano

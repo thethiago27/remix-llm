@@ -79,7 +79,7 @@ struct PromptSistemaV2Tests {
                         "Arranjos clássicos de pista", "Fluxo obrigatório de ferramentas"] {
             #expect(!v2.contains(receita), "\(receita)")
         }
-        for ferramenta in ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "previa_secoes", "registrar_plano", "verificar_plano"] {
+        for ferramenta in ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "sugerir_variacoes", "lint_musical", "previa_secoes", "registrar_plano", "verificar_plano"] {
             #expect(v2.contains("\(ferramenta)("), "\(ferramenta)")
         }
     }
