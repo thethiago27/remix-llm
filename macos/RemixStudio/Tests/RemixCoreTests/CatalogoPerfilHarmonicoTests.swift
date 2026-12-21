@@ -5,6 +5,24 @@ import Testing
 
 @Suite("Catálogo · Perfil Harmônico (5.3–5.6)")
 struct CatalogoPerfilHarmonicoTests {
+    @Test("A janela de Hann preserva silêncio e destaca Lá em trechos curtos e longos", arguments: [7, 256, 512, 8192])
+    func cromaDaJanela(amostras: Int) throws {
+        let taxa = 5512.5
+        let audio = try AudioNativo.construir(canais: 1, amostras: 2 * amostras, taxa: taxa) { _, buffer in
+            for i in buffer.indices {
+                buffer[i] = i < amostras ? 0 : Float(sin(2 * .pi * 440 * Double(i) / taxa))
+            }
+        }
+        let perfil = PerfilHarmonico.cromaPorCompasso(audio: audio, compassos: 2)
+        #expect(perfil[0] == Array(repeating: 0.0, count: 12))
+        if amostras < 8 {
+            #expect(perfil[1] == perfil[0])
+        } else {
+            #expect(abs(perfil[1].reduce(0, +) - 1) < 1e-12)
+            #expect(perfil[1].max() == perfil[1][9])
+        }
+    }
+
     @Test("Property 7: Perfil Harmônico ida e volta no SQLite e chave muda com versão")
     func property7() async throws {
         let idx = try IndiceDoCatalogo(url: nil)

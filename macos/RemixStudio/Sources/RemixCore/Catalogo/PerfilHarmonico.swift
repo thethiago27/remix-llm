@@ -108,12 +108,17 @@ public enum PerfilHarmonico {
     ) {
         guard count >= 8 else { return }
         let denom = Double(count - 1)
+        // A janela de Hann é a mesma para todas as frequências deste trecho.
+        var trecho = [Double](repeating: 0, count: count)
+        for i in 0..<count {
+            let win = 0.5 - 0.5 * cos(2.0 * Double.pi * Double(i) / denom)
+            trecho[i] = sinal[inicio + i] * win
+        }
         for bin in bins {
             let coeff = bin.cosW
             var s0 = 0.0, s1 = 0.0, s2 = 0.0
             for i in 0..<count {
-                let win = 0.5 - 0.5 * cos(2.0 * Double.pi * Double(i) / denom)
-                s0 = sinal[inicio + i] * win + coeff * s1 - s2
+                s0 = trecho[i] + coeff * s1 - s2
                 s2 = s1
                 s1 = s0
             }
