@@ -218,6 +218,150 @@
       },
       "versionado": true
     },
+    "pitch-vocal/pitch-sintetico.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "bd8dcc57b7baf3859a51cd2e4836c33b1266be1af65dd437550fbcfd6fe3d5b8",
+      "bytes": 243,
+      "origem": "Modelo CoreML sintético de pitch-vocal gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo pitch",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "pitch-vocal/pitch-sintetico.mlmodelc/coremldata.bin": {
+      "sha256": "04f21ba5b2f317fcb9b014c4ff7d273d27f1dda4007f44ad56fc2b52d4ebf510",
+      "bytes": 418,
+      "origem": "Modelo CoreML sintético de pitch-vocal gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo pitch",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "pitch-vocal/pitch-sintetico.mlmodelc/metadata.json": {
+      "sha256": "f4c4c0534d98d49eaaaa75e35f7113edba667658625ee36ee0853d9ae6db623c",
+      "bytes": 2031,
+      "origem": "Modelo CoreML sintético de pitch-vocal gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo pitch",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "pitch-vocal/pitch-sintetico.mlmodelc/model.mil": {
+      "sha256": "0f4dbb0892a5f7c248d03740036ea4875be33f0d30c79d794a12aada37d0cfe6",
+      "bytes": 2875,
+      "origem": "Modelo CoreML sintético de pitch-vocal gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo pitch",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "roformer/roformer-fp16.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "a34f2aaa8d994972497f237d1e80a77a68c26a75f7116fbd83efb8efaedcaed2",
+      "bytes": 243,
+      "origem": "Modelo CoreML sintético de roformer gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo roformer",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "roformer/roformer-fp16.mlmodelc/coremldata.bin": {
+      "sha256": "b65188705a4bae44cd71a5f26e5a54b1e2ea73d1edbbad25d5548dbd04ace2a9",
+      "bytes": 389,
+      "origem": "Modelo CoreML sintético de roformer gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo roformer",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "roformer/roformer-fp16.mlmodelc/metadata.json": {
+      "sha256": "eb9654d1a27a896aa79cf6d9247feefdd7118de02d911d21e63ec82035f4e8c5",
+      "bytes": 1619,
+      "origem": "Modelo CoreML sintético de roformer gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo roformer",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "roformer/roformer-fp16.mlmodelc/model.mil": {
+      "sha256": "6c6ba5476bc33ab096d9a79f0c99116a61ac3ca8a530ef6a8556245834e8a529",
+      "bytes": 843,
+      "origem": "Modelo CoreML sintético de roformer gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo roformer",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural-v2/stateful-v2.mlmodelc/analytics/coremldata.bin": {
+      "sha256": "fa274f8512167c0304ec9da3051adeace8a606a67a45cebb3863670b66a309ba",
+      "bytes": 243,
+      "origem": "Modelo CoreML sintético de saturacao-neural-v2 gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo saturacao_v2",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural-v2/stateful-v2.mlmodelc/coremldata.bin": {
+      "sha256": "be5a2360e0e8e22df0297d3fa25898dd9e2b5f7e411d24b377299df408fe7144",
+      "bytes": 528,
+      "origem": "Modelo CoreML sintético de saturacao-neural-v2 gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo saturacao_v2",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural-v2/stateful-v2.mlmodelc/metadata.json": {
+      "sha256": "958c7354e7cd2fc835020e5aa6e21450abd41e97a8a9cc28a4a714567d19ece2",
+      "bytes": 3234,
+      "origem": "Modelo CoreML sintético de saturacao-neural-v2 gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo saturacao_v2",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
+    "saturacao-neural-v2/stateful-v2.mlmodelc/model.mil": {
+      "sha256": "8288fea293c68660236fbd70afbc062801512e36363c6baf90192c62df8d6765",
+      "bytes": 6547,
+      "origem": "Modelo CoreML sintético de saturacao-neural-v2 gerado por tools/conversao-coreml/modelos_sinteticos.py com o alvo saturacao_v2",
+      "grupo": "modelos_coreml",
+      "tolerancia": {
+        "tipo": "informativo",
+        "comparacao": "o modelo compilado inteiro; cada teste confere a saída dele contra a conta do script",
+        "meta": "os bytes iguais"
+      },
+      "versionado": true
+    },
     "separacao-coreml/separacao-fp16.mlmodelc/analytics/coremldata.bin": {
       "sha256": "28e8f4e482d84c6c0b40f0f5ca4cd49a8ee7176c432f960329badbc8e58f4da0",
       "bytes": 243,
