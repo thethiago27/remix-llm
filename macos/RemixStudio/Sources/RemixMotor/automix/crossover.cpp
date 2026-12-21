@@ -1,5 +1,7 @@
 #include "automix/crossover.hpp"
 
+#include "automix/curvas.hpp"
+
 #include <cmath>
 #include <numbers>
 
@@ -21,6 +23,9 @@ dsp::Secao butter2_allpass_sos(double fc, double sr) {
     return {b0, b1, 1.0, 1.0, b1, b0};
 }
 
+
+}  // namespace
+
 dsp::Sos lr4_sos(double fc, double sr, const std::string &btype) {
     const dsp::Sos b2 = dsp::butter(2, {fc}, btype, sr);
     dsp::Sos lr4;
@@ -29,30 +34,6 @@ dsp::Sos lr4_sos(double fc, double sr, const std::string &btype) {
     for (const auto &s : b2) lr4.push_back(s);
     return lr4;
 }
-
-std::vector<double> resample_curve(const std::vector<float> &src, std::size_t n) {
-    std::vector<double> out(n, 1.0);
-    if (n == 0 || src.empty()) return out;
-    if (src.size() == 1) {
-        std::fill(out.begin(), out.end(), static_cast<double>(src[0]));
-        return out;
-    }
-    if (src.size() == n) {
-        for (std::size_t i = 0; i < n; ++i) out[i] = static_cast<double>(src[i]);
-        return out;
-    }
-    const double scale = static_cast<double>(src.size() - 1) / static_cast<double>(std::max<std::size_t>(1, n - 1));
-    for (std::size_t i = 0; i < n; ++i) {
-        const double pos = static_cast<double>(i) * scale;
-        const auto i0 = static_cast<std::size_t>(std::floor(pos));
-        const auto i1 = std::min(i0 + 1, src.size() - 1);
-        const double frac = pos - static_cast<double>(i0);
-        out[i] = static_cast<double>(src[i0]) * (1.0 - frac) + static_cast<double>(src[i1]) * frac;
-    }
-    return out;
-}
-
-}  // namespace
 
 LR4ThreeBandFilter design_lr4_3band(double sr, double low_hz, double high_hz) {
     if (!std::isfinite(sr) || sr < 100.0) {
@@ -124,9 +105,9 @@ Audio apply_3band_eq(const Audio &audio,
     Audio out(audio.canais, audio.amostras, audio.taxa);
     if (n == 0) return out;
 
-    const auto gl = resample_curve(g_low, n);
-    const auto gm = resample_curve(g_mid, n);
-    const auto gh = resample_curve(g_high, n);
+    const auto gl = reamostrar_curva(g_low, n, 1.0);
+    const auto gm = reamostrar_curva(g_mid, n, 1.0);
+    const auto gh = reamostrar_curva(g_high, n, 1.0);
 
     for (int32_t c = 0; c < audio.canais; ++c) {
         const float *l = bands.low.canal(c);

@@ -1,5 +1,7 @@
 #include "automix/svf.hpp"
 
+#include "automix/curvas.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -11,25 +13,6 @@ namespace remix::automix {
 namespace {
 
 constexpr double kPi = std::numbers::pi_v<double>;
-
-std::vector<double> resample_double(const std::vector<double> &src, std::size_t n, double fallback) {
-    std::vector<double> out(n, fallback);
-    if (n == 0 || src.empty()) return out;
-    if (src.size() == 1) {
-        std::fill(out.begin(), out.end(), src[0]);
-        return out;
-    }
-    if (src.size() == n) return src;
-    const double scale = static_cast<double>(src.size() - 1) / static_cast<double>(std::max<std::size_t>(1, n - 1));
-    for (std::size_t i = 0; i < n; ++i) {
-        const double pos = static_cast<double>(i) * scale;
-        const auto i0 = static_cast<std::size_t>(std::floor(pos));
-        const auto i1 = std::min(i0 + 1, src.size() - 1);
-        const double frac = pos - static_cast<double>(i0);
-        out[i] = src[i0] * (1.0 - frac) + src[i1] * frac;
-    }
-    return out;
-}
 
 void svf_channel(const float *x, float *out, std::size_t n,
                  const double *cutoff_hz, const double *q_arr,
@@ -85,8 +68,8 @@ Audio svf_filter(const Audio &audio,
     Audio out(audio.canais, audio.amostras, audio.taxa);
     if (n == 0) return out;
 
-    const auto fc_arr = resample_double(cutoff_hz, n, 1000.0);
-    const auto q_arr = resample_double(q, n, 0.7071);
+    const auto fc_arr = reamostrar_curva(cutoff_hz, n, 1000.0);
+    const auto q_arr = reamostrar_curva(q, n, 0.7071);
 
     for (int32_t c = 0; c < audio.canais; ++c) {
         svf_channel(audio.canal(c), out.canal(c), n, fc_arr.data(), q_arr.data(), audio.taxa, mode);
@@ -103,7 +86,7 @@ Audio dj_color_filter(const Audio &audio,
     const auto n = static_cast<std::size_t>(audio.amostras);
     if (n == 0) return Audio(audio.canais, 0, audio.taxa);
 
-    auto k_arr = resample_double(knob, n, 0.0);
+    auto k_arr = reamostrar_curva(knob, n, 0.0);
     double max_abs = 0.0;
     for (double &v : k_arr) {
         v = std::clamp(v, -1.0, 1.0);

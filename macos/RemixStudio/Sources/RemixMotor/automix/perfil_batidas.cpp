@@ -20,12 +20,8 @@ namespace remix::automix {
 namespace {
 
 std::vector<float> to_mono_float(const Audio &st) {
-    const auto n = static_cast<std::size_t>(st.amostras);
-    std::vector<float> mono(n);
-    const float *l = st.canal(0);
-    const float *r = st.canal(1);
-    for (std::size_t i = 0; i < n; ++i) mono[i] = 0.5f * (l[i] + r[i]);
-    return mono;
+    const auto mono = mono_mix(st);
+    return std::vector<float>(mono.begin(), mono.end());
 }
 
 float db_from_rms(double rms) {

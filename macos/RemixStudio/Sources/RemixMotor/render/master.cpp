@@ -22,8 +22,8 @@ constexpr float TETO_DB = -1.0f;
 
 float ganhoLinear(double db) { return static_cast<float>(std::pow(10.0, db / 20.0)); }
 
-Audio limitar(const Audio &entrada, float *maiorPico) {
-    efeitos::BrickwallLimiter teto(TETO_DB, 80.0f, 5.0f, true);
+Audio limitar(const Audio &entrada, float *maiorPico, float tetoDb) {
+    efeitos::BrickwallLimiter teto(tetoDb, 80.0f, 5.0f, true);
     Audio saida = efeitos::processar_efeito(entrada, teto);
     if (maiorPico) *maiorPico = teto.maior_pico();
     return saida;

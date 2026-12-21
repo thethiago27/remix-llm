@@ -33,9 +33,9 @@ namespace master {
 // `10 ** (db / 20)` em float64; o produto com o float32 do áudio usa o valor arredondado para float.
 float ganhoLinear(double db);
 void multiplicar(Audio &audio, float ganho);
-// O limiter do master: BrickwallLimiter de -1 dBFS, release de 80 ms, lookahead de 5 ms e true peak. `maiorPico`, quando vem, recebe o maior
+// O limiter do master: BrickwallLimiter de `tetoDb` (padrão -1 dBFS; o master do set passa o teto do plano), release de 80 ms, lookahead de 5 ms e true peak. `maiorPico`, quando vem, recebe o maior
 // pico que o detector dele viu.
-Audio limitar(const Audio &entrada, float *maiorPico = nullptr);
+Audio limitar(const Audio &entrada, float *maiorPico = nullptr, float tetoDb = -1.0f);
 // O teto desse limiter em amplitude, na conta em float do próprio limiter.
 float tetoLinear();
 

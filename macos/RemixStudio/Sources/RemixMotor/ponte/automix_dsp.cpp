@@ -9,9 +9,6 @@
 #include "automix/svf.hpp"
 #include "automix/tempo_ramp.hpp"
 #include "comum/erros.hpp"
-#include "efeitos/efeitos.hpp"
-#include "metricas/lufs.hpp"
-#include "metricas/v2/loudness.hpp"
 #include "ponte/protecao.hpp"
 #include "ponte/tipos.hpp"
 #include "terceiros/nlohmann/json.hpp"
@@ -272,80 +269,5 @@ extern "C" RMStatus rm_automix_extrair_perfil_batidas(RMJob *job, const RMAudio 
             {"embedding", res.embedding},
         };
         *saida_json = new RMTexto(out.dump());
-    });
-}
-
-extern "C" RMStatus rm_automix_masterizar(const RMAudio *entrada, const char *opcoes_json,
-                                          RMAudio **saida, RMTexto **relatorio_json,
-                                          RMTexto **erro) noexcept {
-    if (saida) *saida = nullptr;
-    if (relatorio_json) *relatorio_json = nullptr;
-    return remix::proteger(erro, [&]() {
-        if (!saida) throw remix::ErroDeEntrada("ponteiro de saída nulo.");
-        validar_audio(entrada, "entrada");
-        const json j = parse_opcoes(opcoes_json);
-        const double target_lufs = j.value("target_lufs", -14.0);
-        const double true_peak_db = j.value("true_peak_db", -1.0);
-        const double fade_in_s = std::max(0.0, j.value("fade_in_s", 0.03));
-        const double fade_out_s = std::max(0.0, j.value("fade_out_s", 1.2));
-        const double max_gain_db = std::max(0.0, j.value("max_gain_db", 6.0));
-
-        remix::Audio out = remix::automix::ensure_stereo(entrada->audio);
-        const std::int64_t n = out.amostras;
-        const double sr = out.taxa;
-
-        const std::int64_t fi = std::min(static_cast<std::int64_t>(std::llround(fade_in_s * sr)), n / 8);
-        const std::int64_t fo = std::min(static_cast<std::int64_t>(std::llround(fade_out_s * sr)), n / 6);
-        if (fi > 1) {
-            for (std::int64_t i = 0; i < fi; ++i) {
-                const float g = static_cast<float>(static_cast<double>(i) / static_cast<double>(fi - 1));
-                out.canal(0)[i] *= g;
-                out.canal(1)[i] *= g;
-            }
-        }
-        if (fo > 1) {
-            for (std::int64_t i = 0; i < fo; ++i) {
-                const double u = static_cast<double>(i) / static_cast<double>(fo - 1);
-                const float g = static_cast<float>(std::cos(0.5 * M_PI * u));
-                const std::int64_t idx = n - fo + i;
-                out.canal(0)[idx] *= g;
-                out.canal(1)[idx] *= g;
-            }
-        }
-
-        const auto lufs_in = remix::lufs_integrado(out);
-        if (lufs_in.has_value() && std::isfinite(*lufs_in) && *lufs_in > -65.0) {
-            const double gain_db = std::clamp(target_lufs - *lufs_in, -max_gain_db, max_gain_db);
-            if (std::abs(gain_db) > 1e-4) {
-                const float gain = static_cast<float>(std::pow(10.0, gain_db / 20.0));
-                for (std::int32_t c = 0; c < out.canais; ++c) {
-                    float *p = out.canal(c);
-                    for (std::int64_t i = 0; i < n; ++i) p[i] *= gain;
-                }
-            }
-        }
-
-        if (n >= 16) {
-            remix::efeitos::BrickwallLimiter lim(static_cast<float>(true_peak_db), 75.0f, 3.0f, true);
-            out = remix::efeitos::processar_efeito(out, lim);
-            const double tp_check = remix::v2::emDb(remix::v2::truePeak(out, 0, n)).value_or(-120.0);
-            if (std::isfinite(tp_check) && tp_check > true_peak_db + 0.05) {
-                const float trim = static_cast<float>(std::pow(10.0, (true_peak_db - tp_check) / 20.0));
-                for (std::int32_t c = 0; c < out.canais; ++c) {
-                    float *p = out.canal(c);
-                    for (std::int64_t i = 0; i < n; ++i) p[i] *= trim;
-                }
-            }
-        }
-
-        const auto lufs_final_opt = remix::lufs_integrado(out);
-        double lufs_final = lufs_final_opt.has_value() && std::isfinite(*lufs_final_opt) ? *lufs_final_opt : -70.0;
-        double tp_final = n > 0 ? remix::v2::emDb(remix::v2::truePeak(out, 0, n)).value_or(-120.0) : -120.0;
-        if (!std::isfinite(tp_final)) tp_final = -120.0;
-
-        *saida = selar_novo(std::move(out));
-        if (relatorio_json) {
-            *relatorio_json = new RMTexto(json{{"lufs", lufs_final}, {"true_peak_db", tp_final}}.dump());
-        }
     });
 }

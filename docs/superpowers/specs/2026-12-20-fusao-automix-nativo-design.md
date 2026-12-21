@@ -110,3 +110,25 @@ uso, e que vários reusos descritos acima não estavam no código. Esta revisão
 ### Fora desta revisão
 
 - **Claude Code + `ServidorMCPLocal` para o Revisor DJ**: as ferramentas DJ ainda não estão no servidor MCP; fica como trabalho futuro.
+
+## 6. Andamento da fusão em um motor só (etapas 1 a 3, ABI v11)
+
+Decisões de 2026-12-20: a ABI sobe para v11; a prévia em tempo real pode ser aproximada; o `~/automix` sai por inteiro ao fim.
+
+- **Etapa 1, feita.** `GoldenRendersTests` guarda o golden de remix, set, transição e set com cortes e loops, e o contrato da timeline.
+- **Etapa 2, feita no motor, faltando a UI.** A timeline e o render do set são C++ (`automix/timeline.cpp`, `automix/set_render.cpp`).
+  `rm_automix_masterizar` saiu (a seção 5 o mantinha; agora a master do set é `master_set`, que reusa `master::ganhoLinear`,
+  `master::multiplicar` e o `BrickwallLimiter`). `AutoMixRendererV2` e `DeckAudioOps` ficaram como fachadas até o
+  `AutoMixStore.swift` chamar `MotorNativo.renderizarSet`.
+- **Etapa 3, parcial.** Unificados: `lr4_sos`, `reamostrar_curva`, `mono_mix`, ganhos da master. Fica para depois: trocar o limitador
+  do `master_set` (75 ms / 3 ms) pelo `master::limitar` (80 ms / 5 ms), o que muda o som; e usar o `render_loop_clip` (com modos) no lugar
+  do loop simples do render do set.
+- **Etapa 4, feita.** `automix/tempo_real.cpp` (`rm_tr_*`) é o console de dois decks em tempo real. `DJConsoleEngine` usa só o
+  `AVAudioSourceNode` sobre ele. Limites: o pitch é varispeed (muda o tom junto), o EQ suaviza por bloco de até 2048 quadros, e a prévia
+  das viradas (transição renderizada) ainda toca o WAV pelo `StudioAudioEngine`. O console não foi testado com alto-falante, só com
+  render fora do tempo real (`TempoRealTests`).
+- **Etapa 5, feita.** O laço das sessões de DJ é `SessaoAgenticaV2.conduzirFerramentas`. As ferramentas DJ já saem pelo `ServidorMCPLocal`
+  (`SessaoDJDoClaudeCode`), agora com teste próprio. O conhecimento de DJ é a skill `mixagem-de-set-dj` (bundle 0.7.0): o planejador de
+  remix passa a ver essa skill no resumo do catálogo, mas a descrição diz que ela é só para sessões de Set. A seção 5 ("Fora desta revisão"
+  e "separado do catálogo de skills") ficou superada por esta etapa. Limite: o laço do remix (`executar`) e o de ferramentas simples ainda
+  são dois métodos; juntá-los pede abstrair o contexto, o estado e o verificador do plano de remix.

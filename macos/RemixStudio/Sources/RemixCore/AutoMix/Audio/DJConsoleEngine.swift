@@ -28,7 +28,8 @@ public final class DJDeckState {
     }
 }
 
-/// Engine dual-deck nativo 100% in-process sobre `AVAudioEngine` (zero HTTP / FastAPI / Python).
+/// Console dual-deck em tempo real: o áudio sai do DSP do motor (`TempoRealNativo`) por um `AVAudioSourceNode`.
+/// Pitch (varispeed), EQ de 3 bandas LR4 e crossfader equal-power rodam em C++; a prévia é aproximada, como na decisão da fusão.
 @MainActor
 @Observable
 public final class DJConsoleEngine {
@@ -39,70 +40,38 @@ public final class DJConsoleEngine {
         didSet { updateMixerGains() }
     }
     public var masterVolume: Float = 0.9 {
-        didSet { engine.mainMixerNode.outputVolume = masterVolume }
+        didSet { updateMixerGains() }
     }
     public var lastError: String?
 
-    private let engine = AVAudioEngine()
-    private let playerA = AVAudioPlayerNode()
-    private let playerB = AVAudioPlayerNode()
-    private let pitchA = AVAudioUnitTimePitch()
-    private let pitchB = AVAudioUnitTimePitch()
-    private let eqA = AVAudioUnitEQ(numberOfBands: 3)
-    private let eqB = AVAudioUnitEQ(numberOfBands: 3)
-    private let faderA = AVAudioMixerNode()
-    private let faderB = AVAudioMixerNode()
-
-    private var fileA: AVAudioFile?
-    private var fileB: AVAudioFile?
-    private var baseFrameA: AVAudioFramePosition = 0
-    private var baseFrameB: AVAudioFramePosition = 0
-    private var meterTimer: Timer?
-    private var isConfigured = false
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let tempoReal: TempoRealNativo?
+    @ObservationIgnored private let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
+    @ObservationIgnored private var meterTimer: Timer?
 
     public init() {
-        configureGraph()
-    }
-
-    private func configureEQ(_ eq: AVAudioUnitEQ) {
-        let specs: [(AVAudioUnitEQFilterType, Float)] = [
-            (.lowShelf, 250.0),
-            (.parametric, 1000.0),
-            (.highShelf, 2500.0),
-        ]
-        for (idx, (type, freq)) in specs.enumerated() {
-            let b = eq.bands[idx]
-            b.filterType = type
-            b.frequency = freq
-            b.bandwidth = 1.0
-            b.gain = 0.0
-            b.bypass = false
+        do {
+            let tr = try TempoRealNativo(taxa: 44100)
+            tempoReal = tr
+            let formato = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)
+            let fonte = AVAudioSourceNode(format: formato ?? AVAudioFormat()) { _, _, quadros, lista -> OSStatus in
+                let buffers = UnsafeMutableAudioBufferListPointer(lista)
+                guard buffers.count >= 2,
+                      let esq = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                      let dir = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+                tr.renderizar(esquerda: esq, direita: dir, quadros: Int(quadros))
+                return noErr
+            }
+            engine.attach(fonte)
+            engine.connect(fonte, to: engine.mainMixerNode, format: formato)
+        } catch {
+            tempoReal = nil
+            lastError = "Console DJ indisponível: \(error.localizedDescription)"
         }
-    }
-
-    private func configureGraph() {
-        guard !isConfigured else { return }
-        isConfigured = true
-        configureEQ(eqA)
-        configureEQ(eqB)
-
-        engine.attach(playerA); engine.attach(pitchA); engine.attach(eqA); engine.attach(faderA)
-        engine.attach(playerB); engine.attach(pitchB); engine.attach(eqB); engine.attach(faderB)
-
-        let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)
-        engine.connect(playerA, to: pitchA, format: fmt)
-        engine.connect(pitchA, to: eqA, format: fmt)
-        engine.connect(eqA, to: faderA, format: fmt)
-        engine.connect(faderA, to: engine.mainMixerNode, format: fmt)
-
-        engine.connect(playerB, to: pitchB, format: fmt)
-        engine.connect(pitchB, to: eqB, format: fmt)
-        engine.connect(eqB, to: faderB, format: fmt)
-        engine.connect(faderB, to: engine.mainMixerNode, format: fmt)
-
-        engine.mainMixerNode.outputVolume = masterVolume
         updateMixerGains()
     }
+
+    private func deck(_ isDeckA: Bool) -> (estado: DJDeckState, indice: Int) { isDeckA ? (deckA, 0) : (deckB, 1) }
 
     private func ensureStarted() {
         guard !engine.isRunning else { return }
@@ -122,90 +91,79 @@ public final class DJConsoleEngine {
     }
 
     private func refreshPlayheads() {
-        if deckA.isPlaying, let nodeT = playerA.lastRenderTime, let pT = playerA.playerTime(forNodeTime: nodeT), let f = fileA {
-            let sr = max(1.0, f.processingFormat.sampleRate)
-            deckA.playheadS = min(deckA.durationS, Double(baseFrameA + pT.sampleTime) / sr)
-            deckA.level = Float(faderA.outputVolume * 0.72)
-        } else {
-            deckA.level *= 0.85
-        }
-        if deckB.isPlaying, let nodeT = playerB.lastRenderTime, let pT = playerB.playerTime(forNodeTime: nodeT), let f = fileB {
-            let sr = max(1.0, f.processingFormat.sampleRate)
-            deckB.playheadS = min(deckB.durationS, Double(baseFrameB + pT.sampleTime) / sr)
-            deckB.level = Float(faderB.outputVolume * 0.72)
-        } else {
-            deckB.level *= 0.85
+        guard let tempoReal else { return }
+        for (estado, i) in [(deckA, 0), (deckB, 1)] {
+            let pos = tempoReal.posicao(deck: i)
+            if estado.isPlaying {
+                estado.playheadS = min(estado.durationS, pos)
+                if estado.durationS > 0, pos >= estado.durationS - 0.01 { estado.isPlaying = false }
+            }
+            estado.level = tempoReal.nivel(deck: i)
         }
     }
 
     public func load(url: URL, onto isDeckA: Bool, bpm: Double = 120.0, key: String = "8A") {
-        do {
-            let file = try AVAudioFile(forReading: url)
-            let state = isDeckA ? deckA : deckB
-            let player = isDeckA ? playerA : playerB
-            player.stop()
-            state.fileURL = url
-            state.title = url.deletingPathExtension().lastPathComponent
-            state.bpm = bpm
-            state.key = key
-            state.durationS = Double(file.length) / max(1.0, file.processingFormat.sampleRate)
-            state.playheadS = 0.0
-            state.cuePointS = 0.0
-            state.isPlaying = false
-            if isDeckA { fileA = file; baseFrameA = 0 } else { fileB = file; baseFrameB = 0 }
-        } catch {
-            lastError = "Não foi possível abrir o áudio: \(error.localizedDescription)"
+        let (estado, i) = deck(isDeckA)
+        tempoReal?.definir(.tocando, deck: i, valor: 0)
+        estado.isPlaying = false
+        Task { [weak self, motor] in
+            do {
+                let audio = try await motor.decodificar(url)
+                guard let self, let tempoReal = self.tempoReal else { return }
+                try tempoReal.carregar(audio, deck: i)
+                estado.fileURL = url
+                estado.title = url.deletingPathExtension().lastPathComponent
+                estado.bpm = bpm
+                estado.key = key
+                estado.durationS = audio.duracao
+                estado.playheadS = 0.0
+                estado.cuePointS = 0.0
+                self.applyPitchAndEQ(isDeckA: isDeckA)
+            } catch {
+                self?.lastError = "Não foi possível abrir o áudio: \(error.localizedDescription)"
+            }
         }
     }
 
     public func togglePlay(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        if state.isPlaying { pause(isDeckA: isDeckA) } else { play(isDeckA: isDeckA) }
+        if deck(isDeckA).estado.isPlaying { pause(isDeckA: isDeckA) } else { play(isDeckA: isDeckA) }
     }
 
     public func play(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        let player = isDeckA ? playerA : playerB
-        guard let file = isDeckA ? fileA : fileB else { return }
+        let (estado, i) = deck(isDeckA)
+        guard let tempoReal, estado.fileURL != nil, estado.durationS > 0 else { return }
         ensureStarted()
-        let sr = max(1.0, file.processingFormat.sampleRate)
-        let startFrame = max(0, min(file.length - 1, AVAudioFramePosition(state.playheadS * sr)))
-        let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
-        guard remaining > 0 else { return }
-        player.stop()
-        player.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil)
-        if isDeckA { baseFrameA = startFrame } else { baseFrameB = startFrame }
-        player.play()
-        state.isPlaying = true
+        tempoReal.definir(.posicaoS, deck: i, valor: estado.playheadS >= estado.durationS ? 0 : estado.playheadS)
+        tempoReal.definir(.tocando, deck: i, valor: 1)
+        estado.isPlaying = true
     }
 
     public func pause(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        let player = isDeckA ? playerA : playerB
-        player.pause()
-        state.isPlaying = false
+        let (estado, i) = deck(isDeckA)
+        estado.playheadS = min(estado.durationS, tempoReal?.posicao(deck: i) ?? estado.playheadS)
+        tempoReal?.definir(.tocando, deck: i, valor: 0)
+        estado.isPlaying = false
     }
 
     public func cue(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        seek(isDeckA: isDeckA, to: state.cuePointS)
+        seek(isDeckA: isDeckA, to: deck(isDeckA).estado.cuePointS)
     }
 
     public func setCue(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        state.cuePointS = state.playheadS
+        let estado = deck(isDeckA).estado
+        estado.cuePointS = estado.playheadS
     }
 
     public func seek(isDeckA: Bool, to seconds: Double) {
-        let state = isDeckA ? deckA : deckB
-        let wasPlaying = state.isPlaying
-        state.playheadS = max(0.0, min(state.durationS, seconds))
-        if wasPlaying { play(isDeckA: isDeckA) }
+        let (estado, i) = deck(isDeckA)
+        estado.playheadS = max(0.0, min(estado.durationS, seconds))
+        tempoReal?.definir(.posicaoS, deck: i, valor: estado.playheadS)
     }
 
     public func nudge(isDeckA: Bool, deltaSeconds: Double) {
-        let state = isDeckA ? deckA : deckB
-        seek(isDeckA: isDeckA, to: state.playheadS + deltaSeconds)
+        let (estado, i) = deck(isDeckA)
+        let atual = estado.isPlaying ? (tempoReal?.posicao(deck: i) ?? estado.playheadS) : estado.playheadS
+        seek(isDeckA: isDeckA, to: atual + deltaSeconds)
     }
 
     public func syncBPM(sourceIsA: Bool) {
@@ -213,33 +171,30 @@ public final class DJConsoleEngine {
         let dst = sourceIsA ? deckB : deckA
         guard dst.bpm > 0 else { return }
         let ratio = src.effectiveBPM / dst.bpm
-        let pct = max(-12.0, min(12.0, (ratio - 1.0) * 100.0))
-        dst.pitchPercent = pct
+        dst.pitchPercent = max(-12.0, min(12.0, (ratio - 1.0) * 100.0))
         applyPitchAndEQ(isDeckA: !sourceIsA)
     }
 
     public func applyPitchAndEQ(isDeckA: Bool) {
-        let state = isDeckA ? deckA : deckB
-        let pitch = isDeckA ? pitchA : pitchB
-        let eq = isDeckA ? eqA : eqB
-        pitch.rate = Float(max(0.5, min(2.0, 1.0 + state.pitchPercent / 100.0)))
-        eq.bands[0].gain = state.eqLowDB
-        eq.bands[1].gain = state.eqMidDB
-        eq.bands[2].gain = state.eqHighDB
+        let (estado, i) = deck(isDeckA)
+        guard let tempoReal else { return }
+        tempoReal.definir(.pitchPercent, deck: i, valor: estado.pitchPercent)
+        tempoReal.definir(.eqBaixoDB, deck: i, valor: Double(estado.eqLowDB))
+        tempoReal.definir(.eqMedioDB, deck: i, valor: Double(estado.eqMidDB))
+        tempoReal.definir(.eqAltoDB, deck: i, valor: Double(estado.eqHighDB))
         updateMixerGains()
     }
 
     public func updateMixerGains() {
-        let u = (crossfader + 1.0) * 0.5
-        let gainA = cos(0.5 * Double.pi * u) * deckA.gain
-        let gainB = sin(0.5 * Double.pi * u) * deckB.gain
-        faderA.outputVolume = Float(max(0.0, min(1.5, gainA)))
-        faderB.outputVolume = Float(max(0.0, min(1.5, gainB)))
+        guard let tempoReal else { return }
+        tempoReal.definir(.ganho, deck: 0, valor: deckA.gain)
+        tempoReal.definir(.ganho, deck: 1, valor: deckB.gain)
+        tempoReal.definirMestre(crossfader: crossfader, volume: Double(masterVolume))
     }
 
     public func stopAll() {
-        playerA.stop()
-        playerB.stop()
+        tempoReal?.definir(.tocando, deck: 0, valor: 0)
+        tempoReal?.definir(.tocando, deck: 1, valor: 0)
         deckA.isPlaying = false
         deckB.isPlaying = false
         meterTimer?.invalidate()

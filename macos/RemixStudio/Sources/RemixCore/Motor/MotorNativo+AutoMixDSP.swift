@@ -31,7 +31,7 @@ public struct AlinhamentoDeKick: Codable, Equatable, Sendable {
     }
 }
 
-/// Ponte Swift 6 para as funções AutoMix DSP nativas da ABI v10.
+/// Ponte Swift 6 para as funções AutoMix DSP nativas da ABI v10/v11.
 public extension MotorNativo {
     static func aplicarEQ3Bandas(
         _ entrada: AudioNativo,
@@ -155,36 +155,6 @@ public extension MotorNativo {
         let texto = consumirTexto(resultado)
         try verificar(status, erro: erro)
         return try JSONDecoder().decode(WaveformRGB.self, from: Data(texto.utf8))
-    }
-
-    static func masterizarAutoMix(
-        _ entrada: AudioNativo,
-        targetLUFS: Double = -14.0,
-        truePeakDB: Double = -1.0,
-        fadeInS: Double = 0.03,
-        fadeOutS: Double = 1.2,
-        maxGainDB: Double = 6.0
-    ) throws -> (audio: AudioNativo, lufs: Double, truePeakDB: Double) {
-        let json = try encodeJSON([
-            "target_lufs": targetLUFS,
-            "true_peak_db": truePeakDB,
-            "fade_in_s": fadeInS,
-            "fade_out_s": fadeOutS,
-            "max_gain_db": maxGainDB,
-        ])
-        var saida: OpaquePointer?
-        var relatorio: OpaquePointer?
-        var erro: OpaquePointer?
-        let status = rm_automix_masterizar(entrada.handle, json, &saida, &relatorio, &erro)
-        let texto = consumirTexto(relatorio)
-        try verificar(status, erro: erro)
-        guard let saida else { throw ErroDoMotor.interno("rm_automix_masterizar não retornou áudio.") }
-        struct Report: Decodable {
-            let lufs: Double
-            let true_peak_db: Double
-        }
-        let rep = try JSONDecoder().decode(Report.self, from: Data(texto.utf8))
-        return (AudioNativo(selado: saida), rep.lufs, rep.true_peak_db)
     }
 
     private static func encodeJSON(_ object: [String: Any]) throws -> String {

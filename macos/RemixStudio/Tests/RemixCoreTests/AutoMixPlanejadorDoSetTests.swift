@@ -20,6 +20,92 @@ private func objeto(_ texto: String) throws -> [String: Any] {
 
 @Suite("AutoMix Planejador do Set")
 struct AutoMixPlanejadorDoSetTests {
+    @Test("Argumentos inválidos não editam parte do set nem entram no histórico como sucesso")
+    func argumentosDoModelo() async throws {
+        let lista = try analisesDeTeste()
+        let base = try await AutoMixPlannerV2().planSet(analyses: lista, options: PlanOptions()).plan
+        let chamadas: [(String, JSONValor)] = [
+            ("update_track_cues", ["index": 0.9, "gain_db": -1]),
+            ("update_track_cues", ["index": 1e30, "gain_db": -1]),
+            ("update_track_cues", ["index": .real(.nan), "gain_db": -1]),
+            ("update_track_cues", ["index": 0, "pitch_shift_semitones": 2147483647]),
+            ("update_track_cues", ["index": 0, "cue_out": 5000]),
+            ("update_transition", ["index": 0, "beats": 2147483647]),
+            ("add_track_fx", ["index": 0, "kind": .texto(EffectKind.vinylBrake.rawValue), "at_beat": 1e30, "duration_beats": 1]),
+            ("update_track_cues", ["index": 0, "cue_in": 0.5, "gain_db": -1]),
+            ("update_track_cues", ["index": 0, "gain_db": .real(.infinity)]),
+            ("update_transition", ["index": 0, "style": "inexistente", "beats": 8]),
+            ("set_loop", ["transition_index": 0, "deck": "c"]),
+            ("set_loop", ["transition_index": 0, "deck": "a", "at_beat": 0]),
+            ("reorder_tracks", ["order": [2, "x", 1, 0]]),
+            ("reorder_tracks", ["order": [2, 1, 0], "choices": [
+                ["transition_index": 0.7, "cue_out_a": 64, "cue_in_b": 0, "beats": 16],
+            ]]),
+            ("pair_compatibility", ["index": 0, "against": [1, false]]),
+            ("propose_plan", ["summary": "   "]),
+        ]
+        for (nome, argumentos) in chamadas {
+            let executor = AutoMixDJToolExecutor(plan: base, analyses: porArquivo(lista))
+            let resposta = try objeto(await executor.execute(.init(id: "1", nome: nome, argumentos: argumentos)))
+            #expect(resposta["error"] != nil, "\(nome) deveria recusar o argumento")
+            #expect(executor.workingPlan == base && executor.toolCalls.isEmpty && executor.finalSummary == nil, "\(nome)")
+        }
+        let executor = AutoMixDJToolExecutor(plan: base, analyses: porArquivo(lista))
+        let ok = try objeto(await executor.execute(.init(id: "2", nome: "update_track_cues", argumentos: ["index": 0.0, "gain_db": -1.5])))
+        #expect(ok["ok"] as? Bool == true && executor.workingPlan.tracks[0].gainDB == -1.5)
+    }
+
+    @Test("Um lote termina na primeira proposta válida mesmo se o modelo pedir mais edições")
+    func propostaEncerraLote() async throws {
+        let lista = try analisesDeTeste()
+        let base = try await AutoMixPlannerV2().planSet(analyses: lista, options: PlanOptions()).plan
+        let transporte = TransporteRoteirizado(turnos: [
+            Turnos.chamadas([
+                ("propose_plan", ["summary": "Manter o original"]),
+                ("update_track_cues", ["index": 0, "gain_db": -3]),
+                ("propose_plan", ["summary": "Outro plano"]),
+            ], numero: 1),
+        ])
+        let service = AutoMixReviewerService(provedor: try .gemini(transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "teste")))
+        let report = try await service.review(plan: base)
+        #expect(report.summary == "Manter o original")
+        #expect(report.pendingReview.toolCalls.map(\.name) == ["propose_plan"])
+        #expect(report.pendingReview.proposedPlan == base)
+        #expect(transporte.requisicoes.count == 1)
+    }
+
+    @Test("Cancelar no retorno do modelo interrompe o lote antes da primeira edição")
+    func cancelarLote() async throws {
+        let transporte = TransporteRoteirizado { _, _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return Turnos.chamadas([("propose_plan", ["summary": "Ignorar"])], numero: 1)
+        }
+        let conversa = ConversaGeminiV2(transporte: transporte, modelo: "teste", nivel: nil, historico: .init())
+        let tarefa = Task {
+            try await SessaoAgenticaV2.conduzirFerramentas(conversa, chave: "teste", instrucao: "", pedido: "",
+                ferramentas: AutoMixDJToolExecutor.declarations, orcamento: .init(), terminou: { false }) { _ in
+                    Issue.record("Executou uma ferramenta após cancelamento")
+                    return "{}"
+                }
+        }
+        await #expect(throws: CancellationError.self) { try await tarefa.value }
+        #expect(transporte.requisicoes.count == 1)
+    }
+
+    @Test("Um render só vale para o plano que o gerou, inclusive ao salvar e reabrir")
+    func renderDoPlano() async throws {
+        let plano = try await AutoMixPlannerV2().planSet(analyses: analisesDeTeste(), options: PlanOptions()).plan
+        let original = AutoMixSetProject(nome: "Teste", plan: plano, lastRenderRelativePath: "renders/set_latest.wav",
+                                         lastRenderTrackOffsetsS: [0, 12, 24], lastRenderLUFS: -14, lastRenderTruePeakDB: -1)
+        var projeto = try JSONDecoder().decode(AutoMixSetProject.self, from: JSONEncoder().encode(original))
+        projeto.plan = plano
+        #expect(projeto == original)
+        projeto.plan = try MixPlanEditor.editTrack(plano, index: 0, gainDB: -3)
+        let salvo = try JSONDecoder().decode(AutoMixSetProject.self, from: JSONEncoder().encode(projeto))
+        #expect(salvo.lastRenderRelativePath == nil && salvo.lastRenderTrackOffsetsS == nil)
+        #expect(salvo.lastRenderLUFS == nil && salvo.lastRenderTruePeakDB == nil)
+    }
+
     @Test("O Automático usa o Gemini v2 com chave dele, senão a Meta, nunca o Claude Code, e sem chave fica nas regras")
     func automatico() {
         #expect(PlanejadorDoSet.automatico.resolvido(temChaveGemini: true, temChaveMeta: true) == .geminiV2)

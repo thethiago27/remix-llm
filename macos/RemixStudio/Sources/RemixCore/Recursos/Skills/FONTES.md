@@ -91,7 +91,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: p. 1: 1.557 mixes, 13.728 faixas e 20.765 transições; §5.1 e p. 5, Tabela 3: os limites anotados por pessoas coincidem com o cue-in em 10.844 casos (52%), o cue-out em 6.151 (30%) e o meio em 3.770 (18%); §6.3 e Figura 6 (p. 6): o histograma do comprimento das transições tem picos a cada 32 batidas ("often considered as a phrase in the context of dance music"); §6.4: 73,6% dos pares de cue points de DJs diferentes ficam a até 8 compassos.
 - Data: 2026-12-03
-- Usada em: forma-e-fraseado
+- Usada em: forma-e-fraseado, mixagem-de-set-dj
 - Observações: as contagens por barra do histograma no material (≈ 780 em 32 batidas, ≈ 760 em 64) são leitura da figura, não estão no texto.
 
 **F11.** Kim, T.; Yang, Y.-H.; Nam, J. (2021). Reverse-Engineering The Transition Regions of Real-World DJ Mixes using Sub-band Analysis with Convex Optimization. Proc. NIME 2021. https://doi.org/10.21428/92fbeb44.4b2fc7b9
@@ -758,3 +758,13 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - O que conferir: o kick nos quatro tempos, a hipermetria e os builds na música de pista. É livro; não abri (F40 e F52 o citam).
 - Data: 2026-12-03
 - Usada em: nenhuma skill
+
+## Pesquisa própria: set DJ (etapa 5 da fusão)
+
+**F115.** O contrato do plano de set e das ferramentas DJ do app: `MixPlan`, `TransitionSpec` e `TrackEntry` em `Sources/RemixCore/AutoMix/Domain/MixPlan.swift`, a gramática dos estilos em `Sources/RemixCore/AutoMix/Planner/TransitionGrammar.swift`, o auditor em `Sources/RemixCore/AutoMix/Render/MixAuditor.swift` a compatibilidade de tons em `Sources/RemixCore/AutoMix/Domain/Harmony.swift` e as ferramentas em `Sources/RemixCore/AutoMix/Agent/AutoMixDJToolExecutor.swift`.
+- Situação: conferida
+- Conferido: lido em 20/12/2026. A compatibilidade Camelot vem de `harmonicCompatibility` (com pitch-shift de até 1 semitom); os estilos e a duração mínima de cada um vêm da gramática; o auditor emite `CUE_IN_NOT_BAR_ALIGNED`, `CUE_OUT_NOT_BAR_ALIGNED`, `CUT_NOT_BAR_ALIGNED`, `SOLO_TOO_SHORT` (menos de 12 batidas de solo numa faixa de 36 batidas ou mais), `PITCH_SHIFT_EXCESSIVE` (mais de 1 semitom), `SOLO_STOP_FX`, `HARMONIC_CLASH`, `BPM_GAP_LARGE`, `BASS_CLASH`, `VOCAL_CLASH` e `STYLE_REPETITION` (três estilos iguais seguidos); `vinyl_brake`, `backspin`, `echo_out` e `spiral_echo` são proibidos no trecho solo e só `noise_riser` e `sub_drop` entram como camada; `swap_beat` fica entre 1 e a duração menos 1; as ferramentas são `inspect_plan`, `audit_mix`, `list_tracks`, `update_transition`, `update_track_cues`, `add_track_fx`, `set_loop`, `read_track_analysis`, `pair_compatibility`, `reorder_tracks` e `propose_plan`.
+- Data: 2026-12-20
+- Usada em: mixagem-de-set-dj
+- Observações: descreve o app, não o gosto; as recomendações musicais citam também F10, que mede mixes reais.
+

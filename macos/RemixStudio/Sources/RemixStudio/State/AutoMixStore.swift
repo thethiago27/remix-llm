@@ -418,7 +418,7 @@ final class AutoMixStore {
     // MARK: - Render & Export
 
     func renderizarSet() {
-        guard var proj = setAtivo, let plan = proj.plan else { return }
+        guard let proj = setAtivo, let plan = proj.plan else { return }
         cancelarTarefa()
         isBusy = true
         progress = 0.0
@@ -448,20 +448,24 @@ final class AutoMixStore {
                         grids.append(try BeatGrid.regular(bpm: entry.bpm, count: max(entry.cueOut + 16, 64)))
                     }
                 }
-                let renderer = AutoMixRendererV2(motor: motor)
                 let storeRef = self
-                let res = try await renderer.renderSet(plan: plan, audios: audios, grids: grids, stems: stems, highQuality: true) { pct, msg in
+                let res = try await motor.renderizarSet(plan: plan, audios: audios, grids: grids, stems: stems, highQuality: true) { pct, msg in
                     Task { @MainActor in storeRef.progress = pct; storeRef.statusText = msg }
                 }
+                try Task.checkCancellation()
+                guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { throw CancellationError() }
                 let outURL = rendersDir.appending(path: "set_latest.wav")
                 try await AutoMixExporter.export(audio: res.audio, to: outURL, format: .wav24, motor: motor)
-                proj.lastRenderRelativePath = "renders/set_latest.wav"
-                proj.lastRenderTrackOffsetsS = res.trackOffsetsS
-                proj.lastRenderLUFS = res.lufs
-                proj.lastRenderTruePeakDB = res.truePeakDB
-                proj = comEscolhaAtual(proj)
-                try await repositorio.salvar(proj)
-                setAtivo = proj
+                try Task.checkCancellation()
+                guard var atual = setAtivo, atual.id == proj.id, atual.plan == plan else { throw CancellationError() }
+                atual.lastRenderRelativePath = "renders/set_latest.wav"
+                atual.lastRenderTrackOffsetsS = res.trackOffsetsS
+                atual.lastRenderLUFS = res.lufs
+                atual.lastRenderTruePeakDB = res.truePeakDB
+                atual = comEscolhaAtual(atual)
+                try await repositorio.salvar(atual)
+                guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { return }
+                setAtivo = atual
                 lastWaveformRGB = res.waveformRGB
                 player.load(url: outURL, autoPlay: false)
                 statusText = String(format: "Render pronto · %.1f LUFS · %.2f dBTP", res.lufs, res.truePeakDB)
@@ -501,8 +505,7 @@ final class AutoMixStore {
             defer { isBusy = false; activeTask = nil }
             do {
                 let src = try await motor.decodificar(audioURL)
-                let clipLen = min(src.amostras, Int(src.taxa * 10.0))
-                let clip = try DeckAudioOps.slice(src, startSample: 0, endSample: clipLen)
+                let clip = try src.recorte(inicio: 0, fim: min(src.duracao, 10.0))
                 let spec = try EffectSpec(kind: kind, atBeat: 0.0, durationBeats: durationBeats)
                 let processed = try await motor.aplicarEfeitoDJ(clip, bpm: bpm, spec: spec)
                 try await AutoMixExporter.export(audio: processed, to: outURL, format: .wav16, motor: motor)
@@ -604,6 +607,8 @@ final class AutoMixStore {
                 } else {
                     report = try await service.review(plan: plan, analyses: analyses, opcoes: opts, aoInformar: informar)
                 }
+                try Task.checkCancellation()
+                guard setAtivo?.id == proj.id else { return }
                 pendingReview = report.pendingReview
                 pendingMarkdown = report.markdown
                 statusText = "Revisão IA pronta para conferência."

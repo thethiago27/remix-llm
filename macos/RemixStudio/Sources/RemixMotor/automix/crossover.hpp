@@ -1,6 +1,7 @@
 // crossover.hpp: Isolador EQ DJ de 3 bandas Linkwitz-Riley de 4ª ordem (LR4) com compensação All-Pass.
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "comum/audio.hpp"
@@ -24,6 +25,9 @@ struct ThreeBands {
     Audio mid;
     Audio high;
 };
+
+// Butterworth de 2ª ordem em cascata duas vezes: o filtro LR4 de uma banda ("lowpass" ou "highpass").
+dsp::Sos lr4_sos(double fc, double sr, const std::string &btype);
 
 LR4ThreeBandFilter design_lr4_3band(double sr, double low_hz = 250.0, double high_hz = 2500.0);
 

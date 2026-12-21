@@ -39,7 +39,7 @@ struct AutoMixRenderAuditTests {
         #expect(tl.windows[0].durationS > 7.5 && tl.windows[0].durationS < 8.5)
     }
 
-    @Test("AutoMixRendererV2 renderiza transição isolada, set completo masterizado e exporta WAV/AIFF/M4A")
+    @Test("O motor renderiza transição isolada, set completo masterizado e exporta WAV/AIFF/M4A")
     func renderAndExportConformance() async throws {
         let sr = 44100.0
         let a = try makeBeatPulseAudio(bpm: 120, beats: 32, sampleRate: sr, freq: 58.0)
@@ -56,10 +56,10 @@ struct AutoMixRenderAuditTests {
         let plan = MixPlan(tracks: [t1, t2], transitions: [tr], master: master)
 
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 64)
-        let renderer = AutoMixRendererV2(motor: motor)
+        let renderer = motor
 
         // Transição isolada
-        let wRes = try await renderer.renderTransition(plan: plan, index: 0, audioA: a, audioB: b, gridA: gA, gridB: gB, highQuality: false)
+        let wRes = try await renderer.renderizarTransicao(plan: plan, index: 0, audioA: a, audioB: b, gridA: gA, gridB: gB, highQuality: false)
         #expect(wRes.durationS > 3.5 && wRes.durationS < 4.5)
         #expect(wRes.lufs.isFinite)
         #expect(wRes.truePeakDB <= -1.0 + 0.25)
@@ -67,7 +67,7 @@ struct AutoMixRenderAuditTests {
         #expect(wRes.audio.copiarCanal(0).allSatisfy { $0.isFinite })
 
         // Set completo
-        let sRes = try await renderer.renderSet(plan: plan, audios: [a, b], grids: [gA, gB], highQuality: false)
+        let sRes = try await renderer.renderizarSet(plan: plan, audios: [a, b], grids: [gA, gB], highQuality: false)
         #expect(abs(sRes.durationS - sRes.timeline.durationS) < 0.05)
         #expect(sRes.truePeakDB <= -1.0 + 0.25)
         #expect(sRes.audio.copiarCanal(0).allSatisfy { $0.isFinite })

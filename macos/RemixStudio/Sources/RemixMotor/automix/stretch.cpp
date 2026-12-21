@@ -145,7 +145,15 @@ Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
     return out;
 }
 
-std::vector<double> to_mono_double(const Audio &audio) {
+std::size_t next_pow2(std::size_t v) {
+    std::size_t p = 1;
+    while (p < v) p <<= 1;
+    return p;
+}
+
+}  // namespace
+
+std::vector<double> mono_mix(const Audio &audio) {
     const Audio st = ensure_stereo(audio);
     const auto n = static_cast<std::size_t>(st.amostras);
     std::vector<double> mono(n);
@@ -156,14 +164,6 @@ std::vector<double> to_mono_double(const Audio &audio) {
     }
     return mono;
 }
-
-std::size_t next_pow2(std::size_t v) {
-    std::size_t p = 1;
-    while (p < v) p <<= 1;
-    return p;
-}
-
-}  // namespace
 
 Audio ensure_stereo(const Audio &audio) {
     if (audio.canais < 1 || audio.amostras < 0) {
@@ -384,8 +384,8 @@ std::pair<int64_t, double> estimate_alignment_lag(const Audio &reference,
                                                   int64_t max_lag,
                                                   double lowpass_hz) {
     if (max_lag <= 0) return {0, 0.0};
-    auto r = to_mono_double(reference);
-    auto s = to_mono_double(search);
+    auto r = mono_mix(reference);
+    auto s = mono_mix(search);
     const auto m = static_cast<int64_t>(r.size());
     if (m < 32 || static_cast<int64_t>(s.size()) < m + 2 * max_lag) {
         return {0, 0.0};
@@ -439,8 +439,8 @@ std::pair<int64_t, double> refine_kick_phase(const Audio &audio_a,
                                              const Audio &audio_b,
                                              double max_shift_ms) {
     const double sr = audio_a.taxa;
-    auto a = to_mono_double(audio_a);
-    auto b = to_mono_double(audio_b);
+    auto a = mono_mix(audio_a);
+    auto b = mono_mix(audio_b);
     const std::size_t n = std::min(a.size(), b.size());
     if (n < static_cast<std::size_t>(sr * 0.5)) {
         return {0, 0.0};

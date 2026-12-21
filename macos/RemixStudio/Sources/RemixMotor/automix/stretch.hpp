@@ -12,6 +12,8 @@
 namespace remix::automix {
 
 Audio ensure_stereo(const Audio &audio);
+// Média dos dois canais em double.
+std::vector<double> mono_mix(const Audio &audio);
 Audio take_samples(const Audio &audio, int64_t start, int64_t length);
 Audio fit_length(const Audio &audio, int64_t target_samples);
 Audio shift_audio(const Audio &audio, int64_t shift_samples);

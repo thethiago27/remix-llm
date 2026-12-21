@@ -43,26 +43,24 @@ public struct HistoricoDaSessao: Sendable, Equatable {
     public private(set) var ultimaInteracao: String?
     /// IDs das interações gravadas no servidor (quando `store=true`), para exclusão posterior via `apagarInteracao`.
     public private(set) var idsDasInteracoes: [String] = []
-    private var todasAsEntradas: [JSONValor] = []
-    private var entradasPendentes: [JSONValor] = []
+    /// Com store=true só ficam as entradas pendentes. No modo local preserva também os passos do modelo.
+    private var entradas: [JSONValor] = []
 
     public init(guardarNoServidor: Bool = false) {
         self.guardarNoServidor = guardarNoServidor
     }
 
     public mutating func anexarEntrada(_ entrada: JSONValor) {
-        todasAsEntradas.append(entrada)
-        entradasPendentes.append(entrada)
+        entradas.append(entrada)
     }
 
     public func entradasParaEnviar() -> [JSONValor] {
-        guardarNoServidor ? entradasPendentes : todasAsEntradas
+        entradas
     }
 
     /// Tira os blocos de áudio dos resultados de função guardados (Error Scenario 19, só no planejador v2): o resultado volta só em texto.
     public mutating func removerAudio() {
-        todasAsEntradas = todasAsEntradas.map { $0.semAudio() }
-        entradasPendentes = entradasPendentes.map { $0.semAudio() }
+        entradas = entradas.map { $0.semAudio() }
     }
 
     /// `previous_interaction_id` para a próxima requisição (apenas com `store=true`).
@@ -71,16 +69,17 @@ public struct HistoricoDaSessao: Sendable, Equatable {
     }
 
     public mutating func registrarTurno(_ turno: TurnoDoModelo) {
-        entradasPendentes.removeAll()
         if let id = turno.idDaInteracao, !id.isEmpty {
             ultimaInteracao = id
             if guardarNoServidor {
                 idsDasInteracoes.append(id)
             }
         }
-        if !guardarNoServidor {
+        if guardarNoServidor {
+            entradas.removeAll()
+        } else {
             // Passos brutos preservados sem alteração: `thought` (com `signature`), `function_call`, `model_output`, etc.
-            todasAsEntradas.append(contentsOf: turno.passosBrutos)
+            entradas.append(contentsOf: turno.passosBrutos)
         }
     }
 }

@@ -88,16 +88,54 @@ struct AutoMixAgentTests {
         #expect(report.pendingReview.proposedPlan == plan)
     }
 
-    @Test("O conhecimento de DJ vira trechos do RAG local com tags, e a busca acha o trecho certo")
-    func conhecimentoDJ() async {
+    @Test("O conhecimento de DJ vem da skill do catálogo, vira trechos do RAG local, e a busca acha o trecho certo")
+    func conhecimentoDJ() async throws {
         let trechos = ConhecimentoDJ.trechos()
-        #expect(Set(trechos.map(\.ancora)) == ["transicoes", "harmonia-e-energia", "fx-e-loops"])
-        #expect(trechos.allSatisfy { $0.tags.contains("dj") && $0.fonte == "dj" })
-        #expect(trechos.first { $0.ancora == "harmonia-e-energia" }?.tags.contains("camelot") == true)
+        let ancoras = Set(trechos.map(\.ancora))
+        #expect(ancoras.isSuperset(of: ["estilos-de-transicao", "harmonia-e-energia", "zona-solo-efeitos-e-loops"]), "\(ancoras)")
+        #expect(trechos.allSatisfy { $0.fonte == "mixagem-de-set-dj" })
+        let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        #expect(catalogo.skills.contains { $0.id == ConhecimentoDJ.skill })
 
         let contexto = await ConhecimentoDJ.contexto(para: "camelot pitch_shift energia", limite: 1)
         #expect(contexto.contains("Camelot"))
         let fx = await ConhecimentoDJ.contexto(para: "vinyl_brake solo compasso", limite: 1)
         #expect(fx.contains("zona solo"))
+    }
+}
+
+@Suite("Ferramentas DJ atrás do servidor MCP local")
+struct FerramentasDJNoMCPTests {
+    private func sessao() throws -> (SessaoDJDoClaudeCode, ProcessadorMCP) {
+        let t1 = try TrackEntry(id: "a", file: "/m/a.wav", bpm: 120, key: "8A", cueIn: 0, cueOut: 64)
+        let t2 = try TrackEntry(id: "b", file: "/m/b.wav", bpm: 122, key: "9A", cueIn: 0, cueOut: 64)
+        let tr = try TransitionSpec(fromID: "a", toID: "b", style: .crossfade, beats: 16)
+        let executor = AutoMixDJToolExecutor(plan: MixPlan(tracks: [t1, t2], transitions: [tr]))
+        let sessao = SessaoDJDoClaudeCode(executor: executor, limites: AutoMixReviewerService.orcamentoPadrao, aoParar: { _ in }, aoAtivar: {},
+                                          aoInformar: { _ in })
+        return (sessao, ProcessadorMCP(ferramentas: sessao))
+    }
+
+    @Test("tools/list expõe exatamente as ferramentas DJ, e tools/call roda uma delas sobre a cópia do plano")
+    func listaECall() async throws {
+        let (_, mcp) = try sessao()
+        let lista = try #require(await mcp.processar(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).corpo)
+        for nome in AutoMixDJToolExecutor.declarations.map(\.nome) { #expect(lista.contains("\"\(nome)\"")) }
+        #expect(!lista.contains("registrar_plano"))
+
+        let chamada = try #require(await mcp.processar(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_mix","arguments":{}}}"#).corpo)
+        #expect(chamada.contains(#""isError": false"#))
+        #expect(chamada.contains("score"))
+    }
+
+    @Test("ferramenta de remix é desconhecida no servidor DJ, e propose_plan para a sessão")
+    func desconhecidaEPropose() async throws {
+        let (sessao, mcp) = try sessao()
+        let estranha = try #require(await mcp.processar(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"registrar_plano","arguments":{}}}"#).corpo)
+        #expect(estranha.contains("Ferramenta desconhecida"))
+        _ = await mcp.processar(#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"propose_plan","arguments":{"summary":"ok"}}}"#)
+        #expect(await sessao.parada == .verificado)
+        let depois = try #require(await mcp.processar(#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"audit_mix","arguments":{}}}"#).corpo)
+        #expect(depois.contains(#""isError": true"#))
     }
 }

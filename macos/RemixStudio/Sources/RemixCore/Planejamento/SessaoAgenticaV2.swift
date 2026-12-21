@@ -159,6 +159,7 @@ struct SessaoAgenticaV2: Sendable {
         conversa.anexarUsuario(prompt)
         var consumo = ConsumoDoOrcamento(limites: orcamento)
         var estado = EstadoDaSessaoV2()
+        estado.audioDesligado = !conversa.aceitaAudio
         let limpar: @Sendable (String) -> String = { SanitizadorDeChave.sanitizar($0, chave: chave) }
         estado.sanitizador = limpar
         if let fluxo = catalogo.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
@@ -172,30 +173,34 @@ struct SessaoAgenticaV2: Sendable {
         var esperandoVeredito: String?
         var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
 
-        laco: while consumo.podeChamarModelo {
-            try Task.checkCancellation()
-            let audio = conversa.aceitaAudio && ferramentas.audioLigado(estado)
-            let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
-            let planoDeInstrucoes = construtorDeInstrucoes.planejar(
-                orcamento: consumo.limites, audio: audio, catalogo: catalogo,
+        // O histórico cresce por turno. Só a recusa de áudio muda as instruções e o catálogo de ferramentas desta sessão.
+        let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
+        func prepararTurno() -> (instrucao: String, declaracoes: [DeclaracaoDeFerramenta]) {
+            let plano = construtorDeInstrucoes.planejar(
+                orcamento: consumo.limites, audio: ferramentas.audioLigado(estado), catalogo: catalogo,
                 comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
             )
-            var declaracoes = ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado)
-            if !conversa.aceitaAudio { declaracoes.removeAll { $0.nome == FerramentasV2.ouvirPrevia } }
+            return (plano.textoFinal, ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado))
+        }
+        try Task.checkCancellation()
+        var preparo = prepararTurno()
+        laco: while consumo.podeChamarModelo {
+            try Task.checkCancellation()
             consumo.contarModelo()
             let numero = consumo.chamadasDeModelo
             log("\(rotulos.prefixo) chamada \(numero): \(rotulos.chamada)", chave)
             let inicio = ContinuousClock.now
             let turno: TurnoDoModelo
             do {
-                turno = try await conversa.enviar(instrucao: planoDeInstrucoes.textoFinal, ferramentas: declaracoes, chave: chave)
+                turno = try await conversa.enviar(instrucao: preparo.instrucao, ferramentas: preparo.declaracoes, chave: chave)
             } catch is CancellationError {
                 throw CancellationError()
             } catch let erro as Erro {
                 let limpo = erro.sanitizado(chave: chave)
                 // Error Scenario 19: um 400 que cita o áudio desliga ouvir_previa na sessão, e o resultado volta só em texto
-                if audio, let mensagem = conversa.retirarAudioRecusado(limpo) {
+                if ferramentas.audioLigado(estado), let mensagem = conversa.retirarAudioRecusado(limpo) {
                     estado.desligarAudio(motivo: mensagem)
+                    preparo = prepararTurno()
                     esperandoVeredito = nil
                     estado.anotar(Self.linhaDoModelo(numero: numero, turno: nil, erro: mensagem, duracao: inicio.duration(to: .now), rotulos: rotulos, limpar: limpar))
                     log("Áudio recusado \(C.Provedor.nome(.por)) (\(mensagem)); ouvir_previa desligada nesta sessão, resultado reenviado só em texto.", chave)
@@ -265,6 +270,72 @@ struct SessaoAgenticaV2: Sendable {
             motivoDaParada: motivo, jsonl: SanitizadorDeChave.sanitizar(estado.jsonl, chave: chave), idsDasInteracoes: conversa.idsDasInteracoes,
             vereditosDeAudio: estado.vereditosDeAudio.map { VereditoDeAudio(idDaChamada: $0.idDaChamada, texto: SanitizadorDeChave.sanitizar($0.texto, chave: chave)) },
             audioDesligado: estado.motivoDoAudioDesligado, registros: estado.registros, provedor: rotulos.provedor)
+    }
+
+    /// O resultado de uma sessão de ferramentas simples: o último texto do modelo e o consumo do orçamento.
+    struct ResultadoDaSessaoDeFerramentas: Sendable {
+        let textoFinal: String
+        let consumo: ConsumoDoOrcamento
+    }
+
+    /// O laço de ferramentas das sessões de DJ (Revisor, Compositor e Planejador do Set): o mesmo orçamento, o mesmo tratamento de erro do
+    /// provedor, a mesma chave sanitizada nos logs e o mesmo lembrete de chamada malformada do `executar`, mas sem plano de remix, skills nem
+    /// verificador. `executarFerramenta` devolve o texto do resultado (uma recusa começa com `{"error"`), e `terminou` interrompe até o lote em curso.
+    static func conduzirFerramentas<C: ConversaV2>(
+        _ inicial: C, chave: String, instrucao: String, pedido: String, ferramentas: [DeclaracaoDeFerramenta], orcamento: OrcamentoV2,
+        aoRegistrarLog: RegistradorDeLog? = nil, terminou: @Sendable () -> Bool,
+        executarFerramenta: @Sendable (ChamadaDeFuncao) async -> String
+    ) async throws -> ResultadoDaSessaoDeFerramentas {
+        typealias Erro = ErroDoProvedor<C.Provedor>
+        var conversa = inicial
+        let rotulos = conversa.rotulos
+        let log: @Sendable (String) -> Void = { aoRegistrarLog?(SanitizadorDeChave.sanitizar($0, chave: chave)) }
+        conversa.anexarUsuario(pedido)
+        var consumo = ConsumoDoOrcamento(limites: orcamento)
+        var textoFinal = ""
+        laco: while consumo.podeChamarModelo {
+            try Task.checkCancellation()
+            consumo.contarModelo()
+            log("\(rotulos.prefixo) chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo): \(rotulos.chamada)")
+            let turno: TurnoDoModelo
+            do {
+                turno = try await conversa.enviar(instrucao: instrucao, ferramentas: ferramentas, chave: chave)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let erro as Erro {
+                let limpo = erro.sanitizado(chave: chave)
+                log("Erro na \(C.Provedor.nomeDaAPI): \(limpo.errorDescription ?? String(describing: limpo))")
+                throw limpo
+            } catch {
+                let mensagem = SanitizadorDeChave.sanitizar(error.localizedDescription, chave: chave)
+                log("Erro na \(C.Provedor.nomeDaAPI): \(mensagem)")
+                throw Erro.rede(mensagem)
+            }
+            conversa.registrarTurno(turno)
+            log("\(rotulos.prefixo) resposta: \(turno.chamadas.count) chamada(s) de ferramenta")
+            if !turno.texto.isEmpty { textoFinal = turno.texto }
+            if turno.chamadaMalformada {
+                conversa.anexarUsuario(PlanejadorGemini.lembreteDeChamada)
+                continue laco
+            }
+            if turno.chamadas.isEmpty { break laco }
+            for chamada in turno.chamadas {
+                try Task.checkCancellation()
+                let texto: String
+                if consumo.contarExecucao() {
+                    log("Ferramenta \(consumo.execucoesDeFerramenta) (\(chamada.nome))")
+                    texto = await executarFerramenta(chamada)
+                } else {
+                    let erro = (try? JSONSerialization.data(withJSONObject: ["error": consumo.motivoDaRecusaDeExecucao])) ?? Data()
+                    texto = String(decoding: erro, as: UTF8.self)
+                }
+                try Task.checkCancellation()
+                if terminou() { break laco }
+                conversa.anexarResultado(de: chamada, ResultadoDeFerramenta(texto: texto, aceita: !texto.hasPrefix(#"{"error""#)))
+            }
+        }
+        try Task.checkCancellation()
+        return ResultadoDaSessaoDeFerramentas(textoFinal: textoFinal, consumo: consumo)
     }
 
     private func log(_ mensagem: String, _ chave: String) {

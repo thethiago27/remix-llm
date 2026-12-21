@@ -28,4 +28,4 @@ Três linhas de "Como o plano funciona" mudaram para tirar o que era receita de 
 |---|---|
 | `planejador_dj.txt` | a instrução de sistema da montagem do set pelo modelo escolhido (a partir do set base das regras), com `{conhecimento}` como no `revisor_dj.txt` |
 | `revisor_dj.txt` | a instrução de sistema do Revisor e do Compositor DJ, com `{conhecimento}` trocado pelos trechos que o RAG local recuperou para o pedido |
-| `conhecimento_dj.md` | o conhecimento de DJ indexado nesse RAG: uma seção `## id — título` por trecho, com a linha `tags:` logo abaixo |
+| (a skill `mixagem-de-set-dj`) | o conhecimento de DJ do RAG local vem do catálogo de skills (`Recursos/Skills/mixagem-de-set-dj`), não de um arquivo de prompt |

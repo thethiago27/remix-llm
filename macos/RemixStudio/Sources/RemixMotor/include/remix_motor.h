@@ -177,7 +177,7 @@ RMStatus rm_detalhar_analise(RMMotor *motor, RMJob *job, const RMEntradaAnalise 
 RMStatus rm_medir_audio(RMMotor *motor, RMJob *job, const RMAudio *audio, const char *opcoes_json,
                         RMTexto **metricas_json, RMTexto **erro) RM_NOEXCEPT;
 
-// AutoMix DSP nativo (ABI 10). Todas as operações são puras sobre RMAudio selado e JSON UTF-8.
+// AutoMix DSP nativo (ABI 10; ABI 11 acrescenta a timeline e o render do set, e tira rm_automix_masterizar). Todas as operações são puras sobre RMAudio selado e JSON UTF-8.
 // rm_automix_eq_3bandas: {"g_low", "g_mid", "g_high": curvas de ganho, "low_hz", "high_hz"} (crossover LR4 + all-pass).
 // rm_automix_filtro_svf: o filtro de cor do DJ, {"knob": curva de -1 (passa-baixa) a 1 (passa-alta), "resonance"}.
 RMStatus rm_automix_eq_3bandas(const RMAudio *entrada, const char *opcoes_json,
@@ -195,9 +195,43 @@ RMStatus rm_automix_waveform_rgb(const RMAudio *entrada, int32_t bins,
 RMStatus rm_automix_extrair_perfil_batidas(RMJob *job, const RMAudio *audio, const RMAudio *vocal_opcional,
                                            const char *opcoes_json, RMTexto **saida_json,
                                            RMTexto **erro) RM_NOEXCEPT;
-RMStatus rm_automix_masterizar(const RMAudio *entrada, const char *opcoes_json,
-                               RMAudio **saida, RMTexto **relatorio_json,
-                               RMTexto **erro) RM_NOEXCEPT;
+
+// Timeline e render do set (ABI 11). O plano é o JSON do MixPlan (snake_case) e as grades são uma lista de
+// {"times", "downbeats", "beats_per_bar"}, uma por faixa. A master do set (fades, LUFS alvo e limitador True-Peak) roda dentro do render.
+// rm_automix_compilar_timeline: devolve a timeline (decks, segmentos e janelas, em segundos de saída) como JSON.
+// rm_automix_renderizar_set: um RMAudio por faixa (estéreo ou mono), `stems` opcional com um item por faixa (NULL nos campos sem stems).
+//   opcoes_json: {"high_quality": true}. O relatório traz lufs, true_peak_db, duration_s, timeline e waveform.
+// rm_automix_renderizar_transicao: renderiza só a transição `indice`; `grades_json` tem as duas grades (A e B). O relatório traz também
+//   kick_offset_ms e kick_confidence.
+typedef struct RMStemsDoDeck {
+    const RMAudio *vocal;
+    const RMAudio *instrumental;
+} RMStemsDoDeck;
+RMStatus rm_automix_compilar_timeline(const char *plano_json, const char *grades_json, int32_t taxa,
+                                      RMTexto **timeline_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_renderizar_set(RMJob *job, const char *plano_json, const char *grades_json,
+                                   const RMAudio *const *audios, int32_t num_audios,
+                                   const RMStemsDoDeck *stems, int32_t num_stems, const char *opcoes_json,
+                                   RMAudio **saida, RMTexto **relatorio_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plano_json, int32_t indice, const char *grades_json,
+                                         const RMAudio *audio_a, const RMAudio *audio_b,
+                                         const RMStemsDoDeck *stems_a, const RMStemsDoDeck *stems_b,
+                                         const char *opcoes_json, RMAudio **saida, RMTexto **relatorio_json,
+                                         RMTexto **erro) RM_NOEXCEPT;
+
+// Console DJ em tempo real (ABI 11). Dois decks (0 e 1) com varispeed, EQ de 3 bandas LR4, ganho e crossfader equal-power.
+// A prévia é aproximada: não bate amostra a amostra com o render offline. `rm_tr_renderizar` é o único que roda na thread de áudio
+// (sem alocar nem travar); os outros vêm da thread principal. `rm_tr_carregar` copia o áudio (selado). Parâmetros do deck:
+// 0 tocando (0/1), 1 salto de posição (s), 2 pitch (%), 3 ganho (0..1,5), 4/5/6 EQ grave/médio/agudo (dB, -24..6).
+typedef struct RMTempoReal RMTempoReal;
+RMTempoReal *rm_tr_criar(double taxa_saida, RMTexto **erro) RM_NOEXCEPT;
+void rm_tr_destruir(RMTempoReal *tr) RM_NOEXCEPT;
+RMStatus rm_tr_carregar(RMTempoReal *tr, int32_t deck, const RMAudio *audio, RMTexto **erro) RM_NOEXCEPT;
+void rm_tr_definir(RMTempoReal *tr, int32_t deck, int32_t parametro, double valor) RM_NOEXCEPT;
+void rm_tr_definir_mestre(RMTempoReal *tr, double crossfader, double volume) RM_NOEXCEPT;
+double rm_tr_posicao(const RMTempoReal *tr, int32_t deck) RM_NOEXCEPT;
+float rm_tr_nivel(const RMTempoReal *tr, int32_t deck) RM_NOEXCEPT;
+void rm_tr_renderizar(RMTempoReal *tr, float *esquerda, float *direita, int32_t quadros) RM_NOEXCEPT;
 
 #ifdef __cplusplus
 }

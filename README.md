@@ -9,7 +9,7 @@ música (MP3, WAV, AIFF…)
    │  análise         grade, BPM, tom, seções, acordes, voz e letra alinhada + detalhes (Viterbi, Smart Tempo, Beat This! CoreML, Whisper on-device)
    ▼
    │  planejamento    Gemini v2 (Interactions API) · Meta (Responses API) · Claude Code (MCP local) · Gemini clássico · Regras (6 estilos)
-   │                  ↳ 13 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
+   │                  ↳ 15 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
@@ -18,16 +18,18 @@ música (MP3, WAV, AIFF…)
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
-### Modo Set / AutoMix Nativo (ABI v10, zero Python)
+### Modo Set / AutoMix Nativo (ABI v11, zero Python)
 
 Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o `RemixStudio` inclui projetos **Set / AutoMix** (multi-faixa, armazenados em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`) com ponte direta **"Enviar remix para um Set…"** no player do remix:
 
-- **DSP DJ em C++20 (`RemixMotor`, ABI v10):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
+- **DSP DJ em C++20 (`RemixMotor`, ABI v11):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
 - **Análise com as ferramentas do remix-llm:** cada faixa do set usa a análise do motor (tom, seções, compassos), a grade neural *Beat This!* e os stems dos separadores do app, com os mesmos caches dos remixes (`Pipeline.insumosDaFaixaDoSet`). Sobre isso, o AutoMix acha drops, risers, cues, loops e highlights.
 - **Planejador `v2` (Swift 6):** sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais (com stems) e `MixPlanEditor` + undo/redo.
-- **Render, Exportação e Auditoria:** `AutoMixRendererV2` (transição isolada e set completo), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
+- **Render, Exportação e Auditoria:** `MotorNativo.renderizarTransicao` e `MotorNativo.renderizarSet` (timeline e áudio no C++), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
 - **Planejador do set:** como na Direção do remix, a folha **Montar Set** escolhe quem monta (Automático, Gemini v2 com modelo e raciocínio, Meta ou Claude Code com os modelos de Ajustes) e aceita uma Direção em texto livre. As regras montam o set base e o modelo o refaz pelas ferramentas de DJ; o resultado entra com desfazer, e se o modelo falhar fica o set das regras.
 - **Revisor e Compositor DJ e UI Nativa:** `AutoMixReviewerService` com o planejador e o modelo do set (Gemini v2, Meta ou Claude Code; chave do Keychain e orçamento de Ajustes), numa cópia do plano com detecção de conflito e histórico JSON/MD; `DJConsoleEngine` dual-deck e `StudioAudioEngine` 100% `AVAudioEngine` in-process (abas Biblioteca, Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro JSON e Exportar).
+
+As ferramentas de DJ conferem campos obrigatórios, tipos, listas e opções antes de editar a cópia. Índices começam em zero e precisam ser inteiros. O ajuste de pitch segue a faixa do editor, de −2 a +2 semitons. Para remover um loop, envie somente `transition_index` e `deck`. Para defini-lo, informe também `at_beat` e `length_beats` juntos. A primeira chamada válida de `propose_plan` encerra o lote. Quando o plano muda, renderize novamente para exportar o áudio e a tracklist da nova versão.
 
 ## Requisitos
 
@@ -93,7 +95,7 @@ Fora das releases, o modelo de transcrição da letra — **Whisper large-v3-tur
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v7**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v11**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
 
 ### Catálogo atual (27 flags)
 
@@ -130,7 +132,7 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 | Ferramenta | Papel |
 |---|---|
 | `obter_schema_plano` | devolve o schema JSON do Formato 2 adaptado às flags ativas |
-| `carregar_skill` | carrega uma das 13 skills musicais (ou referência específica) com rastreio por SHA-256 |
+| `carregar_skill` | carrega uma das 15 skills musicais (ou referência específica) com rastreio por SHA-256 |
 | `buscar_conhecimento` | busca híbrida local (vetorial `vDSP` + FTS5 BM25, offline) em skills, evidências, exemplos, limiares e flags sem gastar orçamento de `carregar_skill` |
 | `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
 | `ler_letra` | devolve a letra alinhada por seção da original (origem, idioma, confiança, fração ancorada, Ganchos e seções sem letra) ou as linhas da letra colada sem tempos; sem letra no job, recusa com aviso e o planejamento segue sem ela |
@@ -140,9 +142,11 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 | `verificar_plano` | roda o `Verificador` completo (portões duros/suaves + dívida normalizada) |
 | `ouvir_previa` *(experimental, desligada por padrão)* | envia trecho curto da prévia ao Gemini; vereditos são só informativos e nunca decidem aprovação |
 
+Nas sessões de remix do Gemini v2 e da Meta, o app prepara as instruções e as declarações das ferramentas uma vez por sessão. Cada envio inclui o contexto exigido pelo provedor. O Gemini mantém uma lista de entradas, com o histórico completo em modo local ou apenas as pendências quando o servidor guarda a conversa. A Meta recebe apenas ferramentas de texto. Quando o Gemini recusa áudio, o app remove os trechos do histórico e refaz as instruções e declarações sem áudio. Para medir o processamento local com 12 turnos simulados, rode `REMIX_MEDIR=1 swift test --filter contextoEstavel` em `macos/RemixStudio`.
+
 ### Skills e RAG híbrido on-device
 
-- **13 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`, `punk-rock`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
+- **15 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`, `punk-rock`, `camadas-e-loops`, `mixagem-de-set-dj`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
 - **RAG on-device ativo no pipeline** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e banco persistente em `~/Library/Caches/RemixStudio/rag/conhecimento.sqlite` (reindexado só quando mudam o SHA-256 do corpus, o codificador ou o schema do banco; um arquivo de schema antigo é recriado ao abrir). No início de cada sessão (`gemini-v2`, `claude-code` e `meta`), o `Pipeline` injeta automaticamente os trechos mais relevantes para o pedido, análise, flags e portões do verificador no prompt do agente, além de expor a ferramenta `buscar_conhecimento` sob demanda (incluindo via `ServidorMCPLocal`).
 
 ## Letra da música
@@ -228,7 +232,7 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 | Caminho | Papel |
 |---|---|
 | `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / Smart Tempo / detalhes), render, 27 flags, chops, síntese, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, via ABI C v7 |
-| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 13 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 15 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Fonte`, `Analise` com painel `Letra`, `Direcao`, `Plano`, `Player`, `Critica`, `Diagnostico`, `Skills`, `AB`, `Ajustes`, `Shell`) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
 | `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests` e fixtures versionadas |

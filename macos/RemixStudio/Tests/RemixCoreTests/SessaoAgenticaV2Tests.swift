@@ -67,6 +67,16 @@ private enum TurnosDaMeta {
     }
 }
 
+private struct MotorSemRender: MotorDasFerramentasV2 {
+    func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
+        throw CancellationError()
+    }
+    func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?) {
+        throw CancellationError()
+    }
+    func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM { throw CancellationError() }
+}
+
 private struct Bancada {
     let analise: Analise
     let limiares: Limiares
@@ -126,6 +136,87 @@ private func descrever(_ r: RequisicaoAoModelo) -> String {
 
 @Suite("Caracterização do laço agêntico v2 (Gemini v2 e Meta)", .serialized)
 struct SessaoAgenticaV2Tests {
+    @Test("O histórico retém o necessário para a próxima interação e preserva os passos brutos locais", arguments: [true, false])
+    func historicoPorModo(guardar: Bool) {
+        var historico = HistoricoDaSessao(guardarNoServidor: guardar)
+        let pedido = JSONValor.entradaDoUsuario(texto: "house")
+        historico.anexarEntrada(pedido)
+        let turno = Turnos.chamadas([("ouvir_previa", [:])], numero: 1)
+        historico.registrarTurno(turno)
+        let anteriores = guardar ? [] : [pedido] + turno.passosBrutos
+        #expect(historico.entradasParaEnviar() == anteriores)
+        let trecho = JSONValor.resultadoDeFuncao(id: "f1_1", nome: "ouvir_previa", texto: "P1", audio: .wav([0.2], taxa: 16000))
+        historico.anexarEntrada(trecho)
+        #expect(historico.entradasParaEnviar() == anteriores + [trecho])
+        historico.removerAudio()
+        #expect(historico.entradasParaEnviar() == anteriores + [trecho.semAudio()])
+        historico.registrarTurno(Turnos.texto("fim", numero: 2))
+        #expect(historico.idsDasInteracoes == (guardar ? ["int_1", "int_2"] : []))
+        #expect(historico.entradasParaEnviar().isEmpty == guardar)
+    }
+
+    @Test("Após recusa do Gemini a sessão refaz as instruções e as ferramentas sem áudio")
+    func recusaDeAudio() async throws {
+        let b = try Bancada()
+        let plano = try b.planoJSON()
+        let transporte = TransporteRoteirizado { _, n in
+            if n == 0 { throw ErroGemini.http(status: 400, mensagem: "audio not supported") }
+            if n == 1 { return Turnos.chamadas([("registrar_plano", ["plano_json": .texto(plano)])], numero: 2) }
+            return Turnos.texto("Pronto", numero: 3)
+        }
+        var historico = HistoricoDaSessao()
+        historico.anexarEntrada(.resultadoDeFuncao(id: "p", nome: "ouvir_previa", texto: "P1", audio: .wav([0, 0.5], taxa: 16000)))
+        let conversa = ConversaGeminiV2(transporte: transporte, modelo: "teste", nivel: nil, historico: historico)
+        let ferramentas = FerramentasV2(motor: MotorSemRender(), skills: b.ferramentas.skills, audioExperimental: true)
+        let sessao = SessaoAgenticaV2(ferramentas: ferramentas, construtorDeInstrucoes: .init(), juiz: nil, maxRejeicoesDoJuiz: 0,
+                                      aoRegistrarLog: nil, aoProgredir: nil)
+        let resultado = try await sessao.planejar(conversa, chave: Bancada.chave, analise: b.analise, detalhes: nil, pedido: "house",
+                                                  stems: nil, flags: [], limiares: b.limiares, orcamento: .init())
+        #expect(resultado.audioDesligado == "audio not supported")
+        let envios = transporte.requisicoes
+        #expect(envios.count == 3)
+        for (i, envio) in envios.enumerated() {
+            #expect(envio.entradas.contains(where: \.temAudio) == (i == 0))
+            #expect(envio.instrucaoDeSistema.contains("ouvir_previa") == (i == 0))
+            #expect(envio.ferramentas.contains { $0.nome == "ouvir_previa" } == (i == 0))
+        }
+    }
+
+    @Test("Instruções e ferramentas ficam estáveis enquanto o histórico avança por 12 turnos")
+    func contextoEstavel() async throws {
+        let b = try Bancada()
+        let plano = try b.planoJSON()
+        let transporte = TransporteRoteirizado { _, n in
+            if n == 11 { return Turnos.texto("Pronto", numero: 12) }
+            if n == 10 { return Turnos.chamadas([("registrar_plano", ["plano_json": .texto(plano)])], numero: 11) }
+            return Turnos.chamadas([("inspecionar_analise", ["aspecto": "secoes"])], numero: n + 1)
+        }
+        let planejador = try b.gemini(transporte)
+        let inicio = ContinuousClock.now
+        let resultado = try await b.planejar(planejador)
+        if ProcessInfo.processInfo.environment["REMIX_MEDIR"] == "1" {
+            print("Sessão de 12 turnos simulados em \(inicio.duration(to: .now))")
+        }
+        let envios = transporte.requisicoes
+        let primeiro = try #require(envios.first)
+        #expect(envios.count == 12 && resultado.consumo.chamadasDeModelo == 12)
+        #expect(envios.allSatisfy { $0.instrucaoDeSistema == primeiro.instrucaoDeSistema && $0.ferramentas == primeiro.ferramentas })
+        #expect(zip(envios, envios.dropFirst()).allSatisfy { $0.entradas.count < $1.entradas.count })
+    }
+
+    @Test("A Meta não recebe parâmetros de áudio, mesmo quando o motor dispõe de áudio experimental")
+    func capacidadeDeAudio() async throws {
+        let b = try Bancada()
+        let transporte = TransporteMetaRoteirizado([TurnosDaMeta.texto("fim", numero: 1)])
+        let ferramentas = FerramentasV2(motor: MotorSemRender(), skills: b.ferramentas.skills, audioExperimental: true)
+        let meta = try PlanejadorMeta(transporte: transporte, cofre: CofreDeChavesMetaEmMemoria(chaveInicial: Bancada.chave), ferramentas: ferramentas)
+        await #expect(throws: PlanoInvalido.self) { try await b.planejar(meta) }
+        let declaracoes = try #require(transporte.requisicoes.first?.ferramentas)
+        let previa = try #require(declaracoes.first { $0.nome == "previa_secoes" })
+        #expect(previa.parametros?["properties"]?["com_audio"] == nil)
+        #expect(!declaracoes.contains { $0.nome == "ouvir_previa" })
+    }
+
     @Test("Meta: turno só de texto sem plano registrado lança PlanoInvalido com o modelo, no modelo principal e com o esforço alto")
     func metaSemPlano() async throws {
         let bancada = try Bancada()

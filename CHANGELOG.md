@@ -8,6 +8,41 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Alterado
+
+- O cálculo de croma dos loops aplica a janela de Hann uma vez por trecho e reaproveita o sinal nas frequências analisadas.
+- O Gemini mantém somente as entradas necessárias ao modo de retenção escolhido. O planejamento de remix reaproveita instruções e ferramentas por sessão e as atualiza quando o Gemini recusa áudio. A Meta deixa de receber a opção `com_audio` das prévias.
+- O Set valida os argumentos de DJ antes de editar o plano e encerra o lote na primeira proposta válida. Alterar o plano invalida o render, os tempos da tracklist e as medições anteriores.
+- A abertura de um remix compartilha a leitura da análise e dos stems com a letra. O identificador da pasta prevalece sobre o de um JSON copiado, e a importação do kit de bateria substitui cada sample de forma atômica.
+- Os testes conferem também os arquivos CoreML sintéticos de pitch vocal, RoFormer e saturação v2. O exemplo de render sem trava usa as chaves do formato salvo.
+
+- **Fusão AutoMix, etapa 5: Revisor e Compositor DJ sobre a sessão agêntica do v2**
+  - O laço de ferramentas das sessões de DJ (Revisor, Compositor e Planejador do Set) é `SessaoAgenticaV2.conduzirFerramentas`: o mesmo
+    orçamento, o mesmo tratamento de erro do provedor, a chave sanitizada nos logs e o lembrete de chamada malformada do laço do remix.
+    `SessaoDJ.executar` deixou de ter laço próprio.
+  - As ferramentas DJ chegam ao Claude Code pelo `ServidorMCPLocal` (`SessaoDJDoClaudeCode`); `FerramentasDJNoMCPTests` confere a lista, uma
+    chamada, a recusa de ferramenta de remix e a parada em `propose_plan`.
+  - O conhecimento de DJ saiu de `Recursos/Prompts/conhecimento_dj.md` e virou a skill `mixagem-de-set-dj` do catálogo (bundle 0.7.0, fonte
+    F115 em `FONTES.md`, um exemplo). O RAG do Revisor fatia essa skill com o mesmo `ConstrutorDeCorpusRAG` do planejador de remix.
+- **Fusão AutoMix, etapa 4: tempo real sobre o motor (ABI v11)**
+  - `RemixMotor/automix/tempo_real.{hpp,cpp}` e `rm_tr_*`: console de dois decks com varispeed, EQ de 3 bandas LR4 (as mesmas cascatas do
+    render), ganho, crossfader equal-power e limitador suave. `rm_tr_renderizar` não aloca nem trava. A prévia é aproximada de propósito
+    e não bate amostra a amostra com o render offline.
+  - `DJConsoleEngine` agora só liga um `AVAudioSourceNode` ao `TempoRealNativo`: saíram `AVAudioUnitEQ`, `AVAudioUnitTimePitch` e os
+    mixers do AVAudioEngine. A API da classe não mudou. O `StudioAudioEngine` continua tocando arquivos já renderizados (sem DSP).
+- **Fusão AutoMix, etapas 1 a 3 (ABI v11)**
+  - **Golden renders e contrato da timeline** (`Tests/RemixCoreTests/GoldenRendersTests.swift`, `Tests/RemixCoreTests/Golden/golden-renders.json`):
+    o render de um remix, de um set de duas faixas, de uma transição e de um set com cortes e loops, mais o texto da timeline compilada.
+    Os áudios comparam-se por duração, pico, RMS e envelope por janela de 0,5 s; a timeline tem que ser idêntica. Para regravar de
+    propósito: `REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests`.
+  - **Timeline e render do set num lugar só, o C++** (`RemixMotor/automix/timeline.cpp`, `automix/set_render.cpp`,
+    `ponte/automix_set.cpp`): `rm_automix_compilar_timeline`, `rm_automix_renderizar_set` e `rm_automix_renderizar_transicao`.
+    `TimelineCompiler.compile` e `MotorNativo.renderizarSet/renderizarTransicao` chamam a ABI. `rm_versao_abi() == 11`.
+    Saiu `rm_automix_masterizar`: a master do set é `automix::master_set`, dentro do render.
+  - **`AutoMixRendererV2` e `DeckStrip` removidos**: o `AutoMixStore` chama `MotorNativo.renderizarSet` direto.
+  - **Dedup do DSP do AutoMix**: `lr4_sos` (antes duas cópias), `reamostrar_curva` (antes três), `mono_mix` e os ganhos da master
+    (`master::ganhoLinear` e `master::multiplicar`) são compartilhados.
+
 ### Adicionado
 
 - **Fusão nativa do AutoMix ao RemixStudio (ABI v10, zero Python em runtime)**

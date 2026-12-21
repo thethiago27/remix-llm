@@ -44,7 +44,22 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
     public var createdAt: Date
     public var updatedAt: Date
     public var library: [AutoMixLibraryItem]
-    public var plan: MixPlan?
+    public var plan: MixPlan? {
+        didSet {
+            guard lastRenderRelativePath != nil || lastRenderTrackOffsetsS != nil || lastRenderLUFS != nil || lastRenderTruePeakDB != nil,
+                  plan != oldValue else { return }
+            // Parâmetros de FX como 160.0 podem voltar do JSON como 160, com a mesma revisão.
+            if let plan, let oldValue {
+                let revisao = AutoMixPlanRevision.hash(of: plan)
+                if revisao != "invalid", revisao == AutoMixPlanRevision.hash(of: oldValue) { return }
+            }
+            // O WAV e a tracklist pertencem à mesma versão do plano.
+            lastRenderRelativePath = nil
+            lastRenderTrackOffsetsS = nil
+            lastRenderLUFS = nil
+            lastRenderTruePeakDB = nil
+        }
+    }
     public var lastRenderRelativePath: String?
     public var lastRenderTrackOffsetsS: [Double]?
     public var lastRenderLUFS: Double?

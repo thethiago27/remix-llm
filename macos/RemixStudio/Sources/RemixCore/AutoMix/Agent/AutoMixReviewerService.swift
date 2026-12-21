@@ -93,29 +93,15 @@ public struct ProvedorDJ: Sendable {
     }
 }
 
-/// O conhecimento de DJ do Revisor e do Compositor (`Recursos/Prompts/conhecimento_dj.md`), indexado num RAG local em memória: o mesmo
-/// motor híbrido (BM25 + vetores) das skills do planejador, mas fora do catálogo dele.
+/// O conhecimento de DJ do Revisor e do Compositor: a skill `mixagem-de-set-dj` do catálogo (com os exemplos e os limiares), fatiada pelo
+/// mesmo construtor de corpus do planejador de remix e indexada num RAG local em memória, o mesmo motor híbrido (BM25 + vetores).
 enum ConhecimentoDJ {
-    /// Uma seção `## id — título` por trecho; a linha `tags:` logo abaixo do título vira as tags.
-    static func trechos(_ texto: String = Prompts.texto("conhecimento_dj", extensao: "md")) -> [TrechoRAG] {
-        var trechos: [TrechoRAG] = []
-        for bloco in texto.components(separatedBy: "\n## ").dropFirst() {
-            var linhas = bloco.components(separatedBy: "\n")
-            let cabecalho = linhas.removeFirst().trimmingCharacters(in: .whitespaces)
-            let partes = cabecalho.components(separatedBy: " — ")
-            let id = partes[0].trimmingCharacters(in: .whitespaces)
-            let titulo = partes.count > 1 ? partes[1] : id
-            var tags = [id, "dj"]
-            if let primeira = linhas.first, primeira.hasPrefix("tags:") {
-                tags += primeira.dropFirst(5).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                linhas.removeFirst()
-            }
-            let corpo = linhas.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            let conteudo = "\(titulo)\n\n\(corpo)"
-            trechos.append(TrechoRAG(id: "dj:\(id)", tipo: .skill, fonte: "dj", titulo: titulo, ancora: id, conteudo: conteudo,
-                                     tags: tags, sha256: SHA256.hash(data: Data(conteudo.utf8)).map { String(format: "%02x", $0) }.joined()))
-        }
-        return trechos
+    static let skill = "mixagem-de-set-dj"
+
+    /// Os trechos da skill de DJ no corpus do catálogo; vazio se o bundle não carrega (o teste do bundle cobre isso).
+    static func trechos(catalogo: CatalogoDeSkills? = try? CatalogoDeSkills.carregarDoBundle()) -> [TrechoRAG] {
+        guard let catalogo, let limiares = try? Limiares.doBundle() else { return [] }
+        return ConstrutorDeCorpusRAG.construir(catalogo: catalogo, limiares: limiares).filter { $0.fonte == skill }
     }
 
     private static let indice = Task<ServicoRAGLocal?, Never> {
@@ -227,43 +213,20 @@ struct SessaoDJ: Sendable {
                               textoFinal: await sessao.textoFinal)
     }
 
+    /// A sessão nos provedores cujo laço roda no app: o laço de ferramentas é o da `SessaoAgenticaV2`, com o executor de DJ sobre a cópia do plano.
     func executar<C: ConversaV2>(_ inicial: C, chave: String) async throws -> ReviewReport {
-        var conversa = inicial
         let p = await preparar()
-        let (baseRev, executor, auditBefore, instrucao) = (p.baseRev, p.executor, p.auditBefore, p.instrucao)
-        conversa.anexarUsuario(p.consulta)
-
-        var consumo = ConsumoDoOrcamento(limites: orcamento)
-        var textoFinal = ""
-        laco: while consumo.podeChamarModelo {
-            try Task.checkCancellation()
-            _ = consumo.contarModelo()
-            aoInformar("chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo)")
-            let turno: TurnoDoModelo
-            do {
-                turno = try await conversa.enviar(instrucao: instrucao, ferramentas: AutoMixDJToolExecutor.declarations, chave: chave)
-            } catch let erro as ErroDoProvedor<C.Provedor> {
-                throw erro.sanitizado(chave: chave)
-            }
-            conversa.registrarTurno(turno)
-            if !turno.texto.isEmpty { textoFinal = turno.texto }
-            if turno.chamadas.isEmpty { break }
-            for chamada in turno.chamadas {
-                let texto: String
-                if consumo.contarExecucao() {
-                    aoInformar(chamada.nome)
-                    texto = await executor.execute(chamada)
-                } else {
-                    let erro = try JSONSerialization.data(withJSONObject: ["error": consumo.motivoDaRecusaDeExecucao])
-                    texto = String(decoding: erro, as: UTF8.self)
-                }
-                conversa.anexarResultado(de: chamada, ResultadoDeFerramenta(texto: texto, aceita: !texto.hasPrefix(#"{"error""#)))
-            }
-            if executor.finalSummary != nil { break laco }
-        }
-
-        return Self.relatorio(executor: executor, baseRev: baseRev, auditBefore: auditBefore, provedor: conversa.rotulos.provedor, modo: modo,
-                              textoFinal: textoFinal)
+        let informar = aoInformar
+        let executor = p.executor
+        let resultado = try await SessaoAgenticaV2.conduzirFerramentas(
+            inicial, chave: chave, instrucao: p.instrucao, pedido: p.consulta, ferramentas: AutoMixDJToolExecutor.declarations,
+            orcamento: orcamento, aoRegistrarLog: informar, terminou: { executor.finalSummary != nil },
+            executarFerramenta: { chamada in
+                informar(chamada.nome)
+                return await executor.execute(chamada)
+            })
+        return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: inicial.rotulos.provedor, modo: modo,
+                              textoFinal: resultado.textoFinal)
     }
 
     /// A revisão pendente e o relatório do fim da sessão (também usados pela sessão do Claude Code).

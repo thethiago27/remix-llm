@@ -74,7 +74,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                     "index": ["type": "integer"],
                     "cue_in": ["type": "integer"],
                     "cue_out": ["type": "integer"],
-                    "pitch_shift_semitones": ["type": "integer"],
+                    "pitch_shift_semitones": ["type": "integer", "minimum": -2, "maximum": 2],
                     "gain_db": ["type": "number"],
                 ],
                 "required": ["index"],
@@ -96,7 +96,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
         DeclaracaoDeFerramenta(
             nome: "set_loop",
-            descricao: "Define ou limpa loop_a/loop_b numa transição.",
+            descricao: "Define o loop com at_beat e length_beats juntos. Para limpar, envie apenas transition_index e deck.",
             parametros: [
                 "type": "object",
                 "properties": [
@@ -151,7 +151,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                                 "cue_out_a": ["type": "integer"],
                                 "cue_in_b": ["type": "integer"],
                                 "beats": ["type": "integer"],
-                                "style": ["type": "string"],
+                                "style": ["type": "string", "enum": .textos(TransitionStyle.allCases.map(\.rawValue))],
                                 "mashup": ["type": "boolean"],
                             ],
                             "required": ["transition_index", "cue_out_a", "cue_in_b", "beats"],
@@ -174,46 +174,88 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
     ]
 
-    public func execute(_ call: ChamadaDeFuncao) async -> String {
-        let obj: ObjetoJSON?
-        if case let .objeto(o) = call.argumentos { obj = o } else { obj = nil }
+    // Os índices e as batidas chegam ao motor como int32_t. Aceita 2.0, nunca trunca 2.5.
+    private static func inteiro(_ valor: JSONValor?) -> Int? {
+        switch valor {
+        case .inteiro(let i): Int32(exactly: i).map { Int($0) }
+        case .real(let d): Int32(exactly: d).map { Int($0) }
+        default: nil
+        }
+    }
 
-        func intArg(_ k: String) -> Int? {
-            guard let v = obj?[k] else { return nil }
-            switch v {
-            case let .inteiro(i): return Int(i)
-            case let .real(d): return Int(d)
-            default: return nil
+    /// Confere o subconjunto de JSON Schema usado nas declarações DJ antes de aplicar qualquer edição.
+    private static func validar(_ valor: JSONValor, esquema: JSONValor, campo: String) throws {
+        switch esquema.campo("type") {
+        case "object":
+            guard case .objeto(let objeto) = valor, case .objeto(let propriedades) = esquema.campo("properties") else { break }
+            if case .lista(let obrigatorios) = esquema.campo("required") {
+                for case .texto(let chave) in obrigatorios where objeto[chave] == nil {
+                    throw AutoMixDomainError.invalidValue("Falta \(campo).\(chave)")
+                }
             }
-        }
-        func doubleArg(_ k: String) -> Double? {
-            guard let v = obj?[k] else { return nil }
-            switch v {
-            case let .real(d): return d
-            case let .inteiro(i): return Double(i)
-            default: return nil
+            for (chave, item) in objeto.pares {
+                guard let formato = propriedades[chave] else {
+                    throw AutoMixDomainError.invalidValue("Campo desconhecido em \(campo): \(chave)")
+                }
+                try validar(item, esquema: formato, campo: "\(campo).\(chave)")
             }
+            return
+        case "array":
+            guard case .lista(let itens) = valor, let formato = esquema.campo("items") else { break }
+            for (i, item) in itens.enumerated() {
+                try validar(item, esquema: formato, campo: "\(campo)[\(i)]")
+            }
+            return
+        case "integer":
+            guard let numero = inteiro(valor) else { break }
+            if let minimo = inteiro(esquema.campo("minimum")), numero < minimo { break }
+            if let maximo = inteiro(esquema.campo("maximum")), numero > maximo { break }
+            return
+        case "number":
+            if let numero = valor.comoNumero, numero.isFinite, abs(numero) <= Double(Int32.max) { return }
+        case "boolean":
+            if case .booleano = valor { return }
+        case "string":
+            guard case .texto(let texto) = valor, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
+            if case .lista(let opcoes) = esquema.campo("enum"), !opcoes.contains(valor) { break }
+            return
+        default: break
         }
+        throw AutoMixDomainError.invalidValue("Valor inválido para \(campo)")
+    }
+
+    public func execute(_ call: ChamadaDeFuncao) async -> String {
+        guard let declaracao = Self.declarations.first(where: { $0.nome == call.nome }) else {
+            return #"{"error":"ferramenta desconhecida"}"#
+        }
+        let obj: ObjetoJSON
+        switch call.argumentos {
+        case .objeto(let o): obj = o
+        case .nulo: obj = ObjetoJSON()
+        default: return #"{"error":"os argumentos devem ser um objeto JSON"}"#
+        }
+        func intArg(_ k: String) -> Int? { Self.inteiro(obj[k]) }
+        func doubleArg(_ k: String) -> Double? { obj[k]?.comoNumero }
         func stringArg(_ k: String) -> String? {
-            guard let v = obj?[k], case let .texto(s) = v else { return nil }
+            guard let v = obj[k], case let .texto(s) = v else { return nil }
             return s
         }
         func boolArg(_ k: String) -> Bool? {
-            guard let v = obj?[k], case let .booleano(b) = v else { return nil }
+            guard let v = obj[k], case let .booleano(b) = v else { return nil }
             return b
         }
         func intListArg(_ k: String) -> [Int]? {
-            guard let v = obj?[k], case let .lista(items) = v else { return nil }
-            return items.compactMap { item in
-                switch item {
-                case let .inteiro(i): return Int(i)
-                case let .real(d): return Int(d)
-                default: return nil
-                }
-            }
+            guard let v = obj[k], case let .lista(items) = v else { return nil }
+            let indices = items.compactMap(Self.inteiro)
+            return indices.count == items.count ? indices : nil
         }
 
         do {
+            if let esquema = declaracao.parametros {
+                try Self.validar(.objeto(obj), esquema: esquema, campo: call.nome)
+            } else if obj.count > 0 {
+                return #"{"error":"esta ferramenta não recebe argumentos"}"#
+            }
             switch call.nome {
             case "inspect_plan":
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Inspecionou plano (\(workingPlan.tracks.count) faixas)"))
@@ -230,6 +272,12 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
 
             case "update_transition":
                 guard let idx = intArg("index") else { return #"{"error":"parâmetro index obrigatório"}"# }
+                if let beats = intArg("beats"), workingPlan.transitions.indices.contains(idx) {
+                    let a = workingPlan.tracks[idx], b = workingPlan.tracks[idx + 1]
+                    guard beats <= min(a.cueOut - a.cueIn, b.cueOut - b.cueIn) else {
+                        return #"{"error":"beats excede a duração útil de uma das faixas"}"#
+                    }
+                }
                 let style = stringArg("style").flatMap { TransitionStyle(rawValue: $0) }
                 let ramp = stringArg("tempo_ramp").flatMap { RampCurve(rawValue: $0) }
                 let stemMode = stringArg("stem_mode").flatMap { StemMode(rawValue: $0) }
@@ -243,6 +291,10 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
 
             case "update_track_cues":
                 guard let idx = intArg("index") else { return #"{"error":"parâmetro index obrigatório"}"# }
+                if let entrada = intArg("cue_in"), entrada < 0 { return #"{"error":"cue_in negativo"}"# }
+                if let saida = intArg("cue_out"), let a = analise(daFaixa: idx), saida > a.grid.count {
+                    return #"{"error":"cue_out excede a grade da faixa"}"#
+                }
                 workingPlan = try MixPlanEditor.editTrack(
                     workingPlan, index: idx, cueIn: intArg("cue_in"), cueOut: intArg("cue_out"),
                     pitchShiftSemitones: intArg("pitch_shift_semitones"), gainDB: doubleArg("gain_db")
@@ -256,10 +308,14 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                       let atBeat = doubleArg("at_beat"), let dur = doubleArg("duration_beats") else {
                     return #"{"error":"parâmetros inválidos para add_track_fx"}"#
                 }
+                let faixa = workingPlan.tracks[idx]
+                guard atBeat >= Double(faixa.cueIn), atBeat + dur <= Double(faixa.cueOut) else {
+                    return #"{"error":"efeito fora dos cues da faixa"}"#
+                }
                 let fx = try EffectSpec(kind: kind, atBeat: atBeat, durationBeats: dur)
                 let newFX = workingPlan.tracks[idx].fx + [fx]
                 workingPlan = try MixPlanEditor.editTrack(workingPlan, index: idx, fx: newFX)
-                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "FX '\(kind.rawValue)' em t\(idx + 1) @ B\(Int(atBeat))"))
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "FX '\(kind.rawValue)' em t\(idx + 1) @ B\(atBeat)"))
                 return #"{"ok":true}"#
 
             case "set_loop":
@@ -270,6 +326,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 if let atB = doubleArg("at_beat"), let lenB = doubleArg("length_beats") {
                     let lp = try LoopSpec(atBeat: atB, lengthBeats: lenB, repeats: intArg("repeats") ?? 4, mode: .rampHPF, role: deck == "a" ? .loopOut : .loopIn)
                     if deck == "a" { req.loopA = lp } else { req.loopB = lp }
+                } else if obj["at_beat"] != nil || obj["length_beats"] != nil || obj["repeats"] != nil {
+                    return #"{"error":"informe at_beat e length_beats juntos ou omita todos os parâmetros do loop"}"#
                 } else {
                     req.clear.insert(deck == "a" ? "loop_a" : "loop_b")
                 }
@@ -286,18 +344,14 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 let lista = (0..<n).compactMap { analise(daFaixa: $0) }
                 guard lista.count == n else { return try json(["error": "há faixas sem análise; o set não pode ser remontado"]) }
                 var escolhas: [Int: TransitionChoice] = [:]
-                if case let .lista(itens)? = obj?["choices"] {
-                    func inteiro(_ v: JSONValor?) -> Int? {
-                        switch v {
-                        case let .inteiro(i)?: Int(i)
-                        case let .real(d)?: Int(d)
-                        default: nil
-                        }
-                    }
+                if case let .lista(itens)? = obj["choices"] {
                     for item in itens {
-                        guard case let .objeto(o) = item, let t = inteiro(o["transition_index"]), let saida = inteiro(o["cue_out_a"]),
-                              let entrada = inteiro(o["cue_in_b"]), let batidas = inteiro(o["beats"]) else {
+                        guard case let .objeto(o) = item, let t = Self.inteiro(o["transition_index"]), let saida = Self.inteiro(o["cue_out_a"]),
+                              let entrada = Self.inteiro(o["cue_in_b"]), let batidas = Self.inteiro(o["beats"]) else {
                             return try json(["error": "cada item de choices precisa de transition_index, cue_out_a, cue_in_b e beats"])
+                        }
+                        guard workingPlan.transitions.indices.contains(t), escolhas[t] == nil else {
+                            return #"{"error":"transition_index inexistente ou repetido em choices"}"#
                         }
                         let estilo: TransitionStyle? = if case let .texto(nome)? = o["style"] { TransitionStyle(rawValue: nome) } else { nil }
                         let mashup: Bool? = if case let .booleano(b)? = o["mashup"] { b } else { nil }
@@ -371,8 +425,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 return #"{"error":"ferramenta desconhecida"}"#
             }
         } catch {
-            let escaped = error.localizedDescription.replacingOccurrences(of: "\"", with: "\\\"")
-            return "{\"error\":\"\(escaped)\"}"
+            return (try? json(["error": error.localizedDescription])) ?? #"{"error":"falha ao executar ferramenta"}"#
         }
     }
 

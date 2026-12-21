@@ -23,13 +23,7 @@ namespace {
 constexpr double kPi = std::numbers::pi_v<double>;
 
 dsp::Sos lr4_hpf_sos(double fc, double sr) {
-    const double wn = std::min(std::max(20.0, fc), 0.45 * sr);
-    const dsp::Sos b2 = dsp::butter(2, {wn}, "highpass", sr);
-    dsp::Sos out;
-    out.reserve(b2.size() * 2);
-    for (const auto &s : b2) out.push_back(s);
-    for (const auto &s : b2) out.push_back(s);
-    return out;
+    return lr4_sos(std::min(std::max(20.0, fc), 0.45 * sr), sr, "highpass");
 }
 
 Audio sosfilt_audio(const Audio &audio, const dsp::Sos &sos) {

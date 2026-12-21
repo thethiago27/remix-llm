@@ -1,0 +1,9 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill a partir do contrato de TransitionSpec (F115)",
+  "o_que_mudou": [
+    "a transição troca o estilo para bass_swap, com a troca de grave na metade",
+    "o swap_beat fica entre 1 e beats - 1, como o plano exige"
+  ],
+  "transicao": {"from": "faixa_a", "to": "faixa_b", "style": "bass_swap", "beats": 16, "tempo_ramp": "s_curve", "swap_beat": 8}
+}
