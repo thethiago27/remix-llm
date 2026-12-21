@@ -176,6 +176,26 @@ struct PersistenciaTests {
             .hasSuffix("/Library/Application Support/RemixStudio/Projetos/"))
     }
 
+    @Test("Um JSON copiado de outro projeto não redireciona a gravação para a pasta original")
+    func identidadeDaPasta() async throws {
+        let raiz = try pastaTemporariaPersistencia()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let repo = RepositorioDeProjetosEmDisco(raiz: raiz)
+        let a = try await repo.criar(nome: "A")
+        let b = try await repo.criar(nome: "B")
+        let original = try Data(contentsOf: repo.arquivoDoProjeto(b.id))
+        try original.write(to: repo.arquivoDoProjeto(a.id))
+
+        #expect(try await repo.carregar(a.id).id == a.id)
+        let atualizado = try await repo.atualizar(a.id) { $0.nome = "Editado" }
+        #expect(atualizado.id == a.id)
+        #expect(try await repo.carregar(a.id).nome == "Editado")
+        #expect(try Data(contentsOf: repo.arquivoDoProjeto(b.id)) == original)
+        let substituido = try await repo.atualizar(a.id) { $0 = b }
+        #expect(substituido.id == a.id)
+        #expect(try Data(contentsOf: repo.arquivoDoProjeto(b.id)) == original)
+    }
+
     @Test("criar, listar, importarMusica e apagar funcionam de ponta a ponta")
     func cicloDeVidaEImportacao() async throws {
         let raiz = try pastaTemporariaPersistencia()

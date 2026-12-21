@@ -84,6 +84,21 @@ struct ArquivosDoProjetoTests {
         #expect(nomes(em: projeto.pastaDosSamples) == ["clap.wav", "kick.wav", "perc.wav"])
     }
 
+    @Test("Reimportar o próprio sample ou falhar ao copiar preserva os bytes anteriores")
+    func preservarSample() throws {
+        let raiz = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let projeto = ArquivosDoProjeto(pasta: raiz)
+        let kick = try wav("kick.wav", em: projeto.pastaDosSamples, conteudo: "original")
+        #expect(throws: (any Error).self) { try projeto.importarSamples([raiz.appending(path: "kick.wav")]) }
+        #expect((try? Data(contentsOf: kick)) == Data("original".utf8))
+        let novo = try wav("kick.wav", em: raiz, conteudo: "novo")
+        _ = try projeto.importarSamples([novo])
+        #expect(try projeto.importarSamples([kick]) == ["samples/kick.wav"])
+        #expect(try Data(contentsOf: kick) == Data("novo".utf8))
+        #expect(nomes(em: projeto.pastaDosSamples) == ["kick.wav"])
+    }
+
     @Test("limpar apaga as pastas, e não reclama quando elas não existem")
     func limpar() throws {
         let raiz = try pastaTemporaria()

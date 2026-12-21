@@ -55,8 +55,7 @@ public struct ArquivosDoProjeto: Sendable {
             let nome = url.deletingPathExtension().lastPathComponent.lowercased()
             guard Self.kitDeBateria.contains(nome) else { continue }
             let destino = pastaDosSamples.appendingPathComponent("\(nome).wav")
-            try apagar(destino)
-            try arquivos.copyItem(at: url, to: destino)
+            try RepositorioDeProjetosEmDisco.copiarAtomicamente(de: url, para: destino)
         }
         return Self.kitDeBateria.filter { arquivos.fileExists(atPath: pastaDosSamples.appendingPathComponent("\($0).wav").path) }
             .map { "samples/\($0).wav" }

@@ -182,7 +182,10 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
             throw ErroDePersistencia.leitura(arquivo: url.lastPathComponent, motivo: error.localizedDescription)
         }
         do {
-            return try Self.decodificador().decode(Projeto.self, from: dados)
+            var projeto = try Self.decodificador().decode(Projeto.self, from: dados)
+            // A pasta identifica o projeto mesmo quando o JSON veio de outra pasta.
+            projeto.id = id
+            return projeto
         } catch let erro as ErroDePersistencia {
             throw erro
         } catch {
@@ -211,6 +214,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
     public func atualizar(_ id: Projeto.ID, _ mudar: @Sendable (inout Projeto) throws -> Void) throws -> Projeto {
         var projeto = try carregar(id)
         try mudar(&projeto)
+        projeto.id = id
         projeto.atualizadoEm = Self.agoraEmSegundos()
         try salvar(projeto)
         return projeto
@@ -232,7 +236,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
         let chave = try chaveDaMusica(url)
         let destino = pastaDeFonte(id).appending(path: nomeArquivo)
-        try copiarAtomicamente(de: url, para: destino)
+        try Self.copiarAtomicamente(de: url, para: destino, aoGravarTemporario: aoGravarTemporario)
 
         projeto.musica = MusicaDoProjeto(
             arquivo: caminhoRelativo,
@@ -361,6 +365,19 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
     // MARK: Gravação atômica
 
     private func gravarAtomicamente(_ dados: Data, em destino: URL) throws {
+        try Self.substituir(destino, aoGravarTemporario: aoGravarTemporario) {
+            try dados.write(to: $0)
+        }
+    }
+
+    static func copiarAtomicamente(de origem: URL, para destino: URL, aoGravarTemporario: (@Sendable (URL) throws -> Void)? = nil) throws {
+        try substituir(destino, aoGravarTemporario: aoGravarTemporario) {
+            try FileManager.default.copyItem(at: origem, to: $0)
+        }
+    }
+
+    private static func substituir(_ destino: URL, aoGravarTemporario: (@Sendable (URL) throws -> Void)?,
+                                    escrever: (URL) throws -> Void) throws {
         let pastaDestino = destino.deletingLastPathComponent()
         let nome = destino.lastPathComponent
         do {
@@ -371,7 +388,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
         let temporario = pastaDestino.appending(path: ".\(nome).\(UUID().uuidString).tmp")
         do {
-            try dados.write(to: temporario)
+            try escrever(temporario)
             try aoGravarTemporario?(destino)
             try renomearAtomicamente(origem: temporario, destino: destino)
         } catch let erro as ErroDePersistencia {
@@ -383,30 +400,7 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         }
     }
 
-    private func copiarAtomicamente(de origem: URL, para destino: URL) throws {
-        let pastaDestino = destino.deletingLastPathComponent()
-        let nome = destino.lastPathComponent
-        do {
-            try FileManager.default.createDirectory(at: pastaDestino, withIntermediateDirectories: true)
-        } catch {
-            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
-        }
-
-        let temporario = pastaDestino.appending(path: ".\(nome).\(UUID().uuidString).tmp")
-        do {
-            try FileManager.default.copyItem(at: origem, to: temporario)
-            try aoGravarTemporario?(destino)
-            try renomearAtomicamente(origem: temporario, destino: destino)
-        } catch let erro as ErroDePersistencia {
-            try? FileManager.default.removeItem(at: temporario)
-            throw erro
-        } catch {
-            try? FileManager.default.removeItem(at: temporario)
-            throw ErroDePersistencia.gravacao(arquivo: nome, motivo: error.localizedDescription)
-        }
-    }
-
-    private func renomearAtomicamente(origem: URL, destino: URL) throws {
+    private static func renomearAtomicamente(origem: URL, destino: URL) throws {
         let origemPath = origem.path(percentEncoded: false)
         let destinoPath = destino.path(percentEncoded: false)
         if Darwin.rename(origemPath, destinoPath) != 0 {
