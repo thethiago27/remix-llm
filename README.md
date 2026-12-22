@@ -8,8 +8,8 @@ música (MP3, WAV, AIFF…)
    ▼
    │  análise         grade, BPM, tom, seções, acordes, voz e letra alinhada + detalhes (Viterbi, Smart Tempo, Beat This! CoreML, Whisper on-device)
    ▼
-   │  planejamento    Gemini v2 (Interactions API) · Meta (Responses API) · Claude Code (MCP local) · Gemini clássico · Regras (6 estilos)
-   │                  ↳ 15 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
+   │  planejamento    Gemini v2 (Interactions API) · Meta (Responses API) · Claude Code (MCP local) · Gemini clássico · Regras (8 estilos)
+   │                  ↳ 17 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
@@ -51,6 +51,7 @@ cd macos/RemixStudio
 swift build            # compila RemixMotor (C++20), RemixCore e o app RemixStudio
 swift test             # executa RemixMotorTests e RemixCoreTests
 swift run RemixStudio  # abre o app nativo em SwiftUI
+swift run -c release RemixStudio  # o mesmo, com o Swift otimizado: o indicado para usar o app no dia a dia
 ```
 
 Se o SwiftPM falhar ao ler o `Package.swift` por estar rodando dentro de outro sandbox de terminal, acrescente `--disable-sandbox` ao `swift build` e ao `swift test`.
@@ -93,6 +94,8 @@ Os pacotes CoreML/BNNS estão publicados nas releases [**`modelos-v1`**](https:/
 | Divisão da bateria em peças (`F-BATERIA-PECAS`) | [`drumsep-4s-fp16-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v2/drumsep-4s-fp16-v1.mlmodelc.zip) | 185,3 MB | GitHub Releases `modelos-v2` | `drumsep-4s-fp16-v1.mlmodelc` | `efc4fdeb…07a1` |
 | Diretor espacial Atmos | [`espacial-atmos-v1.mlmodelc.zip`](https://github.com/thethiago27/remix-llm/releases/download/modelos-v3/espacial-atmos-v1.mlmodelc.zip) | 320 KB | GitHub Releases `modelos-v3` | `espacial-atmos-v1.mlmodelc` | `25ef3ca7…d2fc` |
 
+O `SeparadorCoreMLPro` prefere o `melband-roformer-vocals-gpu-v2.mlmodelc.zip` quando ele está na pasta dos modelos: é o mesmo RoFormer com o grafo reescrito para a GPU. Ele ainda não está publicado numa release; gere com `converter_roformer_v2.py`.
+
 Os scripts reprodutíveis (em Python/PyTorch/`coremltools`, licença MIT, **fora do build do SwiftPM**) ficam em [`tools/conversao-coreml/`](tools/conversao-coreml/README.md) (conversão do HTDemucs FP16, do Beat This! FP32, do SwiftF0, do Mel-Band RoFormer e do DrumSep para CoreML + gerador de fixtures sintéticas), [`tools/treino-bnns/`](tools/treino-bnns/README.md) (treinamento e exportação das redes causais da `F-SAT-NEURAL` para o `Accelerate BNNS Graph`: TCN v1 overlap-save legada sob `--v1` e WaveNet v2 stateful streaming como padrão) e [`tools/treino-espacial/`](tools/treino-espacial/README.md) (treinamento do diretor espacial Atmos e exportação para CoreML).
 
 Fora das releases, o modelo de transcrição da letra — **Whisper large-v3-turbo** (~1,6 GB, via WhisperKit/CoreML, com detecção automática de idioma) — é baixado sob confirmação em **Ajustes ▸ Modelos** e fica em `~/Library/Caches/RemixStudio/whisper/`. Sem ele, a letra fica só pela colagem manual (ver [Letra da música](#letra-da-música)).
@@ -129,7 +132,7 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 - **`claude-code`**: executa a CLI `claude` conectada ao **`ServidorMCPLocal`** (servidor HTTP MCP in-process do próprio app), expondo as mesmas ferramentas do produtor v2 sem enviar o áudio a terceiros.
 - **`meta`**: produtor agêntico pela **Meta Model API** (Responses API stateless com `store: false` e replay criptografado de raciocínio): planejamento principal com `muse-wonder-1.0` e revisão pós-verificador com `muse-ember-1.1` por padrão (catálogo com `muse-ember-1.0`, esforço de raciocínio configurável para cada papel), reusando a mesma infraestrutura v2 de skills, ferramentas locais, RAG on-device, letra alinhada, orçamento e juiz anti-alucinação. Chave no Keychain (`RemixStudio.Meta`, ou `MODEL_API_KEY`/`META_API_KEY` do ambiente e do `.env`).
 - **`gemini`**: planejador clássico com loop de validação/crítica.
-- **`regras`**: gerador determinístico offline para 6 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`).
+- **`regras`**: gerador determinístico offline para 8 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`, `pop`, `synth_pop`).
 
 Nos seis presets de regras, as subidas alternam o efeito principal e mantêm a pausa antes do drop. Quando a bateria se repete, o segundo drop ganha uma resposta de chimbal a cada dois compassos. O primeiro compasso, o kick e o baixo permanecem iguais. O Gemini clássico e os produtores v2 podem consultar essas variações e manter uma repetição intencional.
 
@@ -138,7 +141,7 @@ Nos seis presets de regras, as subidas alternam o efeito principal e mantêm a p
 | Ferramenta | Papel |
 |---|---|
 | `obter_schema_plano` | devolve o schema JSON do Formato 2 adaptado às flags ativas |
-| `carregar_skill` | carrega uma das 15 skills musicais (ou referência específica) com rastreio por SHA-256 |
+| `carregar_skill` | carrega uma das 17 skills musicais (ou referência específica) com rastreio por SHA-256 |
 | `buscar_conhecimento` | busca híbrida local (vetorial `vDSP` + FTS5 BM25, offline) em skills, evidências, exemplos, limiares e flags sem gastar orçamento de `carregar_skill` |
 | `inspecionar_analise` | consulta aspectos da análise e `detalhes.json` (seções, harmonia/Viterbi, confiança, grade, voz, baixo) |
 | `ler_letra` | devolve a letra alinhada por seção da original (origem, idioma, confiança, fração ancorada, Ganchos e seções sem letra) ou as linhas da letra colada sem tempos; sem letra no job, recusa com aviso e o planejamento segue sem ela |
@@ -153,7 +156,7 @@ Nas sessões de remix do Gemini v2 e da Meta, o app prepara as instruções e as
 
 ### Skills e RAG híbrido on-device
 
-- **15 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`, `punk-rock`, `camadas-e-loops`, `mixagem-de-set-dj`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
+- **17 skills musicais** embarcadas em `Sources/RemixCore/Recursos/Skills/` (`fluxo-do-produtor`, `forma-e-fraseado`, `tempo-e-groove`, `harmonia-e-afinacao`, `grave-808-e-kick`, `espaco-da-voz`, `voz-esticada-e-artefatos`, `tensao-e-drop`, `efeitos-e-transicoes`, `loudness-e-dinamica`, `house-e-vertentes`, `funk-de-baile`, `punk-rock`, `pop`, `synth-pop`, `camadas-e-loops`, `mixagem-de-set-dj`), acompanhadas de `limiares.json` calibrável e `manifesto.json`.
 - **RAG on-device ativo no pipeline** (`Sources/RemixCore/Qualidade/RAG/`): motor híbrido 100% local combinando **SQLite3 FTS5 (BM25)** + busca vetorial acelerada por **`Accelerate vDSP`** (`vDSP_dotpr`) com fusão ponderada (vetorial 50%, BM25 40%, tags 10%) e banco persistente em `~/Library/Caches/RemixStudio/rag/conhecimento.sqlite` (reindexado só quando mudam o SHA-256 do corpus, o codificador ou o schema do banco; um arquivo de schema antigo é recriado ao abrir). No início de cada sessão (`gemini-v2`, `claude-code` e `meta`), o `Pipeline` injeta automaticamente os trechos mais relevantes para o pedido, análise, flags e portões do verificador no prompt do agente, além de expor a ferramenta `buscar_conhecimento` sob demanda (incluindo via `ServidorMCPLocal`).
 
 ## Letra da música

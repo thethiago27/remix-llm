@@ -4,11 +4,12 @@ import Foundation
 /// Cache em disco dos detalhes da análise (tarefa 30.5): `~/Library/Caches/RemixStudio/detalhes/<stem do mix>_<assinatura>.json`.
 ///
 /// A assinatura parte da assinatura da análise (`CacheDeAnalise.assinaturaDaAnalise`, mix, vocal, base e harmonia) e acrescenta a bateria, que só os
-/// detalhes leem, com o prefixo `"detalhes-v1"`. O JSON e o cache da análise v1 não mudam. O arquivo é gravado num temporário e renomeado, então um
+/// detalhes leem, com o prefixo de `versao`. O JSON e o cache da análise v1 não mudam. O arquivo é gravado num temporário e renomeado, então um
 /// job cancelado deixa o cache como estava ou com a entrada completa.
 public struct CacheDeDetalhes: Sendable {
-    /// Muda quando o cálculo dos detalhes muda de um jeito que altera o resultado.
-    public static let versao = "detalhes-v1"
+    /// Muda quando o cálculo dos detalhes muda de um jeito que altera o resultado, e quando o JSON ganha campos: o v1 tinha entradas sem
+    /// `smart_tempo` e `harmonia_viterbi`, que desligavam as flags deles.
+    public static let versao = "detalhes-v2"
 
     public let pasta: URL
 

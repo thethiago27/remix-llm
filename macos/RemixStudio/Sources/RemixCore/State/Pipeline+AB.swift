@@ -77,6 +77,8 @@ extension Pipeline {
             }
         }
         var opcoes = OpcoesDoJob()
+        // os dois lados com a separação do projeto: outra traria outros stems e outra análise, e a sessão mediria isso junto com a flag
+        opcoes.separador = TipoDeSeparador(salvo: projetoCarregado.opcoes.separador)
         opcoes.versaoDoPlano = versao
         opcoes.flags = flags
         let resultado = try await executar(.renderizar, projeto: id, opcoes: opcoes, eventos: eventos)

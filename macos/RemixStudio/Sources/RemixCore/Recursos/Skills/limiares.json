@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "criado_em": "2026-11-30",
-  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5: até lá, o verificador só avisa com eles e nunca reprova o render (B1 da revisão do fecho da R5); os do tipo 'portao_duro' são os do verificador que reprovam sempre (tarefa 33.6). Os do tipo 'skill' são os números que as skills de produção citam (tarefas 38.4 a 38.8) e que o lint da Q4 vai usar; todos 'a validar'.",
+  "aviso": "Todo número calibrável do motor, do lint e do verificador (D28). Os do tipo 'motor' são os que o C++ usa hoje e um teste liga cada um ao valor que o motor devolve; os do tipo 'portao_suave' saem da distribuição medida nos renders v1 da linha de base e valem como 'a validar' até a escuta da 31.5: até lá, o verificador só avisa com eles e nunca reprova o render (B1 da revisão do fecho da R5); os do tipo 'portao_duro' são os do verificador que reprovam sempre (tarefa 33.6). Os do tipo 'skill' são os números que as skills de produção citam (tarefas 38.4 a 38.8, e as de pop e synth-pop) e que o lint da Q4 vai usar; todos 'a validar'.",
   "limiares": [
     {
       "id": "L-VOZ-PAUSA-DB",
@@ -939,6 +939,24 @@
       "status": "a validar",
       "origem": "skill house-e-vertentes (tarefa 38.8): o guia de UK garage aberto monta o beat a 127 BPM (F108); outros guias citam faixas mais altas, não conferidas",
       "data": "2026-12-03"
+    },
+    {
+      "id": "L-POP-BPM",
+      "tipo": "skill",
+      "valor": 124,
+      "unidade": "BPM do dance pop, ponto de partida",
+      "status": "a validar",
+      "origem": "skill pop: o guia de dance pop aberto monta a faixa a 124 BPM (F122); é o número de um guia, não uma medida do gênero",
+      "data": "2026-12-21"
+    },
+    {
+      "id": "L-SYNTH-POP-BPM-RAPIDO",
+      "tipo": "skill",
+      "valor": 171,
+      "unidade": "BPM de um synth-pop veloz, só com a original já perto dele",
+      "status": "a validar",
+      "origem": "skill synth-pop: a análise aberta de Blinding Lights dá 171 BPM (F118); é o andamento de uma música, não uma faixa do gênero",
+      "data": "2026-12-21"
     },
     {
       "id": "L-BUILDS-IGUAIS-MIN",

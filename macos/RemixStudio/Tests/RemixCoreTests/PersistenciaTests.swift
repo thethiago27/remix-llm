@@ -46,7 +46,7 @@ private func gerarProjetoAleatorio(semente: UInt64) -> Projeto {
         planejador: g.escolher(["automatico", "regras", "gemini", "gemini-v2"]),
         modelo: g.escolher([nil, "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-2.5-flash"]),
         nivel: g.escolher([nil, "minimal", "low", "medium", "high"]),
-        estilo: g.escolher(["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage"]),
+        estilo: g.escolher(["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage", "pop", "synth_pop"]),
         bpmAlvo: g.escolher([nil, 90, 120, 124, 128, 140]),
         pedido: gerarTexto(&g, alfabeto: alfaTexto, minimo: 0, maximo: 24),
         promptExtra: gerarTexto(&g, alfabeto: alfaTexto, minimo: 0, maximo: 20),
@@ -213,6 +213,13 @@ struct PersistenciaTests {
 
         let listados = try await repo.listar()
         #expect(Set(listados.map(\.id)) == [p1.id, p2.id])
+
+        // Um projeto.json corrompido não esconde os outros.
+        let ruim = UUID()
+        try FileManager.default.createDirectory(at: raiz.appending(path: ruim.uuidString), withIntermediateDirectories: true)
+        try Data("{ isto não é json".utf8).write(to: raiz.appending(path: "\(ruim.uuidString)/projeto.json"))
+        #expect(Set(try await repo.listar().map(\.id)) == [p1.id, p2.id])
+        #expect(try await repo.ilegiveis() == [ruim])
 
         // Importa música: copia para fonte/, calcula chaveDaMusica e atualiza projeto.json.
         let musicaExterna = raiz.appending(path: "entrada/Wait for it...mp3")

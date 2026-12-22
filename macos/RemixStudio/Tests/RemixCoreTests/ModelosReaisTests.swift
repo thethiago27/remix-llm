@@ -348,7 +348,11 @@ struct ModelosReaisTests {
     @Test("o Mel-Band RoFormer em CoreML (SeparadorCoreMLPro) refina o vocal com SDR >= 30 dB contra o PyTorch e reconstrói other.wav limpo")
     func refinoVocal() async throws {
         let compHT = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaSeparacao + ".mlmodelc", isDirectory: true)
-        let compRF = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocal + ".mlmodelc", isDirectory: true)
+        // o v2 (GPU) quando a pasta o tem, como no app
+        let daGPU = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocalGPU + ".mlmodelc", isDirectory: true)
+        let naGPU = FileManager.default.fileExists(atPath: daGPU.path)
+        let compRF = naGPU ? daGPU
+            : pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocal + ".mlmodelc", isDirectory: true)
         let refVocalURL = Referencias.locais.appendingPathComponent("guess/roformer/vocals.wav")
         try #require(FileManager.default.fileExists(atPath: compHT.path))
         try #require(FileManager.default.fileExists(atPath: compRF.path))
@@ -362,9 +366,11 @@ struct ModelosReaisTests {
         let antes = memoriaDoProcesso()
         let comeco = ContinuousClock.now
         let stemsPro = try await SeparadorCoreMLPro(
-            motor: motor, caches: caches,
+            motor: motor, caches: caches, refinadorNaGPU: naGPU,
             carregarSeparador: { try ModeloDeSeparacaoCoreML(compilado: compHT, identificador: ModelosOpcionais.identificadorDaSeparacao) },
-            carregarRefinador: { try ModeloDeRefinoVocalCoreML(compilado: compRF, identificador: ModelosOpcionais.identificadorDoRefinoVocal) }
+            carregarRefinador: {
+                try ModeloDeRefinoVocalCoreML(compilado: compRF, identificador: "refino", unidades: naGPU ? .cpuAndGPU : .cpuOnly)
+            }
         ).separar(musica)
         let tempo = comeco.duration(to: .now)
         let depois = memoriaDoProcesso()
@@ -380,7 +386,7 @@ struct ModelosReaisTests {
         let picoOther = max(otherCoreML.copiarCanal(0).map(abs).max() ?? 0, otherCoreML.copiarCanal(1).map(abs).max() ?? 0)
         let rmsOther = sqrt(otherCoreML.copiarCanal(0).reduce(0.0) { $0 + Double($1) * Double($1) } / Double(max(otherCoreML.amostras, 1)))
         print("""
-              refino vocal (SeparadorCoreMLPro) em \(musica.lastPathComponent): \(String(format: "%.1f", segundos(tempo))) s
+              refino vocal (SeparadorCoreMLPro, \(naGPU ? "v2 na GPU" : "v1 na CPU")) em \(musica.lastPathComponent): \(String(format: "%.1f", segundos(tempo))) s
                 memória: \(mb(antes.atual)) antes, pico \(mb(depois.pico))
                 SDR vocals CoreML x PyTorch: \(String(format: "%.1f", sdrVocal)) dB | other residual: pico=\(String(format: "%.3f", picoOther)), rms=\(String(format: "%.4f", rmsOther))
               """)

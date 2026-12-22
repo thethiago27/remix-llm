@@ -119,6 +119,13 @@ struct JSONTests {
     // MARK: repr e formatos
 
     // MARK: Payloads de referência (Requisito 4.6)
+
+    @Test("um JSON aninhado demais é recusado com erro, sem estourar a pilha")
+    func jsonAninhado() throws {
+        _ = try LeitorJSON.ler(String(repeating: "[", count: 100) + String(repeating: "]", count: 100))
+        #expect(throws: ErroDeJSON.self) { _ = try LeitorJSON.ler(String(repeating: "[", count: 200_000)) }
+        #expect(throws: ErroDeJSON.self) { _ = try LeitorJSON.ler(String(repeating: "{\"a\":", count: 200_000)) }
+    }
 }
 
 // MARK: - Apoio

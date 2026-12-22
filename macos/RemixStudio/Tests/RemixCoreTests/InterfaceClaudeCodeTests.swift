@@ -51,18 +51,26 @@ struct InterfaceClaudeCodeTests {
         var claude = OpcoesDoJob()
         claude.planejador = .claudeCode
         for acao in AcaoDoJob.allCases {
-            #expect(ajustes.precisaDoAvisoDoClaude(acao, claude) == (acao == .completo || acao == .planejar), "ação \(acao)")
+            #expect(ajustes.precisaDoAvisoDoClaude(acao, claude, versaoAtual: 1) == (acao == .completo || acao == .planejar), "ação \(acao)")
         }
+        // "Renderizar" só planeja quando não há plano nenhum: nem no projeto, nem no pedido
+        #expect(ajustes.precisaDoAvisoDoClaude(.renderizar, claude, versaoAtual: nil))
+        var comVersao = claude
+        comVersao.versaoDoPlano = 2
+        #expect(!ajustes.precisaDoAvisoDoClaude(.renderizar, comVersao, versaoAtual: nil))
         var manual = claude
         manual.planoManual = ["justificativa": "à mão"]
-        #expect(!ajustes.precisaDoAvisoDoClaude(.completo, manual), "com plano manual o Claude não é chamado")
+        #expect(!ajustes.precisaDoAvisoDoClaude(.renderizar, manual, versaoAtual: nil))
+        manual = claude
+        manual.planoManual = ["justificativa": "à mão"]
+        #expect(!ajustes.precisaDoAvisoDoClaude(.completo, manual, versaoAtual: nil), "com plano manual o Claude não é chamado")
         for outro in [TipoDePlanejador.gemini, .geminiV2, .regras, .automatico] {
             var o = OpcoesDoJob()
             o.planejador = outro
-            #expect(!ajustes.precisaDoAvisoDoClaude(.completo, o), "planejador \(outro)")
+            #expect(!ajustes.precisaDoAvisoDoClaude(.completo, o, versaoAtual: nil), "planejador \(outro)")
         }
         ajustes.confirmarClaude()
-        #expect(!ajustes.precisaDoAvisoDoClaude(.completo, claude) && ajustes.claudeConfirmado)
+        #expect(!ajustes.precisaDoAvisoDoClaude(.completo, claude, versaoAtual: nil) && ajustes.claudeConfirmado)
         #expect(AjustesDaQualidade.avisoDoClaude.contains("Anthropic") && AjustesDaQualidade.avisoDoClaude.contains("cota"))
         #expect(AjustesDaQualidade.audioNaoSeAplicaAoClaude.contains("Não se aplica ao Claude"))
     }

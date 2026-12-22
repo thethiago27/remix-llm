@@ -1,5 +1,5 @@
 {
-  "versao_bundle": "0.7.0",
+  "versao_bundle": "0.8.0",
   "skills": [
     {
       "nome": "camadas-e-loops",
@@ -168,6 +168,22 @@
       }
     },
     {
+      "nome": "pop",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "a64fe4e0a6faa981ae7d926a706114eec3ef2b34e6c414aaef89816ebf5dd309",
+        "exemplos/bom-refrao-que-abre.json": "534dc05c4062a23924a054e8f97bd3aa7b03cfa515f71ca85728697a595f9abd",
+        "exemplos/ruim-verso-igual-ao-refrao.json": "f496e630d180750a758e2858a23bd191124fd5ed589d63abd2782a13287b42bc",
+        "references/evidencias.md": "3e042861f93d99c3e26b9db71d7363cd4348502597736aa92bc4a80f5108a4d4"
+      },
+      "tokens_estimados": {
+        "corpo": 1047,
+        "exemplos/bom-refrao-que-abre.json": 266,
+        "exemplos/ruim-verso-igual-ao-refrao.json": 269,
+        "references/evidencias.md": 423
+      }
+    },
+    {
       "nome": "punk-rock",
       "versao": "0.2.0",
       "arquivos": {
@@ -177,6 +193,22 @@
       "tokens_estimados": {
         "corpo": 750,
         "exemplos/bom-power-chords.json": 256
+      }
+    },
+    {
+      "nome": "synth-pop",
+      "versao": "0.1.0",
+      "arquivos": {
+        "SKILL.md": "2475a221ab02d0ed50bd0b3883c7e0804fe17bcbe9b28c6052c86e4747154e4a",
+        "exemplos/bom-gancho-depois-do-refrao.json": "1ae27d1b244044faa004e0381c2fb71f07bc13b7d71acfad67aab49480296a35",
+        "exemplos/ruim-lead-sobre-a-voz.json": "adf37a0a37469c4d28113310cecad6d37da8a1e2900756212ba11da41e5fe830",
+        "references/evidencias.md": "f5bdad44734c0bf61d1d8af8d5ac5a0beb173f28dee616bc27b7073ac6d6e021"
+      },
+      "tokens_estimados": {
+        "corpo": 932,
+        "exemplos/bom-gancho-depois-do-refrao.json": 351,
+        "exemplos/ruim-lead-sobre-a-voz.json": 203,
+        "references/evidencias.md": 374
       }
     },
     {

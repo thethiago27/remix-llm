@@ -257,13 +257,11 @@ public struct GerenciadorDeCaches: Sendable {
         try Self.removerSeExistir(pastaDeDetalhes)
     }
 
+    /// Tudo o que `tamanhoPorCategoria` mostra. O modelo Whisper, o banco do RAG e o índice do catálogo também moram na raiz e ficam: não são
+    /// refeitos sozinhos por um job (o Whisper é um download de 1,6 GB que o usuário confirmou).
     public func limparTudo() throws {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: raiz.path(percentEncoded: false)) else { return }
-        let itens = try fm.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)
-        for item in itens {
-            try fm.removeItem(at: item)
-        }
+        try limparStems()
+        try limparAnalises()
     }
 
     private static func removerSeExistir(_ url: URL) throws {

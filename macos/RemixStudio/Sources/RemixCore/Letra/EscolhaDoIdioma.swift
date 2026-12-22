@@ -73,6 +73,9 @@ public enum EscolhaDoIdioma {
             if let casado = instalados.first(where: { codigoDeLingua($0) == dominante }) {
                 return Resultado(idioma: casado, como: .coladaDominante, candidatos: [casado])
             }
+            if !instalados.isEmpty, transcritor.entende(lingua: dominante) {
+                return Resultado(idioma: dominante, como: .coladaDominante, candidatos: [dominante])
+            }
             return Resultado(idioma: nil, como: .coladaDominante, candidatos: [dominante])   // dominante sem Modelo: seguir sem Transcrição
         }
 
@@ -89,18 +92,26 @@ public enum EscolhaDoIdioma {
             return Resultado(idioma: guardada.idioma, como: guardada.como, candidatos: guardada.candidatos)
         }
 
-        let candidatos = Array(instalados.prefix(maximoDeCandidatos))
         let (inicio, duracao) = trechoDeTeste(analise)
+        func guardar(_ idioma: String, _ candidatos: [String]) -> Resultado {
+            let decisao = DecisaoDeIdioma(idioma: idioma, como: .trechoDeTeste, candidatos: candidatos)
+            _ = try? cache.gravarDecisaoDeIdioma(decisao, voz: voz, transcritor: transcritor.identificador)
+            return Resultado(idioma: idioma, como: .trechoDeTeste, candidatos: candidatos)
+        }
+        // um modelo multilíngue detecta a língua direto do áudio, inclusive uma que não está na lista da interface
+        if let lingua = try await transcritor.detectarIdioma(voz, inicio: inicio, duracao: duracao).map(codigoDeLingua) {
+            let idioma = instalados.first { codigoDeLingua($0) == lingua } ?? lingua
+            return guardar(idioma, [idioma])
+        }
+
+        let candidatos = Array(instalados.prefix(maximoDeCandidatos))
         var melhor: (idioma: String, soma: Double)?
         for idioma in candidatos {
             let transcricao = try await transcritor.transcreverTrecho(voz, idioma: idioma, inicio: inicio, duracao: duracao)
             let soma = transcricao?.palavras.reduce(0.0) { $0 + ($1.confianca ?? 0) } ?? -Double.infinity
             if melhor == nil || soma > melhor!.soma { melhor = (idioma, soma) }   // empate pela ordem: só troca com soma estritamente maior
         }
-        let escolhido = melhor?.idioma ?? candidatos[0]
-        let decisao = DecisaoDeIdioma(idioma: escolhido, como: .trechoDeTeste, candidatos: candidatos)
-        try? cache.gravarDecisaoDeIdioma(decisao, voz: voz, transcritor: transcritor.identificador)
-        return Resultado(idioma: escolhido, como: .trechoDeTeste, candidatos: candidatos)
+        return guardar(melhor?.idioma ?? candidatos[0], candidatos)
     }
 
     /// A língua dominante do texto colado, em código de língua (ex.: "pt", "en"), ou `nil`.
@@ -108,7 +119,7 @@ public enum EscolhaDoIdioma {
         let reconhecedor = NLLanguageRecognizer()
         reconhecedor.processString(texto)
         guard let lingua = reconhecedor.dominantLanguage, lingua != .undetermined else { return nil }
-        return lingua.rawValue
+        return codigoDeLingua(lingua.rawValue)   // "zh-Hans" → "zh"
     }
 
     /// O código de língua de um BCP-47 (ex.: "pt-BR" → "pt").

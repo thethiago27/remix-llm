@@ -35,10 +35,12 @@ public struct DivisorDeBateriaCoreML: Sendable {
         if !separarDeNovo, Self.temTodasAsPecas(em: destino) { return (destino, true) }
 
         let drums = try await motor.converter(try await motor.decodificar(bateriaURL), taxa: SeparacaoEmBlocos.taxa, canais: 2)
-        try SeparacaoEmBlocos.conferirMemoria(amostras: drums.amostras, memoria: memoria())
-        let modelo = try carregarModelo()
         let n = drums.amostras
-        let pecas = try SeparacaoEmBlocos.separar(drums, modelo: modelo, progresso: {
+        let livre = memoria()
+        try SeparacaoEmBlocos.conferirMemoria(amostras: n, memoria: livre)
+        let modelo = try carregarModelo()
+        let simultaneas = SeparacaoEmBlocos.simultaneas(modelo, amostras: n, limite: livre.limite)
+        let pecas = try await SeparacaoEmBlocos.separar(drums, modelo: modelo, simultaneas: simultaneas, progresso: {
             progresso(Progresso(fracao: $0, etapa: "Dividindo bateria em peças (DrumSep CoreML)"))
         }, cancelado: { Task.isCancelled })
 

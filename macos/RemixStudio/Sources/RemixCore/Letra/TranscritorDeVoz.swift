@@ -14,11 +14,19 @@ public protocol TranscritorDeVoz: Sendable {
     func transcrever(_ voz: URL, idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws -> TranscricaoDaVoz?
     /// Transcreve só um trecho `[inicio, inicio+duracao)` para a Escolha do Idioma; os tempos voltam deslocados para 0.
     func transcreverTrecho(_ voz: URL, idioma: String, inicio: Double, duracao: Double) async throws -> TranscricaoDaVoz?
+    /// O idioma da voz no trecho, quando um modelo só atende a todos e sabe detectar (o Whisper): código ISO-639-1. `nil`: o transcritor não
+    /// detecta, e a Escolha do Idioma transcreve o trecho em cada candidato.
+    func detectarIdioma(_ voz: URL, inicio: Double, duracao: Double) async throws -> String?
+    /// Se o transcritor entende a língua (ISO-639-1) mesmo fora da lista de idiomas instalados.
+    func entende(lingua: String) -> Bool
     /// Baixa e instala o Modelo de Fala do idioma dado (BCP-47), reportando o progresso [0, 1]. Propaga o erro; o chamador confirma antes.
     func instalarIdioma(_ idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws
 }
 
 public extension TranscritorDeVoz {
+    func detectarIdioma(_ voz: URL, inicio: Double, duracao: Double) async throws -> String? { nil }
+    func entende(lingua: String) -> Bool { false }
+
     /// Por padrão o transcritor não sabe instalar idiomas (ex.: o TranscritorFalso dos testes); só o da Apple sobrescreve.
     func instalarIdioma(_ idioma: String, progresso: @escaping @Sendable (Double) -> Void) async throws {
         throw ErroDoTranscritor.instalacaoNaoSuportada

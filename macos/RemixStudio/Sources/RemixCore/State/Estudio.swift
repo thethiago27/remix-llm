@@ -36,6 +36,10 @@ public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
                       pedido: "UK garage 2-step a 130 BPM com swing 0.2, sub 808 seguindo o baixo da original e gancho novo de vocal chops na pentatônica"),
         ChipDeDirecao(rotulo: "Deep House", estilo: "house", bpm: 122,
                       pedido: "Deep house melódico a 122 BPM com acordes em voicing 7, break longo com reverb no vocal e apenas um drop bem construído"),
+        ChipDeDirecao(rotulo: "Pop", estilo: "pop", bpm: 124,
+                      pedido: "Pop dançante a 124 BPM com forma de canção: verso contido com a voz quase seca, baixo sincopado como gancho, piano adiantado no refrão, uma novidade por vez e uma camada guardada para o último refrão"),
+        ChipDeDirecao(rotulo: "Synth-pop", estilo: "synth_pop", bpm: 120,
+                      pedido: "Synth-pop de inspiração anos 80 a 120 BPM, baixo em colcheias, arpejo e pad discretos, bateria reta de máquina e um gancho original de sintetizador, sem voz, depois de cada refrão"),
         ChipDeDirecao(rotulo: "Punk Rock", estilo: "house", bpm: 160,
                       pedido: "Punk rock / pop-punk a 160 BPM com power chords, caixa nos tempos 2 e 4, refrão energético e dinâmica crescente até o último refrão"),
     ]

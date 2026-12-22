@@ -36,7 +36,7 @@ extension Pipeline {
                        eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ContextoDoJob {
         let usaFlags = acao == .completo || acao == .planejar || acao == .renderizar
         let flagsDaVersao = try usaFlags ? FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags()) : []
-        if opcoes.planejador == .claudeCode, acao == .completo || acao == .planejar, opcoes.planoManual == nil {
+        if opcoes.planejador == .claudeCode, opcoes.planeja(acao, versaoAtual: projeto.versaoAtual) {
             try await conferenciaDoClaudeCode(opcoes)
         }
         guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
@@ -111,11 +111,14 @@ extension Pipeline {
             guard let compiladoRefinador = try await refinadorVocalCoreML() else { throw ErroDoPipeline.refinoVocalCoreMLIndisponivel }
             eventos.yield(.etapa("Separando stems em 2 estágios (HTDemucs + Mel-Band RoFormer CoreML)...", faixa: .separacao))
             let idSeparador = ModelosOpcionais.identificadorDaSeparacao
-            let idRefinador = ModelosOpcionais.identificadorDoRefinoVocal
+            let naGPU = ModelosOpcionais.refinoVocalNaGPU(compiladoRefinador)
+            let idRefinador = naGPU ? ModelosOpcionais.identificadorDoRefinoVocalGPU : ModelosOpcionais.identificadorDoRefinoVocal
             let separador = SeparadorCoreMLPro(
-                motor: motor, caches: caches, separarDeNovo: true,
+                motor: motor, caches: caches, separarDeNovo: true, refinadorNaGPU: naGPU,
                 carregarSeparador: { try ModeloDeSeparacaoCoreML(compilado: compiladoSeparador, identificador: idSeparador) },
-                carregarRefinador: { try ModeloDeRefinoVocalCoreML(compilado: compiladoRefinador, identificador: idRefinador) }
+                carregarRefinador: {
+                    try ModeloDeRefinoVocalCoreML(compilado: compiladoRefinador, identificador: idRefinador, unidades: naGPU ? .cpuAndGPU : .cpuOnly)
+                }
             )
             let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
             return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsRoformer, disponiveis: separados.disponiveis())

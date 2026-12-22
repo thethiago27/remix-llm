@@ -64,6 +64,15 @@ public struct TranscritorWhisper: TranscritorDeVoz {
         return try await transcrever(trecho, idioma: idioma, progresso: { _ in })
     }
 
+    public func detectarIdioma(_ voz: URL, inicio: Double, duracao: Double) async throws -> String? {
+        guard await disponivel() else { return nil }
+        let trecho = try TranscritorDaApple.extrairTrecho(voz, inicio: inicio, duracao: duracao)
+        defer { try? FileManager.default.removeItem(at: trecho) }
+        return try await PoolDoWhisperKit.compartilhado.detectarIdioma(modelo: modelo, pasta: pastaDoModelo, audioPath: trecho.path)
+    }
+
+    public func entende(lingua: String) -> Bool { Constants.languages.values.contains(lingua) }
+
     /// Mapeia as palavras do Whisper (com tempos e probabilidade por palavra) para o nosso modelo.
     static func palavras(de resultados: [TranscriptionResult]) -> [PalavraTranscrita] {
         var saida: [PalavraTranscrita] = []
@@ -99,6 +108,10 @@ final class PoolDoWhisperKit: @unchecked Sendable {
                                      wordTimestamps: true, chunkingStrategy: .vad)
         let resultados = try await pipe.transcribe(audioPath: audioPath, decodeOptions: opcoes)
         return TranscritorWhisper.palavras(de: resultados)
+    }
+
+    func detectarIdioma(modelo: String, pasta: URL, audioPath: String) async throws -> String {
+        try await obter(modelo: modelo, pasta: pasta).detectLanguage(audioPath: audioPath).language
     }
 
     private func obter(modelo: String, pasta: URL) async throws -> WhisperKit {

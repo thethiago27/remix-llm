@@ -10,7 +10,7 @@ struct VariacoesCriativasTests {
         duracao: 8, notasBaixo: [0, 0, 0, 0], acordes: []
     )
 
-    @Test("Os seis presets variam subida e resposta sem trocar a base", arguments: EstiloDeRegras.allCases)
+    @Test("Os presets variam subida e resposta sem trocar a base", arguments: EstiloDeRegras.allCases)
     func presets(_ estilo: EstiloDeRegras) throws {
         let gerador = PlanejadorPorRegras(estilo: estilo)
         let dados = gerador.planejar(analise, stems: nil)
@@ -20,12 +20,65 @@ struct VariacoesCriativasTests {
         let secoes = try Plano(json: dados).secoes
         let subidas = secoes.filter { ["build", "breque"].contains($0.nome) }
         let drops = secoes.filter { $0.nome == "drop" }
-        try #require(subidas.count == 2 && drops.count == 2)
+        try #require(subidas.count == 2 && drops.count >= 2)
         #expect(Set(subidas[0].fx) != Set(subidas[1].fx))
         #expect(subidas.allSatisfy { $0.fx.contains(.pausaAntesDoDrop) })
         #expect(drops[0].kick == drops[1].kick && drops[0].baixo == drops[1].baixo)
         #expect(drops[1].hat.count == 32 && drops[1].hat.hasPrefix(drops[0].hat))
         #expect(drops[1].hat.suffix(16) != drops[0].hat)
+    }
+
+    /// Verso (S1) e refrão (S2) distintos, para conferir de onde sai cada seção.
+    private func cancao(_ modo: Modo) -> Analise {
+        Analise(bpm: 120, tonalidade: Tonalidade(tonica: 9, modo: modo), iniciosCompasso: (0...16).map { Double($0) * 2 },
+                secoes: [Secao(id: "S1", rotulo: "A", compassoInicio: 0, compassos: 8, energia: 0.4, vocal: 0.9),
+                         Secao(id: "S2", rotulo: "B", compassoInicio: 8, compassos: 8, energia: 0.9, vocal: 0.8)],
+                duracao: 32, notasBaixo: Array(repeating: 9, count: 16), acordes: [])
+    }
+
+    @Test("Pop e synth-pop passam limpos no lint, com e sem harmonia", arguments: [EstiloDeRegras.pop, .synthPop], [Modo.maior, .menor])
+    func popSemAchados(_ estilo: EstiloDeRegras, _ modo: Modo) throws {
+        let analise = cancao(modo)
+        for stems: Set<String>? in [nil, ["vocals", "drums", "bass", "other"]] {
+            let dados = PlanejadorPorRegras(bpmAlvo: 120, estilo: estilo).planejar(analise, stems: stems)
+            #expect(validarPlano(dados, analise: analise, stems: stems) == ResultadoValidacao())
+            let achados = lintMusical(dados, analise: analise, detalhes: nil, stems: stems, flags: [], limiares: try Limiares.doBundle())
+            #expect(achados.isEmpty, "\(achados.map { "\($0.regra): \($0.explicacao)" })")
+        }
+    }
+
+    @Test("No pop, o verso é mais vazio que o refrão, e cada refrão ganha uma camada")
+    func popCresce() throws {
+        let secoes = try Plano(json: PlanejadorPorRegras(estilo: .pop).planejar(cancao(.maior), stems: nil)).secoes
+        let verso = try #require(secoes.first { $0.nome == "verso" })
+        let refroes = secoes.filter { $0.nome == "drop" }
+        #expect(verso.fonte == "S1" && refroes.allSatisfy { $0.fonte == "S2" && $0.vocal == .normal })
+        #expect(verso.sintes.isEmpty && verso.hat.isEmpty && verso.kick.count { $0 == "x" } < refroes[0].kick.count { $0 == "x" })
+        #expect(refroes.map(\.sintes.count) == [1, 2, 3])
+    }
+
+    @Test("No synth-pop, a melodia só toca sem voz: na abertura e depois de cada refrão", arguments: [Modo.maior, .menor])
+    func ganchoDoSynthPop(_ modo: Modo) throws {
+        let secoes = try Plano(json: PlanejadorPorRegras(estilo: .synthPop).planejar(cancao(modo), stems: nil)).secoes
+        let comMelodia = secoes.filter { $0.sintes.contains { $0.papel == .melodia } }
+        #expect(comMelodia.count == 3 && comMelodia.allSatisfy { $0.vocal == .nenhum })
+        for (i, s) in secoes.enumerated() where s.nome == "drop" { #expect(secoes[i + 1].nome == "gancho") }
+    }
+
+    @Test("O motor toca a bateria, o baixo e os sintes dos presets de pop e synth-pop", arguments: [EstiloDeRegras.pop, .synthPop])
+    func popNoMotor(_ estilo: EstiloDeRegras) async throws {
+        let analise = cancao(.menor)
+        var secoes = try Plano(json: PlanejadorPorRegras(bpmAlvo: 120, estilo: estilo).planejar(analise, stems: nil)).secoes
+            .filter { ["drop", "gancho"].contains($0.nome) }
+        for i in secoes.indices { secoes[i].compassos = 2 }
+        let vocal = try AudioNativo.construir(canais: 2, amostras: 32 * 44100, taxa: 44100) { _, b in b.initialize(repeating: 0) }
+        let render = try await MotorNativo(threads: 1, cacheDeCompassosMB: 16).renderizar(
+            analise: analise, plano: Plano(bpm: 120, secoes: secoes), stems: StemsDoRender(vocal: vocal),
+            opcoes: OpcoesDeRender(buses: ["bateria", "baixo", "sintes"]))
+        for bus in ["bateria", "baixo", "sintes"] {
+            let amostras = try #require(render.buses[bus]).copiarCanal(0)
+            #expect(amostras.allSatisfy(\.isFinite) && (amostras.map(abs).max() ?? 0) > 0.01, "\(bus)")
+        }
     }
 
     @Test("A ferramenta de remix sugere campos aplicáveis, recusa entradas ruins e não registra")

@@ -125,15 +125,32 @@ public enum ModelosOpcionais {
         pastaDoModelo: "melband-roformer-vocals-fp16-v1.mlmodelc"
     )
 
-    /// O `.mlmodelc` do Mel-Band RoFormer instalado e conferido. O `SeparadorCoreMLPro` só o abre depois de liberar o HTDemucs e conferir
-    /// a memória. Nulo sem o descritor publicado, sem o arquivo ou corrompido; nunca baixa.
+    /// O mesmo Mel-Band RoFormer com o grafo reescrito para a GPU (`tools/conversao-coreml/converter_roformer_v2.py`): 0,24 s por bloco num M4
+    /// contra 0,90 s do v1 na CPU. Ainda não está publicado: o `modelos-v5` é o endereço previsto, o catálogo segue baixando o v1 e este só é
+    /// usado quando o zip já está na pasta dos modelos.
+    public static let identificadorDoRefinoVocalGPU = "melband-roformer-vocals-gpu-v2"
+    public static let refinoVocalGPU = PesoDoModelo(
+        arquivo: "melband-roformer-vocals-gpu-v2.mlmodelc.zip",
+        tamanho: 71_561_505,
+        sha256: "7c46fcf7068e5b2933dfa6ff75cdf271f6983f3ce09d8b5dc6fd297f73708250",
+        base: URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v5/")!,
+        pastaDoModelo: "melband-roformer-vocals-gpu-v2.mlmodelc"
+    )
+
+    /// O `.mlmodelc` do Mel-Band RoFormer instalado e conferido: o da GPU quando está na pasta, senão o do `descritor`. O `SeparadorCoreMLPro` só
+    /// o abre depois de conferir a memória. Nulo sem o descritor publicado, sem o arquivo ou corrompido; nunca baixa.
     public static func refinoVocalInstalado(descritor: PesoDoModelo? = ModelosOpcionais.refinoVocal,
+                                            daGPU: PesoDoModelo? = ModelosOpcionais.refinoVocalGPU,
                                             pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
-        guard let descritor else { return nil }
-        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
-        guard await pesos.situacao() == .verificado else { return nil }
-        return try await pesos.garantir()
+        for peso in [descritor == ModelosOpcionais.refinoVocal ? daGPU : nil, descritor].compactMap({ $0 }) {
+            let pesos = GerenciadorDePesos(peso: peso, pasta: pasta)
+            if await pesos.situacao() == .verificado { return try await pesos.garantir() }
+        }
+        return nil
     }
+
+    /// Onde abrir o refino vocal: o v2 na GPU; o v1 na CPU, porque na GPU ele fica sem memória.
+    public static func refinoVocalNaGPU(_ compilado: URL) -> Bool { compilado.lastPathComponent == refinoVocalGPU.pastaDoModelo }
 
     /// O DrumSep Hybrid-Demucs (`inagoy/drumsep`, MIT) de 4 peças (`kick`, `snare`, `toms`, `cymbals`) em CoreML (Frente 3B).
     public static let identificadorDoDrumSplitter = "drumsep-4s-fp16-v1"

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 // Componente 9 e Função 10: os pesos ggml do htdemucs em `~/Library/Application Support/RemixStudio/Modelos/`. O arquivo só é usado
 // (e só chega ao parser C++ do demucs.cpp) depois de conferidos o tamanho e o SHA-256 fixados aqui (Requisitos 18.5 e 18.6).
@@ -211,8 +212,22 @@ public actor GerenciadorDePesos {
         guard let atributos = try? FileManager.default.attributesOfItem(atPath: arquivo.path),
               let tamanho = (atributos[.size] as? NSNumber)?.int64Value,
               aceitos.contains(where: { $0.tamanho == tamanho }),
-              let hex = Self.sha256(de: arquivo) else { return false }
+              let hex = Self.sha256ComMemoria(de: arquivo, atributos: atributos) else { return false }
         return aceitos.contains(HashRegistrado(tamanho: tamanho, sha256: hex))
+    }
+
+    /// O hash já calculado neste processo, enquanto o arquivo for o mesmo (caminho, inode, tamanho e data de modificação). Cada job confere cada
+    /// modelo duas vezes (`situacao()` e `garantir()`), e reler 65 a 185 MB a cada uma atrasava o começo da separação.
+    private static let conhecidos = Mutex<[String: String]>([:])
+
+    private static func sha256ComMemoria(de arquivo: URL, atributos: [FileAttributeKey: Any]) -> String? {
+        guard let data = atributos[.modificationDate] as? Date, let inode = atributos[.systemFileNumber] as? NSNumber,
+              let tamanho = atributos[.size] as? NSNumber else { return sha256(de: arquivo) }
+        let chave = "\(arquivo.path)|\(inode)|\(tamanho)|\(data.timeIntervalSinceReferenceDate.bitPattern)"
+        if let hex = conhecidos.withLock({ $0[chave] }) { return hex }
+        guard let hex = sha256(de: arquivo) else { return nil }
+        conhecidos.withLock { $0[chave] = hex }
+        return hex
     }
 
     static func sha256(de arquivo: URL) -> String? {

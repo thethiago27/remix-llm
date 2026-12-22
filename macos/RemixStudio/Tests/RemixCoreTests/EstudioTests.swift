@@ -7,9 +7,10 @@ import Testing
 struct EstudioTests {
     @Test("os chips da Direção têm os textos, os estilos e os BPM esperados, na mesma ordem")
     func chips() throws {
-        #expect(ChipDeDirecao.todos.map(\.rotulo) == ["Brazilian Bass", "Piano House", "Big Room", "Funk de Baile", "UK Garage", "Deep House", "Punk Rock"])
-        #expect(ChipDeDirecao.todos.map(\.estilo) == ["brazilian_bass", "piano_house", "big_room", "funk", "garage", "house", "house"])
-        #expect(ChipDeDirecao.todos.map(\.bpm) == [124, 124, 128, 120, 130, 122, 160])
+        #expect(ChipDeDirecao.todos.map(\.rotulo) == ["Brazilian Bass", "Piano House", "Big Room", "Funk de Baile", "UK Garage", "Deep House",
+                                                         "Pop", "Synth-pop", "Punk Rock"])
+        #expect(ChipDeDirecao.todos.map(\.estilo) == ["brazilian_bass", "piano_house", "big_room", "funk", "garage", "house", "pop", "synth_pop", "house"])
+        #expect(ChipDeDirecao.todos.map(\.bpm) == [124, 124, 128, 120, 130, 122, 124, 120, 160])
         #expect(Set(ChipDeDirecao.todos.map(\.estilo)) == Set(PlanejadorPorRegras.estilos))
         #expect(Set(ChipDeDirecao.todos.map(\.id)).count == ChipDeDirecao.todos.count)
         var opcoes = OpcoesDoJob()

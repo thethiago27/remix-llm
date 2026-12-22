@@ -1,0 +1,22 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill (F118, F123 e F124), com melodia original; não é de um job",
+  "por_que": [
+    "o refrão tem voz, arpejo e pad, sem melodia de sintetizador por cima",
+    "o gancho entra logo depois, sem voz, sobre a mesma bateria e o mesmo baixo",
+    "o baixo pulsa em colcheias e segue a fundamental"
+  ],
+  "cabecalho": {"bpm": 120, "kit": "house"},
+  "secoes": [
+    {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+     "baixo": {"padrao": "x.x.x.x.x.x.x.x.", "timbre": "sintetizado", "seguir_original": true},
+     "sintes": [{"instrumento": "pluck", "papel": "arpejo", "padrao": "x.x.x.x.x.x.x.x.", "volume": 0.6},
+                {"instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "volume": 0.4}]},
+    {"nome": "gancho", "compassos": 8, "fonte": "S3", "vocal": "nenhum",
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+     "baixo": {"padrao": "x.x.x.x.x.x.x.x.", "timbre": "sintetizado", "seguir_original": true},
+     "sintes": [{"instrumento": "supersaw", "papel": "melodia", "padrao": "x.....x...x.....x...x.....x.....", "graus": [5, 8, 7, 5, 4, 3]},
+                {"instrumento": "pluck", "papel": "arpejo", "padrao": "x.x.x.x.x.x.x.x.", "volume": 0.4}]}
+  ]
+}

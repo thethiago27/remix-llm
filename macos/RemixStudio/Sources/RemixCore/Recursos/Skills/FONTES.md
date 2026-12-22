@@ -19,11 +19,11 @@ Conferência feita em 03/12/2026 (R14), a partir das Seções 3, 4 e 5 e da matr
 
 | Situação | Quantas |
 |---|---|
-| conferida | 34 |
+| conferida | 45 |
 | só resumo | 0 |
 | só preprint | 6 |
 | a conferir | 74 |
-| total | 114 |
+| total | 125 |
 
 Correções do material que a conferência achou (detalhe em cada entrada): o "F(1,55, 1,47)" de Solberg & Dibben está assim no artigo, e é o artigo que erra (F36); o Tech 3342 não diz que o LRA é inválido abaixo de 1 minuto (F82); a URL do Gebhardt et al. no material abre outro artigo, e o título do DAFx-15 é outro (F87); os números lidos em figuras pelo material (por exemplo, "≈ 780 transições em 32 batidas" e "−9 dB na banda Low") não estão no texto das fontes (F10, F14); a primeira autora do EDM-CUE é Giulia Argüello (F15); o estudo de 2025 de Turrell et al. não compara drops curtos e longos, então "sustentar o drop por 8 a 16 compassos" é inferência do material (F38).
 
@@ -678,7 +678,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: lido em 03/12/2026: as receitas de estilo (brazilian bass e slap house, piano e disco house, big room e future rave, funk brasileiro), as faixas de BPM das receitas, a faixa de BPM do remix (0,8 a 1,25 do original, melhor entre 0,9 e 1,12) e a lista de efeitos.
 - Data: 2026-12-03
-- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, punk-rock, tempo-e-groove, voz-esticada-e-artefatos
+- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, punk-rock, tempo-e-groove, voz-esticada-e-artefatos, pop, synth-pop
 - Observações: as receitas não citam fonte; servem de ponto de partida, sempre como `heurística`.
 
 **F104.** Agent Skills: Specification. https://agentskills.io/specification
@@ -699,7 +699,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: relido em 19/12/2026. O schema liga cada campo à flag que o honra e inclui `breque`, `groove`, `saturacao`, `master`, `grave`, `bateria_pecas`, `reverb`, `loops` e `timbres`; `F-PALETA-2` libera os valores adicionais; `F-COMP-ESTUDIO` não cria campo. Com `F-SONS-DO-CATALOGO` e retrato não vazio, `buscar_sons` pesquisa loops, instrumentos e kits por metadados e devolve IDs, esticamento, transposição e compatibilidade por seção, sem caminho ou áudio; `secoes[].loops` aceita até 3 itens `{id, volume?, papel?}`, com volume de 0,2 a 1,5; `timbres` escolhe instrumentos, baixos e kit ou `"sintese"`; `registrar_plano` devolve a Ficha de Sons. O app resolve omissões automaticamente e persiste a Trava de Sons sem o planejador escrevê-la. Também foram reconferidos os contratos anteriores: `breque`, `groove`, `saturacao`, `master`, `reverb`, `grave`, `bateria_pecas`, paleta 2 e as flags de estúdio.
 - Data: 2026-12-19
-- Usada em: camadas-e-loops, efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, loudness-e-dinamica, punk-rock, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos
+- Usada em: camadas-e-loops, efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, loudness-e-dinamica, punk-rock, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos, pop, synth-pop
 - Observações: descreve o formato e o comportamento observável do app, não o gosto; as regras de existência e valores são `manual`, e as recomendações musicais continuam heurísticas ou a validar.
 
 **F114.** As ferramentas opcionais do planejador v2: `ler_letra` em `Sources/RemixCore/Qualidade/Ferramentas/Letra.swift`, `buscar_conhecimento` em `Locais.swift` e `ouvir_previa` em `FerramentasDoMotor.swift`, com as declarações montadas por `Prompts.swift` e `ConstrutorDeInstrucoes.swift`.
@@ -768,3 +768,75 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Usada em: mixagem-de-set-dj
 - Observações: descreve o app, não o gosto; as recomendações musicais citam também F10, que mede mixes reais.
 
+## Pesquisa própria: pop e synth-pop
+
+Páginas abertas e lidas na íntegra por um agente de pesquisa em 21/12/2026. São entrevistas e guias editoriais [C]: só sustentam regra `heurística`. A entrevista de Max Martin na NME respondeu HTTP 403 e não é citada.
+
+**F116.** Price, A. (2025). "The verse and chorus of that song are exactly the same…": cracking open Max Martin's songwriting formula. MusicRadar, 04/03/2025. https://www.musicradar.com/tutorials/music-theory-songwriting/the-verse-and-chorus-of-that-song-are-exactly-the-same-but-you-dont-really-notice-since-the-energy-of-the-chorus-is-completely-different-cracking-open-max-martins-uber-succesful-songwriting-formula
+- Situação: conferida
+- Conferido: falas de Max Martin: verso e refrão podem dividir a melodia porque a energia muda; uma parte cheia pede outra mais simples; elementos novos entram um de cada vez; o arranjo deve ser claro; a canção cresce até o fim. O autor (não Martin) lista instrumentação mais densa, batida mais dura e voz mais cheia no refrão.
+- Data: 2026-12-21
+- Usada em: pop, synth-pop
+- Observações: as falas são de segunda mão (masterclass de 2016, Spin de 2017 e podcast Q de 2023), e não abri os originais; não há BPM nem número de compassos.
+
+**F117.** Computer Music (2021). How The Weeknd created an authentic '80s sound in Blinding Lights. MusicRadar, atualizado em 14/10/2021. https://www.musicradar.com/how-to/how-the-weeknd-recreated-80s-sound-blinding-lights
+- Situação: conferida
+- Conferido: o gancho de sintetizador é o instrumento dominante, atribuído a um Juno-60; sugere arpejador antes e delay depois do instrumento; a bateria seria uma mistura de LinnDrum e 808.
+- Data: 2026-12-21
+- Usada em: synth-pop
+- Observações: o texto trata a máquina de ritmo como palpite; não dá BPM, tom nem padrão.
+
+**F118.** Notetracks Team. Behind the Track: The Weeknd's Blinding Lights (production and arrangement breakdown). https://notetracks.com/blog/behind-the-track-the-weeknds-blinding-lights-production-and-arrangement-breakdown
+- Situação: conferida
+- Conferido: 171 BPM, Fá menor; kick, caixa, acordes e linha de sintetizador quase não mudam, e a variedade vem de transições, filtros e pequenas entradas, com algo novo a cada oito compassos, mais ou menos; prévia do gancho na introdução e gancho completo no pós-refrão; arpejo de fundo no verso, com filtro que abre; sub na fundamental; chimbal em colcheias no refrão e no pós-refrão; corte de tudo menos a bateria antes do primeiro refrão; voz e gancho juntos só no fim, sem bateria.
+- Data: 2026-12-21
+- Usada em: pop, synth-pop
+- Observações: análise de ouvido de um blog, sem data na página; não diz o ritmo do baixo.
+
+**F119.** Tingen, P. (2020). Inside Track: Dua Lipa "Don't Start Now". Sound On Sound, maio de 2020. https://www.soundonsound.com/techniques/inside-track-dua-lipa-dont-start-now
+- Situação: conferida
+- Conferido: entrevista com Ian Kirkpatrick: baixo tocado no teclado e editado, sub uma oitava abaixo e uma camada de slap no drop; o baixo abaixa com o kick; a linha vem mais do funky house europeu que do disco; bateria reforçada por medo de soar disco demais; um chop de voz para dar assunto à ponte; cerca de 25 sons dos acordes antes do drop reduzidos a quatro.
+- Data: 2026-12-21
+- Usada em: pop
+- Observações: não dá o BPM nem compara verso e refrão seção por seção.
+
+**F120.** Tingen, P. (2019). Billie Eilish (Finneas O'Connell: Producing When We All Fall Asleep, Where Do We Go?). Sound On Sound, julho de 2019. https://www.soundonsound.com/people/billie-eilish
+- Situação: conferida
+- Conferido: produção muito esparsa ("Bad Guy" tem um sintetizador, alguns baixos, bateria e vozes); voz quase sempre seca, por intimidade, com reverb só em pontos específicos.
+- Data: 2026-12-21
+- Usada em: pop
+- Observações: não dá BPM, não descreve o kick e não compara verso e refrão.
+
+**F121.** Jones, A. (2024). How to sound like Jack Antonoff. MusicRadar, 23/07/2024. https://www.musicradar.com/how-to/how-to-sound-like-jack-antonoff-he-puts-minimoog-through-a-fuzz-pedal-for-an-absolutely-massive-sound
+- Situação: conferida
+- Conferido: Minimoog com fuzz, baixo de sintetizador somado ao elétrico, pouco reverb na voz e efeitos automatizados (delay e tremolo) como movimento e transição.
+- Data: 2026-12-21
+- Usada em: pop
+- Observações: não trata de bateria, forma nem BPM.
+
+**F122.** Simms, S. (2024). How to produce a dance pop hit. MusicRadar, 20/09/2024. https://musicradar.com/tutorials/music-production-tutorials/how-to-write-a-dance-pop-hit
+- Situação: conferida
+- Conferido: 124 BPM; kick em todos os tempos; melodia e progressão de dois compassos; o segundo acorde de cada compasso cai uma colcheia antes do tempo três; seções de 8 ou 16 compassos; o dance pop segue a forma da canção mais que outros gêneros eletrônicos.
+- Data: 2026-12-21
+- Usada em: pop
+
+**F123.** Jones, A. (2024). How to make a track that sounds like The Pet Shop Boys. MusicRadar, 28/05/2024. https://www.musicradar.com/how-to/pet-shop-boys
+- Situação: conferida
+- Conferido: pad na região média com cordas acima; baixo em pulso de colcheias que segue os acordes; aviso contra duas linhas de baixo que se chocam; kick em todos os tempos como norma do duo.
+- Data: 2026-12-21
+- Usada em: synth-pop
+- Observações: não dá BPM nem trata de arpejo.
+
+**F124.** Computer Music (2014). 10 steps to producing perfect '80s pop. MusicRadar, 23/07/2014. https://www.musicradar.com/tuition/tech/10-steps-to-producing-perfect-80s-pop-604018
+- Situação: conferida
+- Conferido: arpejo de Juno-60 com delay; baixo em oitavas; timbres FM; máquinas DMX, LinnDrum e Roland TR; kick mais leve, com a caixa conduzindo o groove; caixa com reverb e gate; compressão leve no master.
+- Data: 2026-12-21
+- Usada em: synth-pop
+- Observações: o guia põe kicks e caixas fora de um 4/4 básico, e o F123 cita o kick em todos os tempos; a skill não trata nenhum dos dois como regra única. Não dá BPM.
+
+**F125.** Computer Music (2022). How to get the 80s synth pop sound. MusicRadar, atualizado em 26/05/2022. https://www.musicradar.com/how-to/6-ways-to-recreate-the-sound-of-80s-synth-pop
+- Situação: conferida
+- Conferido: LinnDrum e máquinas Roland; caixa com reverb longo cortado por gate; baixo de SH-101 em oitavas ou arpejado; golpes de orquestra; FM de DX7; voz dobrada.
+- Data: 2026-12-21
+- Usada em: synth-pop
+- Observações: não dá BPM nem forma.

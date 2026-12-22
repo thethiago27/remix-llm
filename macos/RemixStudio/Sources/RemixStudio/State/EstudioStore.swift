@@ -94,13 +94,32 @@ final class EstudioStore {
     }
 
     var job: Job? { jobAtual.flatMap { fila.job($0) } }
-    var ocupado: Bool { job.map { !$0.estado.terminal } ?? false }
+    /// Entre o clique e a entrada na fila há esperas (a conferência dos pesos e a gravação das opções): sem isto, dois cliques seguidos enfileiravam
+    /// dois jobs, com o dobro das chamadas ao LLM, e "Cancelar" só alcançava o último.
+    private(set) var pedidoEmCurso = false
+    var ocupado: Bool { pedidoEmCurso || (job.map { !$0.estado.terminal } ?? false) }
+    @ObservationIgnored private var ilegiveisAvisados: Set<Projeto.ID> = []
+
+    /// Recusa mexer nos arquivos do projeto enquanto um job dele os lê e grava, e diz por quê.
+    private func recusarDuranteOJob(_ id: Projeto.ID) -> Bool {
+        guard ocupado, pedidoEmCurso || job?.projeto == id else { return false }
+        mensagem = "Este projeto tem um job em andamento. Espere terminar ou cancele antes de mudar os arquivos dele."
+        return true
+    }
     var pastaDoProjeto: URL? { projeto.map { repositorio.pasta(de: $0.id) } }
 
     // MARK: Projetos
 
     func recarregar() async {
-        do { projetos = try await repositorio.listar() } catch { mostrar(error) }
+        do {
+            projetos = try await repositorio.listar()
+            let ilegiveis = Set(try await repositorio.ilegiveis())
+            if !ilegiveis.isSubset(of: ilegiveisAvisados) {
+                mensagem = "\(ilegiveis.count == 1 ? "Um projeto não abre" : "\(ilegiveis.count) projetos não abrem") (projeto.json corrompido ou de outra versão) "
+                    + "e não aparece\(ilegiveis.count == 1 ? "" : "m") na lista. Os arquivos continuam em \(ilegiveis.map(\.uuidString).sorted().joined(separator: ", "))."
+            }
+            ilegiveisAvisados = ilegiveis
+        } catch { mostrar(error) }
         if let aberto = projeto, let atualizado = projetos.first(where: { $0.id == aberto.id }) { projeto = atualizado }
     }
 
@@ -152,6 +171,10 @@ final class EstudioStore {
 
     /// "Música de teste": um projeto novo com o mix e os 4 stems.
     func criarMusicaDeTeste() async {
+        guard !ocupado else {
+            mensagem = "Espere o job em andamento terminar antes de criar a música de teste."
+            return
+        }
         do {
             let criado = try await comPadroes(try await repositorio.criar(nome: "Música de teste"))
             await recarregar()
@@ -186,6 +209,7 @@ final class EstudioStore {
 
     /// Só depois da confirmação na view.
     func apagar(_ id: Projeto.ID) async {
+        guard !recusarDuranteOJob(id) else { return }
         do {
             if projeto?.id == id { fechar() }
             try await repositorio.apagar(id)
@@ -196,7 +220,7 @@ final class EstudioStore {
     // MARK: Fonte
 
     func abrirMusica(_ url: URL) async {
-        guard let id = projeto?.id else { return }
+        guard let id = projeto?.id, !recusarDuranteOJob(id) else { return }
         do {
             let atualizado = try await repositorio.importarMusica(url, em: id)
             if projeto?.id == id {
@@ -209,7 +233,7 @@ final class EstudioStore {
 
     /// Stems prontos: uma pasta ou arquivos com os nomes do Demucs (`vocals.wav` obrigatório), copiados para `stems/` do projeto.
     func definirStemsProntos(_ urls: [URL]) async {
-        guard let atual = projeto else { return }
+        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
         let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
             let lista = try await foraDaTela { try arquivos.importarStems(urls) }
@@ -224,7 +248,7 @@ final class EstudioStore {
     }
 
     func limparStemsProntos() async {
-        guard let atual = projeto else { return }
+        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
         let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
             try await foraDaTela { try arquivos.apagarStems() }
@@ -238,7 +262,7 @@ final class EstudioStore {
 
     /// Kit de bateria: `kick`, `clap`, `hat` e `perc` em WAV, copiados para `samples/`.
     func definirSamples(_ urls: [URL]) async {
-        guard let atual = projeto else { return }
+        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
         let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
             let lista = try await foraDaTela { try arquivos.importarSamples(urls) }
@@ -248,7 +272,7 @@ final class EstudioStore {
     }
 
     func limparSamples() async {
-        guard let atual = projeto else { return }
+        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
         let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
         do {
             try await foraDaTela { try arquivos.apagarSamples() }
@@ -321,11 +345,11 @@ final class EstudioStore {
     /// Enfileira o job. Se ele vai precisar da separação nativa e os pesos ainda não estão verificados, primeiro pergunta
     /// "Baixar os pesos do htdemucs, 84 MB, do Hugging Face?" (`pedidoDosPesos`); o download só acontece com o sim.
     func executar(_ acao: AcaoDoJob, planoManual: JSONValor? = nil, separarDeNovo: Bool = false) {
-        guard projeto != nil else { return }
+        guard let projeto, !ocupado else { return }
         let pedido = PedidoDeJob(acao: acao, planoManual: planoManual, separarDeNovo: separarDeNovo)
         var opcoesDoPedido = opcoes
         opcoesDoPedido.planoManual = planoManual
-        if ajustesDaQualidade.precisaDoAvisoDoClaude(acao, opcoesDoPedido) {
+        if ajustesDaQualidade.precisaDoAvisoDoClaude(acao, opcoesDoPedido, versaoAtual: projeto.versaoAtual) {
             pedidoDoAvisoDoClaude = pedido
             return
         }
@@ -334,8 +358,10 @@ final class EstudioStore {
 
     private func seguir(_ pedido: PedidoDeJob) {
         let id = projeto?.id
+        pedidoEmCurso = true
         Task {
             let precisa = await precisaDosPesos(pedido)
+            pedidoEmCurso = false  // `enfileirar` marca de novo, na mesma volta da thread principal
             // a conferência lê o disco: se nesse meio-tempo o usuário trocou de projeto, o pedido era do anterior e não segue
             guard projeto?.id == id else { return }
             if precisa {
@@ -389,10 +415,12 @@ final class EstudioStore {
         ajustesDaQualidade.aplicar(em: &opcoesDoJob)
         let acao = pedido.acao
         mensagem = nil
+        pedidoEmCurso = true
         Task {
             await salvarOpcoes()  // antes do job: o pipeline e esta gravação nunca mexem no projeto.json ao mesmo tempo
             let id = fila.enfileirar(acao, projeto: atual.id, opcoes: opcoesDoJob)
             jobAtual = id
+            pedidoEmCurso = false
             let fim = await fila.aguardar(id)
             await concluir(fim)
         }

@@ -1,0 +1,14 @@
+{
+  "tipo": "ruim",
+  "origem": "exemplo construído para esta skill (F116 e F118); não é de um job",
+  "por_que": [
+    "a melodia de sintetizador toca forte junto com a voz do refrão, e as duas disputam a atenção",
+    "não há seção sem voz para o gancho virar assinatura",
+    "o swing alto desfaz o pulso reto de máquina"
+  ],
+  "cabecalho": {"bpm": 120, "kit": "house", "swing": 0.25},
+  "secao": {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+            "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+            "baixo": {"padrao": "x.x.x.x.x.x.x.x.", "timbre": "sintetizado", "seguir_original": true},
+            "sintes": [{"instrumento": "supersaw", "papel": "melodia", "padrao": "x.x.x.x.x.x.x.x.", "graus": [8, 7, 5, 7], "volume": 1.4}]}
+}

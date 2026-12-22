@@ -146,21 +146,28 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
     // MARK: Operações
 
-    public func listar() throws -> [Projeto] {
+    /// Os projetos que abrem. Um `projeto.json` corrompido ou de outro formato fica de fora (`ilegiveis()`), sem esconder os outros.
+    public func listar() throws -> [Projeto] { try lerTodos().projetos }
+
+    /// As pastas de projeto cujo `projeto.json` existe e não abre.
+    public func ilegiveis() throws -> [Projeto.ID] { try lerTodos().ilegiveis }
+
+    private func lerTodos() throws -> (projetos: [Projeto], ilegiveis: [Projeto.ID]) {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: raiz.path(percentEncoded: false)) else { return [] }
+        guard fm.fileExists(atPath: raiz.path(percentEncoded: false)) else { return ([], []) }
         let entradas = try fm.contentsOfDirectory(at: raiz, includingPropertiesForKeys: [.isDirectoryKey])
-        var projetos: [Projeto] = []
+        var projetos: [Projeto] = [], ilegiveis: [Projeto.ID] = []
         for entrada in entradas {
             guard let id = UUID(uuidString: entrada.lastPathComponent) else { continue }
             let arquivo = arquivoDoProjeto(id)
             guard fm.fileExists(atPath: arquivo.path(percentEncoded: false)) else { continue }
-            projetos.append(try carregar(id))
+            do { projetos.append(try carregar(id)) } catch { ilegiveis.append(id) }
         }
-        return projetos.sorted {
+        let ordenados = projetos.sorted {
             if $0.atualizadoEm != $1.atualizadoEm { return $0.atualizadoEm > $1.atualizadoEm }
             return $0.id.uuidString < $1.id.uuidString
         }
+        return (ordenados, ilegiveis)
     }
 
     public func criar(nome: String) throws -> Projeto {

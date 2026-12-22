@@ -79,6 +79,30 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_htdemucs.
 - **A referência** (`--referencia`) é a música inteira separada pelo PyTorch (o modelo original, em FP32) do mesmo jeito que o
   `SeparacaoEmBlocos.separar` do Swift. Ela fica em `.stems/`, fora do git.
 
+## `converter_roformer_v2.py`
+
+Gera o `melband-roformer-vocals-gpu-v2`: o RoFormer do `converter_roformer.py` com o grafo reescrito para rodar na GPU. Os pesos saem do
+`.mlmodelc` do v1 (o instalado pelo app, por padrão), então o checkpoint não é necessário.
+
+```bash
+python converter_roformer_v2.py --trecho trecho.npy   # float32 [1, 2, 131584] a 44,1 kHz; sem ele, um sinal sintético
+```
+
+O v1 fica sem memória na GPU por causa do STFT em convoluções de 2.050 canais. No v2 o STFT é fatias e um produto de matrizes, e só os
+transformers e os estimadores de máscara são FP16. O script para se o grafo em FP32 ficar abaixo de 100 dB contra o v1 no PyTorch, ou se o
+modelo final ficar abaixo de 40 dB na GPU.
+
+Medido num M4 em 21/12/2026, por bloco de 2,98 s:
+
+| Modelo | Unidade | Tempo por bloco | Fidelidade no trecho |
+|---|---|---|---|
+| v1 | CPU | 0,90 s | referência |
+| v2 | GPU | 0,24 s | 65,8 dB |
+| v2 | CPU | 0,41 s | 52,5 dB |
+
+Na música inteira (Guess, 2 min 23 s), contra o PyTorch: o v1 tem 63,0 dB e o v2 na GPU, 52,6 dB, com 24,8 dB no pior segundo. O limite do
+projeto é 30 dB na música inteira.
+
 ## `converter_beat_this.py`
 
 ```

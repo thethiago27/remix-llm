@@ -1,0 +1,19 @@
+{
+  "tipo": "ruim",
+  "origem": "exemplo construído para esta skill (F116); não é de um job",
+  "por_que": [
+    "verso e refrão têm a mesma bateria, o mesmo baixo e as mesmas camadas: a chegada do refrão não muda nada",
+    "todas as camadas aparecem já no verso, e não sobra novidade para o último refrão"
+  ],
+  "cabecalho": {"bpm": 124, "kit": "house"},
+  "secoes": [
+    {"nome": "verso", "compassos": 8, "fonte": "S2", "vocal": "normal",
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+     "sintes": [{"instrumento": "piano", "papel": "acordes", "padrao": "x.....x........."},
+                {"instrumento": "supersaw", "papel": "acordes", "padrao": "x..............."}]},
+    {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+     "sintes": [{"instrumento": "piano", "papel": "acordes", "padrao": "x.....x........."},
+                {"instrumento": "supersaw", "papel": "acordes", "padrao": "x..............."}]}
+  ]
+}

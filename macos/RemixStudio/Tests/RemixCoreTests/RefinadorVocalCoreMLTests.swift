@@ -78,7 +78,14 @@ private final class SeparadorObservado: ModeloDeSeparacao, @unchecked Sendable {
 
     deinit { rastreador.marcarSeparadorLiberado() }
 
-    func separar(mix: [Float]) throws -> [Float] { try interno.separar(mix: mix) }
+    func separar(mix: [Float]) async throws -> [Float] { try await interno.separar(mix: mix) }
+}
+
+private final class Fracoes: @unchecked Sendable {
+    private let trava = NSLock()
+    private var guardadas: [Double] = []
+    func guardar(_ f: Double) { trava.withLock { guardadas.append(f) } }
+    var valores: [Double] { trava.withLock { guardadas } }
 }
 
 private let memoriaAlta = MemoriaDoSistema(disponivel: 64_000_000_000, fisica: 128_000_000_000)
@@ -99,11 +106,11 @@ struct RefinadorVocalCoreMLTests {
 
     @Test("sobreposição sin²/cos² recompõe termo constante em qualquer tamanho, reporta progresso até 1 e respeita cancelamento",
           arguments: [1, 63, 64, 65, 151, 1000])
-    func sobreposicaoECancelamento(n: Int) throws {
+    func sobreposicaoECancelamento(n: Int) async throws {
         let (l, r) = sinalRoformer(n)
         let modelo = ModeloRefinoFalso(bloco: 64)
         var fracoes: [Double] = []
-        let vocals = try RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: modelo, progresso: { fracoes.append($0) })
+        let vocals = try await RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: modelo, progresso: { fracoes.append($0) })
         var maxDiff: Float = 0
         for i in 0..<n {
             let (el, er) = ModeloRefinoFalso.conta(l[i], r[i])
@@ -116,8 +123,8 @@ struct RefinadorVocalCoreMLTests {
 
         if blocos > 1 {
             let outro = ModeloRefinoFalso(bloco: 64)
-            #expect(throws: CancellationError.self) {
-                _ = try RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: outro, cancelado: { outro.contagem >= 1 })
+            await #expect(throws: CancellationError.self) {
+                _ = try await RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: outro, cancelado: { outro.contagem >= 1 })
             }
             #expect(outro.contagem == 1)
         }
@@ -138,12 +145,12 @@ struct RefinadorVocalCoreMLTests {
     }
 
     @Test("ModeloDeRefinoVocalCoreML abre roformer-fp16.mlmodelc, lê saída Float16 pelos strides e recusa interfaces incompatíveis")
-    func coreML() throws {
+    func coreML() async throws {
         let n = 3 * 3072 + 123
         let (l, r) = sinalRoformer(n)
         let modelo = try ModeloDeRefinoVocalCoreML(compilado: Referencias.versionada("roformer/roformer-fp16.mlmodelc"), identificador: "roformer-teste")
         #expect(modelo.bloco == 4096 && modelo.identificador == "roformer-teste")
-        let vocals = try RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: modelo)
+        let vocals = try await RefinoVocalEmBlocos.separarVocal(try audioRoformer(l, r), modelo: modelo)
         var maxDiff: Float = 0
         for i in 0..<n {
             maxDiff = max(maxDiff, abs(vocals[i] - 0.6 * l[i]), abs(vocals[n + i] - 0.4 * r[i]))
@@ -226,5 +233,58 @@ struct RefinadorVocalCoreMLTests {
         }
         #expect(rastreador.aberturasSeparador == 1 && rastreador.aberturasRefinador == 1)
         #expect(Stems.doDemucs.allSatisfy(stems.tem))
+    }
+
+    @Test("com o refino na GPU e memória para os dois, os estágios rodam juntos e dão os mesmos stems; sem memória, um depois do outro")
+    func proEmParalelo() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("roformer-paralelo-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 64)
+        let (l, r) = sinalRoformer(22050)
+        let musica = raiz.appendingPathComponent("musica.wav")
+        try await motor.gravarWAV(try audioRoformer(l, r), em: musica, bits: 32)
+
+        func separar(_ nome: String, memoria: MemoriaDoSistema, fracoes: Fracoes = Fracoes()) async throws -> (stems: [[Float]], liberadoAntes: Bool?) {
+            let rastreador = RastreadorDeVida()
+            let stems = try await SeparadorCoreMLPro(
+                motor: motor, caches: GerenciadorDeCaches(raiz: raiz.appendingPathComponent(nome)), refinadorNaGPU: true, memoria: { memoria },
+                carregarSeparador: {
+                    let base = try ModeloDeSeparacaoCoreML(compilado: Referencias.versionada("separacao-coreml/separacao-fp32.mlmodelc"), identificador: "ht")
+                    return SeparadorObservado(interno: base, rastreador: rastreador)
+                },
+                carregarRefinador: {
+                    rastreador.registrarAberturaDoRefinador()
+                    return try ModeloDeRefinoVocalCoreML(compilado: Referencias.versionada("roformer/roformer-fp16.mlmodelc"), identificador: "rf")
+                }
+            ).separar(musica) { fracoes.guardar($0.fracao) }
+            var canais: [[Float]] = []
+            for nome in Stems.doDemucs {
+                let audio = try await motor.decodificar(stems.caminho(nome))
+                canais += [audio.copiarCanal(0), audio.copiarCanal(1)]
+            }
+            return (canais, rastreador.separadorLiberadoAntesDoRefinador)
+        }
+        let fracoes = Fracoes()
+        let juntos = try await separar("juntos", memoria: memoriaAlta, fracoes: fracoes)
+        let vistas = fracoes.valores
+        #expect(vistas == vistas.sorted() && vistas.last == 1, "o progresso dos dois estágios nunca volta")
+        // cabe cada estágio sozinho, mas não os dois
+        let emSequencia = try await separar("sequencia", memoria: MemoriaDoSistema(disponivel: 700_000_000, fisica: 16_000_000_000))
+        #expect(emSequencia.liberadoAntes == true)
+        #expect(juntos.stems == emSequencia.stems)
+    }
+
+    @Test("o refino da GPU é o usado quando está na pasta; sem ele, o v1; e só o da GPU abre fora da CPU")
+    func escolhaDoRefino() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("refino-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: raiz) == nil)
+        // um arquivo com o nome certo e o conteúdo errado não vale
+        try Data("x".utf8).write(to: raiz.appendingPathComponent(ModelosOpcionais.refinoVocalGPU.arquivo))
+        #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: raiz) == nil)
+        #expect(ModelosOpcionais.refinoVocalNaGPU(raiz.appendingPathComponent("melband-roformer-vocals-gpu-v2.mlmodelc", isDirectory: true)))
+        #expect(!ModelosOpcionais.refinoVocalNaGPU(raiz.appendingPathComponent("melband-roformer-vocals-fp16-v1.mlmodelc", isDirectory: true)))
     }
 }

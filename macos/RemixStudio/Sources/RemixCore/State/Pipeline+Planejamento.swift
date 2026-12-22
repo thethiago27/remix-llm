@@ -27,6 +27,17 @@ enum FonteDoPlano: Equatable {
     }
 }
 
+extension OpcoesDoJob {
+    /// Se o job chama o planejador escolhido, e não um plano que já existe.
+    func planeja(_ acao: AcaoDoJob, versaoAtual: Int?) -> Bool {
+        switch acao {
+        case .completo, .planejar: planoManual == nil
+        case .renderizar: planoManual == nil && versaoDoPlano == nil && versaoAtual == nil
+        default: false
+        }
+    }
+}
+
 /// Como uma versão do plano entra no projeto: a origem, quem planejou, por qual transporte e com que modelo, as skills e o resumo da letra.
 struct Procedencia {
     let origem: OrigemDoPlano

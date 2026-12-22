@@ -104,9 +104,10 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         opcoes.timbres = timbres
     }
 
-    /// Um job com o Claude escolhido e sem o aviso confirmado precisa mostrá-lo antes: só o planejamento chama o Claude.
-    public func precisaDoAvisoDoClaude(_ acao: AcaoDoJob, _ opcoes: OpcoesDoJob) -> Bool {
-        opcoes.planejador == .claudeCode && !claudeConfirmado && (acao == .completo || acao == .planejar) && opcoes.planoManual == nil
+    /// Um job com o Claude escolhido e sem o aviso confirmado precisa mostrá-lo antes: só o planejamento chama o Claude. `versaoAtual`: a do
+    /// projeto, porque "Renderizar" sem nenhum plano também planeja.
+    public func precisaDoAvisoDoClaude(_ acao: AcaoDoJob, _ opcoes: OpcoesDoJob, versaoAtual: Int?) -> Bool {
+        opcoes.planejador == .claudeCode && !claudeConfirmado && opcoes.planeja(acao, versaoAtual: versaoAtual)
     }
 
     /// O "sim" ao aviso da primeira sessão do Claude.

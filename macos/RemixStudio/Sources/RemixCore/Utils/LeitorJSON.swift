@@ -17,6 +17,9 @@ public enum LeitorJSON {
 }
 
 private struct Leitor {
+    /// A leitura é recursiva: sem um limite, um texto muito aninhado (argumento de ferramenta do LLM, corpo do MCP) estoura a pilha.
+    /// Medido em debug, nos 512 KB das threads do Swift Concurrency: cai entre 200 e 300 níveis.
+    static let profundidadeMaxima = 100
     let s: [Unicode.Scalar]
     let n: Int
     init(_ escalares: [Unicode.Scalar]) {
@@ -52,14 +55,15 @@ private struct Leitor {
     }
 
     /// `scan_once`: o valor que começa em `i` e o índice logo depois dele. Falha com "Expecting value" em `i`.
-    func valor(em i: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
+    func valor(em i: Int, nivel: Int = 0) throws(ErroDeJSON) -> (JSONValor, Int) {
         guard i < n else { throw erro("Expecting value", i) }
+        guard nivel <= Self.profundidadeMaxima else { throw erro("Too deeply nested", i) }
         switch s[i] {
         case "\"":
             let (texto, fim) = try escanearTexto(i + 1)
             return (.texto(texto), fim)
-        case "{": return try objeto(i + 1)
-        case "[": return try lista(i + 1)
+        case "{": return try objeto(i + 1, nivel: nivel + 1)
+        case "[": return try lista(i + 1, nivel: nivel + 1)
         case "n" where casa("null", i): return (.nulo, i + 4)
         case "t" where casa("true", i): return (.booleano(true), i + 4)
         case "f" where casa("false", i): return (.booleano(false), i + 5)
@@ -180,12 +184,12 @@ private struct Leitor {
         }
     }
 
-    func lista(_ comeco: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
+    func lista(_ comeco: Int, nivel: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
         var itens: [JSONValor] = []
         var i = pularEspacos(comeco)
         if i >= n || s[i] != "]" {
             while true {
-                let (v, fim) = try valor(em: i)
+                let (v, fim) = try valor(em: i, nivel: nivel)
                 itens.append(v)
                 i = pularEspacos(fim)
                 if i < n && s[i] == "]" { break }
@@ -196,7 +200,7 @@ private struct Leitor {
         return (.lista(itens), i + 1)
     }
 
-    func objeto(_ comeco: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
+    func objeto(_ comeco: Int, nivel: Int) throws(ErroDeJSON) -> (JSONValor, Int) {
         var resultado = ObjetoJSON()
         var i = pularEspacos(comeco)
         if i >= n || s[i] != "}" {
@@ -206,7 +210,7 @@ private struct Leitor {
                 i = pularEspacos(fimChave)
                 if i >= n || s[i] != ":" { throw erro("Expecting ':' delimiter", i) }
                 i = pularEspacos(i + 1)
-                let (v, fim) = try valor(em: i)
+                let (v, fim) = try valor(em: i, nivel: nivel)
                 resultado[chave] = v
                 i = pularEspacos(fim)
                 if i < n && s[i] == "}" { break }

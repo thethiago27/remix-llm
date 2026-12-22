@@ -38,97 +38,39 @@ public protocol ModeloDeSeparacao: Sendable {
     var bloco: Int { get }
     /// `mix` tem os dois canais em sequência (2 × `bloco`). Devolve 8 × `bloco` valores: os stems na ordem de `Stems.doDemucs` (drums, bass,
     /// other, vocals), cada um com os dois canais em sequência.
-    func separar(mix: [Float]) throws -> [Float]
+    func separar(mix: [Float]) async throws -> [Float]
+    /// Quantos blocos o modelo aceita ao mesmo tempo e a memória de cada bloco além do primeiro.
+    var previsoesSimultaneas: Int { get }
+    var memoriaPorPrevisaoExtra: UInt64 { get }
+}
+
+public extension ModeloDeSeparacao {
+    var previsoesSimultaneas: Int { 1 }
+    var memoriaPorPrevisaoExtra: UInt64 { 0 }
 }
 
 /// O modelo compilado (`.mlmodelc`) no CoreML, na CPU por padrão.
-public final class ModeloDeSeparacaoCoreML: ModeloDeSeparacao, @unchecked Sendable {
+public final class ModeloDeSeparacaoCoreML: ModeloDeSeparacao, Sendable {
     public let identificador: String
-    public let bloco: Int
+    public var bloco: Int { previsor.bloco }
     /// As unidades em que o modelo foi aberto.
-    public let unidades: MLComputeUnits
-    private let modelo: MLModel
-    private let entrada: String
-    private let saida: String
-    private let trava = NSLock()  // uma previsão por vez: o MLModel não promete previsões simultâneas
+    public var unidades: MLComputeUnits { previsor.unidades }
+    /// Na CPU, um bloco do HTDemucs não ocupa todos os núcleos: num M4, três ao mesmo tempo levam 0,27 s por bloco contra 0,41 s de um por vez,
+    /// e o quarto não ganha quase nada (21/12/2026). Na GPU e na Neural Engine os blocos fazem fila.
+    public var previsoesSimultaneas: Int { unidades == .cpuOnly ? min(3, max(1, ProcessInfo.processInfo.activeProcessorCount / 3)) : 1 }
+    /// Medido: uns 190 MB no HTDemucs e 310 MB no DrumSep.
+    public let memoriaPorPrevisaoExtra: UInt64 = 320_000_000
+    private let previsor: PrevisorDeAudioCoreML
 
     /// `unidades` é a CPU por padrão: com o HTDemucs de verdade, a CPU separa um bloco de 7,8 s em menos de 1 s, e a GPU (em FP32) passou de
     /// 100 s e a Neural Engine de 3 s no mesmo bloco (tarefa 47.8, medido com o coremltools).
     public init(compilado: URL, identificador: String, unidades: MLComputeUnits = .cpuOnly) throws {
-        let configuracao = MLModelConfiguration()
-        configuracao.computeUnits = unidades
-        self.unidades = unidades
-        do {
-            modelo = try MLModel(contentsOf: compilado, configuration: configuracao)
-        } catch {
-            throw ErroDaSeparacaoCoreML.modelo("o CoreML não abriu \(compilado.lastPathComponent) (\(error.localizedDescription))")
-        }
-        let entradas = modelo.modelDescription.inputDescriptionsByName
-        let saidas = modelo.modelDescription.outputDescriptionsByName
-        let interface = "a interface não é mix [1, 2, L] em Float32 -> stems [1, 4, 2, L] em Float32 ou Float16"
-        guard entradas.count == 1, saidas.count == 1, let (nomeDaEntrada, descricaoDaEntrada) = entradas.first,
-              let (nomeDaSaida, descricaoDaSaida) = saidas.first,
-              let restricaoDaEntrada = descricaoDaEntrada.multiArrayConstraint, let restricaoDaSaida = descricaoDaSaida.multiArrayConstraint
-        else { throw ErroDaSeparacaoCoreML.modelo(interface) }
-        let formaDaEntrada = restricaoDaEntrada.shape.map(\.intValue)
-        let formaDaSaida = restricaoDaSaida.shape.map(\.intValue)
-        guard restricaoDaEntrada.dataType == .float32, [.float32, .float16].contains(restricaoDaSaida.dataType),
-              formaDaEntrada.count == 3, formaDaEntrada[0] == 1, formaDaEntrada[1] == 2, formaDaEntrada[2] > 0,
-              formaDaSaida == [1, 4, 2, formaDaEntrada[2]]
-        else { throw ErroDaSeparacaoCoreML.modelo(interface) }
+        previsor = try PrevisorDeAudioCoreML(compilado: compilado, unidades: unidades, faixas: [4, 2],
+                                             interface: "a interface não é mix [1, 2, L] em Float32 -> stems [1, 4, 2, L] em Float32 ou Float16")
         self.identificador = identificador
-        self.bloco = formaDaEntrada[2]
-        self.entrada = nomeDaEntrada
-        self.saida = nomeDaSaida
     }
 
-    public func separar(mix: [Float]) throws -> [Float] {
-        precondition(mix.count == 2 * bloco, "o bloco do mix precisa de 2 × \(bloco) amostras")
-        let n = bloco
-        let arrayDaEntrada = try MLMultiArray(shape: [1, 2, NSNumber(value: n)], dataType: .float32)
-        arrayDaEntrada.withUnsafeMutableBufferPointer(ofType: Float.self) { destino, passos in
-            for canal in 0..<2 {
-                for i in 0..<n { destino[canal * passos[1] + i * passos[2]] = mix[canal * n + i] }
-            }
-        }
-        let resultado = try trava.withLock {
-            try modelo.prediction(from: MLDictionaryFeatureProvider(dictionary: [entrada: MLFeatureValue(multiArray: arrayDaEntrada)]))
-        }
-        guard let valores = resultado.featureValue(for: saida)?.multiArrayValue, valores.shape.map(\.intValue) == [1, 4, 2, n] else {
-            throw ErroDaSeparacaoCoreML.modelo("a saída não tem a forma [1, 4, 2, \(n)]")
-        }
-        // a saída pode vir com as linhas acolchoadas (a Neural Engine alinha a última dimensão): os strides mandam, nunca o índice corrido
-        let passos = valores.strides.map(\.intValue)
-        var stems = [Float](repeating: 0, count: 8 * n)
-        func copiar<T>(_ origem: UnsafeBufferPointer<T>, _ converter: (T) -> Float) {
-            for stem in 0..<4 {
-                for canal in 0..<2 {
-                    let base = stem * passos[1] + canal * passos[2]
-                    let destino = (2 * stem + canal) * n
-                    for i in 0..<n { stems[destino + i] = converter(origem[base + i * passos[3]]) }
-                }
-            }
-        }
-        switch valores.dataType {
-        case .float32:
-            valores.withUnsafeBufferPointer(ofType: Float.self) { copiar($0) { $0 } }
-        case .float16:
-            #if arch(arm64)
-            valores.withUnsafeBufferPointer(ofType: Float16.self) { copiar($0) { Float($0) } }
-            #else
-            for stem in 0..<4 {
-                for canal in 0..<2 {
-                    for i in 0..<n {
-                        stems[(2 * stem + canal) * n + i] = valores[[0, stem, canal, i].map { NSNumber(value: $0) }].floatValue
-                    }
-                }
-            }
-            #endif
-        default:
-            throw ErroDaSeparacaoCoreML.modelo("a saída não é Float32 nem Float16")
-        }
-        return stems
-    }
+    public func separar(mix: [Float]) async throws -> [Float] { try await previsor.prever(mix) }
 }
 
 /// A memória do Mac para a conferência antes de abrir o modelo. `disponivel` é nula quando o `host_statistics64` falha.
@@ -139,6 +81,12 @@ public struct MemoriaDoSistema: Sendable, Equatable {
     public init(disponivel: UInt64?, fisica: UInt64) {
         self.disponivel = disponivel
         self.fisica = fisica
+    }
+
+    /// O que uma separação pode ocupar: a memória livre ou 80% da RAM, o que for menor.
+    public var limite: UInt64 {
+        let teto = UInt64(Double(fisica) * SeparacaoEmBlocos.parteDaMemoriaFisica)
+        return min(disponivel ?? teto, teto)
     }
 
     /// As páginas livres, inativas e purgáveis (`vm_statistics64`; o `os_proc_available_memory` não existe no macOS) e a RAM do Mac.
@@ -198,8 +146,7 @@ public enum SeparacaoEmBlocos {
 
     /// Recusa antes de abrir o modelo quando a memória livre (ou 80% da RAM, o que for menor) não cabe a separação.
     public static func conferirMemoria(amostras: Int, memoria: MemoriaDoSistema) throws {
-        let teto = UInt64(Double(memoria.fisica) * parteDaMemoriaFisica)
-        let limite = min(memoria.disponivel ?? teto, teto)
+        let limite = memoria.limite
         let necessaria = memoriaNecessaria(amostras: amostras)
         guard necessaria <= limite else { throw ErroDaSeparacaoCoreML.memoria(necessaria: necessaria, limite: limite) }
     }
@@ -225,50 +172,24 @@ public enum SeparacaoEmBlocos {
         }
     }
 
-    /// Os 4 stems do mix estéreo a 44.100 Hz, em 8 × `mix.amostras` valores (stem por stem, canal por canal, na ordem de `Stems.doDemucs`).
-    /// O modelo recebe a música normalizada (`normalizacao`), e cada stem volta com o desvio e a média, como no demucs. Os blocos avançam três
-    /// quartos do bloco; na sobreposição, o bloco que sai desce com cosseno² e o que entra sobe com seno² (somam 1). O último bloco é
-    /// completado com zeros (depois da normalização). `cancelado` é conferido antes de cada bloco e `progresso` recebe a fração depois de cada um.
-    public static func separar(_ mix: AudioNativo, modelo: any ModeloDeSeparacao, progresso: (Double) -> Void = { _ in },
-                               cancelado: () -> Bool = { false }) throws -> [Float] {
+    /// Quantos blocos do `modelo` cabem juntos na memória que sobra desta música.
+    static func simultaneas(_ modelo: any ModeloDeSeparacao, amostras: Int, limite: UInt64) -> Int {
+        MotorDeBlocos.simultaneas(maximo: modelo.previsoesSimultaneas, extraPorBloco: modelo.memoriaPorPrevisaoExtra,
+                                  necessaria: memoriaNecessaria(amostras: amostras), limite: limite)
+    }
+
+    /// Os primeiros `stems` (4 por padrão) do mix estéreo a 44.100 Hz, em 2 × `stems` × `mix.amostras` valores (stem por stem, canal por canal,
+    /// na ordem de `Stems.doDemucs`). O modelo recebe a música normalizada (`normalizacao`), e cada stem volta com o desvio e a média, como no
+    /// demucs. Os blocos avançam três quartos do bloco; na sobreposição, o bloco que sai desce com cosseno² e o que entra sobe com seno² (somam
+    /// 1). O último bloco é completado com zeros (depois da normalização). `cancelado` é conferido antes de cada grupo de `simultaneas` blocos e
+    /// `progresso` recebe a fração depois de cada bloco.
+    public static func separar(_ mix: AudioNativo, modelo: any ModeloDeSeparacao, stems: Int = 4, simultaneas: Int = 1,
+                               progresso: (Double) -> Void = { _ in }, cancelado: () -> Bool = { false }) async throws -> [Float] {
         precondition(mix.canais == 2 && mix.taxa == taxa, "o mix precisa ser estéreo a 44.100 Hz")
-        let n = mix.amostras
-        let bloco = modelo.bloco
-        let cruzamento = sobreposicao(bloco: bloco)
-        let geometria = geometriaDeBloco(taxaEntrada: mix.taxa, taxaModelo: taxa, blocoModelo: bloco, hopModelo: bloco - cruzamento)
-        var stems = [Float](repeating: 0, count: 8 * n)
-        guard n > 0 else { return stems }
-        let inicios = Array(stride(from: 0, to: max(n - cruzamento, 1), by: geometria.avancoDeSaida))
         let (media, desvio) = normalizacao(mix)
-        try mix.comCanal(0) { esquerdo in
-            try mix.comCanal(1) { direito in
-                var entrada = [Float](repeating: 0, count: 2 * bloco)
-                for (w, inicio) in inicios.enumerated() {
-                    if cancelado() { throw CancellationError() }
-                    let m = min(bloco, n - inicio)
-                    for i in 0..<bloco {
-                        entrada[i] = i < m ? (esquerdo[inicio + i] - media) / desvio : 0
-                        entrada[bloco + i] = i < m ? (direito[inicio + i] - media) / desvio : 0
-                    }
-                    let saida = try modelo.separar(mix: entrada)
-                    guard saida.count == 8 * bloco else {
-                        throw ErroDaSeparacaoCoreML.modelo("o modelo devolveu \(saida.count) valores no lugar de \(8 * bloco)")
-                    }
-                    for i in 0..<m {
-                        var peso: Float = 1
-                        if w > 0 && i < cruzamento {
-                            peso = Float(pow(sin(Double.pi / 2 * (Double(i) + 0.5) / Double(cruzamento)), 2))
-                        }
-                        if w < inicios.count - 1 && i >= bloco - cruzamento {
-                            peso = Float(pow(cos(Double.pi / 2 * (Double(i - (bloco - cruzamento)) + 0.5) / Double(cruzamento)), 2))
-                        }
-                        for faixa in 0..<8 { stems[faixa * n + inicio + i] += peso * (saida[faixa * bloco + i] * desvio + media) }
-                    }
-                    progresso(Double(w + 1) / Double(inicios.count))
-                }
-            }
-        }
-        return stems
+        let contrato = MotorDeBlocos.Contrato(bloco: modelo.bloco, faixas: 8, faixasUteis: 2 * stems, media: media, desvio: desvio, nome: "o modelo")
+        return try await MotorDeBlocos.processar(mix, contrato: contrato, simultaneas: simultaneas, progresso: progresso, cancelado: cancelado,
+                                           prever: { try await modelo.separar(mix: $0) })
     }
 }
 
@@ -300,10 +221,12 @@ public struct SeparadorCoreML: Separador {
         if !separarDeNovo, Stems.doDemucs.allSatisfy(destino.tem) { return destino }
 
         let mix = try await motor.converter(try await motor.decodificar(musica), taxa: SeparacaoEmBlocos.taxa, canais: 2)
-        try SeparacaoEmBlocos.conferirMemoria(amostras: mix.amostras, memoria: memoria())
-        let modelo = try carregarModelo()
         let n = mix.amostras
-        let stems = try SeparacaoEmBlocos.separar(mix, modelo: modelo, progresso: {
+        let livre = memoria()
+        try SeparacaoEmBlocos.conferirMemoria(amostras: n, memoria: livre)
+        let modelo = try carregarModelo()
+        let simultaneas = SeparacaoEmBlocos.simultaneas(modelo, amostras: n, limite: livre.limite)
+        let stems = try await SeparacaoEmBlocos.separar(mix, modelo: modelo, simultaneas: simultaneas, progresso: {
             progresso(Progresso(fracao: $0, etapa: "Separando com o HTDemucs em CoreML"))
         }, cancelado: { Task.isCancelled })
         try await Stems.gravarDoDemucs(em: destino.pasta, chave: chave, motor: motor) { indice in

@@ -46,10 +46,10 @@ private func gerarAnalise(_ g: inout GeradorAleatorio) -> Analise {
 struct RegrasTests {
     @Test("estilo inválido lança ErroDeEstilo com a mensagem que lista os estilos")
     func estiloInvalido() throws {
-        #expect(PlanejadorPorRegras.estilos == ["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage"])
+        #expect(PlanejadorPorRegras.estilos == ["house", "brazilian_bass", "piano_house", "big_room", "funk", "garage", "pop", "synth_pop"])
         for nome in ["techno", "", "HOUSE", "house ", "dubstep"] {
             let erro = #expect(throws: ErroDeEstilo.self) { _ = try PlanejadorPorRegras(bpmAlvo: 124, estilo: nome) }
-            let esperado = "Estilo '\(nome)' inválido; escolha um de house, brazilian_bass, piano_house, big_room, funk, garage."
+            let esperado = "Estilo '\(nome)' inválido; escolha um de house, brazilian_bass, piano_house, big_room, funk, garage, pop, synth_pop."
             #expect(erro?.mensagem == esperado)
             #expect(erro?.errorDescription == esperado)
         }

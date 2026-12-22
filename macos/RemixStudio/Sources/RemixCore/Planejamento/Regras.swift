@@ -4,7 +4,7 @@ import Foundation
 // LLM deve devolver. O resultado é o JSON cru do plano, com as chaves numa ordem fixa, para que a serialização seja estável byte a byte.
 
 public enum EstiloDeRegras: String, Sendable, CaseIterable {
-    case house, brazilianBass = "brazilian_bass", pianoHouse = "piano_house", bigRoom = "big_room", funk, garage
+    case house, brazilianBass = "brazilian_bass", pianoHouse = "piano_house", bigRoom = "big_room", funk, garage, pop, synthPop = "synth_pop"
 }
 
 public struct ErroDeEstilo: Error, Equatable, Sendable, LocalizedError {
@@ -55,6 +55,8 @@ public struct PlanejadorPorRegras: Planejador {
         case .bigRoom: base = g.bigRoom(seguir: temBaixoOriginal)
         case .funk: base = g.funk(seguir: temBaixoOriginal, harmonia: temHarmonia)
         case .garage: base = g.garage(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .pop: base = g.pop(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        case .synthPop: base = g.synthPop(seguir: temBaixoOriginal, harmonia: temHarmonia)
         }
         let variado = VariacaoDeArranjo.aplicarAosPresets(base)
         guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else {
@@ -355,5 +357,90 @@ private struct Contexto {
         return plano("Preset UK garage 2-step: swing de 60%, kick sincopado, sub 808 e gancho de vocal chops de \(refrao.id).",
                      [("kit", "house"), ("swing", 0.2), ("transpor_semitons", 0)],
                      [intro, versoSecao, build(), drop(comVocal: false), build(), drop(comVocal: true), outro])
+    }
+
+    // MARK: pop
+
+    /// Forma de canção: verso contido, refrão que abre e uma camada guardada para o último refrão (skill `pop`).
+    /// A subida e o refrão se chamam `build` e `drop` para o lint e as variações reconhecerem os papéis.
+    func pop(seguir: Bool, harmonia: Bool) -> JSONValor {
+        let g = graus
+        let kickDoVerso = "x.........x....."
+        let baixoDoVerso = baixo(kickDoVerso, g, seguir: seguir)
+        let baixoDoRefrao = baixo("x..x..x...x..xx.", g, seguir: seguir)
+        // O segundo acorde do compasso entra uma colcheia antes do tempo três.
+        let piano: JSONValor = ["instrumento": "piano", "papel": "acordes", "padrao": "x.....x.........", "graus": g]
+        let pluck: JSONValor = ["instrumento": "pluck", "papel": "arpejo", "padrao": .texto(hatContratempo), "volume": 0.6, "graus": g]
+        let serra: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "voicing": "5", "volume": 0.5, "graus": g]
+        let chops: JSONValor = ["padrao": "x.....x...x.....x.....x.........", "graus": [5, 3, 1, 5, 4], "fonte": .texto(refrao.id)]
+        func refraoCheio(_ sintes: JSONValor) -> JSONValor {
+            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
+                                "hat": .texto(hatSemicolcheias), "sintes": sintes, "baixo": baixoDoRefrao, "fx": []]
+            if harmonia { s = s.comChave("harmonia_original", true) }
+            return s
+        }
+        return plano("Preset pop: verso contido (\(verso.id)), refrão \(refrao.id) com baixo sincopado e piano, uma novidade por vez e uma camada só no último refrão.",
+                     [("kit", "house"), ("transpor_semitons", 0)], [
+            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [piano], "baixo": semBaixo,
+             "fx": ["filtro_abrindo"]],
+            ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4), "hat": "",
+             "baixo": baixoDoVerso, "fx": []],
+            ["nome": "build", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
+             "sintes": [piano], "baixo": semBaixo, "fx": ["riser", "pausa_antes_do_drop"]],
+            refraoCheio([piano]),
+            ["nome": "verso", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4),
+             "hat": .texto(hatContratempo), "sintes": [pluck], "baixo": baixoDoVerso, "fx": []],
+            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
+             "sintes": [piano], "chops": chops, "baixo": semBaixo, "fx": ["filtro_fechando", "pausa_antes_do_drop"]],
+            refraoCheio([piano, pluck]),
+            ["nome": "ponte", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [piano], "chops": chops,
+             "baixo": baixo("x...............", g, seguir: seguir), "fx": []],
+            refraoCheio([piano, pluck, serra]),
+            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4), "hat": "",
+             "sintes": [piano], "baixo": semBaixo, "fx": ["filtro_fechando"]],
+        ])
+    }
+
+    // MARK: synth-pop
+
+    /// Baixo em colcheias, arpejo e pad, com o gancho de sintetizador em seções próprias, sem a voz (skill `synth-pop`).
+    func synthPop(seguir: Bool, harmonia: Bool) -> JSONValor {
+        let g = graus
+        let colcheias = hatSemicolcheias
+        let pulso = baixo(colcheias, g, seguir: seguir)
+        // Melodia própria, na pentatônica do modo.
+        let grausDoGancho: JSONValor = analise.tonalidade.modo == .menor ? [5, 8, 7, 5, 4, 3, 4] : [5, 8, 6, 5, 3, 2, 3]
+        let arpejo: JSONValor = ["instrumento": "pluck", "papel": "arpejo", "padrao": .texto(colcheias), "volume": 0.6, "graus": g]
+        let pad: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "volume": 0.4, "graus": g]
+        let lead: JSONValor = ["instrumento": "supersaw", "papel": "melodia", "padrao": "x.....x...x.....x...x.....x.x...", "graus": grausDoGancho]
+        let orgao: JSONValor = ["instrumento": "orgao", "papel": "acordes", "padrao": .texto(hatContratempo), "volume": 0.4, "graus": g]
+        func gancho() -> JSONValor {
+            ["nome": "gancho", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": .texto(clap2e4),
+             "hat": .texto(colcheias), "sintes": [lead, pad], "baixo": pulso, "fx": []]
+        }
+        func versoSecao(_ compassos: Int64, sintes: JSONValor) -> JSONValor {
+            ["nome": "verso", "compassos": .inteiro(compassos), "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
+             "hat": "", "sintes": sintes, "baixo": pulso, "fx": []]
+        }
+        func refraoCheio(_ sintes: JSONValor) -> JSONValor {
+            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
+                                "hat": .texto(colcheias), "sintes": sintes, "baixo": pulso, "fx": []]
+            if harmonia { s = s.comChave("harmonia_original", true) }
+            return s
+        }
+        return plano("Preset synth-pop: baixo em colcheias, arpejo e pad, com um gancho de sintetizador sem voz depois de cada refrão (\(refrao.id)).",
+                     [("kit", "house"), ("transpor_semitons", 0)], [
+            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [arpejo, pad],
+             "baixo": semBaixo, "fx": ["filtro_abrindo"]],
+            gancho(), versoSecao(16, sintes: [arpejo]),
+            ["nome": "build", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": .texto(clap2e4), "hat": "", "sintes": [arpejo, pad],
+             "baixo": semBaixo, "fx": ["riser", "pausa_antes_do_drop"]],
+            refraoCheio([arpejo, pad]), gancho(), versoSecao(8, sintes: [arpejo, pad]),
+            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
+             "sintes": [arpejo, pad], "baixo": semBaixo, "fx": ["filtro_fechando", "pausa_antes_do_drop"]],
+            refraoCheio([arpejo, pad, orgao]), gancho(),
+            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [arpejo, pad],
+             "baixo": semBaixo, "fx": ["filtro_fechando"]],
+        ])
     }
 }

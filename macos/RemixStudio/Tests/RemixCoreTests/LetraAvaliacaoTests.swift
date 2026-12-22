@@ -86,4 +86,19 @@ struct LetraAvaliacaoTests {
               + "Fração Ancorada: \(letra.fracaoAncorada.map { String(format: "%.2f", $0) } ?? "—"), "
               + "tempo: \(String(format: "%.1f", Double(tempo.components.seconds))) s, palavras: \(letra.numeroDePalavras)")
     }
+
+    @Test("o Whisper instalado detecta a língua de cada voz (REMIX_IDIOMAS_REAIS=\"pt=/caminho/vocals.wav;es=...\")")
+    func deteccaoDeIdiomaReal() async throws {
+        guard let pedido = ProcessInfo.processInfo.environment["REMIX_IDIOMAS_REAIS"] else { return }   // pula sem a variável
+        let transcritor = TranscritorWhisper(pastaBase: GerenciadorDeCaches().pastaDoWhisper)
+        guard await transcritor.disponivel() else { Issue.record("o modelo Whisper não está instalado"); return }
+        for item in pedido.split(separator: ";") {
+            let partes = item.split(separator: "=", maxSplits: 1).map(String.init)
+            let voz = URL(fileURLWithPath: partes[1])
+            let comeco = ContinuousClock.now
+            let lingua = try await transcritor.detectarIdioma(voz, inicio: 0, duracao: EscolhaDoIdioma.duracaoDoTrechoS)
+            print("idioma de \(voz.deletingLastPathComponent().lastPathComponent): \(lingua ?? "—"), esperado \(partes[0]), em \(comeco.duration(to: .now))")
+            #expect(lingua == partes[0])
+        }
+    }
 }

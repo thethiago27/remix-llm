@@ -1,0 +1,19 @@
+{
+  "tipo": "bom",
+  "origem": "exemplo construído para esta skill (F116, F119, F120 e F122); não é de um job",
+  "por_que": [
+    "o verso tem só kick espaçado, palma e baixo, e deixa a voz na frente",
+    "o refrão muda a energia: kick em todos os tempos, chimbal, baixo sincopado e piano",
+    "o segundo acorde do piano entra uma colcheia antes do tempo três"
+  ],
+  "cabecalho": {"bpm": 124, "kit": "house"},
+  "secoes": [
+    {"nome": "verso", "compassos": 8, "fonte": "S2", "vocal": "normal",
+     "kick": "x.........x.....", "clap": "....x.......x...", "hat": "",
+     "baixo": {"padrao": "x.........x.....", "timbre": "sintetizado", "seguir_original": true, "volume": 0.8}},
+    {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
+     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
+     "baixo": {"padrao": "x..x..x...x..xx.", "timbre": "sintetizado", "seguir_original": true},
+     "sintes": [{"instrumento": "piano", "papel": "acordes", "padrao": "x.....x.........", "seguir_original": true}]}
+  ]
+}

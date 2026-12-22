@@ -8,9 +8,23 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Corrigido
+
+- O idioma automático da letra vem da detecção do Whisper. Antes, o app só testava português e inglês, e uma música em outra língua era transcrita na língua errada. As decisões antigas em cache são refeitas.
+- "Renderizar" num projeto sem plano mostra o aviso do Claude Code e confere o login antes de planejar.
+- "Limpar caches" apaga só os stems e as análises, como o diálogo diz. O modelo Whisper, o banco do RAG e o índice do catálogo ficam.
+- Dois cliques seguidos não enfileiram dois jobs. Os arquivos de um projeto não podem ser trocados nem apagados durante um job dele.
+- A sessão A/B renderiza com o separador do projeto.
+- Um `projeto.json` ilegível não esconde os outros projetos da lista.
+- Os detalhes de análise gravados antes de `smart_tempo` e `harmonia_viterbi` são recalculados.
+- Um JSON aninhado demais é recusado com erro, sem derrubar o app.
+
 ### Alterado
 
-- Os seis presets de remix variam o efeito das subidas e o chimbal dos drops repetidos. O Gemini clássico e os produtores v2 podem consultar `sugerir_variacoes` antes de registrar o arranjo.
+- **Separação em CoreML mais rápida, com os mesmos modelos.** O HTDemucs, o DrumSep e o RoFormer preveem vários blocos ao mesmo tempo quando a memória permite, e as contas por amostra usam o Accelerate. O resultado não muda. Os três separadores passam a usar o mesmo `MotorDeBlocos`.
+- **RoFormer para a GPU** (`melband-roformer-vocals-gpu-v2`, gerado por `converter_roformer_v2.py`). Com ele na pasta dos modelos, a separação Pro roda o HTDemucs na CPU e o RoFormer na GPU ao mesmo tempo. Sem ele, o app usa o v1. O pacote ainda não está publicado.
+- O SHA-256 de cada modelo é calculado uma vez por processo enquanto o arquivo não muda.
+- Os presets de remix variam o efeito das subidas e o chimbal dos drops repetidos. O Gemini clássico e os produtores v2 podem consultar `sugerir_variacoes` antes de registrar o arranjo.
 - O AutoMix considera as transições recentes para variar passagens repetidas. A ferramenta `suggest_transitions` compara estilos na mesma janela e devolve opções auditadas para o DJ aplicar com `update_transition`.
 - O cálculo de croma dos loops aplica a janela de Hann uma vez por trecho e reaproveita o sinal nas frequências analisadas.
 - O Gemini mantém somente as entradas necessárias ao modo de retenção escolhido. O planejamento de remix reaproveita instruções e ferramentas por sessão e as atualiza quando o Gemini recusa áudio. A Meta deixa de receber a opção `com_audio` das prévias.
@@ -47,6 +61,8 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Pop e synth-pop no gerador.** Dois estilos novos nas regras (`pop` e `synth_pop`), dois botões na Direção e duas receitas no prompt do Gemini clássico. O pop tem verso contido, refrão que abre e uma camada guardada para o fim; o synth-pop toca um gancho de sintetizador, sem voz, depois de cada refrão.
+- **Skills `pop` e `synth-pop`** (bundle 0.8.0), com técnicas de Max Martin, Oscar Holter, Ian Kirkpatrick, Finneas, Jack Antonoff e Pet Shop Boys tiradas de entrevistas e guias (F116 a F125 em `FONTES.md`). Todas as regras são heurísticas.
 - **Fusão nativa do AutoMix ao RemixStudio (ABI v10, zero Python em runtime)**
   (`Sources/RemixMotor/automix/`, `ponte/automix_dsp.cpp`, `Sources/RemixCore/AutoMix/`, `Sources/RemixCore/State/Pipeline+AutoMix.swift`,
   `Sources/RemixStudio/State/AutoMixStore.swift`, `Sources/RemixStudio/Views/AutoMix/`).

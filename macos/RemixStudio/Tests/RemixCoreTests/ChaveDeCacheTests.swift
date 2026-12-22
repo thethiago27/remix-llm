@@ -163,11 +163,17 @@ struct ChaveDeCacheTests {
         #expect(caches.tamanhoPorCategoria() == [.stems: 600, .analises: 0, .detalhes: 0])
         #expect(caches.tamanhoTotal() == 600)
 
-        // limparTudo zera tudo.
+        // limparTudo zera as três categorias e deixa o modelo Whisper, o banco do RAG e o índice do catálogo.
+        let guardados = [caches.pastaDoWhisper.appending(path: "models/modelo.bin"), caches.arquivoBancoRAG, caches.arquivoIndiceCatalogo]
+        for url in guardados {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 6, count: 10).write(to: url)
+        }
         try FileManager.default.createDirectory(at: caches.pastaDeAnalises, withIntermediateDirectories: true)
         try Data(repeating: 5, count: 100).write(to: arqAnalise)
         try caches.limparTudo()
-        #expect(caches.tamanhoTotal() == 0)
+        #expect(guardados.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        #expect(caches.tamanhoTotal() == 30)
         #expect(caches.tamanhoPorCategoria() == [.stems: 0, .analises: 0, .detalhes: 0])
     }
 }

@@ -131,4 +131,31 @@ struct EscolhaDoIdiomaTests {
         #expect(r2.idioma == "pt-BR" && r2.como == .trechoDeTeste)
         #expect(t.chamadasTrecho == 3)
     }
+
+    @Test("com um transcritor multilíngue (Whisper), a língua vem da detecção e não dos três primeiros da lista",
+          arguments: [("es", "es-ES"), ("ja", "ja-JP"), ("pt", "pt-BR"), ("nl", "nl")])
+    func multilingue(detectada: String, esperado: String) async throws {
+        let (voz, cache, raiz) = try vozECache(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let t = TranscritorFalso(aceitos: TranscritorWhisper.idiomasComuns, instalados: TranscritorWhisper.idiomasComuns)
+        t.linguaDetectada = detectada
+        let r = try await EscolhaDoIdioma.decidir(preferencia: .automatico, colada: nil, transcritor: t,
+                                                  voz: voz, analise: analiseComVoz(), cache: cache)
+        #expect(r.idioma == esperado && r.como == .trechoDeTeste)
+        #expect(t.chamadasTrecho == 0, "nada é transcrito só para escolher o idioma")
+        #expect(try cache.lerDecisaoDeIdioma(voz: voz, transcritor: t.identificador)?.idioma == esperado)
+    }
+
+    @Test("a letra colada em chinês casa com zh-CN, e uma língua fora da lista segue quando o transcritor a entende")
+    func coladaForaDaLista() async throws {
+        let (voz, cache, raiz) = try vozECache(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let t = TranscritorFalso(aceitos: TranscritorWhisper.idiomasComuns, instalados: TranscritorWhisper.idiomasComuns)
+        t.linguasEntendidas = ["ru"]
+        func decidir(_ colada: String) async throws -> String? {
+            try await EscolhaDoIdioma.decidir(preferencia: .automatico, colada: colada, transcritor: t,
+                                              voz: voz, analise: analiseComVoz(), cache: cache).idioma
+        }
+        #expect(try await decidir("我走在夜晚的街上想着我们的爱情和那颗破碎的心") == "zh-CN")
+        #expect(try await decidir("Я иду по ночной улице и думаю о нашей любви и о разбитом сердце") == "ru")
+        #expect(TranscritorWhisper(pastaBase: raiz).entende(lingua: "ru"))
+    }
 }

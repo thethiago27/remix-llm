@@ -12,6 +12,12 @@ final class TranscritorFalso: TranscritorDeVoz, @unchecked Sendable {
     /// Por idioma, a transcrição a devolver (em `transcrever` e `transcreverTrecho`). Idioma ausente no mapa devolve uma transcrição sem palavras.
     var porIdioma: [String: TranscricaoDaVoz]
     var erroAoTranscrever: (any Error)?
+    /// Com valor, o transcritor é multilíngue, como o Whisper: detecta esta língua no trecho.
+    var linguaDetectada: String?
+    var linguasEntendidas: Set<String> = []
+
+    func detectarIdioma(_ voz: URL, inicio: Double, duracao: Double) async throws -> String? { linguaDetectada }
+    func entende(lingua: String) -> Bool { linguasEntendidas.contains(lingua) }
 
     private let trava = NSLock()
     private var _chamadasTranscrever = 0

@@ -51,7 +51,7 @@ public struct CacheDaLetra: Sendable {
     public static func assinaturaDaDecisao(voz: URL, transcritor: String) throws -> String {
         var hasher = SHA256()
         hasher.update(data: Data(versao.utf8))
-        hasher.update(data: Data("decisao".utf8))
+        hasher.update(data: Data("decisao-2".utf8))   // 2: as decisões de antes da detecção do Whisper só podiam ser português ou inglês
         hasher.update(data: Data(try CacheDeAnalise.assinaturaDaAnalise(mix: voz).utf8))
         hasher.update(data: Data(transcritor.utf8))
         return hasher.finalize().prefix(6).map { String(format: "%02x", $0) }.joined()

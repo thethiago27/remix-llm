@@ -123,11 +123,11 @@ struct SeparadorCoreMLTests {
 
     @Test("a sobreposição dos blocos dá a conta de cada amostra em qualquer tamanho, com um bloco por avanço, o progresso até 1 e o cancelamento",
           arguments: [1, 63, 64, 65, 151, 1000])
-    func blocos(n: Int) throws {
+    func blocos(n: Int) async throws {
         let (esquerdo, direito) = sinal(n)
         let modelo = ModeloFalso(bloco: 64)
         var fracoes: [Double] = []
-        let stems = try SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: modelo, progresso: { fracoes.append($0) })
+        let stems = try await SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: modelo, progresso: { fracoes.append($0) })
         let (media, desvio) = mediaEDesvio(esquerdo, direito)
         let esperados = (0..<8).map { faixa in
             (0..<n).map { ModeloFalso.conta((esquerdo[$0] - media) / desvio, (direito[$0] - media) / desvio)[faixa] * desvio + media }
@@ -139,15 +139,15 @@ struct SeparadorCoreMLTests {
 
         if blocos > 1 {
             let outro = ModeloFalso(bloco: 64)
-            #expect(throws: CancellationError.self) {
-                _ = try SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: outro, cancelado: { outro.contagem >= 1 })
+            await #expect(throws: CancellationError.self) {
+                _ = try await SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: outro, cancelado: { outro.contagem >= 1 })
             }
             #expect(outro.contagem == 1)
         }
     }
 
     @Test("a normalização do demucs: média e desvio (n − 1) do mix mono da música inteira; o modelo recebe o mix normalizado e os stems voltam com a escala; sem variação, o desvio é 1")
-    func normalizacao() throws {
+    func normalizacao() async throws {
         for (esquerdo, direito, media, desvio) in [([Float(1), 2, 3], [Float(3), 4, 5], Float(3), Float(1)),
                                                     ([0.25, 0.25], [0.25, 0.25], 0.25, 1),  // sem variação
                                                     ([0.5], [0.1], 0.3, 1)] {                // uma amostra só
@@ -159,7 +159,7 @@ struct SeparadorCoreMLTests {
         let (esquerdo, direito) = sinal(50)
         let deslocado = (esquerdo.map { 3 * $0 + 0.7 }, direito.map { 3 * $0 + 0.7 })
         let modelo = ModeloFalso(bloco: 64)
-        let stems = try SeparacaoEmBlocos.separar(try audio(deslocado.0, deslocado.1), modelo: modelo)
+        let stems = try await SeparacaoEmBlocos.separar(try audio(deslocado.0, deslocado.1), modelo: modelo)
         let entrada = modelo.primeiraEntrada
         let mono = (0..<50).map { (Double(entrada[$0]) + Double(entrada[64 + $0])) / 2 }
         let media = mono.reduce(0, +) / 50
@@ -172,14 +172,14 @@ struct SeparadorCoreMLTests {
     }
 
     @Test("no CoreML: a interface sai da descrição do modelo, a saída em Float32 e em Float16 é lida pelos strides, e outro modelo é recusado")
-    func coreML() throws {
+    func coreML() async throws {
         let n = 3 * 3072 + 123
         let (esquerdo, direito) = sinal(n)
         for (nome, tolerancia) in [("separacao-fp32", Float(1e-6)), ("separacao-fp16", Float(2e-3))] {
             let modelo = try ModeloDeSeparacaoCoreML(compilado: Referencias.versionada("separacao-coreml/\(nome).mlmodelc"), identificador: nome)
             #expect(modelo.bloco == 4096 && modelo.identificador == nome)
             #expect(modelo.unidades == .cpuOnly, "o HTDemucs de verdade leva 0,9 s por bloco na CPU e mais de 100 s na GPU")
-            let stems = try SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: modelo)
+            let stems = try await SeparacaoEmBlocos.separar(try audio(esquerdo, direito), modelo: modelo)
             let diferenca = maiorDiferenca(stems, stemsEsperados(esquerdo, direito))
             #expect(diferenca <= tolerancia, "\(nome): \(diferenca)")
         }
