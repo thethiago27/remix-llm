@@ -8,6 +8,8 @@ struct MenuDeExportacao: View {
 
     var body: some View {
         Button("Remix em WAV…") { estudio.exportar(.remix) }
+        Button("Remix para DJ (WAV + Rekordbox)…") { estudio.exportarParaDJ() }
+            .help("O WAV com BPM e tom nas tags e um XML do Rekordbox com a grade e um cue em cada seção")
         Button("MIDI…") { estudio.exportar(.midi) }
         Button("Stems do remix…") { estudio.exportar(.stems) }
         Button("Dolby Atmos (ADM BWF)…") { estudio.exportar(.atmos) }
@@ -49,6 +51,14 @@ struct ComandosDoEstudio: Commands {
     private var acoes: AcoesDoEstudio { AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
     private var noRemix: Bool { navegacao.contexto == .remix && estudio.projeto != nil }
     private var noSet: Bool { navegacao.contexto == .set && autoMix.setAtivo != nil }
+    private var tocando: Bool { noSet ? autoMix.player.isPlaying : estudio.player.tocando }
+
+    private func irParaSecao(proxima: Bool) {
+        let player = estudio.player
+        guard let inicio = AtalhosDoTransporte.inicioDaSecao(proxima: proxima, posicao: player.posicao, inicios: estudio.marcos.map(\.inicioS))
+        else { return }
+        player.posicao = inicio
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -60,6 +70,8 @@ struct ComandosDoEstudio: Commands {
             Button("Abrir música…") { acoes.escolherMusica() }
                 .keyboardShortcut("o")
                 .disabled(!noRemix)
+            Button("Remixar várias músicas…") { acoes.remixarEmLote() }
+                .disabled(estudio.lote != nil)
             Button("Importar faixas no set…") { acoes.importarFaixasNoSet() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(!noSet)
@@ -103,6 +115,34 @@ struct ComandosDoEstudio: Commands {
             Button("Cancelar") { AtividadeDoEstudio(estudio: estudio, autoMix: autoMix).cancelar() }
                 .keyboardShortcut(".")
                 .disabled(!parado)
+        }
+        CommandMenu("Reprodução") {
+            // Espaço, ← e → (e ⇧← e ⇧→) ficam com o monitor de teclado da janela (`AtalhosDoTransporte`): como tecla de menu, roubariam os
+            // espaços e as setas dos campos de texto
+            let player = estudio.player
+            let temRemix = noRemix && player.duracao > 0
+            let temSet = noSet && autoMix.player.durationS > 0
+            Button(tocando ? "Pausar  (Espaço)" : "Tocar  (Espaço)") {
+                if noSet { autoMix.player.togglePlay() } else { player.alternarTocar() }
+            }
+            .disabled(!temRemix && !temSet)
+            Button(player.faixa == .remix ? "Ouvir a original" : "Ouvir o remix") { player.alternarFaixa() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(!temRemix || !player.tem(.remix) || !player.tem(.original))
+            Divider()
+            Button("Voltar 5 segundos  (←)") {
+                if noSet { autoMix.player.seek(to: max(0, autoMix.player.playheadS - 5)) } else { player.avancar(-5) }
+            }
+            .disabled(!temRemix && !temSet)
+            Button("Avançar 5 segundos  (→)") {
+                if noSet { autoMix.player.seek(to: min(autoMix.player.durationS, autoMix.player.playheadS + 5)) } else { player.avancar(5) }
+            }
+            .disabled(!temRemix && !temSet)
+            Divider()
+            Button("Seção anterior  (⇧←)") { irParaSecao(proxima: false) }
+                .disabled(!temRemix || estudio.marcos.isEmpty || player.faixa != .remix)
+            Button("Próxima seção  (⇧→)") { irParaSecao(proxima: true) }
+                .disabled(!temRemix || estudio.marcos.isEmpty || player.faixa != .remix)
         }
         CommandGroup(after: .sidebar) {
             Button(navegacao.inspetorAberto ? "Ocultar inspetor" : "Mostrar inspetor") { navegacao.inspetorAberto.toggle() }

@@ -23,6 +23,11 @@ public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
         opcoes.bpmAlvo = bpm
     }
 
+    /// O estilo pronto que está valendo: o pedido, o estilo e o BPM são os dele. Editar o pedido tira a marca (item 4.3 do mapeamento de 22/12).
+    public func ativo(em opcoes: OpcoesDoJob) -> Bool {
+        opcoes.pedido.trimmingCharacters(in: .whitespacesAndNewlines) == pedido && opcoes.estilo == estilo && opcoes.bpmAlvo == bpm
+    }
+
     public static let todos: [ChipDeDirecao] = [
         ChipDeDirecao(rotulo: "Brazilian Bass", estilo: "brazilian_bass", bpm: 124,
                       pedido: "Brazilian bass / slap house na linha do Alok a 124 BPM, baixo slap sincopado, arpejo de pluck, vocal chops no 1º drop e refrão cheio no 2º drop"),

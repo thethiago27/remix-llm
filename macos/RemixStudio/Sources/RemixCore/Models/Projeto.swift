@@ -265,6 +265,9 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
     /// A Trava de Sons efetiva do render (`F-SONS-DO-CATALOGO`, Requisito 13.9). `nil` (e ausente do JSON) quando não houve trava.
     public var trava: TravaDeSons?
     public var criadoEm: Date?
+    /// O usuário marcou para manter (a estrela do histórico de renders): a compactação nunca tira os stems nem o Atmos deste render (itens 2.1
+    /// e 3.3 do mapeamento de 22/12). `nil` (e ausente do JSON) é não marcado.
+    public var manter: Bool?
 
     /// O motor nativo tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e os renders dele se chamam "v2".
     public static let perfilNativo = "v2"
@@ -304,6 +307,7 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         case rotulo
         case trava
         case criadoEm = "criado_em"
+        case manter
     }
 
     public init(from decoder: Decoder) throws {
@@ -320,7 +324,26 @@ public struct RenderDoProjeto: Codable, Hashable, Sendable {
         rotulo = try c.decodeIfPresent(String.self, forKey: .rotulo)
         trava = try c.decodeIfPresent(TravaDeSons.self, forKey: .trava)
         criadoEm = try c.decodeIfPresent(Date.self, forKey: .criadoEm)
+        manter = try c.decodeIfPresent(Bool.self, forKey: .manter)
     }
+}
+
+/// O BPM e o tom (na notação Camelot) da música de um projeto, para a lista lateral.
+public struct ResumoDaMusica: Codable, Hashable, Sendable {
+    public var bpm: Double
+    public var camelot: String
+
+    public init(bpm: Double, camelot: String) {
+        self.bpm = bpm
+        self.camelot = camelot
+    }
+
+    public init(_ analise: Analise) {
+        self.init(bpm: analise.bpm, camelot: analise.tonalidade.camelot)
+    }
+
+    /// "124 BPM · 8A"
+    public var rotulo: String { "\(Int(bpm.rounded())) BPM · \(camelot)" }
 }
 
 /// Projeto persistido em `projeto.json` (Modelo 5).
@@ -339,6 +362,9 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
     public var versoesDoPlano: [VersaoDoPlano]
     public var versaoAtual: Int?
     public var renders: [RenderDoProjeto]
+    /// O BPM e o tom da música, para a lista lateral sem abrir o projeto (item 4.5 do mapeamento de 22/12). Gravado quando a análise fica
+    /// pronta; `nil` (e ausente do JSON) antes disso.
+    public var resumo: ResumoDaMusica?
 
     public init(
         versaoFormato: Int = Projeto.versaoFormatoAtual,
@@ -352,7 +378,8 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         opcoes: OpcoesDoProjeto = OpcoesDoProjeto(),
         versoesDoPlano: [VersaoDoPlano] = [],
         versaoAtual: Int? = nil,
-        renders: [RenderDoProjeto] = []
+        renders: [RenderDoProjeto] = [],
+        resumo: ResumoDaMusica? = nil
     ) {
         self.versaoFormato = versaoFormato
         self.id = id
@@ -366,6 +393,7 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         self.versoesDoPlano = versoesDoPlano
         self.versaoAtual = versaoAtual
         self.renders = renders
+        self.resumo = resumo
     }
 
     enum CodingKeys: String, CodingKey {
@@ -381,6 +409,7 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         case versoesDoPlano = "versoes_do_plano"
         case versaoAtual = "versao_atual"
         case renders
+        case resumo
     }
 
     public init(from decoder: Decoder) throws {
@@ -400,6 +429,7 @@ public struct Projeto: Codable, Hashable, Sendable, Identifiable {
         versoesDoPlano = try c.decodeIfPresent([VersaoDoPlano].self, forKey: .versoesDoPlano) ?? []
         versaoAtual = try c.decodeIfPresent(Int.self, forKey: .versaoAtual)
         renders = try c.decodeIfPresent([RenderDoProjeto].self, forKey: .renders) ?? []
+        resumo = try? c.decodeIfPresent(ResumoDaMusica.self, forKey: .resumo)
         try validarCaminhos()
     }
 

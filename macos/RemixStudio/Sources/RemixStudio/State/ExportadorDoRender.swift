@@ -55,6 +55,20 @@ struct ExportadorDoRender {
         }
     }
 
+    /// Remix para DJ (item 3.1 do mapeamento de 22/12): o `remix.wav` com as tags de BPM e tom e, ao lado, o XML do Rekordbox com a grade de
+    /// batidas e os cues nas seções. O BPM e o tom saem do plano do render, lido na gravação, fora da tela.
+    func prepararParaDJ(pastaDoRender: URL?, titulo: String, tonalidadeOriginal: Tonalidade?, marcos: [MarcoDoRemix],
+                        duracao: Double) throws -> Exportacao? {
+        guard let pasta = pastaDoRender, FileManager.default.fileExists(atPath: pasta.appendingPathComponent("remix.wav").path) else {
+            throw FaltaNoRender(mensagem: "Ainda não há remix.wav neste projeto: gere o remix primeiro.")
+        }
+        let cues = marcos.map { MarcoParaDJ(nome: $0.nome, inicio: $0.inicioS) }
+        return destino.escolher(nome: "\(titulo).wav", tipo: .wav).map {
+            Exportacao(conteudo: .paraDJ(pastaDoRender: pasta, titulo: titulo, tonalidadeOriginal: tonalidadeOriginal, marcos: cues,
+                                         duracao: duracao), destino: $0)
+        }
+    }
+
     private func arquivo(_ nome: String, tipo: UTType, de pastaDoRender: URL?) throws -> Exportacao? {
         guard let origem = pastaDoRender?.appendingPathComponent(nome), FileManager.default.fileExists(atPath: origem.path) else {
             throw FaltaNoRender(mensagem: "Ainda não há \(nome) neste projeto: gere o remix primeiro.")
@@ -70,6 +84,13 @@ nonisolated struct Exportacao: Sendable {
         case texto(String)
         /// Os `.wav` da pasta, copiados para a pasta de destino (criada se preciso).
         case wavsDaPasta(URL)
+        /// O `remix.wav` com tags de BPM e tom e o XML do Rekordbox ao lado (item 3.1).
+        case paraDJ(pastaDoRender: URL, titulo: String, tonalidadeOriginal: Tonalidade?, marcos: [MarcoParaDJ], duracao: Double)
+    }
+
+    /// O XML do Rekordbox que acompanha um WAV exportado para DJ: `<nome> (rekordbox).xml`, na mesma pasta.
+    static func xmlAoLado(de wav: URL) -> URL {
+        wav.deletingLastPathComponent().appendingPathComponent("\(wav.deletingPathExtension().lastPathComponent) (rekordbox).xml")
     }
 
     let conteudo: Conteudo
@@ -86,6 +107,17 @@ nonisolated struct Exportacao: Sendable {
         case .texto(let texto):
             do { try Data(texto.utf8).write(to: destino, options: .atomic) }
             catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
+        case .paraDJ(let pasta, let titulo, let tonalidadeOriginal, let marcos, let duracao):
+            let plano = (try? String(contentsOf: pasta.appendingPathComponent("plano.json"), encoding: .utf8))
+                .flatMap { try? LeitorJSON.ler($0) }.flatMap { try? Plano(json: $0) }
+            let base = plano?.tom ?? tonalidadeOriginal
+            let tom = base.map { TagsDoWAV.tom(Tonalidade(tonica: (($0.tonica + (plano?.transporSemitons ?? 0)) % 12 + 12) % 12, modo: $0.modo)) }
+            do {
+                try TagsDoWAV.copiarComTags(pasta.appendingPathComponent("remix.wav"), para: destino, titulo: titulo, bpm: plano?.bpm, tom: tom)
+                let faixa = FaixaParaDJ(titulo: titulo, arquivo: destino, duracao: duracao, bpm: plano?.bpm, tom: tom,
+                                        primeiraBatida: plano == nil ? nil : (marcos.first?.inicio ?? 0), marcos: marcos)
+                try Data(XMLDoRekordbox.gerar([faixa], playlist: "RemixStudio").utf8).write(to: Self.xmlAoLado(de: destino), options: .atomic)
+            } catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
         case .wavsDaPasta(let pasta):
             try arquivos.createDirectory(at: destino, withIntermediateDirectories: true)
             for arquivo in try arquivos.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil) where arquivo.pathExtension == "wav" {

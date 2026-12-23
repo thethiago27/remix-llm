@@ -9,6 +9,7 @@ struct JanelaPrincipalView: View {
     @Environment(AutoMixStore.self) private var autoMix
     @Environment(NavegacaoDoEstudio.self) private var navegacao
     @Environment(\.openWindow) private var abrirJanela
+    @State private var atalhos = AtalhosDoTransporte()
 
     var body: some View {
         NavigationSplitView {
@@ -52,6 +53,9 @@ struct JanelaPrincipalView: View {
             }
             navegacao.selecao = .set(novo)
         }
+        .background(AcessoAJanela { atalhos.janela = $0 })
+        .onAppear { atalhos.instalar { executar($0) } }
+        .onDisappear { atalhos.remover() }
         .task {
             await estudio.recarregar()
             await autoMix.recarregarSets()
@@ -81,6 +85,38 @@ struct JanelaPrincipalView: View {
             Button("OK") { autoMix.mensagem = nil }
         } message: {
             Text(autoMix.mensagem ?? "")
+        }
+    }
+}
+
+extension JanelaPrincipalView {
+    /// Um atalho de transporte no player do contexto da janela; devolve se havia o que tocar.
+    private func executar(_ comando: AtalhosDoTransporte.Comando) -> Bool {
+        switch navegacao.contexto {
+        case .remix:
+            let player = estudio.player
+            guard player.duracao > 0 else { return false }
+            switch comando {
+            case .tocarOuPausar: player.alternarTocar()
+            case .andar(let segundos): player.avancar(segundos)
+            case .secao(let proxima):
+                guard player.faixa == .remix,
+                      let inicio = AtalhosDoTransporte.inicioDaSecao(proxima: proxima, posicao: player.posicao,
+                                                                     inicios: estudio.marcos.map(\.inicioS)) else { return false }
+                player.posicao = inicio
+            }
+            return true
+        case .set:
+            let player = autoMix.player
+            guard player.durationS > 0 else { return false }
+            switch comando {
+            case .tocarOuPausar: player.togglePlay()
+            case .andar(let segundos): player.seek(to: min(player.durationS, max(0, player.playheadS + segundos)))
+            case .secao: return false
+            }
+            return true
+        case .nenhum:
+            return false
         }
     }
 }
@@ -139,7 +175,7 @@ struct EstadoInicialView: View {
             Label("Comece um remix ou um set", systemImage: "waveform")
         } description: {
             Text("Um remix transforma uma faixa num estilo novo, com a voz original intacta. Um set encadeia várias faixas com transições. "
-                 + "Solte uma música aqui para começar um remix.")
+                 + "Solte uma música aqui para começar um remix, ou várias para começar um set.")
         } actions: {
             HStack {
                 Button("Novo remix") { Task { await acoes.novoRemix() } }
@@ -150,8 +186,8 @@ struct EstadoInicialView: View {
                 .buttonStyle(.link)
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first(where: \.isFileURL) else { return false }
-            Task { await acoes.novoRemix(com: url) }
+            guard urls.contains(where: \.isFileURL) else { return false }
+            Task { _ = await acoes.soltar(urls) }
             return true
         }
     }
@@ -167,17 +203,23 @@ struct ListaLateralView: View {
     @State private var novoNome = ""
     @State private var apagando: Projeto?
     @State private var apagandoSet: AutoMixSetProject?
+    @Environment(\.undoManager) private var desfazer
+    /// Busca e ordem da lista (item 4.5 do mapeamento de 22/12).
+    @State private var busca = ""
+    @AppStorage("lateral.ordem") private var ordem = OrdemDaLista.recentes
 
     var body: some View {
         @Bindable var navegacao = navegacao
         let acoes = AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao)
         List(selection: $navegacao.selecao) {
             Section("Remixes") {
-                if estudio.projetos.isEmpty {
-                    Text("Nenhum remix").foregroundStyle(.tertiary).selectionDisabled()
+                let projetos = projetosVisiveis
+                if projetos.isEmpty {
+                    Text(busca.isEmpty ? "Nenhum remix" : "Nenhum remix com “\(busca)”").foregroundStyle(.tertiary).selectionDisabled()
                 }
-                ForEach(estudio.projetos) { projeto in
-                    LinhaLateral(titulo: projeto.nome, subtitulo: subtitulo(de: projeto), simbolo: "waveform")
+                ForEach(projetos) { projeto in
+                    LinhaLateral(titulo: projeto.nome, subtitulo: subtitulo(de: projeto), simbolo: "waveform",
+                                 ocupado: estudio.ocupado(projeto.id))
                         .tag(SelecaoLateral.remix(projeto.id))
                         .contextMenu {
                             Button("Renomear…") { novoNome = projeto.nome; renomeando = projeto }
@@ -188,10 +230,11 @@ struct ListaLateralView: View {
                 }
             }
             Section("Sets") {
-                if autoMix.sets.isEmpty {
-                    Text("Nenhum set").foregroundStyle(.tertiary).selectionDisabled()
+                let sets = setsVisiveis
+                if sets.isEmpty {
+                    Text(busca.isEmpty ? "Nenhum set" : "Nenhum set com “\(busca)”").foregroundStyle(.tertiary).selectionDisabled()
                 }
-                ForEach(autoMix.sets) { set in
+                ForEach(sets) { set in
                     LinhaLateral(titulo: set.nome, subtitulo: subtitulo(de: set), simbolo: "square.stack.3d.up")
                         .tag(SelecaoLateral.set(set.id))
                         .contextMenu {
@@ -203,11 +246,19 @@ struct ListaLateralView: View {
             }
         }
         .listStyle(.sidebar)
+        .searchable(text: $busca, placement: .sidebar, prompt: "Buscar")
+        .dropDestination(for: URL.self) { urls, _ in
+            // uma música começa um remix; várias, um set (item 4.5 do mapeamento de 22/12)
+            guard urls.contains(where: \.isFileURL) else { return false }
+            Task { _ = await acoes.soltar(urls) }
+            return true
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Menu {
                     Button("Novo remix") { Task { await acoes.novoRemix() } }
                     Button("Novo set") { Task { await acoes.novoSet() } }
+                    Button("Remixar várias músicas…") { acoes.remixarEmLote() }.disabled(estudio.lote != nil)
                     Divider()
                     Button("Gerar a música de teste") { Task { await acoes.musicaDeTeste() } }
                 } label: {
@@ -218,6 +269,25 @@ struct ListaLateralView: View {
                 .fixedSize()
                 .help("Novo remix (⌘N) ou novo set (⇧⌘N)")
                 Spacer()
+                if let lote = estudio.lote {
+                    // item 3.2 do mapeamento de 22/12: o lote roda em segundo plano, um remix de cada vez
+                    Label("Lote \(lote.feitos) de \(lote.total)", systemImage: "square.stack")
+                        .font(Tema.legenda).foregroundStyle(.secondary)
+                        .help("Remixes do lote prontos")
+                }
+                Menu {
+                    Picker("Ordenar por", selection: $ordem) {
+                        ForEach(OrdemDaLista.allCases, id: \.self) { Text($0.rotulo).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Ordenar", systemImage: "arrow.up.arrow.down")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                .help("Ordenar a lista")
             }
             .padding(.horizontal, Tema.espaco)
             .padding(.vertical, Tema.espacoPequeno)
@@ -234,30 +304,82 @@ struct ListaLateralView: View {
         }
         .confirmationDialog("Apagar “\(apagando?.nome ?? "")”?", isPresented: Binding(get: { apagando != nil }, set: { if !$0 { apagando = nil } })) {
             Button("Apagar remix", role: .destructive) {
-                if let p = apagando {
-                    navegacao.vinculos.esquecer(projeto: p.id)
-                    Task { await estudio.apagar(p.id) }
-                }
+                if let p = apagando { apagar(p) }
             }
         } message: {
-            Text("A pasta do projeto (música copiada, stems, planos e renders) vai para o lixo do disco e não volta.")
+            Text("A pasta do projeto (música copiada, stems, planos e renders) vai para o Lixo. Editar ▸ Desfazer (⌘Z) traz de volta.")
         }
         .confirmationDialog("Apagar set “\(apagandoSet?.nome ?? "")”?", isPresented: Binding(get: { apagandoSet != nil }, set: { if !$0 { apagandoSet = nil } })) {
             Button("Apagar set", role: .destructive) {
-                if let s = apagandoSet {
-                    navegacao.vinculos.esquecer(set: s.id)
-                    Task { await autoMix.apagarSet(s.id) }
-                }
+                if let s = apagandoSet { apagar(s) }
             }
         } message: {
-            Text("Os áudios copiados, análises, revisões e renders deste set serão removidos.")
+            Text("Os áudios copiados, análises, revisões e renders deste set vão para o Lixo. Editar ▸ Desfazer (⌘Z) traz de volta.")
         }
+    }
+
+    /// Manda o remix para o Lixo e registra o Desfazer, que devolve a pasta e o vínculo com o set (item 4.6 do mapeamento de 22/12).
+    private func apagar(_ projeto: Projeto) {
+        let vinculo = navegacao.vinculos.vinculo(de: projeto.id)
+        navegacao.vinculos.esquecer(projeto: projeto.id)
+        Task {
+            guard let noLixo = await estudio.apagar(projeto.id) else {
+                if let vinculo { navegacao.vinculos.vincular(projeto.id, a: vinculo) }
+                return
+            }
+            desfazer?.registerUndo(withTarget: estudio) { estudio in
+                Task { @MainActor in
+                    await estudio.restaurar(projeto.id, de: noLixo)
+                    if let vinculo { navegacao.vinculos.vincular(projeto.id, a: vinculo) }
+                }
+            }
+            desfazer?.setActionName("Apagar remix")
+        }
+    }
+
+    /// Manda o set para o Lixo e registra o Desfazer. Os vínculos dos remixes com o set não voltam: eles só servem ao "Devolver ao set".
+    private func apagar(_ set: AutoMixSetProject) {
+        navegacao.vinculos.esquecer(set: set.id)
+        Task {
+            guard let noLixo = await autoMix.apagarSet(set.id) else { return }
+            desfazer?.registerUndo(withTarget: autoMix) { autoMix in
+                Task { @MainActor in await autoMix.restaurarSet(set.id, de: noLixo) }
+            }
+            desfazer?.setActionName("Apagar set")
+        }
+    }
+
+    /// Os remixes que casam com a busca (no nome, no arquivo da música ou no tom), na ordem escolhida.
+    private var projetosVisiveis: [Projeto] {
+        let filtrados = estudio.projetos.filter { projeto in
+            casa(projeto.nome) || casa(projeto.musica?.arquivo ?? "") || casa(projeto.resumo?.camelot ?? "")
+        }
+        switch ordem {
+        case .recentes: return filtrados.sorted { $0.atualizadoEm > $1.atualizadoEm }
+        case .nome: return filtrados.sorted { $0.nome.localizedStandardCompare($1.nome) == .orderedAscending }
+        case .criacao: return filtrados.sorted { $0.criadoEm > $1.criadoEm }
+        case .bpm: return filtrados.sorted { ($0.resumo?.bpm ?? .infinity) < ($1.resumo?.bpm ?? .infinity) }
+        }
+    }
+
+    private var setsVisiveis: [AutoMixSetProject] {
+        let filtrados = autoMix.sets.filter { casa($0.nome) }
+        switch ordem {
+        case .nome: return filtrados.sorted { $0.nome.localizedStandardCompare($1.nome) == .orderedAscending }
+        default: return filtrados
+        }
+    }
+
+    private func casa(_ texto: String) -> Bool {
+        let termo = busca.trimmingCharacters(in: .whitespaces)
+        return termo.isEmpty || texto.localizedStandardContains(termo)
     }
 
     private func subtitulo(de projeto: Projeto) -> String {
         if let v = navegacao.vinculos.vinculo(de: projeto.id), let set = autoMix.sets.first(where: { $0.id == v.setID }) {
-            return "Do set \(set.nome)"
+            return projeto.resumo.map { "Do set \(set.nome) · \($0.rotulo)" } ?? "Do set \(set.nome)"
         }
+        if let resumo = projeto.resumo { return resumo.rotulo }
         // o nome do arquivo como gente escreve: sem extensão e sem os sublinhados que alguns downloads põem no lugar dos espaços
         return projeto.musica.map {
             URL(fileURLWithPath: $0.arquivo).deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
@@ -271,20 +393,42 @@ struct ListaLateralView: View {
     }
 }
 
+/// A ordem da lista lateral (item 4.5 do mapeamento de 22/12). Os sets só seguem a ordem por nome; nas outras, ficam na ordem do disco.
+enum OrdemDaLista: String, CaseIterable {
+    case recentes, nome, criacao, bpm
+
+    var rotulo: String {
+        switch self {
+        case .recentes: "Editados por último"
+        case .nome: "Nome"
+        case .criacao: "Criados por último"
+        case .bpm: "BPM"
+        }
+    }
+}
+
 private struct LinhaLateral: View {
     let titulo: String
     let subtitulo: String
     let simbolo: String
+    var ocupado = false
 
     var body: some View {
         Label {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(titulo).lineLimit(1)
-                Text(subtitulo).font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: Tema.micro) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(titulo).lineLimit(1)
+                    Text(subtitulo).font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if ocupado {
+                    Spacer(minLength: 0)
+                    ProgressView().controlSize(.mini).help("Trabalhando neste remix")
+                }
             }
         } icon: {
             Image(systemName: simbolo)
         }
         .padding(.vertical, 2)
+        .accessibilityValue(ocupado ? "trabalhando" : "")
     }
 }

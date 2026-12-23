@@ -21,6 +21,8 @@ struct ContextoDoJob {
     /// O pedido do usuário com as instruções extras, para o planejador e as revisões.
     let pedidoFinal: String
     let eventos: AsyncStream<EventoDoJob>.Continuation
+    /// Lê cada arquivo de áudio uma vez no job (item 1.2 do mapeamento de 22/12).
+    let leitor: LeitorDeAudio
 }
 
 extension StemsEncontrados {
@@ -44,7 +46,8 @@ extension Pipeline {
         guard FileManager.default.fileExists(atPath: musica.path) else { throw ErroDoPipeline.semMusica }
         return ContextoDoJob(acao: acao, id: id, projeto: projeto, opcoes: opcoes, pastaDoProjeto: repositorio.pasta(de: id), musica: musica,
                              chaveDaMusica: musicaDoProjeto.chave, flagsDaVersao: flagsDaVersao,
-                             pedidoFinal: montarPedido(opcoes.pedido, extra: opcoes.promptExtra), eventos: eventos)
+                             pedidoFinal: montarPedido(opcoes.pedido, extra: opcoes.promptExtra), eventos: eventos,
+                             leitor: LeitorDeAudio(motor: motor))
     }
 
     /// Os stems do job: os do projeto, os do cache ou os da separação; com a F-BATERIA-PECAS, também as peças da bateria.
@@ -62,15 +65,19 @@ extension Pipeline {
         let vocal = stems.vocal
         let base = Self.baseDaAnalise(stems.disponiveis).map(stems.arquivo)
         let harmonia = Self.harmoniaDaAnalise(stems.disponiveis).map(stems.arquivo)
+        let leitor = contexto.leitor
         if contexto.opcoes.recalcularAnalise {
-            let entrada = EntradaDaAnalise(mix: try await motor.decodificar(musica), vocal: try await motor.decodificar(vocal),
-                                           base: try await base.asyncMap { try await motor.decodificar($0) },
-                                           harmonia: try await harmonia.asyncMap { try await motor.decodificar($0) })
+            async let m = leitor.decodificar(musica)
+            async let v = leitor.decodificar(vocal)
+            async let b = base.asyncMap { try await leitor.decodificar($0) }
+            async let h = harmonia.asyncMap { try await leitor.decodificar($0) }
+            let entrada = try await EntradaDaAnalise(mix: m, vocal: v, base: b, harmonia: h)
             let analise = try await motor.analisar(entrada, progresso: publicador(.analise, eventos))
             try cacheDeAnalise.gravar(analise, mix: musica, vocal: vocal, base: base, harmonia: harmonia)
             return analise
         }
         let (lida, doCache) = try await cacheDeAnalise.analisarComCache(motor: motor, mix: musica, vocal: vocal, base: base, harmonia: harmonia,
+                                                                        leitor: leitor,
                                                                         progresso: publicador(.analise, eventos))
         if doCache { eventos.yield(.log("Análise reaproveitada do cache em disco.")) }
         return lida
@@ -169,14 +176,14 @@ extension Pipeline {
 
     /// Os detalhes da análise do job (tarefa 30.5), lidos do cache ou calculados e guardados, com a bateria que só eles leem. Sem eles (o motor
     /// recusou), devolve `nil` e diz no log por quê e o que segue sem eles (`semEles`); o cancelamento passa adiante.
-    func detalhesDoJob(analise: Analise, musica: URL, stems: StemsEncontrados, semEles: String,
+    func detalhesDoJob(analise: Analise, musica: URL, stems: StemsEncontrados, semEles: String, leitor: LeitorDeAudio,
                        _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise? {
         func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
         do {
             let (lidos, doCache) = try await CacheDeDetalhes(caches: caches).detalharComCache(
                 motor: motor, mix: musica, vocal: stems.pasta.appendingPathComponent("vocals.wav"), base: caminho(Self.baseDaAnalise(stems.disponiveis)),
                 harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), bateria: stems.disponiveis.contains("drums") ? caminho("drums") : nil,
-                analise: analise)
+                analise: analise, leitor: leitor)
             if doCache { eventos.yield(.log("Detalhes da análise reaproveitados do cache em disco.")) }
             return lidos
         } catch is CancellationError {
@@ -191,7 +198,7 @@ extension Pipeline {
     /// grade, os detalhes seguem como estão e o motor desliga a F-GRADE-NEURAL com o aviso; o cancelamento passa adiante. `faixa` é a etapa do
     /// job em que ela roda: o planejamento com o v2, o render sem ele.
     func comGradeNeural(_ detalhes: DetalhesDaAnalise, analise: Analise, musica: URL, stems: StemsEncontrados, faixa: FaixaDeProgresso,
-                        _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
+                        leitor: LeitorDeAudio, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
         func caminho(_ nome: String?) -> URL? { nome.map { stems.pasta.appendingPathComponent("\($0).wav") } }
         do {
             guard let modelo = try await modeloDeGrade() else {
@@ -201,7 +208,7 @@ extension Pipeline {
             eventos.yield(.etapa("Calculando a grade neural...", faixa: faixa))
             let (grade, doCache) = try await CacheDaGradeNeural(caches: caches).gradeComCache(
                 motor: motor, mix: musica, vocal: stems.pasta.appendingPathComponent("vocals.wav"), base: caminho(Self.baseDaAnalise(stems.disponiveis)),
-                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), analise: analise, modelo: modelo)
+                harmonia: caminho(Self.harmoniaDaAnalise(stems.disponiveis)), analise: analise, modelo: modelo, leitor: leitor)
             guard let grade else {
                 eventos.yield(.log("A grade neural não saiu (a música é curta demais ou a análise não tem compasso): a F-GRADE-NEURAL fica de fora."))
                 return detalhes
@@ -220,7 +227,7 @@ extension Pipeline {
     /// Os detalhes com o contorno F0 vocal neural (`f0_vocal`), lido do cache ou calculado pelo modelo instalado. Sem o modelo ou com erro
     /// recuperável, os detalhes seguem sem ele e o motor desliga a `F-CHOPS-PITCH-NEURAL` com aviso; o cancelamento passa adiante. `faixa` é a
     /// etapa do job em que ele roda: o planejamento com o v2, o render sem ele.
-    func comPitchVocal(_ detalhes: DetalhesDaAnalise, vocal: URL, faixa: FaixaDeProgresso,
+    func comPitchVocal(_ detalhes: DetalhesDaAnalise, vocal: URL, faixa: FaixaDeProgresso, leitor: LeitorDeAudio,
                        _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> DetalhesDaAnalise {
         do {
             guard let modelo = try await modeloDePitchVocal() else {
@@ -228,7 +235,8 @@ extension Pipeline {
                 return detalhes
             }
             eventos.yield(.etapa("Extraindo o contorno F0 vocal neural...", faixa: faixa))
-            let (pitch, doCache) = try await CacheDePitchVocal(caches: caches).pitchComCache(motor: motor, vocal: vocal, modelo: modelo)
+            let (pitch, doCache) = try await CacheDePitchVocal(caches: caches).pitchComCache(motor: motor, vocal: vocal, modelo: modelo,
+                                                                                             leitor: leitor)
             guard let pitch else {
                 eventos.yield(.log("O contorno F0 vocal não saiu (vocal vazio): a F-CHOPS-PITCH-NEURAL fica de fora."))
                 return detalhes

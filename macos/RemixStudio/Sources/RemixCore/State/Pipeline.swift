@@ -212,6 +212,8 @@ public struct Pipeline: Sendable {
         let limiares: Limiares
         /// A Letra Alinhada que foi para as ferramentas e o pedido do planejador (feature da Letra); `nil` quando o job segue sem letra.
         let letra: LetraAlinhada?
+        /// Os stems que as ferramentas carregaram; o render do job usa os mesmos, sem ler de novo (item 1.2 do mapeamento de 22/12).
+        let stems: StemsDoRender
     }
 
     // MARK: Escolhas de stems (Requisito 27.5 e 27.6)

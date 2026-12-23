@@ -23,6 +23,20 @@ struct AcoesDoEstudio {
         if let musica { await estudio.abrirMusica(musica) }
     }
 
+    /// Soltar arquivos na lista lateral ou na tela vazia (item 4.5 do mapeamento de 22/12): uma música começa um remix; várias começam um set
+    /// com todas elas, na ordem em que vieram. Só entram arquivos de áudio.
+    func soltar(_ urls: [URL]) async -> Bool {
+        let audios = urls.filter { $0.isFileURL && (UTType(filenameExtension: $0.pathExtension)?.conforms(to: .audio) ?? false) }
+        switch audios.count {
+        case 0: return false
+        case 1: await novoRemix(com: audios[0])
+        default:
+            await novoSet()
+            await autoMix.importarAudios(audios)
+        }
+        return true
+    }
+
     func novoSet() async {
         await autoMix.novoSet()
         guard let id = autoMix.setAtivo?.id else { return }
@@ -95,6 +109,19 @@ struct AcoesDoEstudio {
         painel.allowsMultipleSelection = false
         guard painel.runModal() == .OK, let url = painel.url else { return }
         Task { await estudio.abrirMusica(url) }
+    }
+
+    /// Arquivo ▸ Remixar várias músicas (item 3.2 do mapeamento de 22/12).
+    func remixarEmLote() {
+        let painel = NSOpenPanel()
+        painel.allowedContentTypes = [.audio]
+        painel.allowsMultipleSelection = true
+        painel.prompt = "Remixar"
+        let estilo = estudio.opcoes.estilo.isEmpty ? "o pedido atual" : "o estilo \(estudio.opcoes.estilo)"
+        painel.message = "Cada música vira um remix novo com \(estilo) a \(Int(estudio.opcoes.bpmAlvo)) BPM e entra na fila. Os remixes rodam um de cada vez."
+        guard painel.runModal() == .OK, !painel.urls.isEmpty else { return }
+        let urls = painel.urls
+        Task { await estudio.remixarEmLote(urls) }
     }
 
     func importarFaixasNoSet() {

@@ -1,4 +1,3 @@
-import Combine
 import RemixCore
 import SwiftUI
 
@@ -145,6 +144,13 @@ struct ResultadoDoRemixView: View {
                         ArranjoDoRemixView()
                         ResumoDaQualidadeView()
                     }
+                    if let renders = estudio.projeto?.renders, renders.count > 1 {
+                        SecaoDaArea("Renders") {
+                            Text("\(renders.count)").font(Tema.numeroPequeno).foregroundStyle(.secondary)
+                        } conteudo: {
+                            HistoricoDeRendersView()
+                        }
+                    }
                     if !estudio.justificativa.isEmpty {
                         SecaoDaArea("Por que este arranjo") {
                             Text(estudio.justificativa)
@@ -167,11 +173,13 @@ struct ResultadoDoRemixView: View {
     }
 }
 
-/// A forma de onda grande do remix, com os marcos das seções e o playhead do transporte; clicar leva o transporte ao ponto.
+/// A forma de onda grande do remix, com os marcos das seções e o cursor do transporte; clicar ou arrastar leva o transporte ao ponto. O zoom
+/// (até 4×, pelos botões, pela pinça do trackpad ou ⌘+ e ⌘−) abre a onda numa rolagem horizontal (item 4.7 do mapeamento de 22/12).
 struct OndaDoRemixView: View {
     @Environment(EstudioStore.self) private var estudio
-    @State private var posicao = 0.0
-    private let relogio = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+    @State private var zoom: CGFloat = 1
+    @State private var zoomNoInicioDaPinca: CGFloat?
+    static let zoomMaximo: CGFloat = 4
 
     var body: some View {
         let player = estudio.player
@@ -185,18 +193,51 @@ struct OndaDoRemixView: View {
             .frame(height: 112 + Tema.espacoPequeno * 2)
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: Tema.raio))
         } else {
-        RegiaoDeOnda(picos: estudio.formaDeOnda,
-                     marcos: duracao > 0 ? estudio.marcos.map { (nome: $0.nome, fracao: $0.inicioS / duracao) } : [],
-                     progresso: player.faixa == .remix && player.duracao > 0 ? posicao / player.duracao : nil) { fracao in
-            if player.faixa != .remix, player.tem(.remix) { player.alternar(para: .remix) }
-            player.posicao = fracao * player.duracao
-            posicao = player.posicao
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: zoom > 1) {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !player.tocando)) { _ in
+                        RegiaoDeOnda(picos: estudio.formaDeOnda,
+                                     marcos: duracao > 0 ? estudio.marcos.map { (nome: $0.nome, fracao: $0.inicioS / duracao) } : [],
+                                     progresso: player.faixa == .remix && player.duracao > 0 ? player.posicao / player.duracao : nil) { fracao in
+                            if player.faixa != .remix, player.tem(.remix) { player.alternar(para: .remix) }
+                            player.posicao = fracao * player.duracao
+                        }
+                    }
+                    .frame(width: max(1, geo.size.width * zoom), height: geo.size.height)
+                }
+                .scrollDisabled(zoom <= 1)
+            }
+            .frame(height: 112)
+            .padding(.vertical, Tema.espacoPequeno)
+            .padding(.horizontal, Tema.espacoPequeno)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: Tema.raio))
+            .overlay(alignment: .bottomTrailing) { controlesDoZoom.padding(Tema.micro) }
+            .gesture(
+                MagnifyGesture()
+                    .onChanged { gesto in
+                        let base = zoomNoInicioDaPinca ?? zoom
+                        zoomNoInicioDaPinca = base
+                        zoom = min(Self.zoomMaximo, max(1, base * gesto.magnification))
+                    }
+                    .onEnded { _ in zoomNoInicioDaPinca = nil }
+            )
         }
-        .frame(height: 112)
-        .padding(.vertical, Tema.espacoPequeno)
-        .padding(.horizontal, Tema.espacoPequeno)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: Tema.raio))
-        .onReceive(relogio) { _ in posicao = player.posicao }
+    }
+
+    private var controlesDoZoom: some View {
+        HStack(spacing: 0) {
+            Button { withAnimation(.snappy) { zoom = max(1, zoom / 2) } } label: { Image(systemName: "minus.magnifyingglass") }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(zoom <= 1)
+                .help("Afastar a forma de onda (⌘−)")
+            Button { withAnimation(.snappy) { zoom = min(Self.zoomMaximo, zoom * 2) } } label: { Image(systemName: "plus.magnifyingglass") }
+                .keyboardShortcut("=", modifiers: .command)
+                .disabled(zoom >= Self.zoomMaximo)
+                .help("Aproximar a forma de onda (⌘+)")
         }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(2)
+        .background(.regularMaterial, in: Capsule())
     }
 }

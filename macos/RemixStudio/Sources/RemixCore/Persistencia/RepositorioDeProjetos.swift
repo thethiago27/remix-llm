@@ -235,6 +235,83 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         try FileManager.default.removeItem(at: url)
     }
 
+    // MARK: Retenção dos renders (itens 2.1 e 2.2 do mapeamento de 22/12)
+
+    /// Os bytes que compactar os renders antigos deste projeto liberaria, mantendo completos os `manterCompletos` mais novos e os marcados.
+    public func bytesCompactaveis(_ id: Projeto.ID, manterCompletos: Int) throws -> Int64 {
+        let projeto = try carregar(id)
+        return RetencaoDeRenders.bytesCompactaveis(RetencaoDeRenders.compactaveis(projeto.renders, manterCompletos: manterCompletos),
+                                                   pastaDoProjeto: pasta(de: id))
+    }
+
+    /// Tira os stems e o Atmos dos renders antigos deste projeto e atualiza o registro deles.
+    @discardableResult
+    public func compactarRenders(_ id: Projeto.ID, manterCompletos: Int) throws -> ResumoDaRetencao {
+        var resumo = ResumoDaRetencao()
+        let pastaDoProjeto = pasta(de: id)
+        let projeto = try carregar(id)
+        let alvos = Set(RetencaoDeRenders.compactaveis(projeto.renders, manterCompletos: manterCompletos).map(\.job))
+        guard !alvos.isEmpty else { return resumo }
+        var novos = projeto.renders
+        for (i, render) in novos.enumerated() where alvos.contains(render.job) {
+            let (compactado, liberados) = RetencaoDeRenders.compactar(render, pastaDoProjeto: pastaDoProjeto)
+            guard liberados > 0 else { continue }
+            novos[i] = compactado
+            resumo.rendersCompactados += 1
+            resumo.bytesLiberados += liberados
+        }
+        guard resumo.rendersCompactados > 0 else { return resumo }
+        let registros = novos
+        _ = try atualizar(id) { $0.renders = registros }
+        return resumo
+    }
+
+    /// `bytesCompactaveis` somado em todos os projetos (um projeto ilegível fica de fora).
+    public func bytesCompactaveisEmTodos(manterCompletos: Int) -> Int64 {
+        idsNaPasta().reduce(0) { $0 + ((try? bytesCompactaveis($1, manterCompletos: manterCompletos)) ?? 0) }
+    }
+
+    /// `compactarRenders` em todos os projetos (um projeto ilegível fica de fora).
+    public func compactarRendersEmTodos(manterCompletos: Int) -> ResumoDaRetencao {
+        var resumo = ResumoDaRetencao()
+        for id in idsNaPasta() {
+            guard let parcial = try? compactarRenders(id, manterCompletos: manterCompletos) else { continue }
+            resumo.rendersCompactados += parcial.rendersCompactados
+            resumo.bytesLiberados += parcial.bytesLiberados
+        }
+        return resumo
+    }
+
+    /// Marca (ou desmarca) um render para manter completo: a compactação não toca nele.
+    @discardableResult
+    public func marcarParaManter(_ id: Projeto.ID, job: String, _ manter: Bool) throws -> Projeto {
+        try atualizar(id) { projeto in
+            guard let i = projeto.renders.firstIndex(where: { $0.job == job }) else { return }
+            projeto.renders[i].manter = manter ? true : nil
+        }
+    }
+
+    /// Os ids das pastas de projeto na raiz.
+    private func idsNaPasta() -> [Projeto.ID] {
+        let itens = (try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)) ?? []
+        return itens.compactMap { UUID(uuidString: $0.lastPathComponent) }
+    }
+
+    /// Manda a pasta do projeto para o Lixo do Finder e devolve onde ela foi parar, para o Desfazer da tela (item 4.6 do mapeamento de 22/12).
+    /// `apagar` continua apagando de vez (os testes e as pastas temporárias não passam pelo Lixo).
+    public func moverParaOLixo(_ id: Projeto.ID) throws -> URL {
+        let url = pasta(de: id)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            throw ErroDePersistencia.naoEncontrado(id)
+        }
+        return try Lixo.mover(url)
+    }
+
+    /// Devolve do Lixo a pasta de um projeto mandado para lá por `moverParaOLixo`.
+    public func restaurarDoLixo(_ noLixo: URL, id: Projeto.ID) throws {
+        try Lixo.restaurar(noLixo, para: pasta(de: id))
+    }
+
     public func importarMusica(_ url: URL, em id: Projeto.ID) throws -> Projeto {
         var projeto = try carregar(id)
         let nomeArquivo = url.lastPathComponent

@@ -64,12 +64,15 @@ extension Pipeline {
         // a harmonia fica carregada quando um re-render pode pedir `harmonia_original` que o plano inicial não usa: a revisão do Gemini
         // clássico e a do v2 (os reparos do verificador só a desligam)
         let revisaoComLLM = (opcoes.revisar && planejado.llm != nil) || v2 != nil
-        let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.arquivo("drums")) : nil
-        let harmonia = Self.precisaDaHarmonia(planoInicial, revisaoComLLM: revisaoComLLM) ? try await carregarHarmonia(stems) : nil
-        let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
-        let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(stems.vocal), bateria: bateria, harmonia: harmonia,
-                                          samples: try await carregarSamples(em: contexto.pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)),
-                                          bateriaPecas: bateriaPecas)
+        // com o v2, os stems que as ferramentas dele já carregaram (os mesmos: a harmonia sempre, as peças e os samples das mesmas flags e da
+        // mesma pasta); sem ele, lidos agora, em paralelo e pelo leitor do job (item 1.2 do mapeamento de 22/12)
+        let stemsDoRender: StemsDoRender
+        if let carregados = v2?.stems {
+            stemsDoRender = carregados
+        } else {
+            stemsDoRender = try await carregarStemsDoRender(stems, comHarmonia: Self.precisaDaHarmonia(planoInicial, revisaoComLLM: revisaoComLLM),
+                                                            flags: opcoes.flags, pastaDoProjeto: contexto.pastaDoProjeto, leitor: contexto.leitor)
+        }
         // "metricas": "v2" (B2 da R5b): as métricas v1 e o render.json de sempre, e o metricas-v2.json do Modelo 8 ao lado dele
         // os detalhes da análise vão ao render e ao MIDI, para as flags que os leem não ficarem de fora (Error Scenario 21): com o v2, os dele;
         // sem o v2 e com flags, os do cache de detalhes (calculados uma vez por análise). Sem flags, o render não os recebe (Propriedade 27).
@@ -78,14 +81,17 @@ extension Pipeline {
         if v2 == nil, !opcoes.flags.isEmpty {
             eventos.yield(.etapa("Calculando os detalhes da análise para as flags do motor...", faixa: .render))
             detalhes = try await detalhesDoJob(analise: analise, musica: contexto.musica, stems: stems, semEles: "as flags que os leem ficam de fora",
-                                               eventos)
+                                               leitor: contexto.leitor, eventos)
         }
         if v2 == nil, opcoes.flags.contains("F-GRADE-NEURAL"), let lidos = detalhes {  // tarefa 47.8
-            detalhes = try await comGradeNeural(lidos, analise: analise, musica: contexto.musica, stems: stems, faixa: .render, eventos)
+            detalhes = try await comGradeNeural(lidos, analise: analise, musica: contexto.musica, stems: stems, faixa: .render,
+                                                leitor: contexto.leitor, eventos)
         }
         if v2 == nil, opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let lidos = detalhes {
-            detalhes = try await comPitchVocal(lidos, vocal: stems.vocal, faixa: .render, eventos)
+            detalhes = try await comPitchVocal(lidos, vocal: stems.vocal, faixa: .render, leitor: contexto.leitor, eventos)
         }
+        // daqui em diante o job só usa os stems do render, que continuam vivos neles: o mix e os stems da análise voltam para o sistema
+        await contexto.leitor.esvaziar()
         let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
         let opcoesDeRender = OpcoesDeRender(buses: Self.busesDoRender(opcoes), metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
                                             flags: opcoes.flags, detalhes: detalhes, pesosDeSaturacao: saturacao)
@@ -116,28 +122,40 @@ extension Pipeline {
         }
     }
 
+    /// Os stems que o render e as ferramentas do v2 leem: a voz, a bateria, a harmonia (quando pedida), as peças da bateria e os samples do
+    /// kit, lidos ao mesmo tempo pelo leitor do job.
+    func carregarStemsDoRender(_ stems: StemsEncontrados, comHarmonia: Bool, flags: Set<FlagDoMotor.ID>, pastaDoProjeto: URL,
+                               leitor: LeitorDeAudio) async throws -> StemsDoRender {
+        async let vocal = carregarEstereo(stems.vocal, leitor: leitor)
+        async let bateria = stems.disponiveis.contains("drums") ? carregarEstereo(stems.arquivo("drums"), leitor: leitor) : nil
+        async let harmonia = comHarmonia ? carregarHarmonia(stems, leitor: leitor) : nil
+        async let pecas = carregarPecasDeBateria(stems, flags: flags, leitor: leitor)
+        async let samples = carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true), leitor: leitor)
+        return try await StemsDoRender(vocal: vocal, bateria: bateria, harmonia: harmonia, samples: samples, bateriaPecas: pecas)
+    }
+
     /// Carrega os 4 sub-stems da bateria (`kick`, `snare`, `toms`, `cymbals`) apenas quando `F-BATERIA-PECAS` está nas flags e o cache está
     /// completo, evitando uso extra de RAM quando a flag não é usada.
-    func carregarPecasDeBateria(_ stems: StemsEncontrados, flags: Set<FlagDoMotor.ID>) async throws -> [AudioNativo?] {
+    func carregarPecasDeBateria(_ stems: StemsEncontrados, flags: Set<FlagDoMotor.ID>, leitor: LeitorDeAudio? = nil) async throws -> [AudioNativo?] {
         guard flags.contains("F-BATERIA-PECAS"), let pasta = stems.pastaSubStemsDeBateria,
               DivisorDeBateriaCoreML.temTodasAsPecas(em: pasta) else {
             return [nil, nil, nil, nil]
         }
-        return try await Stems.pecasDeBateria.asyncMap { nome in
-            try await carregarEstereo(pasta.appendingPathComponent("\(nome).wav"))
+        return try await carregarEmParalelo(Stems.pecasDeBateria.map { pasta.appendingPathComponent("\($0).wav") }) { url in
+            try await carregarEstereo(url, leitor: leitor)
         }
     }
 
     /// `Stems.carregar(nome, SR)`: estéreo a 44.100 Hz.
-    func carregarEstereo(_ url: URL) async throws -> AudioNativo {
-        try await motor.converter(try await motor.decodificar(url), taxa: 44100, canais: 2)
+    func carregarEstereo(_ url: URL, leitor: LeitorDeAudio? = nil) async throws -> AudioNativo {
+        try await motor.converter(url, taxa: 44100, canais: 2, via: leitor)
     }
 
-    func carregarHarmonia(_ stems: StemsEncontrados) async throws -> AudioNativo? {
+    func carregarHarmonia(_ stems: StemsEncontrados, leitor: LeitorDeAudio? = nil) async throws -> AudioNativo? {
         switch Self.fonteDaHarmonia(stems.disponiveis) {
-        case .arquivo(let nome): return try await carregarEstereo(stems.pasta.appendingPathComponent("\(nome).wav"))
+        case .arquivo(let nome): return try await carregarEstereo(stems.pasta.appendingPathComponent("\(nome).wav"), leitor: leitor)
         case .hpssDoInstrumental:
-            let instrumental = try await carregarEstereo(stems.pasta.appendingPathComponent("instrumental.wav"))
+            let instrumental = try await carregarEstereo(stems.pasta.appendingPathComponent("instrumental.wav"), leitor: leitor)
             let harmonia = try await motor.harmoniaDoInstrumental(instrumental)
             try await motor.gravarWAV(harmonia, em: stems.pasta.appendingPathComponent("harmonia.wav"), bits: 16)  // em cache, PCM_16
             return harmonia
@@ -146,14 +164,22 @@ extension Pipeline {
     }
 
     /// `KitDeBateria.carregar`: cada sample presente vai para 44.100 Hz, mantendo os canais (até 2); o que falta fica com o kit sintetizado.
-    func carregarSamples(em pasta: URL) async throws -> [AudioNativo?] {
-        var samples: [AudioNativo?] = []
-        for nome in Self.samplesDoKit {
-            let arquivo = pasta.appendingPathComponent("\(nome).wav")
-            guard FileManager.default.fileExists(atPath: arquivo.path) else { samples.append(nil); continue }
-            let audio = try await motor.decodificar(arquivo)
-            samples.append(try await motor.converter(audio, taxa: 44100, canais: min(2, audio.canais)))
+    func carregarSamples(em pasta: URL, leitor: LeitorDeAudio? = nil) async throws -> [AudioNativo?] {
+        let arquivos = Self.samplesDoKit.map { pasta.appendingPathComponent("\($0).wav") }
+        return try await carregarEmParalelo(arquivos) { [motor] arquivo -> AudioNativo? in
+            guard FileManager.default.fileExists(atPath: arquivo.path) else { return nil }
+            let audio = try await motor.decodificar(arquivo, via: leitor)
+            return try await motor.converter(audio, taxa: 44100, canais: min(2, audio.canais))
         }
-        return samples
+    }
+
+    /// `carregar` de cada arquivo ao mesmo tempo, com os resultados na ordem dos arquivos.
+    func carregarEmParalelo<T: Sendable>(_ arquivos: [URL], _ carregar: @escaping @Sendable (URL) async throws -> T) async throws -> [T] {
+        try await withThrowingTaskGroup(of: (Int, T).self) { grupo in
+            for (i, arquivo) in arquivos.enumerated() { grupo.addTask { (i, try await carregar(arquivo)) } }
+            var lidos = [T?](repeating: nil, count: arquivos.count)
+            for try await (i, valor) in grupo { lidos[i] = valor }
+            return lidos.map { $0! }
+        }
     }
 }

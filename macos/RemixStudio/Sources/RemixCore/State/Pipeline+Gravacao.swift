@@ -20,7 +20,10 @@ extension Pipeline {
         let pasta = try repositorio.resolverCaminho(pastaRelativa, campo: "renders.pasta", em: contexto.id)
         try criarPasta(pasta)
         var arquivos = ["remix.wav"]
-        try await motor.gravarWAV(render.master, em: pasta.appendingPathComponent("remix.wav"), bits: 24)
+        let wav = pasta.appendingPathComponent("remix.wav")
+        try await motor.gravarWAV(render.master, em: wav, bits: 24)
+        // a forma de onda da tela, para abrir o projeto sem decodificar o WAV (item 1.6 do mapeamento de 22/12); não entra em `arquivos`
+        PicosDoRender.calcular(render.master, wav: wav).gravar(em: pasta)
         if opcoes.exportarMIDI {
             // as mesmas flags e os mesmos detalhes do render (ABI 6, tarefa 36.11): o MIDI toca as notas dele
             try await motor.exportarMIDI(analise: analise, plano: estado.plano, destino: pasta.appendingPathComponent("arranjo.mid"),
@@ -29,11 +32,15 @@ extension Pipeline {
         }
         if opcoes.exportarStems, !render.buses.isEmpty {
             try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))
-            // só os 7 buses padrão: os sub-buses espaciais do Atmos não são stems
-            for (nome, bus) in render.buses.sorted(by: { $0.key < $1.key }) where Self.buses.contains(nome) {
-                try await motor.gravarWAV(bus, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 24)
-                arquivos.append("stems/\(nome).wav")
+            // só os 7 buses padrão: os sub-buses espaciais do Atmos não são stems. Gravados ao mesmo tempo, fora da fila do motor (item 1.1)
+            let stemsDoRender = render.buses.sorted(by: { $0.key < $1.key }).filter { Self.buses.contains($0.key) }
+            try await withThrowingTaskGroup(of: Void.self) { grupo in
+                for (nome, bus) in stemsDoRender {
+                    grupo.addTask { try await motor.gravarWAV(bus, em: pasta.appendingPathComponent("stems/\(nome).wav"), bits: 24) }
+                }
+                try await grupo.waitForAll()
             }
+            arquivos += stemsDoRender.map { "stems/\($0.key).wav" }
         }
         if opcoes.exportarAtmos {  // tarefa 48.8: o master Dolby Atmos (ADM BWF) dos sub-buses espaciais, depois do remix.wav
             eventos.yield(.log("Exportando o master Dolby Atmos (ADM BWF)..."))

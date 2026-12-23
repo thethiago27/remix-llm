@@ -1,12 +1,20 @@
 import Dispatch
 import Foundation
 internal import RemixMotor
+import Synchronization
 
 /// Ponteiro do job para o `onCancel`. @unchecked: `rm_job_cancelar` é seguro em qualquer thread (contrato da ABI).
 struct HandleDeJob: @unchecked Sendable { let ponteiro: OpaquePointer }
 
 /// Ponteiro do motor. @unchecked: o `RMMotor` só é usado pelas chamadas da ABI, uma de cada vez (fila do actor), e destruído no `deinit`.
 struct HandleDeMotor: @unchecked Sendable { let ponteiro: OpaquePointer }
+
+/// O pedido de cancelamento de uma tarefa que roda numa `DispatchQueue`, lido entre os blocos do trabalho.
+final class SinalDeCancelamento: Sendable {
+    private let estado = Mutex(false)
+    func cancelar() { estado.withLock { $0 = true } }
+    var cancelado: Bool { estado.withLock { $0 } }
+}
 
 /// Ponte entre o callback C de progresso e o closure Swift. Vive durante a chamada C (`withExtendedLifetime`).
 final class CaixaDeProgresso: Sendable {
@@ -54,6 +62,55 @@ public actor MotorNativo {
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
             return try corpo(job)  // roda na fila do motor (executor do actor)
+        } onCancel: {
+            rm_job_cancelar(handle.ponteiro)
+        }
+    }
+
+    // MARK: Fora da fila do motor
+
+    /// A fila das operações que não usam o `RMMotor` (decodificar, converter e gravar WAV). Ela é concorrente e fica fora da fila do motor e
+    /// fora do pool cooperativo, porque as chamadas são síncronas e longas. Assim a forma de onda de um projeto aberto não espera um job de
+    /// minutos, e os stems de um job são lidos e gravados em paralelo (mapeamento de 22/12, item 1.1).
+    static let filaDeArquivos = DispatchQueue(label: "remix.arquivos", qos: .userInitiated, attributes: .concurrent)
+
+    /// Roda `corpo` na `filaDeArquivos` e devolve o resultado. O cancelamento da `Task` chega a `corpo` por `cancelado()`, que ele confere
+    /// entre os blocos (fora de uma `Task`, `Task.isCancelled` é sempre falso).
+    nonisolated static func naFilaDeArquivos<T: Sendable>(_ corpo: @escaping @Sendable (_ cancelado: @Sendable () -> Bool) throws -> T)
+        async throws -> T {
+        let sinal = SinalDeCancelamento()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { (continuacao: CheckedContinuation<T, any Error>) in
+                filaDeArquivos.async {
+                    continuacao.resume(with: Result { try corpo { sinal.cancelado } })
+                }
+            }
+        } onCancel: {
+            sinal.cancelar()
+        }
+    }
+
+    /// Como `noMotor`, mas na `filaDeArquivos`: para as funções da ABI que recebem um job e não o motor (a conversão). O cancelamento da
+    /// `Task` vira `rm_job_cancelar`, e o progresso vai pelo callback do job.
+    nonisolated static func comJobForaDoMotor<T: Sendable>(progresso: @escaping @Sendable (Progresso) -> Void,
+                                                            _ corpo: @escaping @Sendable (OpaquePointer) throws -> T) async throws -> T {
+        let caixa = CaixaDeProgresso(progresso)
+        guard let job = rm_job_criar(progressoC, Unmanaged.passUnretained(caixa).toOpaque()) else {
+            throw ErroDoMotor.memoria("Memória insuficiente para criar o job do motor.")
+        }
+        let handle = HandleDeJob(ponteiro: job)
+        defer {
+            rm_job_destruir(handle.ponteiro)
+            withExtendedLifetime(caixa) {}
+        }
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { (continuacao: CheckedContinuation<T, any Error>) in
+                filaDeArquivos.async {
+                    continuacao.resume(with: Result { try corpo(handle.ponteiro) })
+                }
+            }
         } onCancel: {
             rm_job_cancelar(handle.ponteiro)
         }

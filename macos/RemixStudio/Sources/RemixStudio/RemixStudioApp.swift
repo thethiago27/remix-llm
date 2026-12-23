@@ -33,7 +33,7 @@ struct RemixStudioApp: App {
                                                     cofreGemini: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))
-        _armazenamento = State(initialValue: ArmazenamentoDoEstudio(pastaDosProjetos: ambiente.repositorio.raiz, caches: ambiente.caches))
+        _armazenamento = State(initialValue: ArmazenamentoDoEstudio(repositorio: ambiente.repositorio, caches: ambiente.caches))
         _navegacao = State(initialValue: NavegacaoDoEstudio(arquivoDosVinculos: ambiente.arquivoDosVinculos))
     }
 

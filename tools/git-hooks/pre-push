@@ -1,0 +1,32 @@
+#!/bin/sh
+# Pre-push do RemixStudio (item 5 do mapeamento de 22/12). O repositório não tem CI: este gancho compila tudo, inclusive os testes, e roda
+# as suítes rápidas que pegam as regressões mais caras (o render bit a bit contra as referências e o motor C++).
+#
+# Ligar (uma vez por clone):   git config core.hooksPath tools/git-hooks
+# Desligar:                    git config --unset core.hooksPath
+# Pular um push:               git push --no-verify   (ou REMIX_PULAR_PRE_PUSH=1 git push)
+# Outras suítes:               REMIX_PRE_PUSH_FILTRO='GoldenRendersTests|PlanoTests' git push
+#
+# Nunca liga as suítes pagas (REMIX_TESTE_GEMINI, REMIX_TESTE_META, REMIX_TESTE_CLAUDE) nem as lentas.
+set -eu
+
+if [ "${REMIX_PULAR_PRE_PUSH:-0}" = "1" ]; then
+    echo "pre-push: pulado (REMIX_PULAR_PRE_PUSH=1)."
+    exit 0
+fi
+
+raiz=$(git rev-parse --show-toplevel)
+cd "$raiz/macos/RemixStudio"
+
+# as suítes pagas nunca rodam aqui, mesmo que estejam ligadas no terminal
+unset REMIX_TESTE_GEMINI REMIX_TESTE_META REMIX_TESTE_CLAUDE REMIX_TESTES_LENTOS REMIX_GOLDEN_GRAVAR
+
+filtro=${REMIX_PRE_PUSH_FILTRO:-'GoldenRendersTests|RemixMotorTests'}
+
+echo "pre-push: compilando o app e os testes…"
+swift build --build-tests
+
+echo "pre-push: rodando $filtro…"
+swift test --skip-build --filter "$filtro"
+
+echo "pre-push: ok."

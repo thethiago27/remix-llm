@@ -175,8 +175,9 @@ public enum AnalisadorDePitchVocal {
     }
 
     /// Extrai o contorno F0 de um stem vocal em disco (converte para mono 16 kHz via `MotorNativo`).
-    public static func pitch(vocal: URL, motor: MotorNativo, modelo: any ModeloDePitchVocal) async throws -> PitchVocalNeural? {
-        let mono = try await motor.converter(try await motor.decodificar(vocal), taxa: Double(taxaHz), canais: 1)
+    public static func pitch(vocal: URL, motor: MotorNativo, modelo: any ModeloDePitchVocal,
+                             leitor: LeitorDeAudio? = nil) async throws -> PitchVocalNeural? {
+        let mono = try await motor.converter(vocal, taxa: Double(taxaHz), canais: 1, via: leitor)
         return try pitch(sinal: mono.copiarCanal(0), modelo: modelo) { Task.isCancelled }
     }
 }

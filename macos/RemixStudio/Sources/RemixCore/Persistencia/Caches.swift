@@ -90,13 +90,19 @@ public struct GerenciadorDeCaches: Sendable {
     public static let todosOsStems = ["vocals", "drums", "bass", "other", "instrumental", "harmonia"]
 
     public let raiz: URL
+    /// Onde fica o modelo do Whisper: a pasta dos modelos do app, e não `~/Library/Caches`, que o macOS esvazia quando falta disco (o modelo
+    /// tem 1,5 GB e voltaria a ser baixado sem aviso; item 2.4 do mapeamento de 22/12). `nil` mantém o Whisper dentro de `raiz` (testes).
+    public let pastaDosModelos: URL?
 
     public static var raizPadrao: URL {
         URL.cachesDirectory.appending(path: "RemixStudio", directoryHint: .isDirectory)
     }
 
-    public init(raiz: URL = GerenciadorDeCaches.raizPadrao) {
+    /// Sem `raiz`, os caches e os modelos padrão do app; com uma `raiz` própria (testes, `REMIX_ESTUDIO_RAIZ`), o Whisper só sai dela se
+    /// `pastaDosModelos` vier junto.
+    public init(raiz: URL = GerenciadorDeCaches.raizPadrao, pastaDosModelos: URL? = nil) {
         self.raiz = raiz
+        self.pastaDosModelos = pastaDosModelos ?? (raiz == Self.raizPadrao ? GerenciadorDePesos.pastaPadrao : nil)
     }
 
     // MARK: Pastas
@@ -113,9 +119,30 @@ public struct GerenciadorDeCaches: Sendable {
         raiz.appending(path: "detalhes", directoryHint: .isDirectory)
     }
 
-    /// `downloadBase` dos modelos Whisper do WhisperKit (feature da Letra): `~/Library/Caches/RemixStudio/whisper`.
+    /// `downloadBase` dos modelos Whisper do WhisperKit (feature da Letra): `<pasta dos modelos>/whisper`
+    /// (`~/Library/Application Support/RemixStudio/Modelos/whisper`).
     public var pastaDoWhisper: URL {
-        raiz.appending(path: "whisper", directoryHint: .isDirectory)
+        (pastaDosModelos ?? raiz).appending(path: "whisper", directoryHint: .isDirectory)
+    }
+
+    /// Onde o Whisper ficava até 22/12/2026, dentro dos caches.
+    var pastaAntigaDoWhisper: URL { raiz.appending(path: "whisper", directoryHint: .isDirectory) }
+
+    /// Leva para a pasta dos modelos o Whisper já baixado na pasta antiga, para não baixar 1,5 GB de novo. Sem a pasta antiga, ou com o Whisper
+    /// já no lugar novo, nada muda. Devolve se moveu.
+    @discardableResult
+    public func migrarWhisperParaOsModelos() -> Bool {
+        let antiga = pastaAntigaDoWhisper, nova = pastaDoWhisper
+        let fm = FileManager.default
+        guard antiga.standardizedFileURL != nova.standardizedFileURL, fm.fileExists(atPath: antiga.path), !fm.fileExists(atPath: nova.path)
+        else { return false }
+        do {
+            try fm.createDirectory(at: nova.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.moveItem(at: antiga, to: nova)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Banco SQLite3 + FTS5 do RAG local (`~/Library/Caches/RemixStudio/rag/conhecimento.sqlite`).

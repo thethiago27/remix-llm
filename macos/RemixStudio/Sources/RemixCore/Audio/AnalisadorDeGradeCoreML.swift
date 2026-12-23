@@ -127,8 +127,9 @@ public enum AnalisadorDeGrade {
     }
 
     /// A grade neural da música: o mix decodificado, mono a 22.050 Hz pelo conversor do motor.
-    public static func grade(musica: URL, analise: Analise, motor: MotorNativo, modelo: any ModeloDeGrade) async throws -> GradeNeural? {
-        let mono = try await motor.converter(try await motor.decodificar(musica), taxa: Double(LogMelDoBeatThis.taxa), canais: 1)
+    public static func grade(musica: URL, analise: Analise, motor: MotorNativo, modelo: any ModeloDeGrade,
+                             leitor: LeitorDeAudio? = nil) async throws -> GradeNeural? {
+        let mono = try await motor.converter(musica, taxa: Double(LogMelDoBeatThis.taxa), canais: 1, via: leitor)
         return try grade(sinal: mono.copiarCanal(0), analise: analise, modelo: modelo) { Task.isCancelled }
     }
 }

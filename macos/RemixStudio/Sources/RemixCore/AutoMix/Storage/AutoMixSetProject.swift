@@ -196,6 +196,18 @@ public actor RepositorioDeSetsEmDisco {
         }
     }
 
+    /// Manda a pasta do set para o Lixo do Finder e devolve onde ela foi parar, para o Desfazer (item 4.6 do mapeamento de 22/12).
+    public func moverParaOLixo(_ id: UUID) throws -> URL? {
+        let dir = pasta(de: id)
+        guard FileManager.default.fileExists(atPath: dir.path) else { return nil }
+        return try Lixo.mover(dir)
+    }
+
+    /// Devolve do Lixo a pasta de um set mandado para lá por `moverParaOLixo`.
+    public func restaurarDoLixo(_ noLixo: URL, id: UUID) throws {
+        try Lixo.restaurar(noLixo, para: pasta(de: id))
+    }
+
     public func importarAudio(_ url: URL, em id: UUID, sourceRemixID: String? = nil, bpm: Double? = nil, key: String? = nil) throws -> AutoMixSetProject {
         var proj = try carregar(id)
         let audioDir = pastaDeAudio(id)

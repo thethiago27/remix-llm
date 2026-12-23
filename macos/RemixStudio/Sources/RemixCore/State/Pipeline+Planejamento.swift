@@ -92,7 +92,7 @@ extension Pipeline {
             // do Claude pelo Claude Code ou da Meta: o mesmo caminho daqui em diante
             let preparado = try await prepararV2(analise: analise, musica: contexto.musica, stems: stems, pastaDoProjeto: contexto.pastaDoProjeto,
                                                  opcoes: opcoes, tipo: tipo, projetoID: contexto.id, idiomaDaLetra: contexto.projeto.opcoes.idiomaDaLetra,
-                                                 sessaoDeSons: sessaoDeSons, eventos)
+                                                 sessaoDeSons: sessaoDeSons, leitor: contexto.leitor, eventos)
             let planejadorV2 = preparado.job.planejador
             eventos.yield(.etapa("Pedindo arranjo ao \(planejadorV2.nomeParaOUsuario) (\(planejadorV2.rotuloDoModelo))...", faixa: .planejamento))
             let sessao = try await planejadorV2.planejarV2(analise, detalhes: preparado.job.detalhes, pedido: contexto.pedidoFinal, stems: disponiveis,
@@ -201,39 +201,30 @@ extension Pipeline {
     /// para as prévias e a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor
     /// recusou), o v2 segue sem eles: o lint e o verificador não rodam as regras que os leem.
     func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
-                    projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob? = nil,
+                    projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob? = nil, leitor: LeitorDeAudio,
                     _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
-        var detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles", eventos)
+        // a letra (Whisper, no Neural Engine e na GPU), o catálogo de skills e o RAG (SQLite) não disputam a fila do motor: rodam enquanto ele
+        // calcula os detalhes, a grade e o pitch (item 1.3 do mapeamento de 22/12). A ordem dos logs de cada um continua a mesma.
+        async let letraDoJob = etapaDaLetra(analise: analise, voz: vocal, projetoID: projetoID, idiomaDaLetra: idiomaDaLetra, opcoes: opcoes,
+                                            faixa: .planejamento, eventos)
+        async let conhecimento = prepararConhecimentoDoV2(eventos)
+        var detalhes = try await detalhesDoJob(analise: analise, musica: musica, stems: stems, semEles: "o planejador v2 segue sem eles",
+                                               leitor: leitor, eventos)
         // a mesma ordem do render sem o v2: a grade e depois o pitch vocal
         if opcoes.flags.contains("F-GRADE-NEURAL"), let lidos = detalhes {
-            detalhes = try await comGradeNeural(lidos, analise: analise, musica: musica, stems: stems, faixa: .planejamento, eventos)
+            detalhes = try await comGradeNeural(lidos, analise: analise, musica: musica, stems: stems, faixa: .planejamento, leitor: leitor, eventos)
         }
         if opcoes.flags.contains("F-CHOPS-PITCH-NEURAL"), let lidos = detalhes {
-            detalhes = try await comPitchVocal(lidos, vocal: vocal, faixa: .planejamento, eventos)
+            detalhes = try await comPitchVocal(lidos, vocal: vocal, faixa: .planejamento, leitor: leitor, eventos)
         }
-        let bateria = stems.disponiveis.contains("drums") ? try await carregarEstereo(stems.pasta.appendingPathComponent("drums.wav")) : nil
-        let bateriaPecas = try await carregarPecasDeBateria(stems, flags: opcoes.flags)
-        let stemsDoRender = StemsDoRender(vocal: try await carregarEstereo(vocal), bateria: bateria, harmonia: try await carregarHarmonia(stems),
-                                          samples: try await carregarSamples(em: pastaDoProjeto.appendingPathComponent("samples", isDirectory: true)),
-                                          bateriaPecas: bateriaPecas)
-        let catalogo = try CatalogoDeSkills.carregarDoBundle()
-        for fora in catalogo.foraDoCatalogo { eventos.yield(.log(fora.mensagem)) }
-        let limiares = try self.limiares ?? Limiares.doBundle()
-        let rag: ServicoRAGLocal?
-        do {
-            let servico = try ServicoRAGLocal(bancoURL: caches.arquivoBancoRAG)
-            let flagsDoCatalogo = (try? MotorNativo.catalogoDeFlags()) ?? []
-            let stats = try await servico.inicializar(catalogo: catalogo, limiares: limiares, flags: flagsDoCatalogo)
-            eventos.yield(.log("RAG local pronto: \(stats.totalTrechos) trechos (\(stats.carregadoDoCache ? "cache SQLite" : "indexados agora"))."))
-            rag = servico
-        } catch {
-            eventos.yield(.log("Aviso: RAG local indisponível (\(Self.descrever(error))); seguindo sem busca local."))
-            rag = nil
-        }
-        let letra = try await etapaDaLetra(analise: analise, voz: vocal, projetoID: projetoID, idiomaDaLetra: idiomaDaLetra, opcoes: opcoes,
-                                           faixa: .planejamento, eventos)
+        // a harmonia vai sempre: as revisões do v2 podem pedir `harmonia_original`, e o render do job usa estes mesmos stems
+        let stemsDoRender = try await carregarStemsDoRender(stems, comHarmonia: true, flags: opcoes.flags, pastaDoProjeto: pastaDoProjeto,
+                                                            leitor: leitor)
+        await leitor.esvaziar()
+        let (catalogo, limiares, rag) = try await conhecimento
+        let letra = try await letraDoJob
         let retratoSons: RetratoDoCatalogo? = (opcoes.flags.contains(LimitesDoPlano.flagDosSons) && (sessaoDeSons?.retrato.recursos.isEmpty == false))
             ? sessaoDeSons?.retrato
             : nil
@@ -252,6 +243,30 @@ extension Pipeline {
         case .meta: try fabricaDoMeta(opcoes, ferramentas, log, progresso)
         default: try fabricaDoGeminiV2(opcoes, ferramentas, log, progresso)
         }
-        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares, letra: letra), catalogo.foraDoCatalogo)
+        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares, letra: letra, stems: stemsDoRender), catalogo.foraDoCatalogo)
+    }
+}
+
+extension Pipeline {
+    /// O catálogo de skills (as de fora vão para o log), os limiares e o RAG local do v2. Sem o RAG, o v2 segue sem a busca local.
+    func prepararConhecimentoDoV2(_ eventos: AsyncStream<EventoDoJob>.Continuation) async throws
+        -> (catalogo: CatalogoDeSkills, limiares: Limiares, rag: ServicoRAGLocal?) {
+        let catalogo = try CatalogoDeSkills.carregarDoBundle()
+        for fora in catalogo.foraDoCatalogo { eventos.yield(.log(fora.mensagem)) }
+        let limiares = try self.limiares ?? Limiares.doBundle()
+        let rag: ServicoRAGLocal?
+        do {
+            let servico = try ServicoRAGLocal(bancoURL: caches.arquivoBancoRAG)
+            let flagsDoCatalogo = (try? MotorNativo.catalogoDeFlags()) ?? []
+            let stats = try await servico.inicializar(catalogo: catalogo, limiares: limiares, flags: flagsDoCatalogo)
+            eventos.yield(.log("RAG local pronto: \(stats.totalTrechos) trechos (\(stats.carregadoDoCache ? "cache SQLite" : "indexados agora"))."))
+            rag = servico
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            eventos.yield(.log("Aviso: RAG local indisponível (\(Self.descrever(error))); seguindo sem busca local."))
+            rag = nil
+        }
+        return (catalogo, limiares, rag)
     }
 }

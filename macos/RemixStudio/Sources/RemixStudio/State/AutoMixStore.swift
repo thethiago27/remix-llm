@@ -61,7 +61,16 @@ final class AutoMixStore {
     private var carregandoEscolha = false
 
     var undoStack = UndoStack<MixPlan>()
-    var isBusy: Bool = false
+    /// Um trabalho de mais de 20 s que termina com o app em segundo plano vira aviso no Dock (item 3.5 do mapeamento de 22/12).
+    var isBusy: Bool = false {
+        didSet {
+            if isBusy, !oldValue { inicioDoTrabalho = .now }
+            if !isBusy, oldValue, let inicio = inicioDoTrabalho, ContinuousClock.now - inicio > .seconds(20) {
+                AvisoDeFimDeJob.avisar(titulo: setAtivo?.nome ?? "Set", corpo: statusText.isEmpty ? "Trabalho do set concluído." : statusText)
+            }
+        }
+    }
+    @ObservationIgnored private var inicioDoTrabalho: ContinuousClock.Instant?
     var statusText: String = ""
     var progress: Double = 0.0
     var mensagem: String?
@@ -142,10 +151,27 @@ final class AutoMixStore {
         await recarregarSets()
     }
 
-    func apagarSet(_ id: UUID) async {
-        try? await repositorio.apagar(id)
+    /// A pasta do set vai para o Lixo do Finder; devolve onde ela foi parar, para o Desfazer (item 4.6 do mapeamento de 22/12).
+    @discardableResult
+    func apagarSet(_ id: UUID) async -> URL? {
+        let noLixo: URL?
+        do { noLixo = try await repositorio.moverParaOLixo(id) } catch {
+            mensagem = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+            return nil
+        }
         if setAtivo?.id == id {
             setAtivo = nil; analyses = [:]; audit = nil; roteiroJSON = ""
+        }
+        await recarregarSets()
+        return noLixo
+    }
+
+    /// O Desfazer de `apagarSet`: a pasta volta do Lixo e o set reaparece na lista.
+    func restaurarSet(_ id: UUID, de noLixo: URL) async {
+        do {
+            try await repositorio.restaurarDoLixo(noLixo, id: id)
+        } catch {
+            mensagem = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
         }
         await recarregarSets()
     }
@@ -194,46 +220,40 @@ final class AutoMixStore {
         let (pipeline, separador, separar) = (self.pipeline, self.separador, self.separarStems)
         let taxa = Double(proj.plan?.master.sampleRate ?? 44100)
 
+        // item 1.4 do mapeamento de 22/12: a análise mora no RemixCore, que separa a faixa seguinte enquanto analisa a atual
+        let faixas = proj.library.enumerated().map { i, item in
+            FaixaParaAnalisar(indice: i, nome: item.filename, audio: baseDir.appending(path: item.relativePath),
+                              cache: anaDir.appending(path: "\(item.id).analysis.json"))
+        }
+        let eventos = AnaliseDaBibliotecaDoSet.analisar(faixas, pastaDoSet: baseDir, pipeline: pipeline, separador: separador, separar: separar,
+                                                        taxa: taxa, motor: motor)
         activeTask = Task {
             defer { isBusy = false; activeTask = nil }
             let total = Double(max(1, proj.library.count))
-            for i in proj.library.indices {
-                if Task.isCancelled { statusText = "Análise cancelada"; return }
-                let item = proj.library[i]
-                let audioURL = baseDir.appending(path: item.relativePath)
-                let cacheURL = anaDir.appending(path: "\(item.id).analysis.json")
-                statusText = "Analisando \(item.filename) (\(i + 1)/\(proj.library.count))…"
-                do {
-                    let ana: AutoMixTrackAnalysis
-                    if let data = try? Data(contentsOf: cacheURL),
-                       let cached = try? JSONDecoder().decode(AutoMixTrackAnalysis.self, from: data),
-                       !(separar && !cached.hasInstrumentActivity) {
-                        ana = cached
-                    } else {
-                        let nome = item.filename
-                        let insumos = try await pipeline.insumosDaFaixaDoSet(audioURL, pastaDoSet: baseDir, separador: separador, separar: separar) { texto in
-                            Task { @MainActor [weak self] in self?.statusText = "\(nome): \(texto)" }
-                        }
-                        let audio = try await motor.converter(try await motor.decodificar(audioURL), taxa: taxa, canais: 2)
-                        ana = try await AutoMixTrackAnalyzer.analisarAudio(audio, file: audioURL.path, motor: motor, insumos: insumos)
-                        try? FileManager.default.createDirectory(at: anaDir, withIntermediateDirectories: true)
-                        if let enc = try? JSONEncoder().encode(ana) {
-                            try? enc.write(to: cacheURL, options: .atomic)
-                        }
-                    }
+            var feitas = 0
+            for await evento in eventos {
+                switch evento {
+                case .status(let texto):
+                    statusText = texto
+                case .pronta(let i, let ana):
+                    let item = proj.library[i]
                     analyses[item.id] = ana
                     analyses[item.relativePath] = ana
-                    analyses[audioURL.path] = ana
+                    analyses[baseDir.appending(path: item.relativePath).path] = ana
                     proj.library[i].bpm = (ana.bpm * 100).rounded() / 100
                     proj.library[i].key = ana.key.camelot
                     proj.library[i].lufs = (ana.lufs * 100).rounded() / 100
                     proj.library[i].durationS = ana.duration
                     proj.library[i].analysisRelativePath = "analises/\(item.id).analysis.json"
-                } catch {
-                    mensagem = "Erro ao analisar \(item.filename): \(error.localizedDescription)"
+                    feitas += 1
+                    progress = Double(feitas) / total
+                case .falhou(_, let nome, let motivo):
+                    mensagem = "Erro ao analisar \(nome): \(motivo)"
+                    feitas += 1
+                    progress = Double(feitas) / total
                 }
-                progress = Double(i + 1) / total
             }
+            if Task.isCancelled { statusText = "Análise cancelada"; return }
             proj = comEscolhaAtual(proj)
             try? await repositorio.salvar(proj)
             setAtivo = proj
@@ -486,7 +506,17 @@ final class AutoMixStore {
             let srcURL = repositorio.pasta(de: proj.id).appending(path: rel)
             let audio = try await motor.decodificar(srcURL)
             try await AutoMixExporter.export(audio: audio, to: url, format: formato, motor: motor)
-            statusText = "Exportado para \(url.lastPathComponent)."
+            // item 3.1 do mapeamento de 22/12: ao lado do set, o XML do Rekordbox com um hot cue no começo de cada faixa
+            if let plano = proj.plan, let offsets = proj.lastRenderTrackOffsetsS, !offsets.isEmpty {
+                let faixas = AutoMixExporter.tracklist(plan: plano, offsetsS: offsets)
+                let faixa = FaixaParaDJ(titulo: proj.nome, arquivo: url, duracao: audio.duracao, bpm: nil, tom: nil, primeiraBatida: nil,
+                                        marcos: faixas.map { MarcoParaDJ(nome: "\($0.index). \($0.title)", inicio: $0.startTimeS) })
+                let xml = url.deletingLastPathComponent().appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) (rekordbox).xml")
+                try Data(XMLDoRekordbox.gerar([faixa], playlist: proj.nome).utf8).write(to: xml, options: .atomic)
+                statusText = "Exportado para \(url.lastPathComponent), com o XML do Rekordbox ao lado."
+            } else {
+                statusText = "Exportado para \(url.lastPathComponent)."
+            }
         } catch {
             mensagem = "Falha na exportação: \(error.localizedDescription)"
         }

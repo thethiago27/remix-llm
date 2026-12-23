@@ -67,18 +67,19 @@ public struct CacheDeAnalise: Sendable {
         return destino
     }
 
-    /// Lê a análise do cache ou analisa e guarda. `doCache` diz de onde veio.
-    public func analisarComCache(motor: MotorNativo, mix: URL, vocal: URL? = nil, base: URL? = nil, harmonia: URL? = nil,
+    /// Lê a análise do cache ou analisa e guarda. `doCache` diz de onde veio. Os arquivos são lidos em paralelo, pelo leitor do job quando há
+    /// um (item 1.2 do mapeamento de 22/12).
+    public func analisarComCache(motor: MotorNativo, mix: URL, vocal: URL? = nil, base: URL? = nil, harmonia: URL? = nil, leitor: LeitorDeAudio? = nil,
                                  progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> (analise: Analise, doCache: Bool) {
         if let guardada = try ler(mix: mix, vocal: vocal, base: base, harmonia: harmonia) { return (guardada, true) }
-        let mixAudio = try await motor.decodificar(mix)
-        let vocalAudio = try await vocal.asyncMap { try await motor.decodificar($0) }
-        let baseAudio = try await base.asyncMap { try await motor.decodificar($0) }
+        async let mixAudio = motor.decodificar(mix, via: leitor)
+        async let vocalAudio = vocal.asyncMap { try await motor.decodificar($0, via: leitor) }
+        async let baseAudio = base.asyncMap { try await motor.decodificar($0, via: leitor) }
         // base e harmonia no mesmo arquivo (o caso do UVR): um único áudio, e o motor reaproveita o HPSS
-        let harmoniaAudio: AudioNativo?
-        if let harmonia, let base, harmonia.standardizedFileURL == base.standardizedFileURL { harmoniaAudio = baseAudio }
-        else { harmoniaAudio = try await harmonia.asyncMap { try await motor.decodificar($0) } }
-        let analise = try await motor.analisar(EntradaDaAnalise(mix: mixAudio, vocal: vocalAudio, base: baseAudio, harmonia: harmoniaAudio), progresso: progresso)
+        let mesmoArquivo = harmonia != nil && base != nil && harmonia?.standardizedFileURL == base?.standardizedFileURL
+        async let harmoniaLida = mesmoArquivo ? nil : harmonia.asyncMap { try await motor.decodificar($0, via: leitor) }
+        let (m, v, b, h) = try await (mixAudio, vocalAudio, baseAudio, harmoniaLida)
+        let analise = try await motor.analisar(EntradaDaAnalise(mix: m, vocal: v, base: b, harmonia: mesmoArquivo ? b : h), progresso: progresso)
         try gravar(analise, mix: mix, vocal: vocal, base: base, harmonia: harmonia)
         return (analise, false)
     }

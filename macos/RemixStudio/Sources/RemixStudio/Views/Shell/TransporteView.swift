@@ -1,4 +1,3 @@
-import Combine
 import RemixCore
 import SwiftUI
 
@@ -94,38 +93,31 @@ private struct TransporteParado: View {
     }
 }
 
-/// O remix ou a original, trocando na mesma posição. `AVAudioPlayer` não é observável: um relógio de 10 Hz lê a posição.
+/// O remix ou a original, trocando na mesma posição. `AVAudioPlayer` não é observável: enquanto toca, um `TimelineView` lê a posição a cada
+/// quadro (até 30 por segundo); parado, nada é redesenhado (item 1.7 do mapeamento de 22/12).
 private struct TransporteDoRemix: View {
     @Environment(EstudioStore.self) private var estudio
-    @State private var posicao = 0.0
-    @State private var tocando = false
-    private let relogio = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let player = estudio.player
-        HStack(spacing: Tema.espaco) {
-            BotaoTocar(tocando: tocando, desligado: player.duracao == 0) {
-                tocando ? player.pausar() : player.tocar()
-                tocando = player.tocando
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !player.tocando)) { _ in
+            let posicao = player.posicao
+            HStack(spacing: Tema.espaco) {
+                BotaoTocar(tocando: player.tocando, desligado: player.duracao == 0) { player.alternarTocar() }
+                Picker("Faixa", selection: Binding(get: { player.faixa }, set: { player.alternar(para: $0) })) {
+                    Text("Remix").tag(PlayerDoEstudio.Faixa.remix).disabled(!player.tem(.remix))
+                    Text("Original").tag(PlayerDoEstudio.Faixa.original).disabled(!player.tem(.original))
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                .help("Alterna entre o remix e a original na mesma posição (⌘⇧O)")
+                Text(Formato.tempo(posicao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                RegiaoDeOnda(picos: player.faixa == .remix ? estudio.formaDeOnda : [],
+                             progresso: player.duracao > 0 ? posicao / player.duracao : nil) { fracao in
+                    player.posicao = fracao * player.duracao
+                }
+                .frame(height: 26)
+                Text(Formato.tempo(player.duracao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
             }
-            Picker("Faixa", selection: Binding(get: { player.faixa }, set: { player.alternar(para: $0) })) {
-                Text("Remix").tag(PlayerDoEstudio.Faixa.remix).disabled(!player.tem(.remix))
-                Text("Original").tag(PlayerDoEstudio.Faixa.original).disabled(!player.tem(.original))
-            }
-            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            .help("Alterna entre o remix e a original na mesma posição")
-            Text(Formato.tempo(posicao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
-            RegiaoDeOnda(picos: player.faixa == .remix ? estudio.formaDeOnda : [],
-                         progresso: player.duracao > 0 ? posicao / player.duracao : nil) { fracao in
-                player.posicao = fracao * player.duracao
-                posicao = player.posicao
-            }
-            .frame(height: 26)
-            Text(Formato.tempo(player.duracao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
-        }
-        .onReceive(relogio) { _ in
-            posicao = player.posicao
-            tocando = player.tocando
         }
     }
 }
@@ -180,7 +172,7 @@ private struct BotaoTocar: View {
         }
         .buttonStyle(.borderless)
         .disabled(desligado)
-        .help(tocando ? "Pausar" : "Tocar")
+        .help(tocando ? "Pausar (Espaço)" : "Tocar (Espaço)")
         .accessibilityLabel(tocando ? "Pausar" : "Tocar")
     }
 }
@@ -228,8 +220,9 @@ struct AtividadeView: View {
     }
 }
 
-/// Picos por coluna, com a parte já tocada no acento e o resto em cinza; clicar leva o player ao ponto. Serve ao transporte e à forma de onda
-/// grande do remix (com os marcos por cima).
+/// Picos por coluna, com a parte já tocada no acento e o resto em cinza; clicar ou arrastar leva o player ao ponto. Serve ao transporte e à
+/// forma de onda grande do remix (com os marcos por cima). A onda é uma camada estática, redesenhada só quando os picos, os marcos ou o
+/// tamanho mudam; o que anda com o cursor é a máscara da parte tocada e a linha do cursor (item 1.7 do mapeamento de 22/12).
 struct RegiaoDeOnda: View {
     let picos: [Float]
     var marcos: [(nome: String, fracao: Double)] = []
@@ -238,54 +231,87 @@ struct RegiaoDeOnda: View {
 
     var body: some View {
         GeometryReader { geo in
-            Canvas { contexto, tamanho in
-                let meio = tamanho.height / 2
-                let corte = tamanho.width * CGFloat(min(1, max(0, progresso ?? 0)))
-                if picos.isEmpty {
-                    contexto.fill(Path(CGRect(x: 0, y: meio - 0.5, width: tamanho.width, height: 1)), with: .color(.secondary.opacity(0.4)))
-                    if progresso != nil {
-                        contexto.fill(Path(CGRect(x: 0, y: meio - 1, width: corte, height: 2)), with: .color(.accentColor))
-                    }
-                } else {
-                    let largura = tamanho.width / CGFloat(picos.count)
-                    var tocado = Path(), resto = Path()
-                    for (i, pico) in picos.enumerated() {
-                        let x = CGFloat(i) * largura
-                        let altura = max(0.75, CGFloat(min(1, max(0, pico))) * meio)
-                        let barra = CGRect(x: x, y: meio - altura, width: max(0.75, largura - 0.4), height: altura * 2)
-                        if progresso != nil, x < corte { tocado.addRect(barra) } else { resto.addRect(barra) }
-                    }
-                    contexto.fill(resto, with: .color(.secondary.opacity(0.45)))
-                    contexto.fill(tocado, with: .color(.accentColor))
-                }
-                var fimDoUltimoNome = -CGFloat.infinity
-                for marco in marcos {
-                    let x = tamanho.width * CGFloat(min(1, max(0, marco.fracao)))
-                    contexto.fill(Path(CGRect(x: x, y: 0, width: 1, height: tamanho.height)), with: .color(.primary.opacity(0.35)))
-                    // o nome só entra se couber antes do próximo marco (seções curtas ficam só com a linha)
-                    let nome = contexto.resolve(Text(marco.nome).font(.caption2.weight(.medium)).foregroundColor(.secondary))
-                    let largura = nome.measure(in: tamanho).width
-                    let proximo = marcos.first { $0.fracao > marco.fracao }.map { tamanho.width * CGFloat($0.fracao) } ?? tamanho.width
-                    if x + 4 >= fimDoUltimoNome, x + 4 + largura <= proximo - 2 {
-                        contexto.draw(nome, at: CGPoint(x: x + 4, y: 2), anchor: .topLeading)
-                        fimDoUltimoNome = x + 4 + largura + 4
-                    }
-                }
-                if let progresso {
-                    let x = tamanho.width * CGFloat(min(1, max(0, progresso)))
-                    contexto.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: tamanho.height)), with: .color(.primary))
+            let fracao = CGFloat(min(1, max(0, progresso ?? 0)))
+            ZStack(alignment: .leading) {
+                OndaEstatica(picos: picos, marcos: marcos.map { MarcoDaOnda(nome: $0.nome, fracao: $0.fracao) }, cor: .secondary.opacity(0.45),
+                             comNomes: true)
+                    .equatable()
+                if progresso != nil {
+                    OndaEstatica(picos: picos, marcos: [], cor: .accentColor, comNomes: false)
+                        .equatable()
+                        .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * fracao) }
+                    Rectangle()
+                        .fill(.primary)
+                        .frame(width: 1.5)
+                        .offset(x: geo.size.width * fracao - 0.75)
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { ponto in
-                guard geo.size.width > 0 else { return }
-                aoBuscar(Double(min(1, max(0, ponto.x / geo.size.width))))
-            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesto in
+                        guard geo.size.width > 0 else { return }
+                        aoBuscar(Double(min(1, max(0, gesto.location.x / geo.size.width))))
+                    }
+            )
         }
         .accessibilityElement()
         .accessibilityLabel("Forma de onda")
         .accessibilityValue(progresso.map { "\(Int(($0 * 100).rounded())) por cento" } ?? "parado")
+        .accessibilityAdjustableAction { direcao in
+            let passo = 0.05
+            let atual = progresso ?? 0
+            aoBuscar(min(1, max(0, direcao == .increment ? atual + passo : atual - passo)))
+        }
     }
+}
+
+struct MarcoDaOnda: Equatable {
+    let nome: String
+    let fracao: Double
+}
+
+/// O desenho da onda, sem o cursor. Mais picos que pixels são agrupados pelo maior de cada coluna, então a onda fica nítida em qualquer largura.
+struct OndaEstatica: View, Equatable {
+    let picos: [Float]
+    let marcos: [MarcoDaOnda]
+    let cor: Color
+    let comNomes: Bool
+
+    var body: some View {
+        Canvas { contexto, tamanho in
+            let meio = tamanho.height / 2
+            if picos.isEmpty {
+                contexto.fill(Path(CGRect(x: 0, y: meio - 0.5, width: tamanho.width, height: 1)), with: .color(cor))
+            } else {
+                let colunas = Self.agrupar(picos, em: max(1, Int(tamanho.width)))
+                let largura = tamanho.width / CGFloat(colunas.count)
+                var barras = Path()
+                for (i, pico) in colunas.enumerated() {
+                    let altura = max(0.75, CGFloat(min(1, max(0, pico))) * meio)
+                    barras.addRect(CGRect(x: CGFloat(i) * largura, y: meio - altura, width: max(0.75, largura - 0.4), height: altura * 2))
+                }
+                contexto.fill(barras, with: .color(cor))
+            }
+            var fimDoUltimoNome = -CGFloat.infinity
+            for (k, marco) in marcos.enumerated() {
+                let x = tamanho.width * CGFloat(min(1, max(0, marco.fracao)))
+                contexto.fill(Path(CGRect(x: x, y: 0, width: 1, height: tamanho.height)), with: .color(.primary.opacity(0.35)))
+                guard comNomes else { continue }
+                // o nome só entra se couber antes do próximo marco (seções curtas ficam só com a linha)
+                let nome = contexto.resolve(Text(marco.nome).font(.caption2.weight(.medium)).foregroundColor(.secondary))
+                let larguraDoNome = nome.measure(in: tamanho).width
+                let proximo = marcos.dropFirst(k + 1).first { $0.fracao > marco.fracao }.map { tamanho.width * CGFloat($0.fracao) } ?? tamanho.width
+                if x + 4 >= fimDoUltimoNome, x + 4 + larguraDoNome <= proximo - 2 {
+                    contexto.draw(nome, at: CGPoint(x: x + 4, y: 2), anchor: .topLeading)
+                    fimDoUltimoNome = x + 4 + larguraDoNome + 4
+                }
+            }
+        }
+    }
+
+    /// O maior pico de cada grupo, para no máximo `colunas` barras.
+    static func agrupar(_ picos: [Float], em colunas: Int) -> [Float] { PicosDoRender.agrupar(picos, em: colunas) }
 }
 
 /// Medidor de nível vertical, fino: verde até -6 dBFS, laranja até -1, vermelho acima (escala linear do player, 0 a 1).

@@ -61,6 +61,16 @@ final class EstudioStore {
     private(set) var renderAtual: RenderDoProjeto?
     /// O plano da versão atual, como texto do editor.
     var textoDoPlano = ""
+    @ObservationIgnored private var secoesLidas: (texto: String, nomes: [String])?
+
+    /// Os nomes das seções do plano do editor, na ordem, para o preview parcial por clique (item 4.2); vazio sem plano válido. Lido uma vez
+    /// por texto do plano.
+    var nomesDasSecoesDoPlano: [String] {
+        if let lidas = secoesLidas, lidas.texto == textoDoPlano { return lidas.nomes }
+        let nomes = (try? Plano(json: LeitorJSON.ler(textoDoPlano)))?.secoes.map(\.nome) ?? []
+        secoesLidas = (textoDoPlano, nomes)
+        return nomes
+    }
     private(set) var verificacao: EditorDoPlano.Verificacao?
     private(set) var avisos: [String] = []
     private(set) var jobAtual: Job.ID?
@@ -207,12 +217,26 @@ final class EstudioStore {
         NSWorkspace.shared.activateFileViewerSelecting([repositorio.pasta(de: id)])
     }
 
-    /// Só depois da confirmação na view.
-    func apagar(_ id: Projeto.ID) async {
-        guard !recusarDuranteOJob(id) else { return }
+    /// Só depois da confirmação na view. A pasta vai para o Lixo do Finder; devolve onde ela foi parar, para o Desfazer (item 4.6 do
+    /// mapeamento de 22/12).
+    @discardableResult
+    func apagar(_ id: Projeto.ID) async -> URL? {
+        guard !recusarDuranteOJob(id) else { return nil }
         do {
             if projeto?.id == id { fechar() }
-            try await repositorio.apagar(id)
+            let noLixo = try await repositorio.moverParaOLixo(id)
+            await recarregar()
+            return noLixo
+        } catch {
+            mostrar(error)
+            return nil
+        }
+    }
+
+    /// O Desfazer de `apagar`: a pasta volta do Lixo e o remix reaparece na lista.
+    func restaurar(_ id: Projeto.ID, de noLixo: URL) async {
+        do {
+            try await repositorio.restaurarDoLixo(noLixo, id: id)
             await recarregar()
         } catch { mostrar(error) }
     }
@@ -426,6 +450,61 @@ final class EstudioStore {
         }
     }
 
+    // MARK: Remix em lote (item 3.2 do mapeamento de 22/12)
+
+    /// Quantos remixes do lote já terminaram, de quantos; `nil` sem lote.
+    private(set) var lote: (feitos: Int, total: Int)?
+
+    /// Cada música vira um remix novo, com a direção e as opções da tela (o pedido, o estilo, o BPM, o planejador e a saída), e entra na fila
+    /// com a ação completa. Os jobs rodam um de cada vez, na ordem das músicas; o projeto aberto não muda.
+    func remixarEmLote(_ musicas: [URL]) async {
+        guard !musicas.isEmpty else { return }
+        guard lote == nil else {
+            mensagem = "Já há um lote na fila: espere ele terminar."
+            return
+        }
+        var opcoesDoJob = opcoes
+        if opcoesDoJob.separador == .stemsProntos { opcoesDoJob.separador = OpcoesDoJob().separador }  // as músicas novas não têm stems prontos
+        guard !ajustesDaQualidade.precisaDoAvisoDoClaude(.completo, opcoesDoJob, versaoAtual: nil) else {
+            mensagem = "Gere um remix com o Claude primeiro e confirme o aviso dele; depois o lote pode usá-lo."
+            return
+        }
+        if opcoesDoJob.separador == .demucsNativo, await pesos.situacao() != .verificado {
+            mensagem = "Os pesos da separação ainda não estão no Mac: gere um remix sozinho primeiro (ele pede para baixá-los) ou escolha a separação CoreML."
+            return
+        }
+        opcoesDoJob.planoManual = nil
+        opcoesDoJob.separarDeNovo = false
+        opcoesDoJob.permitirDownloadDosPesos = false
+        opcoesDoJob.separacao = PadroesDaSeparacao.opcoes()
+        ajustesDaQualidade.aplicar(em: &opcoesDoJob)
+        let opcoesDoProjeto = opcoesDoJob.paraProjeto
+
+        var jobs: [Job.ID] = []
+        for musica in musicas {
+            do {
+                let nome = musica.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
+                let criado = try await comPadroes(try await repositorio.criar(nome: nome))
+                _ = try await repositorio.atualizar(criado.id) { p in
+                    var o = opcoesDoProjeto
+                    o.idiomaDaLetra = p.opcoes.idiomaDaLetra
+                    p.opcoes = o
+                }
+                _ = try await repositorio.importarMusica(musica, em: criado.id)
+                jobs.append(fila.enfileirar(.completo, projeto: criado.id, opcoes: opcoesDoJob))
+            } catch { mostrar(error) }
+        }
+        await recarregar()
+        guard !jobs.isEmpty else { return }
+        lote = (0, jobs.count)
+        for id in jobs {
+            let fim = await fila.aguardar(id)
+            await concluir(fim)
+            lote = lote.map { ($0.feitos + 1, $0.total) }
+        }
+        lote = nil
+    }
+
     func cancelar() {
         if let jobAtual { fila.cancelar(jobAtual) }
     }
@@ -444,6 +523,11 @@ final class EstudioStore {
     }
 
     private func concluir(_ job: Job) async {
+        avisarDoFim(job)
+        if job.estado == .concluido, job.resultado?.render != nil, PreferenciasDeRetencao.compactarSozinho {
+            // itens 2.1 e 2.2 do mapeamento de 22/12: com a opção ligada, os renders antigos deste remix perdem os stems e o Atmos
+            _ = try? await repositorio.compactarRenders(job.projeto, manterCompletos: PreferenciasDeRetencao.manterCompletos)
+        }
         // os ids das interações guardadas com o store ficam para apagar, mesmo que o usuário tenha trocado de projeto
         if let r = job.resultado { ajustesDaQualidade.guardarInteracoes(de: r) }
         await recarregar()
@@ -451,7 +535,7 @@ final class EstudioStore {
         switch job.estado {
         case .concluido:
             guard let r = job.resultado else { return }
-            if let a = r.analise { analise = a }
+            if let a = r.analise { analise = a; await guardarResumo(a, em: job.projeto) }
             if let s = r.stems { stemsDisponiveis = s }
             if r.letra != nil { letra = r.letra }
             if let p = r.plano { textoDoPlano = EscritorJSON.escrever(p, indentacao: 2) }
@@ -486,6 +570,27 @@ final class EstudioStore {
         }
     }
 
+    /// O fim de um job com o app em segundo plano vira aviso no Dock (item 3.5 do mapeamento de 22/12); o cancelamento é do próprio usuário.
+    private func avisarDoFim(_ job: Job) {
+        let nome = projetos.first { $0.id == job.projeto }?.nome ?? "Remix"
+        switch job.estado {
+        case .concluido:
+            let titulo = switch job.acao {
+            case .completo, .renderizar: "Remix pronto"
+            case .analisar: "Análise pronta"
+            case .planejar: "Plano pronto"
+            case .separar: "Stems prontos"
+            case .musicaDeTeste: "Música de teste pronta"
+            case .prepararAB: "Sessão A/B pronta"
+            }
+            AvisoDeFimDeJob.avisar(titulo: titulo, corpo: nome)
+        case .erro:
+            AvisoDeFimDeJob.avisar(titulo: "O job falhou", corpo: "\(nome): \(job.erro ?? "veja o Registro no inspetor.")")
+        default:
+            break
+        }
+    }
+
     /// O que o projeto já tem em disco: a versão atual do plano e o último render (crítica, marcos, forma de onda e player). Cada leitura
     /// roda fora da tela e só entra se o projeto ainda é o aberto.
     private func carregarEstadoSalvo(_ aberto: Projeto) async {
@@ -500,6 +605,7 @@ final class EstudioStore {
         if let guardada {
             analise = guardada.analise
             stemsDisponiveis = guardada.stems
+            await guardarResumo(guardada.analise, em: aberto.id)
         }
         letra = guardada?.letra
         if let render = aberto.renders.last { await carregarRender(render) }
@@ -510,11 +616,56 @@ final class EstudioStore {
         p.musica.flatMap { try? repositorio.resolverCaminho($0.arquivo, campo: "musica.arquivo", em: p.id) }
     }
 
+    /// Grava no projeto o BPM e o tom da análise, para a lista lateral (item 4.5 do mapeamento de 22/12). Só escreve quando mudou.
+    private func guardarResumo(_ analise: Analise, em id: Projeto.ID) async {
+        let resumo = ResumoDaMusica(analise)
+        guard projetos.first(where: { $0.id == id })?.resumo != resumo else { return }
+        guard (try? await repositorio.atualizar(id, { $0.resumo = resumo })) != nil else { return }
+        if let i = projetos.firstIndex(where: { $0.id == id }) { projetos[i].resumo = resumo }
+        if projeto?.id == id { projeto?.resumo = resumo }
+    }
+
+    /// O projeto tem um job na fila ou rodando.
+    func ocupado(_ id: Projeto.ID) -> Bool {
+        fila.jobs.contains { $0.projeto == id && !$0.estado.terminal }
+    }
+
+    // MARK: Histórico de renders (item 3.3 do mapeamento de 22/12)
+
+    /// Mostra e toca um render anterior do projeto: a onda, os marcos, a crítica e o player passam a ser os dele.
+    func abrirRender(_ render: RenderDoProjeto) async {
+        guard projeto?.renders.contains(where: { $0.job == render.job }) == true else { return }
+        player.pausar()
+        await carregarRender(render)
+    }
+
+    /// Marca (ou desmarca) um render para ficar completo: a compactação não tira os stems nem o Atmos dele.
+    func marcarParaManter(_ render: RenderDoProjeto, _ manter: Bool) async {
+        guard let id = projeto?.id else { return }
+        do {
+            let atualizado = try await repositorio.marcarParaManter(id, job: render.job, manter)
+            guard projeto?.id == id else { return }
+            projeto = atualizado
+            if renderAtual?.job == render.job { renderAtual = atualizado.renders.first { $0.job == render.job } }
+        } catch { mostrar(error) }
+    }
+
+    /// O render ainda tem os stems no disco (não foi compactado nem gerado sem eles).
+    func temStems(_ render: RenderDoProjeto) -> Bool {
+        guard let id = projeto?.id, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id) else { return false }
+        return FileManager.default.fileExists(atPath: pasta.appendingPathComponent(RetencaoDeRenders.pastaDosStems).path)
+    }
+
+    func revelarRender(_ render: RenderDoProjeto) {
+        guard let id = projeto?.id, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: id) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([pasta])
+    }
+
     private func carregarRender(_ render: RenderDoProjeto) async {
         guard let atual = projeto, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: atual.id) else { return }
         renderAtual = render
-        // os arquivos do render são lidos fora da tela, e decodificar espera na fila serial do motor, às vezes atrás de um job de minutos: se
-        // nesse meio-tempo o usuário trocou de projeto ou outro render tomou o lugar deste, o resultado não é mais da tela e não grava nada
+        // os arquivos do render são lidos fora da tela: se nesse meio-tempo o usuário trocou de projeto ou outro render tomou o lugar deste, o
+        // resultado não é mais da tela e não grava nada
         func aindaEhOAberto() -> Bool { projeto?.id == atual.id && renderAtual == render }
         let salvo = await foraDaTela { RenderSalvo.ler(pasta: pasta) }
         guard aindaEhOAberto() else { return }
@@ -527,10 +678,19 @@ final class EstudioStore {
         let remix = pasta.appendingPathComponent("remix.wav")
         do {
             try player.carregar(remix: FileManager.default.fileExists(atPath: remix.path) ? remix : nil, original: musicaURL(atual))
-            let audio = try await motor.decodificar(remix)
+            // os picos gravados com o render (item 1.6); sem eles (renders antigos), o WAV é decodificado uma vez, fora da fila do motor, e os
+            // picos ficam guardados para a próxima abertura
+            let picos: PicosDoRender
+            if let guardados = await foraDaTela({ PicosDoRender.ler(pasta: pasta) }) {
+                picos = guardados
+            } else {
+                let audio = try await motor.decodificar(remix)
+                picos = await foraDaTela { PicosDoRender.calcular(audio, wav: remix) }
+                picos.gravar(em: pasta)
+            }
             guard aindaEhOAberto() else { return }
-            duracaoDoRemix = audio.duracao
-            formaDeOnda = FormaDeOnda.picos(audio, colunas: 1200)
+            duracaoDoRemix = picos.duracao
+            formaDeOnda = picos.picos
         } catch {
             guard aindaEhOAberto() else { return }
             formaDeOnda = []
@@ -611,6 +771,19 @@ final class EstudioStore {
     func exportar(_ item: ItemDeExportacao) {
         do {
             guard let exportacao = try exportador.preparar(item, pastaDoRender: pastaDoRender, textoDoPlano: textoDoPlano) else { return }
+            Task {
+                do { try await foraDaTela { try exportacao.gravar() } } catch { mostrar(error) }
+            }
+        } catch { mostrar(error) }
+    }
+
+    /// Arquivo ▸ Exportar ▸ Remix para DJ (item 3.1 do mapeamento de 22/12).
+    func exportarParaDJ() {
+        do {
+            let titulo = projeto?.nome ?? "Remix"
+            guard let exportacao = try exportador.prepararParaDJ(pastaDoRender: pastaDoRender, titulo: titulo,
+                                                                 tonalidadeOriginal: analise?.tonalidade, marcos: marcos,
+                                                                 duracao: duracaoDoRemix) else { return }
             Task {
                 do { try await foraDaTela { try exportacao.gravar() } } catch { mostrar(error) }
             }

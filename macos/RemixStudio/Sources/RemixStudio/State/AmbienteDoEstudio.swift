@@ -20,10 +20,14 @@ struct AmbienteDoEstudio {
         let raiz = variaveis["REMIX_ESTUDIO_RAIZ"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         repositorio = raiz.map { RepositorioDeProjetosEmDisco(raiz: $0.appendingPathComponent("Projetos", isDirectory: true)) }
             ?? RepositorioDeProjetosEmDisco()
-        caches = raiz.map { GerenciadorDeCaches(raiz: $0.appendingPathComponent("Caches", isDirectory: true)) } ?? GerenciadorDeCaches()
+        let pesos = raiz.map { GerenciadorDePesos(pasta: $0.appendingPathComponent("Modelos", isDirectory: true)) } ?? GerenciadorDePesos()
+        self.pesos = pesos
+        // o Whisper fica com os modelos (item 2.4 do mapeamento de 22/12); o que já estava nos caches muda de pasta uma vez, sem baixar de novo
+        caches = GerenciadorDeCaches(raiz: raiz.map { $0.appendingPathComponent("Caches", isDirectory: true) } ?? GerenciadorDeCaches.raizPadrao,
+                                     pastaDosModelos: pesos.pasta)
+        caches.migrarWhisperParaOsModelos()
         cofre = CofreDeChavesKeychain()
         cofreMeta = CofreDeChavesMetaKeychain()
-        pesos = raiz.map { GerenciadorDePesos(pasta: $0.appendingPathComponent("Modelos", isDirectory: true)) } ?? GerenciadorDePesos()
         raizDosSets = raiz.map { $0.appendingPathComponent("Sets", isDirectory: true) } ?? RepositorioDeSetsEmDisco.raizPadrao
     }
 }

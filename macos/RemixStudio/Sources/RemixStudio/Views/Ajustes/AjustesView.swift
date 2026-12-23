@@ -356,12 +356,44 @@ struct AjustesArmazenamentoView: View {
     @State private var confirmandoLimpeza = false
     @State private var limpando = false
     @State private var aviso: String?
+    @AppStorage(PreferenciasDeRetencao.chaveManterCompletos) private var manterCompletos = RetencaoDeRenders.manterCompletosPadrao
+    @AppStorage(PreferenciasDeRetencao.chaveCompactarSozinho) private var compactarSozinho = false
+    @State private var tamanhoDosProjetos: Int64?
+    @State private var compactaveis: Int64?
+    @State private var confirmandoCompactacao = false
+    @State private var compactando = false
+    @State private var avisoDosRenders: String?
 
     var body: some View {
         Form {
             Section("Pastas") {
                 pasta("Projetos", armazenamento.pastaDosProjetos)
+                if let modelos = armazenamento.pastaDosModelos { pasta("Modelos", modelos) }
                 pasta("Caches", armazenamento.pastaDosCaches)
+            }
+            Section {
+                LabeledContent("Projetos no disco", value: tamanhoDosProjetos.map(Self.bytes) ?? "Calculando…")
+                Stepper(value: $manterCompletos, in: 1...20) {
+                    LabeledContent("Renders completos por remix", value: "\(manterCompletos)")
+                }
+                Toggle("Compactar sozinho depois de cada render", isOn: $compactarSozinho)
+                HStack {
+                    Button("Compactar renders antigos…") { confirmandoCompactacao = true }
+                        .disabled(compactando || (compactaveis ?? 0) == 0)
+                    if compactando { ProgressView().controlSize(.small) }
+                    Spacer()
+                    if let compactaveis {
+                        Text(compactaveis == 0 ? "Nada a liberar" : "\(Self.bytes(compactaveis)) a liberar")
+                            .font(Tema.legenda).foregroundStyle(.secondary)
+                    }
+                }
+                if let avisoDosRenders { Text(avisoDosRenders).font(Tema.legenda).foregroundStyle(.secondary) }
+            } header: {
+                Text("Renders")
+            } footer: {
+                Ajuda("Compactar tira os stems e o master Dolby Atmos dos renders mais antigos de cada remix. O remix.wav, o MIDI, o plano e as "
+                      + "métricas ficam, e o histórico continua tocando. Os renders mais novos e os marcados com a estrela ficam completos. "
+                      + "Para ter os stems de novo, renderize aquela versão do plano: o resultado é o mesmo.")
             }
             Section("Caches") {
                 ForEach(tamanhos, id: \.0) { categoria, bytes in
@@ -377,10 +409,36 @@ struct AjustesArmazenamentoView: View {
         }
         .formStyle(.grouped)
         .task { tamanhos = await armazenamento.tamanhosDosCaches() }
+        .task(id: manterCompletos) { await medirOsProjetos() }
         .confirmationDialog("Limpar os caches de stems e análises?", isPresented: $confirmandoLimpeza) {
             Button("Limpar caches", role: .destructive) { limpar() }
         } message: {
             Text("Os stems e as análises serão refeitos quando forem precisos. Os projetos não mudam.")
+        }
+        .confirmationDialog("Compactar os renders antigos?", isPresented: $confirmandoCompactacao) {
+            Button("Compactar", role: .destructive) { compactar() }
+        } message: {
+            Text("Os stems e o Dolby Atmos dos renders além dos \(manterCompletos) mais novos de cada remix serão apagados "
+                 + "(\(Self.bytes(compactaveis ?? 0))). Os renders com estrela não mudam.")
+        }
+    }
+
+    private static func bytes(_ valor: Int64) -> String { ByteCountFormatter.string(fromByteCount: valor, countStyle: .file) }
+
+    private func medirOsProjetos() async {
+        tamanhoDosProjetos = await armazenamento.tamanhoDosProjetos()
+        compactaveis = await armazenamento.bytesCompactaveis(manterCompletos: manterCompletos)
+    }
+
+    private func compactar() {
+        compactando = true
+        Task {
+            let resumo = await armazenamento.compactarRenders(manterCompletos: manterCompletos)
+            avisoDosRenders = resumo.rendersCompactados == 0
+                ? "Nenhum render precisou ser compactado."
+                : "\(resumo.rendersCompactados) render(s) compactado(s), \(Self.bytes(resumo.bytesLiberados)) liberados."
+            await medirOsProjetos()
+            compactando = false
         }
     }
 

@@ -46,9 +46,9 @@ public struct CacheDaGradeNeural: Sendable {
     /// Lê do cache ou roda o modelo e guarda. Sem grade (a análise não tem compasso, ou o sinal é curto demais), nada é gravado. Cancelado no
     /// meio, também não.
     public func gradeComCache(motor: MotorNativo, mix: URL, vocal: URL? = nil, base: URL? = nil, harmonia: URL? = nil, analise: Analise,
-                              modelo: any ModeloDeGrade) async throws -> (grade: GradeNeural?, doCache: Bool) {
+                              modelo: any ModeloDeGrade, leitor: LeitorDeAudio? = nil) async throws -> (grade: GradeNeural?, doCache: Bool) {
         if let guardada = try ler(mix: mix, vocal: vocal, base: base, harmonia: harmonia, modelo: modelo.identificador) { return (guardada, true) }
-        let grade = try await AnalisadorDeGrade.grade(musica: mix, analise: analise, motor: motor, modelo: modelo)
+        let grade = try await AnalisadorDeGrade.grade(musica: mix, analise: analise, motor: motor, modelo: modelo, leitor: leitor)
         try Task.checkCancellation()
         if let grade { try gravar(grade, mix: mix, vocal: vocal, base: base, harmonia: harmonia) }
         return (grade, false)

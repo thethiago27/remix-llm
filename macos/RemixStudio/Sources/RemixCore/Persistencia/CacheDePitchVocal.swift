@@ -44,11 +44,12 @@ public struct CacheDePitchVocal: Sendable {
     }
 
     /// Lê do cache ou roda o modelo neural no vocal e guarda. Propagates CancellationError.
-    public func pitchComCache(motor: MotorNativo, vocal: URL, modelo: any ModeloDePitchVocal) async throws -> (pitch: PitchVocalNeural?, doCache: Bool) {
+    public func pitchComCache(motor: MotorNativo, vocal: URL, modelo: any ModeloDePitchVocal,
+                              leitor: LeitorDeAudio? = nil) async throws -> (pitch: PitchVocalNeural?, doCache: Bool) {
         if let guardado = try ler(vocal: vocal, modelo: modelo.identificador) {
             return (guardado, true)
         }
-        let pitch = try await AnalisadorDePitchVocal.pitch(vocal: vocal, motor: motor, modelo: modelo)
+        let pitch = try await AnalisadorDePitchVocal.pitch(vocal: vocal, motor: motor, modelo: modelo, leitor: leitor)
         try Task.checkCancellation()
         if let pitch {
             try gravar(pitch, vocal: vocal)

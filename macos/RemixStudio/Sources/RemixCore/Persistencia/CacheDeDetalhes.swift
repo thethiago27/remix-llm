@@ -49,14 +49,20 @@ public struct CacheDeDetalhes: Sendable {
 
     /// Lê do cache ou detalha e guarda. `doCache` diz de onde veio. Cancelado no meio, nada é gravado.
     public func detalharComCache(motor: MotorNativo, mix: URL, vocal: URL? = nil, base: URL? = nil, harmonia: URL? = nil, bateria: URL? = nil,
-                                 analise: Analise, progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> (detalhes: DetalhesDaAnalise, doCache: Bool) {
+                                 analise: Analise, leitor: LeitorDeAudio? = nil,
+                                 progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> (detalhes: DetalhesDaAnalise, doCache: Bool) {
         if let guardados = try ler(mix: mix, vocal: vocal, base: base, harmonia: harmonia, bateria: bateria) { return (guardados, true) }
-        func abrir(_ url: URL?) async throws -> AudioNativo? {
+        // em paralelo, pelo leitor do job quando há um: a análise acabou de ler os mesmos arquivos (item 1.2 do mapeamento de 22/12)
+        @Sendable func abrir(_ url: URL?) async throws -> AudioNativo? {
             guard let url else { return nil }
-            return try await motor.decodificar(url)
+            return try await motor.decodificar(url, via: leitor)
         }
-        let entrada = EntradaDaAnalise(mix: try await motor.decodificar(mix), vocal: try await abrir(vocal), base: try await abrir(base),
-                                       harmonia: try await abrir(harmonia), bateria: try await abrir(bateria))
+        async let m = motor.decodificar(mix, via: leitor)
+        async let v = abrir(vocal)
+        async let b = abrir(base)
+        async let h = abrir(harmonia)
+        async let d = abrir(bateria)
+        let entrada = try await EntradaDaAnalise(mix: m, vocal: v, base: b, harmonia: h, bateria: d)
         let detalhes = try await motor.detalharAnalise(entrada, analise: analise, progresso: progresso)
         try Task.checkCancellation()
         try gravar(detalhes, mix: mix, vocal: vocal, base: base, harmonia: harmonia, bateria: bateria)

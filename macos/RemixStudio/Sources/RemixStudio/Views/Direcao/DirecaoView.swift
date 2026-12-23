@@ -10,11 +10,14 @@ struct SecaoDaDirecao: View {
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Tema.micro)], alignment: .leading, spacing: Tema.micro) {
                 ForEach(ChipDeDirecao.todos) { chip in
-                    Button { chip.aplicar(em: &estudio.opcoes) } label: {
+                    // o estilo que está valendo fica marcado; editar o pedido tira a marca (item 4.3 do mapeamento de 22/12)
+                    let ativo = chip.ativo(em: estudio.opcoes)
+                    Toggle(isOn: Binding(get: { ativo }, set: { _ in chip.aplicar(em: &estudio.opcoes) })) {
                         Text(chip.rotulo).lineLimit(1).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .toggleStyle(.button).controlSize(.small)
                     .help(chip.pedido)
+                    .accessibilityValue(ativo ? "escolhido" : "")
                 }
             }
             TextField("Pedido", text: $estudio.opcoes.pedido, prompt: Text("Descreva o remix: estilo, clima, energia"), axis: .vertical)
@@ -24,7 +27,8 @@ struct SecaoDaDirecao: View {
         } header: {
             Text("Direção")
         } footer: {
-            Ajuda("Os estilos preenchem o pedido, o estilo e o BPM; depois é só ajustar o texto.")
+            Ajuda(ChipDeDirecao.todos.first { $0.ativo(em: estudio.opcoes) }.map { "\($0.rotulo) a \(Int($0.bpm)) BPM. Editar o pedido tira a marca do estilo." }
+                  ?? "Os estilos preenchem o pedido, o estilo e o BPM; depois é só ajustar o texto.")
         }
     }
 }
@@ -37,6 +41,8 @@ struct SecaoDoPlanejador: View {
     @State private var temChave = true
     @State private var temChaveMeta = true
     @State private var outroModelo = ""
+    /// O modelo, o ID e o raciocínio ficam recolhidos: na coluna do preparo, quem escreve o plano basta (item 4.4 do mapeamento de 22/12).
+    @AppStorage("preparo.detalhesDoModelo") private var mostrarDetalhes = false
 
     var body: some View {
         @Bindable var estudio = estudio
@@ -60,26 +66,31 @@ struct SecaoDoPlanejador: View {
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
             case .claudeCode:
-                Ajuda("Pelo seu Claude Code (assinatura): as mesmas skills, ferramentas e orçamento do Gemini v2, sem áudio. "
-                      + "Modelo \(estudio.ajustesDaQualidade.modeloClaude.rotulo), esforço "
-                      + "\(estudio.ajustesDaQualidade.esforcoClaude?.rawValue ?? "padrão do modelo"). Troque em Ajustes ▸ Qualidade.")
+                Ajuda("Pelo seu Claude Code (assinatura), com as mesmas skills e ferramentas do Gemini v2. O modelo e o esforço ficam em "
+                      + "Ajustes ▸ Qualidade.")
+                    .help("Modelo \(estudio.ajustesDaQualidade.modeloClaude.rotulo), esforço "
+                          + "\(estudio.ajustesDaQualidade.esforcoClaude?.rawValue ?? "padrão do modelo").")
                 if let situacao = estudio.situacaoDoClaude, !situacao.pronto {
                     Aviso(texto: situacao.avisoDeCobranca ?? situacao.linhaDoLogin)
                 }
             case .meta:
-                Ajuda("Meta Model API (Responses, store=false): as mesmas skills, ferramentas e orçamento do v2. "
-                      + "Planejamento: \(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloMeta)?.nome ?? estudio.ajustesDaQualidade.modeloMeta) "
-                      + "(\(estudio.ajustesDaQualidade.esforcoMeta?.rawValue ?? "padrão")); revisão: "
-                      + "\(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloRevisaoMeta)?.nome ?? estudio.ajustesDaQualidade.modeloRevisaoMeta) "
-                      + "(\(estudio.ajustesDaQualidade.esforcoRevisaoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
+                Ajuda("Pela Meta, com as mesmas skills e ferramentas do v2. Os modelos de planejamento e de revisão ficam em Ajustes ▸ Meta.")
+                    .help("Planejamento: \(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloMeta)?.nome ?? estudio.ajustesDaQualidade.modeloMeta) "
+                          + "(\(estudio.ajustesDaQualidade.esforcoMeta?.rawValue ?? "padrão")); revisão: "
+                          + "\(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloRevisaoMeta)?.nome ?? estudio.ajustesDaQualidade.modeloRevisaoMeta) "
+                          + "(\(estudio.ajustesDaQualidade.esforcoRevisaoMeta?.rawValue ?? "padrão")).")
                 if !temChaveMeta { Aviso(texto: ErroMeta.mensagemSemChave, simbolo: "key.slash") }
             case .gemini, .geminiV2:
                 if estudio.opcoes.planejador == .geminiV2 {
                     Ajuda("O modelo carrega as skills de produção e roda o lint, as prévias e o verificador dentro do orçamento de Ajustes ▸ Qualidade.")
                 }
                 if !temChave { Aviso(texto: ErroGemini.mensagemSemChave, simbolo: "key.slash") }
-                modelo
-                nivel
+                DisclosureGroup(isExpanded: $mostrarDetalhes) {
+                    modelo
+                    nivel
+                } label: {
+                    LabeledContent("Modelo e raciocínio", value: mostrarDetalhes ? "" : resumoDoModelo)
+                }
             }
         } header: {
             Text("Planejador")
@@ -94,6 +105,12 @@ struct SecaoDoPlanejador: View {
     }
 
     private var modeloEscolhido: ModeloGemini? { CatalogoGemini.buscar(estudio.opcoes.modelo ?? CatalogoGemini.idPadrao) }
+
+    /// O modelo e o raciocínio numa linha, para o grupo recolhido.
+    private var resumoDoModelo: String {
+        let nome = modeloEscolhido?.nome ?? (estudio.opcoes.modelo ?? CatalogoGemini.idPadrao)
+        return estudio.opcoes.nivel.map { "\(nome) · \($0.rawValue)" } ?? nome
+    }
 
     @ViewBuilder private var modelo: some View {
         @Bindable var estudio = estudio
@@ -132,7 +149,7 @@ struct SecaoDaSaida: View {
         @Bindable var estudio = estudio
         let planejadorV2 = [.geminiV2, .claudeCode, .meta].contains(estudio.opcoes.planejador)
         Section {
-            TextField("Preview parcial", text: $estudio.opcoes.secoes, prompt: Text("build,drop ou 2,3"))
+            PreviewParcial()
             Toggle("Exportar MIDI", isOn: $estudio.opcoes.exportarMIDI)
             Toggle("Exportar stems", isOn: $estudio.opcoes.exportarStems)
             Toggle(isOn: $estudio.opcoes.exportarAtmos) {
@@ -193,5 +210,45 @@ struct FlagsDoMotorView: View {
         Binding(get: { flags.contains(id) }, set: { ligar in
             if ligar { flags.insert(id) } else { flags.remove(id) }
         })
+    }
+}
+
+/// Preparo ▸ Saída ▸ Preview parcial: com um plano, as seções dele para ligar e desligar com um clique (item 4.2 do mapeamento de 22/12);
+/// sem plano, o texto de antes ("build,drop" ou "2,3"). Nenhuma escolhida é a música inteira.
+private struct PreviewParcial: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        @Bindable var estudio = estudio
+        let nomes = estudio.nomesDasSecoesDoPlano
+        if nomes.isEmpty {
+            TextField("Preview parcial", text: $estudio.opcoes.secoes, prompt: Text("build,drop ou 2,3"))
+        } else {
+            let escolhidas = SelecaoDePreview.indices(de: estudio.opcoes.secoes, nomes: nomes)
+            LabeledContent("Preview parcial") {
+                VStack(alignment: .trailing, spacing: Tema.micro) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: Tema.micro)], alignment: .trailing, spacing: Tema.micro) {
+                        ForEach(Array(nomes.enumerated()), id: \.offset) { indice, nome in
+                            Toggle(isOn: Binding(get: { escolhidas.contains(indice) },
+                                                 set: { _ in estudio.opcoes.secoes = SelecaoDePreview.alternar(indice, em: estudio.opcoes.secoes,
+                                                                                                                   nomes: nomes) })) {
+                                Text("\(indice + 1) \(nome)").lineLimit(1)
+                            }
+                            .toggleStyle(.button).controlSize(.small)
+                            .help("Renderizar só as seções marcadas")
+                        }
+                    }
+                    Text(escolhidas.isEmpty ? "Música inteira" : "\(escolhidas.count) de \(nomes.count) seções")
+                        .font(Tema.legenda).foregroundStyle(.secondary)
+                }
+            }
+            .onAppear {
+                // um filtro antigo por nome passa a números, para casar com os botões
+                let normalizado = SelecaoDePreview.texto(de: escolhidas)
+                if normalizado != estudio.opcoes.secoes, !escolhidas.isEmpty || estudio.opcoes.secoes.isEmpty == false {
+                    estudio.opcoes.secoes = normalizado
+                }
+            }
+        }
     }
 }

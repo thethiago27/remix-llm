@@ -9,7 +9,23 @@ extension MotorNativo {
     /// Decodifica um arquivo de áudio (WAV, FLAC, AIFF, M4A, MP3...) com o AVFoundation, em float32 não intercalado, em blocos de 1 s,
     /// direto na memória do motor (o `AVAudioPCMBuffer` aponta para o buffer de `rm_audio_criar`, sem cópia intermediária).
     /// A taxa e os canais são os do arquivo; a conversão para 22.050 ou 44.100 Hz é do `converter`.
-    public func decodificar(_ url: URL) throws -> AudioNativo {
+    /// A leitura não usa o `RMMotor`: roda na `filaDeArquivos`, fora da fila do motor, e várias podem correr ao mesmo tempo (item 1.1).
+    public nonisolated func decodificar(_ url: URL) async throws -> AudioNativo {
+        try await Self.naFilaDeArquivos { cancelado in try Self.decodificarAgora(url, cancelado: cancelado) }
+    }
+
+    /// Os stems pedidos lidos em paralelo, na ordem dos URLs.
+    public nonisolated func decodificarTodos(_ urls: [URL]) async throws -> [AudioNativo] {
+        try await withThrowingTaskGroup(of: (Int, AudioNativo).self) { grupo in
+            for (i, url) in urls.enumerated() { grupo.addTask { (i, try await self.decodificar(url)) } }
+            var lidos = [AudioNativo?](repeating: nil, count: urls.count)
+            for try await (i, audio) in grupo { lidos[i] = audio }
+            return lidos.map { $0! }
+        }
+    }
+
+    /// A decodificação síncrona, na thread de quem chama; `cancelado` é conferido a cada bloco de 1 s.
+    nonisolated static func decodificarAgora(_ url: URL, cancelado: () -> Bool) throws -> AudioNativo {
         func falha(_ motivo: String) -> ErroDoMotor {
             .arquivo("Não foi possível ler '\(url.lastPathComponent)' (\(motivo)). Converta para WAV, FLAC, AIFF, M4A ou MP3.")
         }
@@ -32,7 +48,7 @@ extension MotorNativo {
             let bloco = AVAudioFrameCount(max(1, Int(taxa)))  // 1 s
             let ponteiros = (0..<canais).map { rm_audio_canal_mutavel(handle, Int32($0)) }
             while lidas < previstas {
-                try Task.checkCancellation()
+                if cancelado() { throw CancellationError() }
                 let quantas = min(Int(bloco), previstas - lidas)
                 var lista = AudioBufferList.allocate(maximumBuffers: canais)
                 defer { free(lista.unsafeMutablePointer) }
