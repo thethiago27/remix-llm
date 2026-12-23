@@ -51,6 +51,9 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
   com o som saindo, nem recomeça a música com o Repetir ligado. No fim, Tocar recomeça. O cursor anda no tempo certo em arquivos fora de
   44,1 kHz. Abrir um set sem render não deixa mais o áudio e a onda do set anterior no transporte.
 - **Player do remix:** com ele parado, clicar na onda, usar as setas ou abrir outra música atualiza o cursor, o tempo e a duração na hora.
+- **Queda na análise:** num fade-out quase mudo, o HTDemucs em CoreML devolvia um bloco inteiro de NaN, que ia para os stems e derrubava o
+  app na análise do baixo. O bloco agora é refeito com ganho e volta à escala. Stems do cache com NaN são separados de novo, e um áudio
+  inválido vira mensagem de erro.
 - O idioma automático da letra vem da detecção do Whisper. Antes, o app só testava português e inglês, e uma música em outra língua era transcrita na língua errada. As decisões antigas em cache são refeitas.
 - "Renderizar" num projeto sem plano mostra o aviso do Claude Code e confere o login antes de planejar.
 - "Limpar caches" apaga só os stems e as análises, como o diálogo diz. O modelo Whisper, o banco do RAG e o índice do catálogo ficam.

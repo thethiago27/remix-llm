@@ -10,6 +10,7 @@ namespace {
 const remix::Audio *selado(const RMAudio *a, const char *nome) {
     if (!a) return nullptr;
     if (!a->selado) throw remix::ErroDeEntrada(std::string("rm_detalhar_analise: o áudio ") + nome + " precisa estar selado.");
+    remix::exigir_finito(a->audio, nome);
     return &a->audio;
 }
 

@@ -27,6 +27,20 @@ struct AnaliseTests {
         }
     }
 
+    @Test("um áudio com NaN dá o erro de análise, com o nome dele, em vez de derrubar o app")
+    func audioComNaN() async throws {
+        let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)
+        let (mix, stems) = try await motor.gerarMusicaDeTeste()
+        let baixo = stems.bass
+        let ruim = try AudioNativo.construir(canais: baixo.canais, amostras: baixo.amostras, taxa: baixo.taxa) { canal, b in
+            let x = baixo.copiarCanal(canal)
+            for i in x.indices { b[i] = i >= x.count - 100_000 ? .nan : x[i] }
+        }
+        await #expect(throws: ErroDoMotor.analise("O áudio base tem valores inválidos (NaN ou infinito) e não pode ser analisado.")) {
+            _ = try await motor.analisar(EntradaDaAnalise(mix: mix, base: ruim))
+        }
+    }
+
     @Test("analisarComCache analisa uma vez, guarda e depois lê do cache; base e harmonia no mesmo arquivo são decodificadas uma vez")
     func cacheDeAnalise() async throws {
         let motor = MotorNativo(threads: 2, cacheDeCompassosMB: 16)

@@ -363,6 +363,19 @@ struct SeparadorCoreMLNoPipelineTests {
         #expect(doCache.logs.contains("Usando os stems do cache (htdemucs-coreml)..."), "\(doCache.logs)")
         #expect(!doCache.logs.contains("Separando stems com o HTDemucs em CoreML..."))
 
+        // um stem com NaN no cache é separado de novo
+        let baixo = Stems(pasta: caches.pastaStemsCoreML(chave: chave)).caminho("bass")
+        let bom = try await motor.decodificar(baixo)
+        let ruim = try AudioNativo.construir(canais: 2, amostras: bom.amostras, taxa: bom.taxa) { canal, b in
+            let x = bom.copiarCanal(canal)
+            for i in x.indices { b[i] = i >= x.count - 100 ? .nan : x[i] }
+        }
+        try await motor.gravarWAV(ruim, em: baixo, bits: 32)
+        let refeito = Registro()
+        _ = try await executar(comModelo, .separar, projeto.id, opcoes, registro: refeito)
+        #expect(refeito.logs.contains("Separando stems com o HTDemucs em CoreML..."), "\(refeito.logs)")
+        #expect(MotorDeBlocos.finitos(try await motor.decodificar(baixo).copiarCanal(0)))
+
         // o nativo não usa os stems do CoreML: sem os pesos do htdemucs, ele pede a confirmação do download
         await #expect(throws: ErroDoPipeline.downloadDosPesosNaoConfirmado) { try await executar(comModelo, .separar, projeto.id, OpcoesDoJob()) }
 

@@ -156,7 +156,9 @@ enum MotorDeBlocos {
         while feitos < inicios.count {
             if cancelado() { throw CancellationError() }
             let grupo = feitos..<min(feitos + max(simultaneas, 1), inicios.count)
-            let saidas = try await preverGrupo(grupo.map { entrada(mix, inicio: inicios[$0], contrato: contrato) }, prever)
+            let saidas = try await preverGrupo(grupo.map { entrada(mix, inicio: inicios[$0], contrato: contrato) }) {
+                try await preverFinito($0, nome: contrato.nome, prever)
+            }
             for (w, var saida) in zip(grupo, saidas) {
                 guard saida.count == contrato.faixas * bloco else {
                     throw ErroDaSeparacaoCoreML.modelo("\(contrato.nome) devolveu \(saida.count) valores no lugar de \(contrato.faixas * bloco)")
@@ -181,6 +183,30 @@ enum MotorDeBlocos {
         }
         return soma
     }
+
+    /// A previsão do bloco, sem NaN nem infinito. Num trecho quase mudo (um fade-out), as contas em FP16 do HTDemucs perdem a precisão e o bloco
+    /// inteiro sai NaN. Aí o bloco é previsto de novo com o pico em 1, e a saída volta à escala dele (o modelo acompanha o ganho da entrada).
+    /// Se nem assim sair finito, é erro: um stem com NaN não pode chegar ao cache.
+    private static func preverFinito(_ entrada: [Float], nome: String, _ prever: @Sendable ([Float]) async throws -> [Float]) async throws -> [Float] {
+        let saida = try await prever(entrada)
+        if finitos(saida) { return saida }
+        let pico = vDSP.maximumMagnitude(entrada)
+        if pico.isFinite, pico > 0 {
+            let refeita = vDSP.multiply(pico, try await prever(vDSP.divide(entrada, pico)))
+            if finitos(refeita) { return refeita }
+        }
+        throw ErroDaSeparacaoCoreML.modelo("\(nome) devolveu valores inválidos (NaN ou infinito)")
+    }
+
+    /// Zero vezes um NaN ou um infinito é NaN, e a soma leva o NaN até o fim.
+    static func finitos(_ valores: UnsafeBufferPointer<Float>) -> Bool {
+        guard let base = valores.baseAddress else { return true }
+        var zeros: Float = 0, soma: Float = 0
+        vDSP_dotpr(base, 1, &zeros, 0, &soma, vDSP_Length(valores.count))
+        return soma == 0
+    }
+
+    static func finitos(_ valores: [Float]) -> Bool { valores.withUnsafeBufferPointer { finitos($0) } }
 
     /// Os dois canais do bloco em sequência, normalizados, com zeros depois do fim da música.
     private static func entrada(_ mix: AudioNativo, inicio: Int, contrato: Contrato) -> [Float] {

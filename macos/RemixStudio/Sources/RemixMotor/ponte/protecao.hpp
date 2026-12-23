@@ -51,4 +51,9 @@ RMStatus proteger(RMTexto **erro, F &&corpo) noexcept {
     }
 }
 
+/// Um NaN na entrada derruba a análise: o `std::sort` dos percentis não aceita um valor sem ordem.
+inline void exigir_finito(const Audio &audio, const char *nome) {
+    if (!audio.finito()) throw ErroDeAnalise(std::string("O áudio ") + nome + " tem valores inválidos (NaN ou infinito) e não pode ser analisado.");
+}
+
 }  // namespace remix

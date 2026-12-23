@@ -12,6 +12,7 @@ const remix::Audio *conferir(const RMAudio *a, const char *nome, bool obrigatori
     }
     if (!a->selado) throw remix::ErroDeEntrada(std::string("rm_analisar: o ") + nome + " precisa estar selado.");
     if (a->audio.canais < 1 || !(a->audio.taxa > 0)) throw remix::ErroDeEntrada(std::string("rm_analisar: o ") + nome + " é inválido.");
+    remix::exigir_finito(a->audio, nome);
     return &a->audio;
 }
 

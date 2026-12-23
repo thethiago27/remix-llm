@@ -56,6 +56,33 @@ struct MotorDeBlocosTests {
         }
     }
 
+    @Test("um bloco com NaN é refeito com o pico em 1 e volta à escala; se continuar com NaN, é erro")
+    func blocoComNaN() async throws {
+        // como o HTDemucs em FP16: abaixo de um nível, o bloco inteiro sai NaN; acima, a saída acompanha a entrada
+        let baixo = try AudioNativo.construir(canais: 2, amostras: 500, taxa: 44_100) { _, b in for i in 0..<500 { b[i] = sin(Float(i) / 7) * 1e-4 } }
+        let semMedia = MotorDeBlocos.Contrato(bloco: Self.bloco, faixas: 2, faixasUteis: 2, nome: "o modelo")
+        let saida = try await MotorDeBlocos.processar(baixo, contrato: semMedia, simultaneas: 3, progresso: { _ in }, cancelado: { false }) { entrada in
+            (entrada.map(abs).max() ?? 0) < 0.01 ? entrada.map { _ in .nan } : entrada
+        }
+        let esperado = baixo.copiarCanal(0) + baixo.copiarCanal(1)
+        #expect(zip(saida, esperado).allSatisfy { abs($0 - $1) < 1e-9 })
+        await #expect(throws: ErroDaSeparacaoCoreML.self) {
+            _ = try await MotorDeBlocos.processar(baixo, contrato: semMedia, simultaneas: 3, progresso: { _ in }, cancelado: { false }) { $0.map { _ in .nan } }
+        }
+    }
+
+    @Test("finitos acha um NaN ou um infinito em qualquer posição")
+    func achaInvalidos() {
+        #expect(MotorDeBlocos.finitos([]) && MotorDeBlocos.finitos([Float](repeating: .greatestFiniteMagnitude, count: 99)))
+        for invalido in [Float.nan, .infinity, -.infinity] {
+            for i in [0, 50, 98] {
+                var x = [Float](repeating: 1, count: 99)
+                x[i] = invalido
+                #expect(!MotorDeBlocos.finitos(x))
+            }
+        }
+    }
+
     @Test("só as faixas úteis são acumuladas, iguais às do resultado inteiro")
     func faixasUteis() async throws {
         let mix = try mix(500)

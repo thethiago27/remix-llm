@@ -55,6 +55,10 @@ extension Pipeline {
             }
         } else {
             stems = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoSet, separador: opcoes.separador)
+            if let achados = stems, !(await stemsIntegros(achados)) {
+                aoInformar("Os stems do cache têm valores inválidos: a faixa segue sem eles até ser separada de novo.")
+                stems = nil
+            }
         }
 
         func caminho(_ nome: String?) -> URL? { nome.flatMap { n in stems.map { $0.pasta.appendingPathComponent("\(n).wav") } } }

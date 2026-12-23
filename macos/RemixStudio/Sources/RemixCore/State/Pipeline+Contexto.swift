@@ -99,9 +99,12 @@ extension Pipeline {
             return StemsEncontrados(pasta: prontos.pasta, origem: .projeto, disponiveis: prontos.disponiveis())
         }
         if !opcoes.separarDeNovo, let achados = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto, separador: opcoes.separador) {
-            eventos.yield(.etapa(achados.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(achados.origem.rawValue))...",
-                                 fracao: 0.15))
-            return achados
+            if await stemsIntegros(achados) {
+                eventos.yield(.etapa(achados.origem == .projeto ? "Carregando stems enviados..." : "Usando os stems do cache (\(achados.origem.rawValue))...",
+                                     fracao: 0.15))
+                return achados
+            }
+            eventos.yield(.log("Os stems do cache têm valores inválidos (NaN): separando a música de novo."))
         }
         if opcoes.separador == .demucsCoreML {
             guard let compilado = try await separadorCoreML() else { throw ErroDoPipeline.separacaoCoreMLIndisponivel }
@@ -139,6 +142,17 @@ extension Pipeline {
         let separador = SeparadorNativo(motor: motor, caches: caches, pesos: pesos, opcoes: opcoes.separacao, separarDeNovo: true)
         let separados = try await separador.separar(musica, progresso: publicador(.separacao, eventos))
         return StemsEncontrados(pasta: separados.pasta, origem: .htdemucsCpp, disponiveis: separados.disponiveis())
+    }
+
+    /// Os stems do cache não têm NaN nem infinito. Até 23/12/2026, o HTDemucs em CoreML podia gravar um bloco inteiro de NaN num fade-out. Os do
+    /// projeto são do usuário e não são refeitos: se vierem com NaN, a análise diz qual é.
+    func stemsIntegros(_ stems: StemsEncontrados) async -> Bool {
+        guard stems.origem != .projeto else { return true }
+        for nome in stems.disponiveis.sorted() {
+            guard let audio = try? await motor.decodificar(stems.arquivo(nome)) else { continue }
+            for canal in 0..<audio.canais where !audio.comCanal(canal, { MotorDeBlocos.finitos($0) }) { return false }
+        }
+        return true
     }
 
     /// Divide `drums.wav` em `kick`, `snare`, `toms` e `cymbals` no cache isolado `stems/drumsep/<chave_do_drums>/` quando `F-BATERIA-PECAS`
