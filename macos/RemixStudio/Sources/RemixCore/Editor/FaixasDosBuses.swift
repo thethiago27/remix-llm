@@ -24,7 +24,7 @@ public enum FaixasDosBuses {
     public static func doRender(_ metricas: MetricasV2, documento: DocumentoDoPlano) -> [FaixaDeBus]? {
         let medidas = metricas.secoes
         let batem = medidas.count == documento.secoes.count && zip(medidas, documento.secoes).allSatisfy { medida, secao in
-            medida["nome"] == .texto(secao.nome) && medida["compassos"]?.comoDoublePython == Double(secao.compassos)
+            medida["nome"] == .texto(secao.nome) && medida["compassos"]?.comoNumero == Double(secao.compassos)
         }
         guard batem else { return nil }
         let lufsPorSecao: [ObjetoJSON] = medidas.map { if case .objeto(let porBus)? = $0["lufs_por_bus"] { porBus } else { ObjetoJSON() } }
@@ -42,7 +42,7 @@ public enum FaixasDosBuses {
     }
 
     private static func presenca(_ valor: JSONValor?) -> PresencaNaSecao {
-        guard let lufs = valor?.comoDoublePython, lufs.isFinite, lufs >= limiarDeSilencio else { return .silencio }
+        guard let lufs = valor?.comoNumero, lufs.isFinite, lufs >= limiarDeSilencio else { return .silencio }
         return .lufs(lufs)
     }
 

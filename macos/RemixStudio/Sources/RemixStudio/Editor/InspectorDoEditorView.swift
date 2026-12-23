@@ -1,8 +1,8 @@
 import RemixCore
 import SwiftUI
 
-/// O inspector, à direita da timeline (Requisito 1.4): as abas Seção e Plano, que ganham os controles na task 5, e a aba Projeto com os
-/// painéis de hoje, sem edição, nesta ordem (design, tabela dos painéis).
+/// O inspector, à direita da timeline (Requisito 1.4): as abas Seção e Plano, que ganham os controles na task 5, e a aba Projeto com o
+/// preparo do remix da casca unificada (`PreparoDoRemixView`), sem edição.
 struct InspectorDoEditorView: View {
     enum Aba: String, CaseIterable, Identifiable {
         case secao = "Seção"
@@ -25,20 +25,21 @@ struct InspectorDoEditorView: View {
             .labelsHidden()
             .padding(Tema.espacoPequeno)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: Tema.espaco) {
-                    switch aba {
-                    case .secao: abaDaSecao
-                    case .plano: PainelVazio(texto: "Os campos do plano (bpm, kit, transposição e swing) ainda não estão prontos.")
-                    case .projeto:
-                        FonteView()
-                        DirecaoView()
-                        PlanejadorView()
-                        SaidaView()
+            if aba == .projeto {
+                // as seções de preparo da casca unificada (música, direção, planejador e saída) são um Form, que rola sozinho
+                PreparoDoRemixView()
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Tema.espaco) {
+                        switch aba {
+                        case .secao: abaDaSecao
+                        case .plano: PainelVazio(texto: "Os campos do plano (bpm, kit, transposição e swing) ainda não estão prontos.")
+                        case .projeto: EmptyView()
+                        }
                     }
+                    .padding(Tema.espaco)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(Tema.espaco)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .background(tema.painel ?? .clear)

@@ -5,7 +5,27 @@ import SwiftUI
 /// O projeto aberto como área de trabalho (Requisito 1, E1): o transporte na barra, a timeline do arranjo no centro, o inspector à direita,
 /// o painel de baixo com abas na largura toda e a barra de status. Os painéis de hoje entram sem edição, nos lugares da tabela do design.
 /// O `.dropDestination` e o `.navigationTitle` são os do `ProjetoView`, repetidos.
-struct AreaDeTrabalhoView: View {
+/// A janela do editor (22/12/2026): o editor nasceu para o lugar do `ProjetoView` na janela principal, mas a casca unificada ficou com a
+/// janela principal, e ele abre ao lado, pelo menu Editor, como o Teste A/B e as Skills. Edita o remix aberto na janela principal.
+enum JanelaDoEditor { static let id = "editor" }
+
+struct JanelaDoEditorView: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        if estudio.projeto != nil {
+            AreaDoEditorView()
+        } else {
+            ContentUnavailableView {
+                Label("Nenhum remix aberto", systemImage: "waveform")
+            } description: {
+                Text("Abra um remix na janela principal para editar o plano aqui.")
+            }
+        }
+    }
+}
+
+struct AreaDoEditorView: View {
     @Environment(EstudioStore.self) private var estudio
 
     var body: some View {

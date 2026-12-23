@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension FocusedValues {
-    /// O `EditorDoRemix` da janela ativa, publicado pela `AreaDeTrabalhoView`, para o menu Editor (R1-M7); a 6.3 e a 9.2 usam o mesmo.
+    /// O `EditorDoRemix` da janela ativa, publicado pela `AreaDoEditorView`, para o menu Editor (R1-M7); a 6.3 e a 9.2 usam o mesmo.
     @Entry var editorDoRemix: EditorDoRemix?
 }
 
@@ -11,6 +11,7 @@ extension FocusedValues {
 struct ComandosDoEditor: Commands {
     @AppStorage(TemaDoEditor.chave) private var tema = TemaDoEditor.sistema
     @FocusedValue(\.editorDoRemix) private var editor
+    @Environment(\.openWindow) private var abrirJanela
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
@@ -19,6 +20,9 @@ struct ComandosDoEditor: Commands {
             }
         }
         CommandMenu("Editor") {
+            Button("Abrir o editor do remix") { abrirJanela(id: JanelaDoEditor.id) }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+            Divider()
             Button("Salvar versão") { Task { await editor?.salvarVersao() } }
                 .keyboardShortcut("s")
                 .disabled(!(editor?.podeSalvar ?? false))

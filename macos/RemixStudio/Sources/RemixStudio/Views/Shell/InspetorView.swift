@@ -77,7 +77,7 @@ private struct InspetorDoRemix: View {
 }
 
 /// O registro do job do remix: a etapa e as linhas do log, com Copiar.
-private struct RegistroDoJob: View {
+struct RegistroDoJob: View {
     @Environment(EstudioStore.self) private var estudio
 
     var body: some View {

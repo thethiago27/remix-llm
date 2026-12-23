@@ -6,6 +6,21 @@ import Testing
 // as seções, o começo de cada uma no arranjo e a Forma Canônica. O JSON quebrado tem a mensagem de `EditorDoPlano.verificar`, e uma seção que a
 // timeline não sabe desenhar fica de fora, com o motivo.
 
+/// Uma análise pequena: os casos de JSON quebrado falham antes de a análise ser usada (as análises capturadas do Python saíram em e078f42).
+private func analiseSintetica() throws -> Analise {
+    try Analise(json: [
+        "bpm": 128.0,
+        "tonalidade": ["tonica": 0, "modo": "maior"],
+        "inicios_compasso": [0.0, 1.875, 3.75, 5.625, 7.5],
+        "secoes": [[
+            "id": "S1", "rotulo": "refrao", "compasso_inicio": 0, "compassos": 4, "energia": 0.9, "vocal": 0.8,
+        ]],
+        "duracao": 7.5,
+        "notas_baixo": [0, 0, 0, 0],
+        "acordes": [[0, "maior"], [0, "maior"], [0, "maior"], [0, "maior"]],
+    ])
+}
+
 private func textoDoExemplo(_ nome: String) throws -> String {
     try String(contentsOf: Referencias.repositorio.appendingPathComponent("exemplos/\(nome)"), encoding: .utf8)
 }
@@ -79,7 +94,7 @@ struct EditorDocumentoTests {
               "{\"bpm\": 120, \"secoes\": [{\"nome\": \"a\", \"compassos\": 8}]",
           ])
     func jsonQuebrado(texto: String) throws {
-        let analise = try AnalisesDeReferencia.carregar("sintetica")
+        let analise = try analiseSintetica()
         guard case .jsonInvalido(let mensagem, _, _) = EditorDoPlano.verificar(texto, analise: analise, stems: ["vocals"]) else {
             Issue.record("o texto devia ser JSON inválido para o EditorDoPlano")
             return
@@ -92,7 +107,7 @@ struct EditorDocumentoTests {
     @Test("o exemplo cortado no meio também dá a mensagem do EditorDoPlano, com a linha e a coluna do corte")
     func exemploCortado() throws {
         let texto = String(try textoDoExemplo("plano_funk.json").prefix(1500))
-        let analise = try AnalisesDeReferencia.carregar("sintetica")
+        let analise = try analiseSintetica()
         guard case .jsonInvalido(let mensagem, let linha, _) = EditorDoPlano.verificar(texto, analise: analise, stems: nil) else {
             Issue.record("o texto cortado devia ser JSON inválido")
             return
@@ -111,7 +126,7 @@ struct EditorDocumentoTests {
         #expect(documento.secoes.map(\.nome) == ["a", "c"])
         #expect(documento.secoes.map(\.indice) == [0, 2])
         #expect(documento.secoes.map(\.inicio) == [0, 8])
-        let recebi = compassos.map(reprPython) ?? "None"
+        let recebi = compassos.map(reprDoValor) ?? "None"
         #expect(documento.erro == "secoes[1]: 'compassos' precisa ser um inteiro de 1 a 160 (recebi \(recebi)).")
         #expect(documento.formaCanonica != nil, "o JSON abre, então a Forma Canônica existe")
     }

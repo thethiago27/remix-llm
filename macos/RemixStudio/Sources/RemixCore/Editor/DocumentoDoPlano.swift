@@ -70,7 +70,7 @@ public struct DocumentoDoPlano: Sendable, Equatable {
         // estouro da soma dos começos com um número enorme digitado no JSON.
         let maximo = Int64(LimitesDoPlano.maximoDeCompassos)
         guard case .inteiro(let compassos)? = objeto["compassos"], (1...maximo).contains(compassos) else {
-            let recebi = objeto["compassos"].map(reprPython) ?? "None"
+            let recebi = objeto["compassos"].map(reprDoValor) ?? "None"
             return .ficaDeFora("\(rotulo): 'compassos' precisa ser um inteiro de 1 a \(maximo) (recebi \(recebi)).")
         }
         return .entra(Secao(indice: indice, nome: nome, compassos: Int(compassos), inicio: inicio, objeto: objeto))

@@ -3,7 +3,7 @@ import Observation
 import RemixCore
 
 /// O estado do editor de uma janela (design, "Quem guarda o quê"): o documento lido do texto do plano, a seção escolhida, o zoom, o Render de
-/// Referência e o relógio do render que o transporte toca. A `AreaDeTrabalhoView` o cria e o recria quando o projeto aberto muda. O texto do
+/// Referência e o relógio do render que o transporte toca. A `AreaDoEditorView` o cria e o recria quando o projeto aberto muda. O texto do
 /// plano continua no `EstudioStore`; o editor só o lê a cada mudança (Requisito 2.10).
 @Observable
 final class EditorDoRemix {

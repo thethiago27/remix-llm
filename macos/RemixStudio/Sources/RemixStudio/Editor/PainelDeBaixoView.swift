@@ -1,8 +1,8 @@
 import RemixCore
 import SwiftUI
 
-/// O painel de baixo, na largura toda (Requisito 1.3): Grade (task 4) e Mixer (vazio até a task 7), JSON (avançado) com o `PlanoView`, Log
-/// com o `ProgressoView`, e depois Player, Análise, Crítica e Diagnóstico, os painéis de hoje sem edição.
+/// O painel de baixo, na largura toda (Requisito 1.3): Grade (task 4) e Mixer (vazio até a task 7), JSON (avançado) com o `EditorDoPlanoView`,
+/// Log com o `RegistroDoJob`, e depois Player (a onda do remix), Análise, Crítica e Diagnóstico, os painéis da casca unificada sem edição.
 struct PainelDeBaixoView: View {
     enum Aba: String, CaseIterable, Identifiable {
         case grade = "Grade"
@@ -44,14 +44,18 @@ struct PainelDeBaixoView: View {
         switch aba {
         case .grade: GradeDePassosView(editor: editor)
         case .mixer: PainelVazio(texto: "O mixer de escuta dos buses ainda não está pronto.")
-        case .json: PlanoView()
-        case .log:
-            if estudio.job == nil { PainelVazio(texto: "Nenhum job do estúdio ainda.") } else { ProgressoView() }
+        case .json: EditorDoPlanoView()
+        case .log: RegistroDoJob()
         case .player:
             LinhaDoRenderDoEstudio()
-            PlayerView()
+            OndaDoRemixView()
         case .analise:
-            if estudio.analise == nil { PainelVazio(texto: "Sem análise ainda: use Só analisar ou Gerar remix completo.") } else { AnaliseView() }
+            if let analise = estudio.analise {
+                CabecalhoDaFaixa()
+                EstruturaDaOriginal(analise: analise)
+            } else {
+                PainelVazio(texto: "Sem análise ainda: use Só analisar ou Gerar remix completo.")
+            }
         case .critica:
             LinhaDoRenderDoEstudio()
             if estudio.relatorio == nil { PainelVazio(texto: "Sem crítica ainda.") } else { CriticaView() }

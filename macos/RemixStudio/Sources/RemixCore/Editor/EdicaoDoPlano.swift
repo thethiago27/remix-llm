@@ -80,7 +80,7 @@ public enum EdicaoDoPlano {
         case (.numero(let doSchema), .inteiro(let inteiro)): return numero(Double(inteiro), como: antigo, tipoDoSchema: doSchema)
         case (.numero(let doSchema), .real(let real)) where real.isFinite: return numero(real, como: antigo, tipoDoSchema: doSchema)
         case (.listaDeTextos, .lista(let itens)) where itens.allSatisfy({ if case .texto = $0 { true } else { false } }): return valor
-        default: throw .valorInvalido("'\(nome)' não aceita \(reprPython(valor)).")
+        default: throw .valorInvalido("'\(nome)' não aceita \(reprDoValor(valor)).")
         }
     }
 }
