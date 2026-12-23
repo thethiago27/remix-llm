@@ -18,15 +18,16 @@ música (MP3, WAV, AIFF…)
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
-### Modo Set / AutoMix Nativo (ABI v11, zero Python)
+### Modo Set / AutoMix Nativo (ABI v12, zero Python)
 
 Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o `RemixStudio` inclui projetos **Set / AutoMix** (multi-faixa, armazenados em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`) com ponte direta **"Enviar remix para um Set…"** no player do remix:
 
-- **DSP DJ em C++20 (`RemixMotor`, ABI v11):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
+- **DSP DJ em C++20 (`RemixMotor`, ABI v12):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
 - **Análise com as ferramentas do remix-llm:** cada faixa do set usa a análise do motor (tom, seções, compassos), a grade neural *Beat This!* e os stems dos separadores do app, com os mesmos caches dos remixes (`Pipeline.insumosDaFaixaDoSet`). Sobre isso, o AutoMix acha drops, risers, cues, loops e highlights.
 - **Planejador `v2` (Swift 6):** sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais (com stems) e `MixPlanEditor` + undo/redo.
 - **Render, Exportação e Auditoria:** `MotorNativo.renderizarTransicao` e `MotorNativo.renderizarSet` (timeline e áudio no C++), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist) e `MixAuditor` determinístico.
 - **Planejador do set:** como na Direção do remix, a folha **Montar Set** escolhe quem monta (Automático, Gemini v2 com modelo e raciocínio, Meta ou Claude Code com os modelos de Ajustes) e aceita uma Direção em texto livre. As regras montam o set base e o modelo o refaz pelas ferramentas de DJ; o resultado entra com desfazer, e se o modelo falhar fica o set das regras.
+- **Set autônomo:** o modelo que monta ou revisa o set cria remixes sozinho quando uma faixa não casa (com um pedido próprio ou escrevendo o plano com as ferramentas do remix), escolhe as flags, troca faixas da biblioteca e põe loops do Catálogo sobre as transições (`MixPlan.layers`). Desliga em **Montar Set ▸ Deixar o modelo criar remixes**.
 - **Revisor e Compositor DJ e UI Nativa:** `AutoMixReviewerService` com o planejador e o modelo do set (Gemini v2, Meta ou Claude Code; chave do Keychain e orçamento de Ajustes), numa cópia do plano com detecção de conflito e histórico JSON/MD; `DJConsoleEngine` dual-deck e `StudioAudioEngine` 100% `AVAudioEngine` in-process (abas Biblioteca, Mix, Console DJ, Roda de Camelot, FX Lab, Roteiro JSON e Exportar).
 
 As ferramentas de DJ conferem campos obrigatórios, tipos, listas e opções antes de editar a cópia. Índices começam em zero e precisam ser inteiros. O ajuste de pitch segue a faixa do editor, de −2 a +2 semitons. Para remover um loop, envie somente `transition_index` e `deck`. Para defini-lo, informe também `at_beat` e `length_beats` juntos. A primeira chamada válida de `propose_plan` encerra o lote. Quando o plano muda, renderize novamente para exportar o áudio e a tracklist da nova versão.
@@ -102,7 +103,7 @@ Fora das releases, o modelo de transcrição da letra — **Whisper large-v3-tur
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v11**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v12**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental` até aprovação em teste A/B cego.
 
 ### Catálogo atual (27 flags)
 

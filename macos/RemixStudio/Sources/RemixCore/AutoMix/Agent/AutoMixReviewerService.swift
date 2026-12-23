@@ -172,7 +172,12 @@ struct SessaoDJ: Sendable {
     /// As opções com que o set foi montado (`nil`: as do master do plano).
     let opcoes: PlanOptions?
     let orcamento: OrcamentoV2
+    /// A biblioteca do set e quem cria remixes; vazio, a sessão só tem as ferramentas de DJ.
+    var recursos = RecursosDoDJ()
     let aoInformar: @Sendable (String) -> Void
+
+    /// Quanto uma ferramenta espera um remix no Claude Code antes de devolver "ainda rodando": abaixo dos limites do cliente MCP.
+    static let esperaNoClaudeCode: Duration = .seconds(240)
 
     /// O começo comum às sessões: a cópia do plano nas ferramentas, a nota do auditor, o pedido e a instrução com o conhecimento de DJ.
     private struct Preparo {
@@ -183,19 +188,26 @@ struct SessaoDJ: Sendable {
         let instrucao: String
     }
 
-    private func preparar() async -> Preparo {
-        let executor = AutoMixDJToolExecutor(plan: plano, analyses: analises, opcoes: opcoes)
+    private func preparar(esperaMaxima: Duration? = nil) async -> Preparo {
+        let executor = AutoMixDJToolExecutor(plan: plano, analyses: analises, opcoes: opcoes, recursos: recursos, esperaMaxima: esperaMaxima,
+                                             aoInformar: aoInformar)
         let auditBefore = MixAuditor.audit(plan: plano, analyses: executor.analyses)
         let consulta = modo.pedido(plano: plano, auditoria: auditBefore, opcoes: executor.opcoes)
         let conhecimento = await ConhecimentoDJ.contexto(para: consulta + " " + auditBefore.issues.map(\.code).joined(separator: " "))
-        let instrucao = Prompts.texto(modo.prompt).replacingOccurrences(of: "{conhecimento}", with: conhecimento)
+        var modelo = Prompts.texto(modo.prompt)
+        // as instruções dos recursos só entram com as ferramentas deles
+        let extras = [(recursos.remixador != nil && !recursos.biblioteca.isEmpty, "remixes_dj"), (recursos.sons != nil, "loops_dj")]
+        for (ligado, nome) in extras where ligado {
+            modelo = modelo.replacingOccurrences(of: "\n\nConhecimento de DJ", with: "\n\n" + Prompts.texto(nome) + "\n\nConhecimento de DJ")
+        }
+        let instrucao = modelo.replacingOccurrences(of: "{conhecimento}", with: conhecimento)
         return Preparo(baseRev: AutoMixPlanRevision.hash(of: plano), executor: executor, auditBefore: auditBefore, consulta: consulta, instrucao: instrucao)
     }
 
     /// A sessão no Claude Code: o pedido vai pela entrada do `claude -p`, a instrução pelo arquivo de sistema, e as ferramentas pelo servidor
     /// MCP local, com o teto de turnos igual ao orçamento de chamadas de modelo.
     func executar(rodada: RodadaDoClaudeCode, modelo: ModeloDoClaudeCode, esforco: EsforcoDoClaudeCode?, rotulo: String) async throws -> ReviewReport {
-        let p = await preparar()
+        let p = await preparar(esperaMaxima: Self.esperaNoClaudeCode)
         guard orcamento.chamadasDeModelo > 0 else {
             throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
         }
@@ -218,13 +230,20 @@ struct SessaoDJ: Sendable {
         let p = await preparar()
         let informar = aoInformar
         let executor = p.executor
-        let resultado = try await SessaoAgenticaV2.conduzirFerramentas(
-            inicial, chave: chave, instrucao: p.instrucao, pedido: p.consulta, ferramentas: AutoMixDJToolExecutor.declarations,
-            orcamento: orcamento, aoRegistrarLog: informar, terminou: { executor.finalSummary != nil },
-            executarFerramenta: { chamada in
-                informar(chamada.nome)
-                return await executor.execute(chamada)
-            })
+        let resultado: SessaoAgenticaV2.ResultadoDaSessaoDeFerramentas
+        do {
+            resultado = try await SessaoAgenticaV2.conduzirFerramentas(
+                inicial, chave: chave, instrucao: p.instrucao, pedido: p.consulta, ferramentas: executor.declaracoes,
+                orcamento: orcamento, aoRegistrarLog: informar, terminou: { executor.finalSummary != nil },
+                executarFerramenta: { chamada in
+                    informar(chamada.nome)
+                    return await executor.execute(chamada)
+                })
+        } catch {
+            await executor.encerrarTrabalho()
+            throw error
+        }
+        await executor.encerrarTrabalho()
         return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: inicial.rotulos.provedor, modo: modo,
                               textoFinal: resultado.textoFinal)
     }
@@ -268,9 +287,10 @@ public struct AutoMixReviewerService: Sendable {
         analyses: [String: AutoMixTrackAnalysis],
         opcoes: PlanOptions,
         direcao: String,
+        recursos: RecursosDoDJ = RecursosDoDJ(),
         aoInformar: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ReviewReport {
-        try await executar(base, analyses, .montar(direcao: direcao), opcoes, aoInformar)
+        try await executar(base, analyses, .montar(direcao: direcao), opcoes, recursos, aoInformar)
     }
 
     public func review(
@@ -278,9 +298,10 @@ public struct AutoMixReviewerService: Sendable {
         analyses: [String: AutoMixTrackAnalysis] = [:],
         userPrompt: String = "Revise este set DJ corrigindo os problemas encontrados pelo auditor.",
         opcoes: PlanOptions? = nil,
+        recursos: RecursosDoDJ = RecursosDoDJ(),
         aoInformar: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ReviewReport {
-        try await executar(plan, analyses, .revisar(pedido: userPrompt), opcoes, aoInformar)
+        try await executar(plan, analyses, .revisar(pedido: userPrompt), opcoes, recursos, aoInformar)
     }
 
     public func compose(
@@ -288,14 +309,16 @@ public struct AutoMixReviewerService: Sendable {
         analyses: [String: AutoMixTrackAnalysis] = [:],
         direction: String,
         opcoes: PlanOptions? = nil,
+        recursos: RecursosDoDJ = RecursosDoDJ(),
         aoInformar: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ReviewReport {
-        try await executar(plan, analyses, .compor(direcao: direction), opcoes, aoInformar)
+        try await executar(plan, analyses, .compor(direcao: direction), opcoes, recursos, aoInformar)
     }
 
     private func executar(_ plano: MixPlan, _ analises: [String: AutoMixTrackAnalysis], _ modo: ModoDaSessaoDJ, _ opcoes: PlanOptions?,
-                          _ aoInformar: @escaping @Sendable (String) -> Void) async throws -> ReviewReport {
-        try await provedor.executar(SessaoDJ(plano: plano, analises: analises, modo: modo, opcoes: opcoes, orcamento: orcamento, aoInformar: aoInformar))
+                          _ recursos: RecursosDoDJ, _ aoInformar: @escaping @Sendable (String) -> Void) async throws -> ReviewReport {
+        try await provedor.executar(SessaoDJ(plano: plano, analises: analises, modo: modo, opcoes: opcoes, orcamento: orcamento, recursos: recursos,
+                                            aoInformar: aoInformar))
     }
 
     /// Aplica uma revisão pendente **apenas** se o plano atual ainda corresponder à revisão base (evita sobrescrever edições manuais).

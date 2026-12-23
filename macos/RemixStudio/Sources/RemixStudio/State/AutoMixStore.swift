@@ -78,6 +78,10 @@ final class AutoMixStore {
     var fxPreviewURL: URL?
 
     private var activeTask: Task<Void, Never>?
+    /// Conta as tarefas: uma cancelada ainda espera o job dela parar, e o fim dela não pode apagar o estado da seguinte.
+    @ObservationIgnored private var geracao = 0
+    /// Um remix criado pelo modelo ganhou um projeto: o app guarda o vínculo dele com a faixa do set.
+    @ObservationIgnored var aoCriarRemix: (Projeto.ID, UUID, AutoMixLibraryItem) -> Void = { _, _, _ in }
 
     init(
         motor: MotorNativo,
@@ -121,6 +125,10 @@ final class AutoMixStore {
         }
         do {
             let proj = try await repositorio.carregar(id)
+            if setAtivo?.id != id { // o áudio e a onda no transporte são do set anterior
+                player.unload()
+                lastWaveformRGB = nil
+            }
             setAtivo = proj
             carregarEscolha(de: proj)
             undoStack.clear()
@@ -201,7 +209,10 @@ final class AutoMixStore {
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 current = try await repositorio.importarAudio(url, em: set.id)
             }
-            setAtivo = current
+            // um remix do modelo pode ter entrado enquanto a cópia rodava
+            let novos = (setAtivo?.id == current.id ? setAtivo?.library ?? [] : []).filter { i in !current.library.contains { $0.id == i.id } }
+            current.library += novos
+            if setAtivo?.id == current.id { setAtivo = current }
             await recarregarSets()
         } catch {
             mensagem = "Falha ao importar faixas: \(error.localizedDescription)"
@@ -212,6 +223,7 @@ final class AutoMixStore {
         guard var proj = setAtivo else { return }
         cancelarTarefa()
         isBusy = true
+        let minha = geracao
         progress = 0.0
         statusText = "Analisando faixas…"
         let setID = proj.id
@@ -228,7 +240,7 @@ final class AutoMixStore {
         let eventos = AnaliseDaBibliotecaDoSet.analisar(faixas, pastaDoSet: baseDir, pipeline: pipeline, separador: separador, separar: separar,
                                                         taxa: taxa, motor: motor)
         activeTask = Task {
-            defer { isBusy = false; activeTask = nil }
+            defer { encerrar(minha) }
             let total = Double(max(1, proj.library.count))
             var feitas = 0
             for await evento in eventos {
@@ -284,7 +296,7 @@ final class AutoMixStore {
     func planejarSet(opcoes: OpcoesDoSet? = nil) {
         guard let proj = setAtivo else { return }
         if let opcoes { opcoesDoSet = opcoes }
-        let anaList: [AutoMixTrackAnalysis] = proj.library.compactMap { analyses[$0.id] }
+        let anaList: [AutoMixTrackAnalysis] = proj.faixasDoSetBase.compactMap { analyses[$0.id] }
         guard !anaList.isEmpty else {
             mensagem = "Analise pelo menos uma faixa antes de planejar o set."
             return
@@ -298,13 +310,14 @@ final class AutoMixStore {
         }
         cancelarTarefa()
         isBusy = true
+        let minha = geracao
         progress = 0.1
         statusText = "Montando o set base pelas regras…"
         let opts = opcoesDoSet.planOptions(baseDir: repositorio.pasta(de: proj.id))
-        let (analises, direcao, orcamento) = (analyses, self.direcao, estudio.ajustesDaQualidade.orcamentoV2.limitado)
+        let (analises, direcao, orcamento) = (analyses, self.direcao, estudio.ajustesDaQualidade.orcamentoV2.limitado.doSet)
 
         activeTask = Task {
-            defer { isBusy = false; activeTask = nil }
+            defer { encerrar(minha) }
             do {
                 var plano = try await AutoMixPlannerV2().planSet(analyses: anaList, options: opts).plan
                 var resumo = provedor == nil && planejador == .automatico
@@ -314,17 +327,21 @@ final class AutoMixStore {
                     progress = 0.3
                     let rotulo = provedor.rotulo
                     statusText = "\(rotulo) montando o set…"
+                    let (recursos, semRemix) = await recursosDoDJ(proj.id)
                     do {
                         let report = try await AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
-                            .montar(base: plano, analyses: analises, opcoes: opts, direcao: direcao) { info in
-                                Task { @MainActor [weak self] in self?.statusText = "\(rotulo) montando o set: \(info)" }
+                            .montar(base: plano, analyses: analises, opcoes: opts, direcao: direcao, recursos: recursos) { info in
+                                Task { @MainActor [weak self] in
+                                    guard let self, self.geracao == minha else { return }
+                                    self.statusText = "\(rotulo) montando o set: \(info)"
+                                }
                             }
                         try report.pendingReview.proposedPlan.validate()
                         plano = report.pendingReview.proposedPlan
                         let storage = ReviewStorage(directory: repositorio.pastaDeRevisoes(proj.id))
                         _ = try? storage.record(review: report.pendingReview, accepted: true, markdown: report.markdown)
                         reviewHistory = storage.loadHistory()
-                        resumo = "Set montado por \(rotulo) (\(plano.tracks.count) faixas): \(report.summary)"
+                        resumo = "Set montado por \(rotulo) (\(plano.tracks.count) faixas): \(report.summary)" + (semRemix.map { " \($0)" } ?? "")
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
@@ -441,13 +458,14 @@ final class AutoMixStore {
         guard let proj = setAtivo, let plan = proj.plan else { return }
         cancelarTarefa()
         isBusy = true
+        let minha = geracao
         progress = 0.0
         statusText = "Renderizando set v2…"
         let base = repositorio.pasta(de: proj.id)
         let rendersDir = repositorio.pastaDeRenders(proj.id)
 
         activeTask = Task {
-            defer { isBusy = false; activeTask = nil }
+            defer { encerrar(minha) }
             do {
                 let taxa = Double(plan.master.sampleRate)
                 let comStems = Set(plan.transitions.indices.filter { plan.transitions[$0].useStems }.flatMap { [$0, $0 + 1] })
@@ -468,8 +486,13 @@ final class AutoMixStore {
                         grids.append(try BeatGrid.regular(bpm: entry.bpm, count: max(entry.cueOut + 16, 64)))
                     }
                 }
+                var loops: [LoopDoCatalogoDoRender] = [], avisosDosLoops: [String] = []
+                if !plan.layers.isEmpty {
+                    let sons = try await pipeline.sonsDoSet(estudio.ajustesDaQualidade.timbres)
+                    (loops, avisosDosLoops) = await Task.detached { sons.loopsDoRender(plan) }.value
+                }
                 let storeRef = self
-                let res = try await motor.renderizarSet(plan: plan, audios: audios, grids: grids, stems: stems, highQuality: true) { pct, msg in
+                let res = try await motor.renderizarSet(plan: plan, audios: audios, grids: grids, stems: stems, loops: loops, highQuality: true) { pct, msg in
                     Task { @MainActor in storeRef.progress = pct; storeRef.statusText = msg }
                 }
                 try Task.checkCancellation()
@@ -489,6 +512,7 @@ final class AutoMixStore {
                 lastWaveformRGB = res.waveformRGB
                 player.load(url: outURL, autoPlay: false)
                 statusText = String(format: "Render pronto · %.1f LUFS · %.2f dBTP", res.lufs, res.truePeakDB)
+                if !avisosDosLoops.isEmpty { mensagem = avisosDosLoops.joined(separator: "\n") }
             } catch is CancellationError {
                 statusText = "Render cancelado"
             } catch {
@@ -526,13 +550,14 @@ final class AutoMixStore {
         guard let proj = setAtivo else { return }
         cancelarTarefa()
         isBusy = true
+        let minha = geracao
         statusText = "Gerando prévia de \(kind.rawValue)…"
         let audioURL = repositorio.pasta(de: proj.id).appending(path: item.relativePath)
         let outURL = repositorio.pastaDeRenders(proj.id).appending(path: "fx_preview.wav")
         let bpm = item.bpm ?? 124.0
 
         activeTask = Task {
-            defer { isBusy = false; activeTask = nil }
+            defer { encerrar(minha) }
             do {
                 let src = try await motor.decodificar(audioURL)
                 let clip = try src.recorte(inicio: 0, fim: min(src.duracao, 10.0))
@@ -550,13 +575,15 @@ final class AutoMixStore {
 
     // MARK: - Revisor / Compositor LLM Unificado
 
-    /// O aviso da primeira sessão do Claude no set: o do remix (o mesmo `claudeConfirmado`) e o que o set manda.
+    /// O aviso da primeira sessão do Claude no set: o do remix, o que o set manda e os remixes que ele cria.
     static let avisoDoClaude = AjustesDaQualidade.avisoDoClaude
-        + " No AutoMix, vão a análise das faixas do set (sem áudio), os nomes dos arquivos, a Direção e o set."
+        + " No AutoMix, vão a análise das faixas do set (sem áudio), os nomes dos arquivos, a Direção, o set e os nomes dos sons do Catálogo. Com "
+        + "“Deixar o modelo criar remixes” ligado, a sessão do set pode abrir outras sessões do Claude, uma por remix, sem limite de quantidade: isso "
+        + "gasta bem mais da sua cota."
 
-    /// O "sim" ao aviso do Claude Code, no seletor do planejador do set; vale também para o remix.
+    /// O "sim" ao aviso do Claude Code, no seletor do planejador do set; vale também para o remix (o sim dado no remix não vale para o set).
     func confirmarAvisoDoClaude() {
-        estudio.ajustesDaQualidade.confirmarClaude()
+        estudio.ajustesDaQualidade.confirmarClaudeNoSet()
     }
 
     /// Por que o planejador escolhido não pode rodar.
@@ -590,7 +617,7 @@ final class AutoMixStore {
             guard conferida || temMeta() else { throw PlanejadorIndisponivel(errorDescription: "Configure a chave da Meta em Ajustes ▸ Meta para montar o set com a Meta.") }
             return try .meta(modelo: ajustes.modeloMeta, esforco: ajustes.esforcoMeta, cofre: cofreMeta)
         case .claudeCode:
-            guard ajustes.claudeConfirmado else {
+            guard ajustes.claudeNoSetConfirmado else {
                 throw PlanejadorIndisponivel(errorDescription: "Confirme o aviso do Claude Code em Opções… (Planejador) antes de usá-lo no set.")
             }
             let caminho = ajustes.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -601,6 +628,59 @@ final class AutoMixStore {
         case .automatico:
             return nil
         }
+    }
+
+    /// O que a sessão do modelo recebe além do plano: a biblioteca e, com os remixes permitidos, quem os cria. Sem o separador instalado, a sessão
+    /// segue sem remixes e a frase diz o que falta: nada é baixado sem o sim do usuário.
+    private func recursosDoDJ(_ setID: UUID) async -> (RecursosDoDJ, String?) {
+        var recursos = RecursosDoDJ(biblioteca: setAtivo?.id == setID ? setAtivo?.library ?? [] : [])
+        // sem o Catálogo, a sessão segue sem as camadas de loop
+        if opcoesDoSet.allowLoops, let sons = try? await pipeline.sonsDoSet(estudio.ajustesDaQualidade.timbres) {
+            recursos = RecursosDoDJ(biblioteca: recursos.biblioteca, sons: sons)
+        }
+        guard opcoesDoSet.allowRemixes else { return (recursos, nil) }
+        guard await pipeline.separadorInstalado(separador) else {
+            return (recursos, "Sem remixes: o separador escolhido não está instalado. Baixe-o em Ajustes ▸ Modelos ou escolha outro em Opções….")
+        }
+        var opcoes = estudio.opcoesParaOSet(separador: separador)
+        opcoes.planejador = switch planejador {
+        case .claudeCode: .claudeCode
+        case .meta: .meta
+        case .geminiV2: .geminiV2
+        // o Automático usa a Meta só sem a chave do Gemini, como em `provedorDJ`
+        case .automatico: ((try? cofreGemini.chave()) ?? "").isEmpty ? .meta : .geminiV2
+        }
+        opcoes.modelo = modeloGemini
+        opcoes.nivel = nivelGemini
+        let estudio = self.estudio
+        recursos.remixador = RemixadorDoSet(
+            pipeline: pipeline, sets: repositorio, setID: setID, opcoes: opcoes, separarNaAnalise: separarStems,
+            executarJob: { acao, projeto, opcoes, informar in
+                try await estudio.executarParaOSet(acao, projeto: projeto, opcoes: opcoes, aoInformar: informar)
+            },
+            aoCriarProjeto: { [weak self] projeto, faixa in await self?.vincular(projeto, setID, faixa) },
+            registrar: { [weak self] item, analise in try await self?.registrarRemix(item, analise, em: setID) })
+        return (recursos, nil)
+    }
+
+    private func vincular(_ projeto: Projeto.ID, _ setID: UUID, _ faixa: AutoMixLibraryItem) async {
+        aoCriarRemix(projeto, setID, faixa)
+        await estudio.recarregar()
+    }
+
+    /// O remix pronto entra na biblioteca. Primeiro na memória, para nenhuma gravação do set aberto o apagar do disco; depois no disco.
+    private func registrarRemix(_ item: AutoMixLibraryItem, _ analise: AutoMixTrackAnalysis, em setID: UUID) async throws {
+        if setAtivo?.id == setID {
+            setAtivo?.library.append(item)
+            for chave in [item.id, item.relativePath, repositorio.pasta(de: setID).appending(path: item.relativePath).path] { analyses[chave] = analise }
+        }
+        do {
+            _ = try await repositorio.acrescentar(item, em: setID)
+        } catch {
+            if setAtivo?.id == setID { setAtivo?.library.removeAll { $0.id == item.id } }
+            throw error
+        }
+        await recarregarSets()
     }
 
     func revisarComIA(direcao: String? = nil) {
@@ -618,30 +698,35 @@ final class AutoMixStore {
         }
         cancelarTarefa()
         isBusy = true
+        let minha = geracao
         let rotulo = provedor.rotulo
         let acao = direcao == nil ? "Revisor IA analisando o set" : "Compositor IA reestruturando o set"
         statusText = "\(acao) (\(rotulo))…"
         let opts = opcoesDoSet.planOptions(baseDir: repositorio.pasta(de: proj.id))
-        let orcamento = estudio.ajustesDaQualidade.orcamentoV2.limitado
+        let orcamento = estudio.ajustesDaQualidade.orcamentoV2.limitado.doSet
         let informar: @Sendable (String) -> Void = { info in
-            Task { @MainActor [weak self] in self?.statusText = "\(acao) (\(rotulo)): \(info)" }
+            Task { @MainActor [weak self] in
+                guard let self, self.geracao == minha else { return }
+                self.statusText = "\(acao) (\(rotulo)): \(info)"
+            }
         }
 
         activeTask = Task {
-            defer { isBusy = false; activeTask = nil }
+            defer { encerrar(minha) }
             do {
                 let service = AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
+                let (recursos, semRemix) = await recursosDoDJ(proj.id)
                 let report: ReviewReport
                 if let direcao, !direcao.trimmingCharacters(in: .whitespaces).isEmpty {
-                    report = try await service.compose(plan: plan, analyses: analyses, direction: direcao, opcoes: opts, aoInformar: informar)
+                    report = try await service.compose(plan: plan, analyses: analyses, direction: direcao, opcoes: opts, recursos: recursos, aoInformar: informar)
                 } else {
-                    report = try await service.review(plan: plan, analyses: analyses, opcoes: opts, aoInformar: informar)
+                    report = try await service.review(plan: plan, analyses: analyses, opcoes: opts, recursos: recursos, aoInformar: informar)
                 }
                 try Task.checkCancellation()
                 guard setAtivo?.id == proj.id else { return }
                 pendingReview = report.pendingReview
                 pendingMarkdown = report.markdown
-                statusText = "Revisão IA pronta para conferência."
+                statusText = "Revisão IA pronta para conferência." + (semRemix.map { " \($0)" } ?? "")
             } catch is CancellationError {
                 statusText = "Revisão IA cancelada."
             } catch {
@@ -674,7 +759,14 @@ final class AutoMixStore {
         pendingReview = nil
     }
 
+    private func encerrar(_ tarefa: Int) {
+        guard tarefa == geracao else { return }
+        isBusy = false
+        activeTask = nil
+    }
+
     func cancelarTarefa() {
+        geracao += 1
         activeTask?.cancel()
         activeTask = nil
         isBusy = false

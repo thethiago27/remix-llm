@@ -1,11 +1,11 @@
 ---
 name: mixagem-de-set-dj
-description: Conduz a montagem, a revisão e a composição de um set DJ no motor de transições do app. Cobre os estilos de transição, harmonia Camelot, zona solo, efeitos e loops. Use só nas sessões de Set (Revisor, Compositor e Planejador do Set); remix de faixa única não usa esta skill.
+description: Conduz a montagem, a revisão e a composição de um set DJ no motor de transições do app. Cobre os estilos de transição, harmonia Camelot, zona solo, efeitos, loops, remixes e camadas do Catálogo. Use só nas sessões de Set (Revisor, Compositor e Planejador do Set); remix de faixa única não usa esta skill.
 license: uso pessoal
 metadata:
-  versao: "0.1.0"
-  revisado_em: "2026-12-20"
-  ferramentas: "inspect_plan audit_mix list_tracks update_transition update_track_cues add_track_fx set_loop read_track_analysis pair_compatibility reorder_tracks propose_plan"
+  versao: "0.2.0"
+  revisado_em: "2026-12-22"
+  ferramentas: "inspect_plan audit_mix list_tracks update_transition update_track_cues add_track_fx set_loop read_track_analysis pair_compatibility reorder_tracks propose_plan list_library add_track remove_track replace_track remix_options create_remix open_remix finish_remix discard_remix search_loops add_loop_layer remove_loop_layer"
 ---
 
 # Mixagem de set DJ
@@ -43,6 +43,13 @@ metadata:
 - Não use `vinyl_brake`, `backspin`, `echo_out` nem `spiral_echo` no trecho solo: eles silenciam o sinal seco [manual · direta · F115]
 - No trecho solo só `noise_riser` e `sub_drop` entram como camada [manual · direta · F115]
 - Deixe pelo menos `12` batidas de solo em cada faixa; abaixo disso o auditor avisa `SOLO_TOO_SHORT` [manual · direta · F115]
+
+### Remixes e loops do Catálogo
+
+- Antes de um remix, tente ordem, estilo de transição, cue, pitch e loop; crie um remix quando andamento, tom, energia ou forma da faixa não casam com os vizinhos [manual · direta · F115]
+- No `brief` de `create_remix`, diga a função no set, o BPM e o tom dos vizinhos, a intro e o outro mixáveis em compassos, a energia, o que manter da voz e o papel do grave [manual · direta · F115]
+- Troque a original pelo remix com `replace_track` antes de refinar: ele remonta as transições [manual · direta · F115]
+- Use `add_loop_layer` de percussão ou textura para segurar o groove de uma passagem vazia; o auditor avisa `LOOP_LAYER_BASS`, `LOOP_LAYER_HARMONIC_CLASH` e `LOOP_LAYERS_EXCESSIVE` [manual · direta · F115]
 
 ## O que evitar
 

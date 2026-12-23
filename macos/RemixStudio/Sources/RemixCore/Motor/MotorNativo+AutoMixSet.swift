@@ -85,6 +85,17 @@ private func comStems<T>(_ stems: [AutoMixDeckStems?], _ corpo: (UnsafePointer<R
     }
 }
 
+/// Monta a tabela de loops do Catálogo para as camadas e segura os handles e os textos vivos durante `corpo`.
+private func comLoops<T>(_ loops: [LoopDoCatalogoDoRender], _ corpo: (UnsafePointer<RMLoopDoCatalogo>?, Int32) throws -> T) rethrows -> T {
+    let textos = loops.map { (strdup($0.id), strdup($0.papel.rawValue)) }
+    defer { for (id, papel) in textos { free(id); free(papel) } }
+    let tabela = zip(loops, textos).map { loop, t in
+        RMLoopDoCatalogo(id_utf8: t.0, audio: loop.audio.handle, compassos: Int32(loop.compassos), semitons: loop.semitons, ganho: loop.ganho,
+                         papel_utf8: t.1)
+    }
+    return try withExtendedLifetime(loops) { try tabela.withUnsafeBufferPointer { try corpo($0.baseAddress, Int32($0.count)) } }
+}
+
 /// Ponte Swift para a timeline e o render do set (ABI 11).
 public extension MotorNativo {
     static func compilarTimeline(plan: MixPlan, grids: [BeatGrid], sampleRate: Int) throws -> SetTimeline {
@@ -104,6 +115,7 @@ public extension MotorNativo {
         audios: [AudioNativo],
         grids: [BeatGrid],
         stems: [Int: AutoMixDeckStems] = [:],
+        loops: [LoopDoCatalogoDoRender] = [],
         highQuality: Bool = true,
         progresso: @escaping @Sendable (Double, String) -> Void = { _, _ in }
     ) async throws -> SetRenderResult {
@@ -122,9 +134,11 @@ public extension MotorNativo {
             var erro: OpaquePointer?
             let status = withExtendedLifetime(audios) {
                 comStems(porFaixa) { tabela, n in
-                    handles.withUnsafeBufferPointer { h in
-                        rm_automix_renderizar_set(job, planoJSON, gradesJSON, h.baseAddress, Int32(h.count), tabela, n, opcoes,
-                                                  &saida, &relatorio, &erro)
+                    comLoops(loops) { tabelaDeLoops, numLoops in
+                        handles.withUnsafeBufferPointer { h in
+                            rm_automix_renderizar_set(job, planoJSON, gradesJSON, h.baseAddress, Int32(h.count), tabela, n,
+                                                      tabelaDeLoops, numLoops, opcoes, &saida, &relatorio, &erro)
+                        }
                     }
                 }
             }
@@ -154,6 +168,7 @@ public extension MotorNativo {
         gridB: BeatGrid,
         stemsA: AutoMixDeckStems? = nil,
         stemsB: AutoMixDeckStems? = nil,
+        loops: [LoopDoCatalogoDoRender] = [],
         highQuality: Bool = true
     ) async throws -> WindowRenderResult {
         guard index >= 0 && index < plan.transitions.count else {
@@ -168,8 +183,10 @@ public extension MotorNativo {
             var erro: OpaquePointer?
             let status = withExtendedLifetime((audioA, audioB)) {
                 comStems([stemsA, stemsB]) { tabela, _ in
-                    rm_automix_renderizar_transicao(job, planoJSON, Int32(index), gradesJSON, audioA.handle, audioB.handle,
-                                                    tabela, tabela.map { $0 + 1 }, opcoes, &saida, &relatorio, &erro)
+                    comLoops(loops) { tabelaDeLoops, numLoops in
+                        rm_automix_renderizar_transicao(job, planoJSON, Int32(index), gradesJSON, audioA.handle, audioB.handle,
+                                                        tabela, tabela.map { $0 + 1 }, tabelaDeLoops, numLoops, opcoes, &saida, &relatorio, &erro)
+                    }
                 }
             }
             let texto = consumirTexto(relatorio)

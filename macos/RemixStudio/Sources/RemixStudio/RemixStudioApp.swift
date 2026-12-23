@@ -29,12 +29,17 @@ struct RemixStudioApp: App {
         _store = State(initialValue: store)
         let estudio = EstudioStore(motor: store.motor, ambiente: ambiente)  // um motor só: um job do motor por vez no app inteiro
         _estudio = State(initialValue: estudio)
-        _autoMix = State(initialValue: AutoMixStore(motor: store.motor, estudio: estudio, raizSets: ambiente.raizDosSets,
-                                                    cofreGemini: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
+        let navegacao = NavegacaoDoEstudio(arquivoDosVinculos: ambiente.arquivoDosVinculos)
+        let autoMix = AutoMixStore(motor: store.motor, estudio: estudio, raizSets: ambiente.raizDosSets, cofreGemini: ambiente.cofre,
+                                   cofreMeta: ambiente.cofreMeta)
+        autoMix.aoCriarRemix = { projeto, set, faixa in
+            navegacao.vinculos.vincular(projeto, a: .init(setID: set, itemID: faixa.id, faixa: faixa.filename))
+        }
+        _autoMix = State(initialValue: autoMix)
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))
         _armazenamento = State(initialValue: ArmazenamentoDoEstudio(repositorio: ambiente.repositorio, caches: ambiente.caches))
-        _navegacao = State(initialValue: NavegacaoDoEstudio(arquivoDosVinculos: ambiente.arquivoDosVinculos))
+        _navegacao = State(initialValue: navegacao)
     }
 
     var body: some Scene {

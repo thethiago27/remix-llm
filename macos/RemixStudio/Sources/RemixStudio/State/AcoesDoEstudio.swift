@@ -146,6 +146,7 @@ extension AutoMixLibraryItem {
     /// O nome de quem originou a faixa: o projeto de remix (pelo UUID; sets antigos guardavam o nome) ou `nil` para faixa importada.
     @MainActor
     func origem(em projetos: [Projeto]) -> String? {
+        if remixOf != nil { return (filename as NSString).deletingPathExtension.components(separatedBy: " (remix ").first }
         guard let src = sourceRemixID else { return nil }
         if let id = UUID(uuidString: src), let projeto = projetos.first(where: { $0.id == id }) { return projeto.nome }
         return UUID(uuidString: src) == nil ? src : "remix apagado"

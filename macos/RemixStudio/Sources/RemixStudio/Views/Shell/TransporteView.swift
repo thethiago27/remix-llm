@@ -100,10 +100,12 @@ private struct TransporteDoRemix: View {
 
     var body: some View {
         let player = estudio.player
+        // lida fora do `TimelineView`: com ele parado, é esta leitura que redesenha o transporte numa busca ou numa música nova
+        let duracao = player.duracao
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !player.tocando)) { _ in
             let posicao = player.posicao
             HStack(spacing: Tema.espaco) {
-                BotaoTocar(tocando: player.tocando, desligado: player.duracao == 0) { player.alternarTocar() }
+                BotaoTocar(tocando: player.tocando, desligado: duracao == 0) { player.alternarTocar() }
                 Picker("Faixa", selection: Binding(get: { player.faixa }, set: { player.alternar(para: $0) })) {
                     Text("Remix").tag(PlayerDoEstudio.Faixa.remix).disabled(!player.tem(.remix))
                     Text("Original").tag(PlayerDoEstudio.Faixa.original).disabled(!player.tem(.original))
@@ -112,11 +114,11 @@ private struct TransporteDoRemix: View {
                 .help("Alterna entre o remix e a original na mesma posição (⌘⇧O)")
                 Text(Formato.tempo(posicao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                 RegiaoDeOnda(picos: player.faixa == .remix ? estudio.formaDeOnda : [],
-                             progresso: player.duracao > 0 ? posicao / player.duracao : nil) { fracao in
-                    player.posicao = fracao * player.duracao
+                             progresso: duracao > 0 ? posicao / duracao : nil) { fracao in
+                    player.posicao = fracao * duracao
                 }
                 .frame(height: 26)
-                Text(Formato.tempo(player.duracao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
+                Text(Formato.tempo(duracao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
             }
         }
     }

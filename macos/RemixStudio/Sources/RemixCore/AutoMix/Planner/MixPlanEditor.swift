@@ -128,7 +128,7 @@ public enum MixPlanEditor {
         )
         var newTracks = plan.tracks
         newTracks[index] = updated
-        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes)
+        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes, layers: plan.layers).ajustandoCamadas()
         try candidate.validate()
         try checkNonNegativeSolos(tracks: candidate.tracks, transitions: candidate.transitions)
         return candidate
@@ -216,7 +216,7 @@ public enum MixPlanEditor {
         )
         var newTransitions = plan.transitions
         newTransitions[index] = updated
-        let candidate = MixPlan(tracks: plan.tracks, transitions: newTransitions, master: plan.master, notes: plan.notes)
+        let candidate = MixPlan(tracks: plan.tracks, transitions: newTransitions, master: plan.master, notes: plan.notes, layers: plan.layers).ajustandoCamadas()
         try candidate.validate()
         try checkNonNegativeSolos(tracks: candidate.tracks, transitions: candidate.transitions)
         return candidate
@@ -256,7 +256,16 @@ public enum MixPlanEditor {
                 )
             }
         }
-        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes)
+        // a camada segue o par de faixas dela; se o par se desfez, sai
+        let layers = plan.layers.compactMap { l -> LoopLayer? in
+            guard plan.transitions.indices.contains(l.transition) else { return nil }
+            let par = plan.transitions[l.transition]
+            guard let i = newTransitions.firstIndex(where: { $0.fromID == par.fromID && $0.toID == par.toID }) else { return nil }
+            var nova = l
+            nova.transition = i
+            return nova
+        }
+        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes, layers: layers).ajustandoCamadas()
         try candidate.validate()
         return candidate
     }

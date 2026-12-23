@@ -2,19 +2,39 @@ import Foundation
 
 /// Executor de ferramentas DJ sobre uma **cópia isolada** do `MixPlan`. Nunca muta o plano ao vivo.
 public final class AutoMixDJToolExecutor: @unchecked Sendable {
-    public private(set) var workingPlan: MixPlan
+    public internal(set) var workingPlan: MixPlan
     public let initialPlan: MixPlan
     /// As análises das faixas, com o id e o arquivo de cada faixa do plano de trabalho como chaves a mais (`MixPlan.analisesPorFaixa`).
-    public private(set) var analyses: [String: AutoMixTrackAnalysis]
+    public internal(set) var analyses: [String: AutoMixTrackAnalysis]
     /// As opções com que o set foi montado: a `reorder_tracks` remonta o set com elas.
     public let opcoes: PlanOptions
-    public private(set) var toolCalls: [AutoMixToolCallRecord] = []
+    public internal(set) var toolCalls: [AutoMixToolCallRecord] = []
     public private(set) var finalSummary: String?
-    private let analisesOriginais: [String: AutoMixTrackAnalysis]
+    var analisesOriginais: [String: AutoMixTrackAnalysis]
     private let planejador = AutoMixPlannerV2()
+    /// A biblioteca do set (as faixas fora do plano e os remixes) e quem cria remixes; vazios, só as ferramentas de sempre.
+    var biblioteca: [AutoMixLibraryItem]
+    let remixador: RemixadorDoSet?
+    let sons: SonsDoSet?
+    /// As ferramentas desta sessão: as de sempre e as dos recursos ligados.
+    public let declaracoes: [DeclaracaoDeFerramenta]
+    /// Quanto uma chamada espera por um trabalho longo antes de devolver "ainda rodando" (o Claude Code corta chamadas longas); `nil` espera o fim.
+    let esperaMaxima: Duration?
+    let aoInformar: @Sendable (String) -> Void
+    /// O remix aberto por `open_remix`.
+    var bancada: BancadaDeRemix?
+    /// O trabalho longo em curso. O cancelamento chega de fora da chamada, por isso fica protegido.
+    let trabalho = Protegido<TrabalhoDoDJ?>(nil)
 
     /// Sem `opcoes`, as do master do plano (`OpcoesDoSet(master:)`).
-    public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:], opcoes: PlanOptions? = nil) {
+    public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:], opcoes: PlanOptions? = nil, recursos: RecursosDoDJ = RecursosDoDJ(),
+                esperaMaxima: Duration? = nil, aoInformar: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.biblioteca = recursos.biblioteca
+        self.remixador = recursos.remixador
+        self.sons = recursos.sons
+        self.esperaMaxima = esperaMaxima
+        self.aoInformar = aoInformar
+        self.declaracoes = Self.declarations + Self.declaracoesDosRecursos(recursos, comEspera: esperaMaxima != nil)
         self.initialPlan = plan
         self.workingPlan = plan
         self.opcoes = opcoes ?? OpcoesDoSet(master: plan.master).planOptions()
@@ -22,14 +42,14 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         self.analyses = plan.analisesPorFaixa(analyses, baseDir: self.opcoes.baseDir)
     }
 
-    private func analise(daFaixa indice: Int) -> AutoMixTrackAnalysis? {
+    func analise(daFaixa indice: Int) -> AutoMixTrackAnalysis? {
         guard workingPlan.tracks.indices.contains(indice) else { return nil }
         return MixPlan.analise(de: workingPlan.tracks[indice], em: analisesOriginais, baseDir: opcoes.baseDir)
     }
 
-    private static func arredondar(_ x: Double, _ casas: Double = 1000) -> Double { (x * casas).rounded() / casas }
+    static func arredondar(_ x: Double, _ casas: Double = 1000) -> Double { (x * casas).rounded() / casas }
 
-    private func json(_ objeto: Any) throws -> String {
+    func json(_ objeto: Any) throws -> String {
         String(decoding: try JSONSerialization.data(withJSONObject: objeto, options: [.sortedKeys]), as: UTF8.self)
     }
 
@@ -184,7 +204,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     ]
 
     // Os índices e as batidas chegam ao motor como int32_t. Aceita 2.0, nunca trunca 2.5.
-    private static func inteiro(_ valor: JSONValor?) -> Int? {
+    static func inteiro(_ valor: JSONValor?) -> Int? {
         switch valor {
         case .inteiro(let i): Int32(exactly: i).map { Int($0) }
         case .real(let d): Int32(exactly: d).map { Int($0) }
@@ -234,7 +254,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     }
 
     public func execute(_ call: ChamadaDeFuncao) async -> String {
-        guard let declaracao = Self.declarations.first(where: { $0.nome == call.nome }) else {
+        guard let declaracao = declaracoes.first(where: { $0.nome == call.nome }) else {
             return #"{"error":"ferramenta desconhecida"}"#
         }
         let obj: ObjetoJSON
@@ -260,6 +280,10 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         }
 
         do {
+            // as ferramentas do planejador de remix conferem os próprios argumentos, contra a música aberta
+            if call.nome.hasPrefix(BancadaDeRemix.prefixo), call.nome != "remix_options" {
+                return try await executarDosRecursos(call, obj)
+            }
             if let esquema = declaracao.parametros {
                 try Self.validar(.objeto(obj), esquema: esquema, campo: call.nome)
             } else if obj.count > 0 {
@@ -376,19 +400,9 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                         escolhas[t] = TransitionChoice(cueOutA: saida, cueInB: entrada, beats: batidas, style: estilo, mashup: mashup)
                     }
                 }
-                let ordem = order.map { lista[$0].file }
-                let resultado = try await planejador.planSet(analyses: lista, options: opcoes,
-                                                             directives: PlanDirectives(order: ordem, choices: escolhas, origin: "dj"), strict: false)
-                var novo = resultado.plan
-                novo.master = workingPlan.master
-                workingPlan = novo
-                analyses = novo.analisesPorFaixa(analisesOriginais, baseDir: opcoes.baseDir)
+                let resultado = try await remontar(order.map { lista[$0] }, escolhas: escolhas)
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Set remontado na ordem \(order)"))
-                return try json([
-                    "ok": true,
-                    "tracks": novo.tracks.map { URL(fileURLWithPath: $0.file).lastPathComponent },
-                    "fallbacks": resultado.fallbacks.map { ["transition_index": $0.index, "reason": $0.reason] },
-                ])
+                return try json(respostaDaRemontagem(resultado))
 
             case "read_track_analysis":
                 guard let idx = intArg("index"), let a = analise(daFaixa: idx) else {
@@ -434,17 +448,37 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 }])
 
             case "propose_plan":
+                if let pendencia = pendenciaDoRemix { return try json(["error": pendencia]) }
                 let summary = stringArg("summary") ?? "Ajustes sugeridos pela IA."
                 finalSummary = summary
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Propôs plano: \(summary)"))
                 return #"{"ok":true,"proposed":true}"#
 
             default:
-                return #"{"error":"ferramenta desconhecida"}"#
+                return try await executarDosRecursos(call, obj)
             }
         } catch {
             return (try? json(["error": error.localizedDescription])) ?? #"{"error":"falha ao executar ferramenta"}"#
         }
+    }
+
+    /// Remonta o set com estas faixas, nesta ordem, mantendo o master. As edições finas se perdem.
+    func remontar(_ faixas: [AutoMixTrackAnalysis], escolhas: [Int: TransitionChoice] = [:]) async throws -> (plan: MixPlan, fallbacks: [(Int, String)]) {
+        let r = try await planejador.planSet(analyses: faixas, options: opcoes,
+                                             directives: PlanDirectives(order: faixas.map(\.file), choices: escolhas, origin: "dj"), strict: false)
+        var novo = r.plan
+        novo.master = workingPlan.master
+        workingPlan = novo
+        analyses = novo.analisesPorFaixa(analisesOriginais, baseDir: opcoes.baseDir)
+        return (novo, r.fallbacks.map { ($0.index, $0.reason) })
+    }
+
+    func respostaDaRemontagem(_ r: (plan: MixPlan, fallbacks: [(Int, String)])) -> [String: Any] {
+        [
+            "ok": true,
+            "tracks": r.plan.tracks.map { URL(fileURLWithPath: $0.file).lastPathComponent },
+            "fallbacks": r.fallbacks.map { ["transition_index": $0.0, "reason": $0.1] as [String: Any] },
+        ]
     }
 
     private func sugerirTransicoes(_ i: Int, _ a: AutoMixTrackAnalysis, _ b: AutoMixTrackAnalysis) throws -> String {

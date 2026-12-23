@@ -177,6 +177,25 @@ MixPlanData parse_mix_plan(const json &j) {
             plan.transitions.push_back(std::move(t));
         }
     }
+    if (j.contains("layers") && j["layers"].is_array()) {
+        for (const auto &lj : j["layers"]) {
+            LoopLayerPlan l;
+            l.sound_id = lj.at("sound_id").get<std::string>();
+            l.role = lj.value("role", std::string("percussao"));
+            l.transition = lj.at("transition").get<int32_t>();
+            l.start_beat = lj.at("start_beat").get<int32_t>();
+            l.beats = lj.at("beats").get<int32_t>();
+            l.gain_db = lj.value("gain_db", 0.0);
+            l.semitones = lj.value("semitones", 0);
+            l.fade_in_beats = lj.value("fade_in_beats", 0);
+            l.fade_out_beats = lj.value("fade_out_beats", 0);
+            if (l.transition < 0 || static_cast<std::size_t>(l.transition) >= plan.transitions.size() || l.beats <= 0 || l.beats > 512 ||
+                std::abs(l.start_beat) > 512 || l.fade_in_beats < 0 || l.fade_out_beats < 0 || !std::isfinite(l.gain_db)) {
+                throw ErroDeEntrada("camada de loop inválida: " + l.sound_id);
+            }
+            plan.layers.push_back(std::move(l));
+        }
+    }
     if (j.contains("master") && j["master"].is_object()) {
         const auto &m = j["master"];
         plan.master.sample_rate = m.value("sample_rate", 44100);

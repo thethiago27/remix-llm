@@ -203,6 +203,8 @@ RMStatus rm_automix_extrair_perfil_batidas(RMJob *job, const RMAudio *audio, con
 //   opcoes_json: {"high_quality": true}. O relatório traz lufs, true_peak_db, duration_s, timeline e waveform.
 // rm_automix_renderizar_transicao: renderiza só a transição `indice`; `grades_json` tem as duas grades (A e B). O relatório traz também
 //   kick_offset_ms e kick_confidence.
+// `loops` (ABI 12, opcional): os loops do Catálogo citados em `layers[].sound_id` do plano. O papel, a transposição e o ganho vêm da camada, não
+//   da tabela; uma camada sem o loop na tabela fica de fora. Sem camadas, o áudio é idêntico ao da ABI 11.
 typedef struct RMStemsDoDeck {
     const RMAudio *vocal;
     const RMAudio *instrumental;
@@ -211,11 +213,13 @@ RMStatus rm_automix_compilar_timeline(const char *plano_json, const char *grades
                                       RMTexto **timeline_json, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_automix_renderizar_set(RMJob *job, const char *plano_json, const char *grades_json,
                                    const RMAudio *const *audios, int32_t num_audios,
-                                   const RMStemsDoDeck *stems, int32_t num_stems, const char *opcoes_json,
+                                   const RMStemsDoDeck *stems, int32_t num_stems,
+                                   const RMLoopDoCatalogo *loops, int32_t num_loops, const char *opcoes_json,
                                    RMAudio **saida, RMTexto **relatorio_json, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plano_json, int32_t indice, const char *grades_json,
                                          const RMAudio *audio_a, const RMAudio *audio_b,
                                          const RMStemsDoDeck *stems_a, const RMStemsDoDeck *stems_b,
+                                         const RMLoopDoCatalogo *loops, int32_t num_loops,
                                          const char *opcoes_json, RMAudio **saida, RMTexto **relatorio_json,
                                          RMTexto **erro) RM_NOEXCEPT;
 

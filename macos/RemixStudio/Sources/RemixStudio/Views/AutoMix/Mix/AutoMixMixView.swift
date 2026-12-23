@@ -193,6 +193,29 @@ private struct DetalheDaTransicao: View {
         }
         .formStyle(.columns)
         .frame(maxWidth: 360, alignment: .leading)
+        let camadas = plano.layers.enumerated().filter { $0.element.transition == indice }
+        if !camadas.isEmpty {
+            SecaoDaArea("Loops do Catálogo") {
+                EmptyView()
+            } conteudo: {
+                VStack(alignment: .leading, spacing: Tema.espacoPequeno) {
+                    ForEach(camadas, id: \.offset) { i, camada in
+                        HStack(spacing: Tema.espacoPequeno) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(camada.name.isEmpty ? camada.soundID : camada.name).lineLimit(1)
+                                Text("\(camada.role.rotuloNoSet) · batidas \(camada.startBeat) a \(camada.endBeat) · \(Formato.numero(camada.gainDB, 1)) dB")
+                                    .font(Tema.legenda).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Remover", systemImage: "trash") { remover(i) }
+                                .labelStyle(.iconOnly)
+                                .help("Tira este loop da transição")
+                        }
+                    }
+                }
+                .frame(maxWidth: 360)
+            }
+        }
         if let curvas = t.curves {
             SecaoDaArea("Curvas") {
                 HStack(spacing: Tema.espaco) {
@@ -216,6 +239,13 @@ private struct DetalheDaTransicao: View {
             RoundedRectangle(cornerRadius: 1).fill(cor).frame(width: 10, height: 3)
             Text(texto).font(Tema.legenda).foregroundStyle(.secondary)
         }
+    }
+
+    private func remover(_ i: Int) {
+        guard plano.layers.indices.contains(i) else { return }
+        var novo = plano
+        novo.layers.remove(at: i)
+        Task { await autoMix.atualizarPlano(novo) }
     }
 
     private func editar(_ pedido: DressRequest) {
@@ -320,6 +350,18 @@ private struct FaixasDeInstrumentos: View {
             }
             .frame(height: 18)
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 3))
+        }
+    }
+}
+
+private extension PapelDoLoop {
+    var rotuloNoSet: String {
+        switch self {
+        case .percussao: "Percussão"
+        case .bateria: "Bateria"
+        case .baixo: "Baixo"
+        case .harmonico: "Harmônico"
+        case .textura: "Textura"
         }
     }
 }

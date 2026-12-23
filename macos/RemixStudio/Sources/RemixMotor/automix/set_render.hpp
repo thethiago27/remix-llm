@@ -17,6 +17,13 @@ struct DeckStems {
     const Audio *instrumental = nullptr;
 };
 
+// Um loop do Catálogo que as camadas do plano podem citar pelo id.
+struct LoopSource {
+    std::string id;
+    const Audio *audio = nullptr;
+    int32_t bars = 0;
+};
+
 struct MasterResult {
     Audio audio;
     double lufs = -70.0;
@@ -41,11 +48,12 @@ MasterResult master_set(const Audio &entrada, double target_lufs, double true_pe
 
 RenderResult render_transition(const MixPlanData &plan, int32_t index, const Audio &audio_a, const Audio &audio_b,
                                const BeatGrid &grid_a, const BeatGrid &grid_b, const DeckStems &stems_a,
-                               const DeckStems &stems_b, bool high_quality, const Cancelamento *cancelamento);
+                               const DeckStems &stems_b, bool high_quality, const Cancelamento *cancelamento,
+                               const std::vector<LoopSource> &loops = {});
 
 RenderResult render_set(const MixPlanData &plan, const std::vector<const Audio *> &audios, const std::vector<BeatGrid> &grids,
                         const std::vector<DeckStems> &stems, bool high_quality, const Cancelamento *cancelamento,
-                        const ProgressFn &progresso);
+                        const ProgressFn &progresso, const std::vector<LoopSource> &loops = {});
 
 nlohmann::json waveform_to_json(const WaveformRGB &wf);
 

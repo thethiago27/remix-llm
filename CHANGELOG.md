@@ -24,6 +24,16 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Set autônomo** (design em `docs/superpowers/specs/2026-12-22-set-autonomo-design.md`): ao montar, revisar ou compor um set, o modelo
+  pode usar as ferramentas de remix, sem pedir confirmação e sem limite de quantidade.
+  - Cria remixes de dois modos: com um pedido escrito por ele (`create_remix`) ou escrevendo o plano com as ferramentas do planejador
+    (`open_remix`, `remix_*`, `finish_remix`). Cada um vira um projeto normal ligado ao set; a faixa original não muda.
+  - Lê a biblioteca do set, põe, tira e troca faixas, e pode desligar uma flag do motor num remix, com motivo.
+  - Põe loops do Catálogo de Sons por cima das transições (`search_loops`, `add_loop_layer`), na grade e na rampa de andamento do set. A
+    transição mostra as camadas, com um botão para remover. O auditor avisa de grave dobrado, tons distantes e excesso de camadas.
+  - "Deixar o modelo criar remixes", em Montar Set, desliga os remixes; "Permitir loops" desligado tira também as camadas.
+  - O Claude Code pede uma confirmação nova nos sets, porque a sessão pode abrir outras e gastar mais da cota.
+  - Motor na ABI 12.
 - **Remix para DJ** (Arquivo ▸ Exportar): o `remix.wav` com o BPM e o tom nas tags ID3 (TBPM e TKEY) e, ao lado, um XML do Rekordbox com a grade de batidas e um hot cue em cada seção. Exportar um set em WAV ou AIFF grava também o XML, com um cue no começo de cada faixa.
 - **Remixar várias músicas** (Arquivo e o "+" da lista): cada música vira um remix novo com a direção da tela e entra na fila. O rodapé da lista mostra quantos já terminaram.
 - **Histórico de renders** na área do remix: clicar toca a versão, e a estrela a mantém completa.
@@ -37,6 +47,10 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Player do set:** buscar um ponto, retomar depois da pausa ou tocar outra faixa com uma tocando não faz mais o botão voltar para "Tocar"
+  com o som saindo, nem recomeça a música com o Repetir ligado. No fim, Tocar recomeça. O cursor anda no tempo certo em arquivos fora de
+  44,1 kHz. Abrir um set sem render não deixa mais o áudio e a onda do set anterior no transporte.
+- **Player do remix:** com ele parado, clicar na onda, usar as setas ou abrir outra música atualiza o cursor, o tempo e a duração na hora.
 - O idioma automático da letra vem da detecção do Whisper. Antes, o app só testava português e inglês, e uma música em outra língua era transcrita na língua errada. As decisões antigas em cache são refeitas.
 - "Renderizar" num projeto sem plano mostra o aviso do Claude Code e confere o login antes de planejar.
 - "Limpar caches" apaga só os stems e as análises, como o diálogo diz. O modelo Whisper, o banco do RAG e o índice do catálogo ficam.

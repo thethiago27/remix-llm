@@ -649,18 +649,68 @@ public struct TransitionSpec: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Roteiro completo de mixagem DJ (serializável em JSON).
+/// Um loop do Catálogo de Sons por cima de uma transição: entra até 32 batidas antes da janela e sai até 32 depois, na grade do set.
+public struct LoopLayer: Codable, Equatable, Hashable, Sendable {
+    /// Quantas batidas a camada pode passar da janela, de cada lado.
+    public static let margem = 32
+    /// Quantas camadas cabem numa transição.
+    public static let maximoPorTransicao = 4
+
+    public var soundID: String
+    public var name: String
+    public var sha256: String
+    public var transition: Int
+    /// Em batidas da janela, a partir do começo dela; negativo começa antes.
+    public var startBeat: Int
+    public var beats: Int
+    public var role: PapelDoLoop
+    /// Relativo ao nível padrão das camadas, 8 dB abaixo dos decks.
+    public var gainDB: Double
+    public var semitones: Int
+    public var fadeInBeats: Int
+    public var fadeOutBeats: Int
+
+    enum CodingKeys: String, CodingKey {
+        case soundID = "sound_id", name, sha256, transition, startBeat = "start_beat", beats, role, gainDB = "gain_db", semitones
+        case fadeInBeats = "fade_in_beats", fadeOutBeats = "fade_out_beats"
+    }
+
+    public init(soundID: String, name: String = "", sha256: String = "", transition: Int, startBeat: Int, beats: Int, role: PapelDoLoop,
+                gainDB: Double = 0, semitones: Int = 0, fadeInBeats: Int = 0, fadeOutBeats: Int = 0) {
+        self.soundID = soundID
+        self.name = name
+        self.sha256 = sha256
+        self.transition = transition
+        self.startBeat = startBeat
+        self.beats = beats
+        self.role = role
+        self.gainDB = gainDB
+        self.semitones = semitones
+        self.fadeInBeats = fadeInBeats
+        self.fadeOutBeats = fadeOutBeats
+    }
+
+    public var endBeat: Int { startBeat + beats }
+}
+
 public struct MixPlan: Codable, Equatable, Hashable, Sendable {
     public var tracks: [TrackEntry]
     public var transitions: [TransitionSpec]
     public var master: AutoMixMasterConfig
     public var notes: [String]
+    /// Os loops do Catálogo por cima das transições. Vazio, não aparece no JSON: os planos sem camadas ficam com os mesmos bytes.
+    public var layers: [LoopLayer]
+
+    enum CodingKeys: String, CodingKey { case tracks, transitions, master, notes, layers }
 
     public init(
         tracks: [TrackEntry],
         transitions: [TransitionSpec],
         master: AutoMixMasterConfig = try! AutoMixMasterConfig(),
-        notes: [String] = []
+        notes: [String] = [],
+        layers: [LoopLayer] = []
     ) {
+        self.layers = layers
         self.tracks = tracks
         self.transitions = transitions
         self.master = master
@@ -673,6 +723,72 @@ public struct MixPlan: Codable, Equatable, Hashable, Sendable {
         self.transitions = try c.decodeIfPresent([TransitionSpec].self, forKey: .transitions) ?? []
         self.master = try c.decodeIfPresent(AutoMixMasterConfig.self, forKey: .master) ?? (try AutoMixMasterConfig())
         self.notes = try c.decodeIfPresent([String].self, forKey: .notes) ?? []
+        self.layers = try c.decodeIfPresent([LoopLayer].self, forKey: .layers) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(tracks, forKey: .tracks)
+        try c.encode(transitions, forKey: .transitions)
+        try c.encode(master, forKey: .master)
+        try c.encode(notes, forKey: .notes)
+        if !layers.isEmpty { try c.encode(layers, forKey: .layers) }
+    }
+
+    /// Por que a camada não cabe no plano; `nil` se cabe. Antes da janela ela toca sobre a faixa que sai e, depois, sobre a que entra: os
+    /// trechos delas ali não podem ter corte nem loop, que mudariam a grade.
+    public func problema(da l: LoopLayer) -> String? {
+        guard transitions.indices.contains(l.transition), tracks.indices.contains(l.transition + 1) else { return "a transição não existe" }
+        let tr = transitions[l.transition], a = tracks[l.transition], b = tracks[l.transition + 1]
+        guard !l.soundID.isEmpty else { return "falta o som" }
+        guard l.beats >= 4, l.beats % 4 == 0, l.startBeat % 4 == 0 else { return "start_beat e beats são múltiplos de 4, com beats >= 4" }
+        guard l.startBeat >= -LoopLayer.margem, l.endBeat <= tr.beats + LoopLayer.margem else {
+            return "a camada passa mais de \(LoopLayer.margem) batidas da janela (de 0 a \(tr.beats))"
+        }
+        guard l.startBeat < tr.beats, l.endBeat > 0 else { return "a camada não encosta na janela (de 0 a \(tr.beats))" }
+        guard l.fadeInBeats >= 0, l.fadeOutBeats >= 0, l.fadeInBeats + l.fadeOutBeats <= l.beats else { return "os fades não cabem na camada" }
+        guard l.gainDB.isFinite, (-24...6).contains(l.gainDB) else { return "gain_db vai de -24 a 6" }
+        guard (-12...12).contains(l.semitones) else { return "semitones vai de -12 a 12" }
+        func livre(_ t: TrackEntry, _ de: Double, _ ate: Double) -> Bool {
+            !t.cuts.contains { Double($0.startBeat) < ate && Double($0.endBeat) > de }
+                && !t.loops.contains { $0.atBeat < ate && $0.atBeat + $0.lengthBeats > de }
+        }
+        if l.startBeat < 0 {
+            let fim = a.cueOut - tr.beats, inicio = fim + l.startBeat
+            guard inicio >= a.cueIn + (l.transition > 0 ? transitions[l.transition - 1].beats : 0) else {
+                return "antes da janela não há \(-l.startBeat) batidas da faixa que sai tocando sozinha"
+            }
+            guard livre(a, Double(inicio), Double(fim)) else { return "há um corte ou um loop da faixa que sai no trecho antes da janela" }
+        }
+        if l.endBeat > tr.beats {
+            // a mesma regra de oitava do motor: B a quase o dobro de A gasta duas batidas por batida da janela
+            let razao = b.bpm / a.bpm, escala = razao > 1.45 ? 0.5 : razao < 0.68 ? 2.0 : 1.0
+            let repetido = tr.loopB.map { min(Double($0.repeats - 1) * $0.lengthBeats, max(0, Double(tr.beats) / escala - $0.lengthBeats)) } ?? 0
+            let inicio = Double(b.cueIn) + Double(tr.beats) / escala - repetido
+            let fim = inicio + Double(l.endBeat - tr.beats) / escala
+            guard fim <= Double(b.cueOut - (l.transition + 1 < transitions.count ? transitions[l.transition + 1].beats : 0)) else {
+                return "depois da janela não há \(l.endBeat - tr.beats) batidas da faixa que entra tocando sozinha"
+            }
+            guard livre(b, inicio, fim) else { return "há um corte ou um loop da faixa que entra no trecho depois da janela" }
+        }
+        return nil
+    }
+
+    /// O plano depois de uma edição nas faixas ou nas transições: a camada que passou do limite é encurtada até caber na janela, e a que nem
+    /// assim cabe sai.
+    func ajustandoCamadas() -> MixPlan {
+        var p = self
+        p.layers = layers.compactMap { l in
+            if problema(da: l) == nil { return l }
+            guard transitions.indices.contains(l.transition) else { return nil }
+            var menor = l
+            menor.startBeat = max(0, l.startBeat)
+            menor.beats = (min(l.endBeat, transitions[l.transition].beats) - menor.startBeat) / 4 * 4
+            menor.fadeInBeats = min(l.fadeInBeats, max(0, menor.beats / 2))
+            menor.fadeOutBeats = min(l.fadeOutBeats, max(0, menor.beats / 2))
+            return problema(da: menor) == nil ? menor : nil
+        }
+        return p
     }
 
     public func validate() throws {
@@ -712,6 +828,12 @@ public struct MixPlan: Codable, Equatable, Hashable, Sendable {
                     )
                 }
             }
+        }
+        for l in layers {
+            if let motivo = problema(da: l) { throw AutoMixDomainError.invalidValue("camada de loop \(l.name.isEmpty ? l.soundID : l.name): \(motivo)") }
+        }
+        for (t, lista) in Dictionary(grouping: layers, by: \.transition) where lista.count > LoopLayer.maximoPorTransicao {
+            throw AutoMixDomainError.invalidValue("a transição #\(t) tem \(lista.count) camadas de loop; o máximo é \(LoopLayer.maximoPorTransicao)")
         }
     }
 }

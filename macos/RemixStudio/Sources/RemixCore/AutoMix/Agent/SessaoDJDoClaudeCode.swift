@@ -22,9 +22,13 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
     private var fila: [CheckedContinuation<Void, Never>] = []
     private var semId = 0
 
-    init(executor: AutoMixDJToolExecutor, limites: OrcamentoV2, aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
+    /// De quanto em quanto tempo uma ferramenta em curso conta como atividade: uma prévia ou um remix demoram, e a sessão não está parada.
+    private let pulso: Duration
+
+    init(executor: AutoMixDJToolExecutor, limites: OrcamentoV2, pulso: Duration = .seconds(15), aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
          aoAtivar: @escaping @Sendable () -> Void, aoInformar: @escaping @Sendable (String) -> Void) {
         self.executor = executor
+        self.pulso = pulso
         self.consumo = ConsumoDoOrcamento(limites: limites)
         self.aoParar = aoParar
         self.aoAtivar = aoAtivar
@@ -33,10 +37,10 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
 
     // MARK: o servidor MCP
 
-    func listar() -> [DeclaracaoDeFerramenta] { AutoMixDJToolExecutor.declarations }
+    func listar() -> [DeclaracaoDeFerramenta] { executor.declaracoes }
 
     func chamar(nome: String, argumentos: JSONValor, idDoUso: String?) async -> ResultadoDaChamadaMCP {
-        guard AutoMixDJToolExecutor.declarations.contains(where: { $0.nome == nome }) else { return .desconhecida }
+        guard executor.declaracoes.contains(where: { $0.nome == nome }) else { return .desconhecida }
         await entrar()
         defer { sair() }
         if encerrada { return .resultado(texto: "A sessão foi encerrada; nenhuma ferramenta roda mais.", erro: true) }
@@ -47,6 +51,14 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
         aoAtivar()
         aoInformar(nome)
         semId += 1
+        let (pulso, ativar) = (self.pulso, aoAtivar)
+        let batimento = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: pulso)
+                if !Task.isCancelled { ativar() }
+            }
+        }
+        defer { batimento.cancel() }
         let texto = await executor.execute(ChamadaDeFuncao(id: idDoUso ?? "mcp-\(semId)", nome: nome, argumentos: argumentos))
         aoAtivar()
         if executor.finalSummary != nil { parar(.verificado) }
@@ -73,10 +85,10 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
 
     func anotar(_ linha: JSONValor) { linhas.append(linha) }
 
-    /// O fim da sessão: espera a ferramenta em curso terminar (o plano é uma cópia em memória, e as ferramentas são rápidas). Nenhuma chamada
-    /// roda depois.
+    /// O fim da sessão: cancela o remix em curso, se houver, e espera a ferramenta devolver. Nenhuma chamada roda depois.
     func encerrar(cancelar: Bool) async {
         encerrada = true
+        await executor.encerrarTrabalho()
         await entrar()
         sair()
     }

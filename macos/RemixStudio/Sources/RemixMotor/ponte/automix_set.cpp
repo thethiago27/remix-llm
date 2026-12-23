@@ -44,6 +44,16 @@ bool alta_qualidade(const char *opcoes_json) {
     return parse_json(opcoes_json, "opcoes_json").value("high_quality", true);
 }
 
+std::vector<remix::automix::LoopSource> loops_da_tabela(const RMLoopDoCatalogo *loops, int32_t num_loops) {
+    if (num_loops < 0 || (num_loops > 0 && !loops)) throw remix::ErroDeEntrada("tabela de loops inválida.");
+    std::vector<remix::automix::LoopSource> out;
+    for (int32_t i = 0; i < num_loops; ++i) {
+        if (!loops[i].id_utf8) throw remix::ErroDeEntrada("loops[].id_utf8 é obrigatório.");
+        out.push_back({loops[i].id_utf8, &audio_selado(loops[i].audio, "loops[].audio"), loops[i].compassos});
+    }
+    return out;
+}
+
 RMAudio *selar_novo(remix::Audio &&audio) {
     auto *res = new RMAudio(std::move(audio));
     res->selado = true;
@@ -65,7 +75,8 @@ extern "C" RMStatus rm_automix_compilar_timeline(const char *plano_json, const c
 
 extern "C" RMStatus rm_automix_renderizar_set(RMJob *job, const char *plano_json, const char *grades_json,
                                               const RMAudio *const *audios, int32_t num_audios,
-                                              const RMStemsDoDeck *stems, int32_t num_stems, const char *opcoes_json,
+                                              const RMStemsDoDeck *stems, int32_t num_stems,
+                                              const RMLoopDoCatalogo *loops, int32_t num_loops, const char *opcoes_json,
                                               RMAudio **saida, RMTexto **relatorio_json, RMTexto **erro) noexcept {
     if (saida) *saida = nullptr;
     if (relatorio_json) *relatorio_json = nullptr;
@@ -85,7 +96,7 @@ extern "C" RMStatus rm_automix_renderizar_set(RMJob *job, const char *plano_json
             if (job) job->progresso.informar(fracao, etapa);
         };
         auto res = remix::automix::render_set(plano, fontes, grades, decks, alta_qualidade(opcoes_json),
-                                              job ? &job->cancelamento : nullptr, progresso);
+                                              job ? &job->cancelamento : nullptr, progresso, loops_da_tabela(loops, num_loops));
         const double duracao = res.audio.taxa > 0 ? static_cast<double>(res.audio.amostras) / res.audio.taxa : 0.0;
         if (relatorio_json) {
             *relatorio_json = new RMTexto(json{{"lufs", res.lufs},
@@ -102,6 +113,7 @@ extern "C" RMStatus rm_automix_renderizar_set(RMJob *job, const char *plano_json
 extern "C" RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plano_json, int32_t indice, const char *grades_json,
                                                     const RMAudio *audio_a, const RMAudio *audio_b,
                                                     const RMStemsDoDeck *stems_a, const RMStemsDoDeck *stems_b,
+                                                    const RMLoopDoCatalogo *loops, int32_t num_loops,
                                                     const char *opcoes_json, RMAudio **saida, RMTexto **relatorio_json,
                                                     RMTexto **erro) noexcept {
     if (saida) *saida = nullptr;
@@ -113,7 +125,8 @@ extern "C" RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plan
         if (grades.size() != 2) throw remix::ErroDeEntrada("grades_json precisa ter duas grades (A e B).");
         auto res = remix::automix::render_transition(plano, indice, audio_selado(audio_a, "audio_a"), audio_selado(audio_b, "audio_b"),
                                                      grades[0], grades[1], stems_do_deck(stems_a), stems_do_deck(stems_b),
-                                                     alta_qualidade(opcoes_json), job ? &job->cancelamento : nullptr);
+                                                     alta_qualidade(opcoes_json), job ? &job->cancelamento : nullptr,
+                                                     loops_da_tabela(loops, num_loops));
         const double duracao = res.audio.taxa > 0 ? static_cast<double>(res.audio.amostras) / res.audio.taxa : 0.0;
         if (relatorio_json) {
             *relatorio_json = new RMTexto(json{{"lufs", res.lufs},

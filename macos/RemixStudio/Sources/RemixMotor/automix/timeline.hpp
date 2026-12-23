@@ -55,9 +55,23 @@ struct MasterPlan {
     double crossover_high_hz = 2500.0;
 };
 
+// Loop do Catálogo de Sons por cima de uma transição (ABI 12). `start_beat` conta do começo da janela, em batidas da janela, e pode ser negativo.
+struct LoopLayerPlan {
+    std::string sound_id;
+    std::string role = "percussao";
+    int32_t transition = 0;
+    int32_t start_beat = 0;
+    int32_t beats = 0;
+    double gain_db = 0.0;
+    int32_t semitones = 0;
+    int32_t fade_in_beats = 0;
+    int32_t fade_out_beats = 0;
+};
+
 struct MixPlanData {
     std::vector<TrackPlan> tracks;
     std::vector<TransitionPlan> transitions;
+    std::vector<LoopLayerPlan> layers;
     MasterPlan master;
 };
 

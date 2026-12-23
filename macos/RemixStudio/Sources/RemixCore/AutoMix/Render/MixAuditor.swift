@@ -267,6 +267,25 @@ public enum MixAuditor {
                 }
             }
 
+            // Loops do Catálogo por cima da passagem
+            let camadas = plan.layers.filter { $0.transition == idx }
+            func aviso(_ code: String, _ message: String, _ suggestion: String, _ desconto: Double) {
+                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: code, message: "Transição #\(idx + 1): \(message)",
+                                         suggestion: suggestion))
+                trScore -= desconto
+            }
+            if camadas.count > 2 {
+                aviso("LOOP_LAYERS_EXCESSIVE", "\(camadas.count) camadas de loop.", "Fique com uma ou duas camadas, de papéis diferentes.", 6)
+            }
+            if camadas.contains(where: { $0.role == .baixo || $0.role == .bateria }) {
+                aviso("LOOP_LAYER_BASS", "um loop de baixo ou de bateria soma grave ao das faixas.",
+                      "Prefira percussão ou textura, ou deixe a camada só onde os dois graves estão cortados.", 6)
+            }
+            if camadas.contains(where: { $0.role.ehTonal }) && cam < 0.6 {
+                aviso("LOOP_LAYER_HARMONIC_CLASH", "um loop com altura sobre duas faixas de tons distantes.",
+                      "Troque por um loop de percussão, ou limite a camada ao lado de uma das faixas.", 6)
+            }
+
             transitionAudits.append(TransitionAudit(
                 index: idx, fromID: ea.id, toID: eb.id, style: tr.style, beats: tr.beats,
                 camelotScore: cam, bpmCompat: bpmC, maxBassOverlap: maxBassOv,

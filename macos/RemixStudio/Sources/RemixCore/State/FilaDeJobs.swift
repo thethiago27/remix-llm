@@ -75,6 +75,9 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var separacao = OpcoesDaSeparacao()
     /// "Aplicar e renderizar" com o editor: o plano editado, ainda não validado.
     public var planoManual: JSONValor?
+    /// Quem escreveu o `planoManual`, quando não foi o usuário no editor: o modelo da sessão do set, com as skills que ele carregou.
+    public var origemDoPlanoManual: OrigemDoPlano?
+    public var skillsDoPlanoManual: [SkillRegistrada] = []
     /// `renderizar`: o número da versão do plano a renderizar, em vez da versão atual do projeto (o preparo do A/B renderiza as que faltam).
     public var versaoDoPlano: Int?
     /// `prepararAB`: as músicas, as duas versões de plano de cada uma e a semente da sessão.

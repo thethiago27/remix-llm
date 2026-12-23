@@ -73,8 +73,10 @@ extension Pipeline {
         let flagSons = opcoes.flags.contains(LimitesDoPlano.flagDosSons)
         switch FonteDoPlano.para(contexto.acao, opcoes: opcoes, versaoAtual: contexto.projeto.versaoAtual, temChaveGemini: { cofre.temChaveGemini() }) {
         case .edicao(let manual):
-            eventos.yield(.etapa("Validando plano editado...", faixa: .planejamento))
-            return PlanoDoJob(dados: manual, procedencia: Procedencia(origem: .edicao, planejador: OrigemDoPlano.edicao.rawValue), versaoExistente: nil)
+            let origem = opcoes.origemDoPlanoManual ?? .edicao
+            eventos.yield(.etapa(origem == .edicao ? "Validando plano editado..." : "Validando o plano escrito na sessão do set...", faixa: .planejamento))
+            return PlanoDoJob(dados: manual, procedencia: Procedencia(origem: origem, planejador: origem.rawValue, skills: opcoes.skillsDoPlanoManual),
+                              versaoExistente: nil)
         case .versao(let numero):
             eventos.yield(.etapa("Usando plano atual do projeto...", faixa: .planejamento))
             return PlanoDoJob(dados: try await repositorio.carregarPlano(versao: numero, em: contexto.id), procedencia: nil, versaoExistente: numero)
@@ -203,6 +205,32 @@ extension Pipeline {
     func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
                     projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob? = nil, leitor: LeitorDeAudio,
                     _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
+        let preparo = try await prepararFerramentasV2(analise: analise, musica: musica, stems: stems, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes,
+                                                      audioExperimental: tipo == .geminiV2 && opcoes.audioExperimental, projetoID: projetoID,
+                                                      idiomaDaLetra: idiomaDaLetra, sessaoDeSons: sessaoDeSons, leitor: leitor, eventos)
+        let faixa = FaixaDeProgresso.planejamento
+        let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
+        let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }
+        let planejador: any PlanejadorAgentico = switch tipo {
+        case .claudeCode: try fabricaDoClaudeCode(opcoes, preparo.ferramentas, log, progresso)
+        case .meta: try fabricaDoMeta(opcoes, preparo.ferramentas, log, progresso)
+        default: try fabricaDoGeminiV2(opcoes, preparo.ferramentas, log, progresso)
+        }
+        return (JobDoV2(planejador: planejador, detalhes: preparo.detalhes, limiares: preparo.limiares, letra: preparo.ferramentas.letra,
+                        stems: preparo.stems), preparo.ferramentas.skills.foraDoCatalogo)
+    }
+
+    /// As ferramentas do v2 com o que elas leem, sem o planejador: o preparo comum ao job do v2 e ao remix escrito dentro da sessão do set.
+    struct PreparoDasFerramentasV2 {
+        let ferramentas: FerramentasV2
+        let detalhes: DetalhesDaAnalise?
+        let limiares: Limiares
+        let stems: StemsDoRender
+    }
+
+    func prepararFerramentasV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
+                               audioExperimental: Bool, projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob?,
+                               leitor: LeitorDeAudio, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> PreparoDasFerramentasV2 {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
         let vocal = stems.pasta.appendingPathComponent("vocals.wav")
         // a letra (Whisper, no Neural Engine e na GPU), o catálogo de skills e o RAG (SQLite) não disputam a fila do motor: rodam enquanto ele
@@ -233,17 +261,9 @@ extension Pipeline {
                                              limiteDeMemoriaMB: limiteDeMemoriaMB,
                                              pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil),
                                              sessaoDeSons: sessaoDeSons),
-            skills: catalogo, audioExperimental: tipo == .geminiV2 ? opcoes.audioExperimental : false, rag: rag, letra: letra,
+            skills: catalogo, audioExperimental: audioExperimental, rag: rag, letra: letra,
             retratoDeSons: retratoSons)
-        let faixa = FaixaDeProgresso.planejamento
-        let log: @Sendable (String) -> Void = { eventos.yield(.log($0)) }
-        let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }
-        let planejador: any PlanejadorAgentico = switch tipo {
-        case .claudeCode: try fabricaDoClaudeCode(opcoes, ferramentas, log, progresso)
-        case .meta: try fabricaDoMeta(opcoes, ferramentas, log, progresso)
-        default: try fabricaDoGeminiV2(opcoes, ferramentas, log, progresso)
-        }
-        return (JobDoV2(planejador: planejador, detalhes: detalhes, limiares: limiares, letra: letra, stems: stemsDoRender), catalogo.foraDoCatalogo)
+        return PreparoDasFerramentasV2(ferramentas: ferramentas, detalhes: detalhes, limiares: limiares, stems: stemsDoRender)
     }
 }
 

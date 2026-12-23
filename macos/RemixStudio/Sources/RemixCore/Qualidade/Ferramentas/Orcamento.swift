@@ -22,6 +22,15 @@ public struct OrcamentoV2: Codable, Sendable, Equatable {
     public static let compassosPorPreviaMaximo = 32
     public static let segundosPorTrechoMaximo = 15.0
 
+    /// O orçamento de uma sessão de set, que pode criar vários remixes no meio: pelo menos 60 chamadas de modelo e 240 ferramentas, ou mais, se os
+    /// Ajustes pedem mais. O resto vale por remix aberto na sessão.
+    public var doSet: OrcamentoV2 {
+        var o = self
+        o.chamadasDeModelo = max(60, chamadasDeModelo)
+        o.execucoesDeFerramenta = max(240, execucoesDeFerramenta)
+        return o
+    }
+
     public init() {}
 
     public init(chamadasDeModelo: Int, execucoesDeFerramenta: Int, skills: Int, previas: Int, compassosPorPrevia: Int, verificacoes: Int,

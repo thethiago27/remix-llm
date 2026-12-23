@@ -36,9 +36,11 @@ public struct OpcoesDoSet: Codable, Equatable, Sendable {
     public var allowLoops: Bool
     public var allowCuts: Bool
     public var allowMashups: Bool
+    /// O modelo que monta o set pode criar remixes das faixas quando achar necessário.
+    public var allowRemixes: Bool
 
     public init(energyArc: EnergyArc = .warmupPeakCooldown, mixMode: MixMode = .club, creativity: CreativityLevel = .club, useStems: Bool = false,
-                allowLoops: Bool = true, allowCuts: Bool = true, allowMashups: Bool = true) {
+                allowLoops: Bool = true, allowCuts: Bool = true, allowMashups: Bool = true, allowRemixes: Bool = true) {
         self.energyArc = energyArc
         self.mixMode = mixMode
         self.creativity = creativity
@@ -46,6 +48,21 @@ public struct OpcoesDoSet: Codable, Equatable, Sendable {
         self.allowLoops = allowLoops
         self.allowCuts = allowCuts
         self.allowMashups = allowMashups
+        self.allowRemixes = allowRemixes
+    }
+
+    /// Um set gravado antes de uma opção existir abre com o padrão dela.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let p = OpcoesDoSet()
+        self.init(energyArc: try c.decodeIfPresent(EnergyArc.self, forKey: .energyArc) ?? p.energyArc,
+                  mixMode: try c.decodeIfPresent(MixMode.self, forKey: .mixMode) ?? p.mixMode,
+                  creativity: try c.decodeIfPresent(CreativityLevel.self, forKey: .creativity) ?? p.creativity,
+                  useStems: try c.decodeIfPresent(Bool.self, forKey: .useStems) ?? p.useStems,
+                  allowLoops: try c.decodeIfPresent(Bool.self, forKey: .allowLoops) ?? p.allowLoops,
+                  allowCuts: try c.decodeIfPresent(Bool.self, forKey: .allowCuts) ?? p.allowCuts,
+                  allowMashups: try c.decodeIfPresent(Bool.self, forKey: .allowMashups) ?? p.allowMashups,
+                  allowRemixes: try c.decodeIfPresent(Bool.self, forKey: .allowRemixes) ?? p.allowRemixes)
     }
 
     /// Para um set antigo, sem as opções guardadas: o arco, o modo e a criatividade do master do plano e os padrões no resto.

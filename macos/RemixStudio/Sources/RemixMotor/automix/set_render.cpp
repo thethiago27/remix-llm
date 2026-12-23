@@ -12,6 +12,7 @@
 #include "efeitos/efeitos.hpp"
 #include "metricas/lufs.hpp"
 #include "render/master.hpp"
+#include "render/mix.hpp"
 #include "metricas/v2/loudness.hpp"
 
 namespace remix::automix {
@@ -162,14 +163,14 @@ struct WindowAudio {
 WindowAudio render_window(const TransitionWindow &window, const TransitionPlan &spec, const TrackPlan &entry_a,
                           const TrackPlan &entry_b, const Audio &audio_a, const Audio &audio_b, const BeatGrid &grid_a,
                           const BeatGrid &grid_b, const DeckStems &stems_a, const DeckStems &stems_b, const MasterPlan &master,
-                          bool high_quality, const Cancelamento *cancelamento) {
+                          bool high_quality, const Cancelamento *cancelamento, bool alinhar) {
     verificar(cancelamento);
     const double sr = audio_a.taxa;
     const int64_t target = std::max<int64_t>(1, std::llround(window.duration_s() * sr));
 
     // 1. Os dois decks seguem a mesma rampa de andamento.
     Audio deck_a = warp_to_tempo_ramp(audio_a, grid_a, window.a_start_beat, window.ramp, entry_a.pitch_shift_semitones,
-                                      high_quality, 0, 0, cancelamento);
+                                      high_quality, 0, 0, cancelamento, alinhar);
     deck_a = apply_gain(fit_length(deck_a, target), calibrate_gain(entry_a, master.target_lufs));
 
     TempoRamp ramp_b;
@@ -180,7 +181,7 @@ WindowAudio render_window(const TransitionWindow &window, const TransitionPlan &
     ramp_b.curve = window.ramp.curve;
     ramp_b.validate();
     Audio deck_b = warp_to_tempo_ramp(audio_b, grid_b, window.b_start_beat, ramp_b, entry_b.pitch_shift_semitones,
-                                      high_quality, 0, 0, cancelamento);
+                                      high_quality, 0, 0, cancelamento, alinhar);
     deck_b = apply_gain(fit_length(deck_b, target), calibrate_gain(entry_b, master.target_lufs));
 
     // 2. Stems opcionais.
@@ -219,6 +220,81 @@ WindowAudio render_window(const TransitionWindow &window, const TransitionPlan &
         for (int64_t i = 0; i < target; ++i) o[i] = a[i] + b[i];
     }
     return res;
+}
+
+// Os mesmos cortes do remix (render/renderizador.cpp): o loop não disputa o grave dos decks.
+double layer_highpass_hz(const std::string &role) {
+    if (role == "percussao") return 220.0;
+    if (role == "bateria" || role == "baixo") return 30.0;
+    if (role == "textura") return 180.0;
+    return 200.0;
+}
+
+// O loop de uma camada na grade do set, do começo ao fim da camada, com ganho e fades. `inicio_s` sai na mesma régua da janela.
+// Dentro da janela ele segue a rampa de andamento; fora, as batidas reais do deck que toca sozinho.
+Audio render_layer(const LoopLayerPlan &layer, const LoopSource &fonte, const TransitionWindow &win, const BeatGrid &grid_a, const BeatGrid &grid_b,
+                   double b_resume_s, double target_lufs, bool high_quality, const Cancelamento *cancelamento, double &inicio_s) {
+    verificar(cancelamento);
+    constexpr int32_t kPorBatida = 4;
+    const double beats = win.ramp.beats;
+    const double a0 = grid_a.time(win.a_start_beat);
+    const double b_resume_beat = grid_b.beat(b_resume_s);
+    auto tempo = [&](double b) {
+        if (b < 0.0) return win.start_s + grid_a.time(win.a_start_beat + b) - a0;
+        if (b > beats) return win.end_s + grid_b.time(b_resume_beat + (b - beats) / win.tempo_scale) - b_resume_s;
+        return win.start_s + win.ramp.time(b);
+    };
+    std::vector<double> tempos;
+    for (int32_t k = 0; k <= layer.beats * kPorBatida; ++k) {
+        tempos.push_back(tempo(static_cast<double>(layer.start_beat) + static_cast<double>(k) / kPorBatida));
+    }
+    inicio_s = tempos.front();
+
+    Audio out = warp_loop_to_beat_times(*fonte.audio, 4.0 * fonte.bars, tempos, kPorBatida, layer.semitones, high_quality, cancelamento);
+    out = filtroPassaAltaDeQuartaOrdem(out, layer_highpass_hz(layer.role), static_cast<int>(std::llround(out.taxa)));
+    // 8 dB abaixo do alvo dos decks; `gain_db` parte daí.
+    const auto lufs = lufs_integrado(out);
+    const double base_db = lufs.has_value() && std::isfinite(*lufs) ? std::clamp(target_lufs - 8.0 - *lufs, -24.0, 18.0) : -8.0;
+    const float ganho = static_cast<float>(std::pow(10.0, (base_db + layer.gain_db) / 20.0));
+
+    const int64_t n = out.amostras;
+    auto amostras_ate = [&](int32_t batida) {
+        return std::llround((tempos[static_cast<std::size_t>(std::clamp(batida, 0, layer.beats)) * kPorBatida] - inicio_s) * out.taxa);
+    };
+    const int64_t minimo = std::min<int64_t>(n / 2, std::llround(0.005 * out.taxa));
+    const int64_t entra = std::max<int64_t>(minimo, amostras_ate(layer.fade_in_beats));
+    const int64_t sai = std::max<int64_t>(minimo, n - amostras_ate(layer.beats - layer.fade_out_beats));
+    for (int64_t i = 0; i < n; ++i) {
+        double g = 1.0;
+        if (i < entra) g = std::sin(0.5 * kPi * static_cast<double>(i) / static_cast<double>(std::max<int64_t>(1, entra)));
+        if (n - 1 - i < sai) g *= std::sin(0.5 * kPi * static_cast<double>(n - 1 - i) / static_cast<double>(std::max<int64_t>(1, sai)));
+        const float f = ganho * static_cast<float>(g);
+        out.canal(0)[i] *= f;
+        out.canal(1)[i] *= f;
+    }
+    return out;
+}
+
+const LoopSource *find_loop(const std::vector<LoopSource> &loops, const std::string &id) {
+    for (const auto &l : loops) {
+        if (l.id == id && l.audio && l.audio->amostras >= 2 && l.bars > 0) return &l;
+    }
+    return nullptr;
+}
+
+// A transição toca algum loop: aí os decks saem alinhados à grade, junto com ele.
+bool has_layer(const MixPlanData &plan, const std::vector<LoopSource> &loops, int32_t index) {
+    return std::any_of(plan.layers.begin(), plan.layers.end(),
+                       [&](const LoopLayerPlan &l) { return l.transition == index && find_loop(loops, l.sound_id) != nullptr; });
+}
+
+void add_at(float *dst_l, float *dst_r, int64_t dst_n, const Audio &src, int64_t offset) {
+    const int64_t i0 = std::max<int64_t>(0, -offset);
+    const int64_t i1 = std::min<int64_t>(src.amostras, dst_n - offset);
+    for (int64_t i = i0; i < i1; ++i) {
+        dst_l[offset + i] += src.canal(0)[i];
+        dst_r[offset + i] += src.canal(1)[i];
+    }
 }
 
 }  // namespace
@@ -270,7 +346,8 @@ MasterResult master_set(const Audio &entrada, double target_lufs, double true_pe
 
 RenderResult render_transition(const MixPlanData &plan, int32_t index, const Audio &audio_a, const Audio &audio_b,
                                const BeatGrid &grid_a, const BeatGrid &grid_b, const DeckStems &stems_a,
-                               const DeckStems &stems_b, bool high_quality, const Cancelamento *cancelamento) {
+                               const DeckStems &stems_b, bool high_quality, const Cancelamento *cancelamento,
+                               const std::vector<LoopSource> &loops) {
     if (index < 0 || static_cast<std::size_t>(index) >= plan.transitions.size()) {
         throw ErroDeEntrada("índice de transição inválido: " + std::to_string(index));
     }
@@ -301,7 +378,15 @@ RenderResult render_transition(const MixPlanData &plan, int32_t index, const Aud
     if (tr.swap_beat) win.swap_s = ramp.time(static_cast<double>(*tr.swap_beat));
 
     auto raw = render_window(win, tr, ea, eb, audio_a, audio_b, grid_a, grid_b, stems_a, stems_b, plan.master, high_quality,
-                             cancelamento);
+                             cancelamento, has_layer(plan, loops, index));
+    for (const auto &layer : plan.layers) {
+        const LoopSource *fonte = layer.transition == index ? find_loop(loops, layer.sound_id) : nullptr;
+        if (!fonte) continue;
+        double inicio_s = 0.0;
+        const double b_resume_s = grid_b.time(b_start + static_cast<double>(tr.beats) / scale);
+        const Audio camada = render_layer(layer, *fonte, win, grid_a, grid_b, b_resume_s, plan.master.target_lufs, high_quality, cancelamento, inicio_s);
+        add_at(raw.audio.canal(0), raw.audio.canal(1), raw.audio.amostras, camada, std::llround(inicio_s * raw.audio.taxa));
+    }
     auto mastered = master_set(raw.audio, plan.master.target_lufs, plan.master.true_peak_db, 0.01, 0.02);
     RenderResult res;
     res.waveform = compute_waveform_rgb(mastered.audio, 240);
@@ -315,7 +400,7 @@ RenderResult render_transition(const MixPlanData &plan, int32_t index, const Aud
 
 RenderResult render_set(const MixPlanData &plan, const std::vector<const Audio *> &audios, const std::vector<BeatGrid> &grids,
                         const std::vector<DeckStems> &stems, bool high_quality, const Cancelamento *cancelamento,
-                        const ProgressFn &progresso) {
+                        const ProgressFn &progresso, const std::vector<LoopSource> &loops) {
     if (audios.size() != plan.tracks.size() || grids.size() != plan.tracks.size()) {
         throw ErroDeEntrada("esperadas " + std::to_string(plan.tracks.size()) + " grades de batida, recebidas " +
                             std::to_string(std::min(audios.size(), grids.size())));
@@ -361,13 +446,29 @@ RenderResult render_set(const MixPlanData &plan, const std::vector<const Audio *
         verificar(cancelamento);
         const auto i = static_cast<std::size_t>(win.index);
         auto tr = render_window(win, plan.transitions[i], plan.tracks[i], plan.tracks[i + 1], *audios[i], *audios[i + 1],
-                                grids[i], grids[i + 1], stems_de(i), stems_de(i + 1), plan.master, high_quality, cancelamento);
+                                grids[i], grids[i + 1], stems_de(i), stems_de(i + 1), plan.master, high_quality, cancelamento,
+                                has_layer(plan, loops, static_cast<int32_t>(i)));
         mix_into(master_l, master_r, tr.audio, std::max<int64_t>(0, std::llround(win.start_s * sr)), 128);
         done += 1.0;
         informar(done / total_steps * 0.9, "Transição #" + std::to_string(i + 1) + " renderizada");
     }
 
-    // 3. Master EBU R128 + limitador True-Peak.
+    // 3. Loops do Catálogo por cima das transições.
+    for (const auto &layer : plan.layers) {
+        const LoopSource *fonte = find_loop(loops, layer.sound_id);
+        if (!fonte) continue;
+        const auto i = static_cast<std::size_t>(layer.transition);
+        const auto &win = res.timeline.windows[i];
+        // onde a faixa que entra retoma depois da janela (antes do fim dela, se a transição repete um loop de B)
+        const auto &segs = res.timeline.decks[i + 1].segments;
+        const double b_resume_s = segs.front().src_end_s;
+        double inicio_s = 0.0;
+        const Audio camada = render_layer(layer, *fonte, win, grids[i], grids[i + 1], b_resume_s, plan.master.target_lufs, high_quality, cancelamento,
+                                          inicio_s);
+        add_at(master_l.data(), master_r.data(), total_samples, camada, std::llround(inicio_s * sr));
+    }
+
+    // 4. Master EBU R128 + limitador True-Peak.
     informar(0.92, "Masterizando set…");
     Audio mix(2, total_samples, sr);
     std::memcpy(mix.canal(0), master_l.data(), master_l.size() * sizeof(float));

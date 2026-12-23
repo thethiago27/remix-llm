@@ -30,19 +30,23 @@ public enum FormaDeOnda {
 
 /// O player do estúdio. Cada faixa tem o seu `AVAudioPlayer`; trocar pausa a atual, leva a posição (limitada à duração da outra) e
 /// continua tocando se tocava. `tocando` é observável (também quando a faixa chega ao fim sozinha), para a tela animar o cursor só enquanto
-/// toca, sem relógio fixo (item 1.7 do mapeamento de 22/12).
+/// toca, sem relógio fixo (item 1.7 do mapeamento de 22/12). Carregar e buscar também avisam a tela, que com o player parado não tem
+/// relógio nenhum.
 @MainActor @Observable
 public final class PlayerDoEstudio {
     public enum Faixa: String, Sendable, CaseIterable { case remix, original }
 
     public private(set) var faixa: Faixa = .remix
     public private(set) var tocando = false
+    /// Muda a cada carga e a cada busca. `AVAudioPlayer` não é observável: quem lê a posição, a duração ou as faixas lê isto junto.
+    private var revisao = 0
     @ObservationIgnored private var players: [Faixa: AVAudioPlayer] = [:]
     @ObservationIgnored private lazy var fimDaFaixa = FimDaFaixa { [weak self] in self?.tocando = self?.atual?.isPlaying ?? false }
 
     public init() {}
 
     public func carregar(remix: URL?, original: URL?) throws {
+        defer { revisao += 1 }
         players.values.forEach { $0.stop() }
         players = [:]
         tocando = false
@@ -55,15 +59,28 @@ public final class PlayerDoEstudio {
         if players[faixa] == nil, let outra = Faixa.allCases.first(where: { players[$0] != nil }) { faixa = outra }
     }
 
-    public func tem(_ faixa: Faixa) -> Bool { players[faixa] != nil }
+    public func tem(_ faixa: Faixa) -> Bool {
+        _ = revisao
+        return players[faixa] != nil
+    }
 
     private var atual: AVAudioPlayer? { players[faixa] }
 
-    public var duracao: TimeInterval { atual?.duration ?? 0 }
+    public var duracao: TimeInterval {
+        _ = revisao
+        return atual?.duration ?? 0
+    }
 
     public var posicao: TimeInterval {
-        get { atual?.currentTime ?? 0 }
-        set { atual.map { $0.currentTime = min(max(0, newValue), $0.duration) } }
+        get {
+            _ = revisao
+            return atual?.currentTime ?? 0
+        }
+        set {
+            guard let atual else { return }
+            atual.currentTime = min(max(0, newValue), atual.duration)
+            revisao += 1
+        }
     }
 
     public func tocar() {

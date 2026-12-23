@@ -184,6 +184,8 @@ struct OndaDoRemixView: View {
     var body: some View {
         let player = estudio.player
         let duracao = estudio.duracaoDoRemix
+        // lida fora do `TimelineView`: com ele parado, é esta leitura que redesenha o cursor numa busca
+        let duracaoDoPlayer = player.duracao
         if estudio.formaDeOnda.isEmpty {
             VStack(spacing: Tema.micro) {
                 Text("O remix aparece aqui depois de renderizado").font(.callout).foregroundStyle(.secondary)
@@ -198,7 +200,7 @@ struct OndaDoRemixView: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !player.tocando)) { _ in
                         RegiaoDeOnda(picos: estudio.formaDeOnda,
                                      marcos: duracao > 0 ? estudio.marcos.map { (nome: $0.nome, fracao: $0.inicioS / duracao) } : [],
-                                     progresso: player.faixa == .remix && player.duracao > 0 ? player.posicao / player.duracao : nil) { fracao in
+                                     progresso: player.faixa == .remix && duracaoDoPlayer > 0 ? player.posicao / duracaoDoPlayer : nil) { fracao in
                             if player.faixa != .remix, player.tem(.remix) { player.alternar(para: .remix) }
                             player.posicao = fracao * player.duracao
                         }

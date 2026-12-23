@@ -63,9 +63,11 @@ void rodarComPilhaGrande(F &&corpo) {
     if (tarefa.erro) std::rethrow_exception(tarefa.erro);
 }
 
+// `alinhar`: enche o começo com getPreferredStartPad(), como a biblioteca pede no modo em tempo real. Sem isso a saída fica adiantada
+// (46 ms no motor R3, 23 ms no R2); as transições sem camadas de loop ainda saem assim, para o áudio delas não mudar.
 Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
                           double pitch_semitones, bool high_quality,
-                          const Cancelamento *cancelamento) {
+                          const Cancelamento *cancelamento, bool alinhar = false) {
     const auto n_in = static_cast<std::size_t>(seg.amostras);
     if (n_in == 0) return Audio(2, 0, seg.taxa);
 
@@ -84,6 +86,7 @@ Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
         constexpr std::size_t kBlock = 256;
         stretcher.setMaxProcessSize(kBlock);
 
+        if (alinhar) stretcher.setTimeRatio(1.0 / std::clamp(speed[0], 0.5, 2.0));
         const std::size_t latency = stretcher.getStartDelay();
         double expected_out = 0.0;
         for (std::size_t i = 0; i < n_in; ++i) {
@@ -107,6 +110,17 @@ Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
                 out.dados[1].insert(out.dados[1].end(), tmp_r.begin(), tmp_r.begin() + static_cast<std::ptrdiff_t>(got));
             }
         };
+
+        if (alinhar) {
+            const std::vector<float> zeros(kBlock, 0.0f);
+            const float *z[2] = {zeros.data(), zeros.data()};
+            for (std::size_t falta = stretcher.getPreferredStartPad(); falta > 0;) {
+                const std::size_t chunk = std::min(kBlock, falta);
+                stretcher.process(z, chunk, false);
+                falta -= chunk;
+                drenar(tmp_l.size());
+            }
+        }
 
         std::size_t pos = 0;
         const float *in_l = seg.canal(0);
@@ -307,7 +321,8 @@ Audio warp_to_tempo_ramp(const Audio &audio,
                          bool high_quality,
                          int64_t pad_before,
                          int64_t pad_after,
-                         const Cancelamento *cancelamento) {
+                         const Cancelamento *cancelamento,
+                         bool alinhar) {
     const Audio x = ensure_stereo(audio);
     grid.validate();
     ramp.validate();
@@ -375,8 +390,40 @@ Audio warp_to_tempo_ramp(const Audio &audio,
         return take_samples(warped, first, total);
     }
 
-    const Audio warped = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento);
+    const Audio warped = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento, alinhar);
     return take_samples(warped, first, total);
+}
+
+Audio warp_loop_to_beat_times(const Audio &loop, double loop_beats, const std::vector<double> &tempos, int32_t por_batida,
+                              double pitch_shift_semitones, bool high_quality, const Cancelamento *cancelamento) {
+    const Audio x = ensure_stereo(loop);
+    if (x.amostras < 2 || !(loop_beats > 0.0) || tempos.size() < 2 || por_batida < 1) {
+        throw ErroDeEntrada("warp_loop_to_beat_times: loop ou batidas inválidos.");
+    }
+    const double sr = x.taxa;
+    const double por_tique = static_cast<double>(x.amostras) / loop_beats / static_cast<double>(por_batida);  // amostras do loop por tique
+    const auto tiques = static_cast<int64_t>(tempos.size()) - 1;
+    const int64_t alvo = std::max<int64_t>(1, std::llround((tempos.back() - tempos.front()) * sr));
+    const auto guarda = static_cast<int64_t>(std::llround(kStretchGuardSeconds * sr));
+    const int64_t fonte = std::llround(por_tique * static_cast<double>(tiques));
+    const int64_t n = fonte + 2 * guarda;
+
+    // A guarda é o próprio loop dando a volta: o esticamento já chega assentado no primeiro ataque.
+    Audio seg(2, n, sr);
+    std::vector<double> speed(static_cast<std::size_t>(n));
+    double saida_da_guarda = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        const int64_t rel = i - guarda;
+        const int64_t k = ((rel % x.amostras) + x.amostras) % x.amostras;
+        seg.canal(0)[i] = x.canal(0)[k];
+        seg.canal(1)[i] = x.canal(1)[k];
+        const auto t = std::clamp<int64_t>(static_cast<int64_t>(std::floor(static_cast<double>(rel) / por_tique)), 0, tiques - 1);
+        const double dur = (tempos[static_cast<std::size_t>(t) + 1] - tempos[static_cast<std::size_t>(t)]) * sr;
+        speed[static_cast<std::size_t>(i)] = std::clamp(por_tique / std::max(dur, 1e-9), 0.5, 2.0);
+        if (i < guarda) saida_da_guarda += 1.0 / speed[static_cast<std::size_t>(i)];
+    }
+    const Audio esticado = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento, true);
+    return take_samples(esticado, std::llround(saida_da_guarda), alvo);
 }
 
 std::pair<int64_t, double> estimate_alignment_lag(const Audio &reference,

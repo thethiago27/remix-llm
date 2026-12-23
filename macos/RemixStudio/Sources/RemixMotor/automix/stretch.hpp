@@ -41,7 +41,18 @@ Audio warp_to_tempo_ramp(const Audio &audio,
                          bool high_quality = true,
                          int64_t pad_before = 0,
                          int64_t pad_after = 0,
-                         const Cancelamento *cancelamento = nullptr);
+                         const Cancelamento *cancelamento = nullptr,
+                         bool alinhar = false);
+
+// Repete `loop` (com `loop_beats` batidas) e o estica para a batida k/`por_batida` cair em `tempos[k]`, em segundos crescentes a partir de
+// tempos[0]. A saída vai de tempos[0] a tempos.back().
+Audio warp_loop_to_beat_times(const Audio &loop,
+                              double loop_beats,
+                              const std::vector<double> &tempos,
+                              int32_t por_batida,
+                              double pitch_shift_semitones = 0.0,
+                              bool high_quality = true,
+                              const Cancelamento *cancelamento = nullptr);
 
 std::pair<int64_t, double> estimate_alignment_lag(const Audio &reference,
                                                   const Audio &search,

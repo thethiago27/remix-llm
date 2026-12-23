@@ -510,6 +510,48 @@ final class EstudioStore {
         lote = nil
     }
 
+    // MARK: Remixes do set
+
+    /// Um job que o modelo do set pediu: entra na mesma fila, com o andamento em `aoInformar`. Cancelar a tarefa cancela o job.
+    func executarParaOSet(_ acao: AcaoDoJob, projeto id: Projeto.ID, opcoes: OpcoesDoJob,
+                          aoInformar: @escaping @Sendable (String) -> Void) async throws -> ResultadoDoJob {
+        try Task.checkCancellation()
+        let job = fila.enfileirar(acao, projeto: id, opcoes: opcoes)
+        let andamento = Task {
+            var ultima = ""
+            while !Task.isCancelled, let atual = fila.job(job), !atual.estado.terminal {
+                let etapa = atual.estado == .naFila ? "na fila" : atual.etapa
+                if etapa != ultima, !etapa.isEmpty {
+                    ultima = etapa
+                    aoInformar(etapa)
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+        }
+        let fim = await withTaskCancellationHandler { await fila.aguardar(job) } onCancel: { Task { @MainActor in self.fila.cancelar(job) } }
+        andamento.cancel()
+        await concluir(fim, avisar: false)
+        switch fim.estado {
+        case .concluido:
+            guard let resultado = fim.resultado else { throw ErroDoJobDoSet(errorDescription: "O remix terminou sem resultado.") }
+            return resultado
+        case .cancelado: throw CancellationError()
+        default: throw ErroDoJobDoSet(errorDescription: fim.erro ?? "O remix falhou.")
+        }
+    }
+
+    private struct ErroDoJobDoSet: LocalizedError { let errorDescription: String? }
+
+    /// As opções de partida de um remix criado pelo set: os Ajustes e as correções do motor, sem nada do projeto aberto.
+    func opcoesParaOSet(separador: TipoDeSeparador) -> OpcoesDoJob {
+        var o = OpcoesDoJob()
+        o.separador = separador
+        o.flags = Self.flagsFixas
+        o.separacao = PadroesDaSeparacao.opcoes()
+        ajustesDaQualidade.aplicar(em: &o)
+        return o
+    }
+
     func cancelar() {
         if let jobAtual { fila.cancelar(jobAtual) }
     }
@@ -527,8 +569,8 @@ final class EstudioStore {
         } catch { mostrar(error) }
     }
 
-    private func concluir(_ job: Job) async {
-        avisarDoFim(job)
+    private func concluir(_ job: Job, avisar: Bool = true) async {
+        if avisar { avisarDoFim(job) }
         if job.estado == .concluido, job.resultado?.render != nil, PreferenciasDeRetencao.compactarSozinho {
             // itens 2.1 e 2.2 do mapeamento de 22/12: com a opção ligada, os renders antigos deste remix perdem os stems e o Atmos
             _ = try? await repositorio.compactarRenders(job.projeto, manterCompletos: PreferenciasDeRetencao.manterCompletos)

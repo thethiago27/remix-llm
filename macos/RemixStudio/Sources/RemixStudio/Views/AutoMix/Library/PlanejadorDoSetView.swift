@@ -50,7 +50,7 @@ struct PlanejadorDoSetView: View {
             if let situacao = store.estudio.situacaoDoClaude, !situacao.pronto {
                 Aviso(texto: situacao.avisoDeCobranca ?? situacao.linhaDoLogin)
             }
-            if !ajustes.claudeConfirmado {
+            if !ajustes.claudeNoSetConfirmado {
                 Text(AutoMixStore.avisoDoClaude).font(Tema.legenda)
                 Button("Usar o Claude") { store.confirmarAvisoDoClaude() }
             }

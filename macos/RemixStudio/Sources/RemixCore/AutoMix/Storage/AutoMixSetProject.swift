@@ -11,6 +11,12 @@ public struct AutoMixLibraryItem: Codable, Equatable, Hashable, Sendable, Identi
     public var analysisRelativePath: String?
     public var sourceRemixID: String?
     public var addedAt: Date
+    /// Um remix que o modelo do set criou: o id da faixa de origem na biblioteca e o pedido que ele escreveu.
+    public var remixOf: String?
+    public var remixBrief: String?
+
+    /// As versões da mesma música (a original e os remixes dela) têm a mesma família: só uma entra no set base.
+    public var family: String { remixOf ?? id }
 
     public init(
         id: String = UUID().uuidString,
@@ -22,7 +28,9 @@ public struct AutoMixLibraryItem: Codable, Equatable, Hashable, Sendable, Identi
         durationS: Double? = nil,
         analysisRelativePath: String? = nil,
         sourceRemixID: String? = nil,
-        addedAt: Date = Date()
+        addedAt: Date = Date(),
+        remixOf: String? = nil,
+        remixBrief: String? = nil
     ) {
         self.id = id
         self.filename = filename
@@ -34,6 +42,8 @@ public struct AutoMixLibraryItem: Codable, Equatable, Hashable, Sendable, Identi
         self.analysisRelativePath = analysisRelativePath
         self.sourceRemixID = sourceRemixID
         self.addedAt = addedAt
+        self.remixOf = remixOf
+        self.remixBrief = remixBrief
     }
 }
 
@@ -104,6 +114,18 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
         self.nivelGemini = nivelGemini
         self.direcao = direcao
         self.opcoesDoPlanejador = opcoesDoPlanejador
+    }
+
+    /// As faixas do próximo set base, uma por família: a versão que já está no plano; senão, a primeira da biblioteca (a original).
+    public var faixasDoSetBase: [AutoMixLibraryItem] {
+        let noPlano = Set((plan?.tracks ?? []).map { URL(fileURLWithPath: $0.file).lastPathComponent })
+        var escolhida: [String: AutoMixLibraryItem] = [:]
+        for item in library {
+            let atual = escolhida[item.family]
+            let doPlano = noPlano.contains(item.filename)
+            if atual == nil || (doPlano && !noPlano.contains(atual!.filename)) { escolhida[item.family] = item }
+        }
+        return library.filter { escolhida[$0.family]?.id == $0.id }
     }
 
     /// As opções da folha, ou as derivadas do plano num set antigo.
@@ -206,6 +228,29 @@ public actor RepositorioDeSetsEmDisco {
     /// Devolve do Lixo a pasta de um set mandado para lá por `moverParaOLixo`.
     public func restaurarDoLixo(_ noLixo: URL, id: UUID) throws {
         try Lixo.restaurar(noLixo, para: pasta(de: id))
+    }
+
+    /// Copia um áudio para a pasta do set com o nome dado (com um número, se já existir), sem mexer no `set.json`.
+    public func copiarAudio(_ url: URL, nome: String, em id: UUID) throws -> URL {
+        let audioDir = pastaDeAudio(id)
+        try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
+        let limpo = nome.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+        var destino = audioDir.appending(path: "\(limpo).\(url.pathExtension)")
+        var n = 1
+        while FileManager.default.fileExists(atPath: destino.path) {
+            destino = audioDir.appending(path: "\(limpo)_\(n).\(url.pathExtension)")
+            n += 1
+        }
+        try FileManager.default.copyItem(at: url, to: destino)
+        return destino
+    }
+
+    /// Acrescenta uma faixa pronta à biblioteca gravada em disco.
+    public func acrescentar(_ item: AutoMixLibraryItem, em id: UUID) throws -> AutoMixSetProject {
+        var proj = try carregar(id)
+        if !proj.library.contains(where: { $0.id == item.id }) { proj.library.append(item) }
+        try salvar(proj)
+        return proj
     }
 
     public func importarAudio(_ url: URL, em id: UUID, sourceRemixID: String? = nil, bpm: Double? = nil, key: String? = nil) throws -> AutoMixSetProject {

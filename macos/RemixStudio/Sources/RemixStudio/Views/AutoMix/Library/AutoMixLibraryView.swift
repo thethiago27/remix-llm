@@ -50,6 +50,16 @@ struct PreparoDoSetView: View {
                 Ajuda("As regras montam o set base; o modelo escolhido o refaz com as ferramentas de DJ.")
             }
             Section {
+                Toggle(isOn: $autoMix.opcoesDoSet.allowRemixes) {
+                    Text("Deixar o modelo criar remixes")
+                    Text("Ele decide quando uma faixa precisa de um remix, escreve o pedido ou o plano e o põe no set")
+                }
+            } header: {
+                Text("Remixes")
+            } footer: {
+                Ajuda("Não há limite de quantidade: cada remix leva minutos e gasta a chave ou a assinatura do modelo. A faixa original fica na biblioteca, e cada remix vira um projeto que você pode abrir. Só vale com um modelo montando o set.")
+            }
+            Section {
                 Toggle(isOn: $autoMix.separarStems) {
                     Text("Separar stems na análise")
                     Text("Voz, baixo e bateria entram na análise e nas transições com stems")
@@ -59,11 +69,11 @@ struct PreparoDoSetView: View {
                     Text("HTDemucs CoreML").tag(TipoDeSeparador.demucsCoreML)
                     Text("HTDemucs + RoFormer").tag(TipoDeSeparador.demucsCoreMLPro)
                 }
-                .disabled(!autoMix.separarStems)
+                .disabled(!autoMix.separarStems && !autoMix.opcoesDoSet.allowRemixes)
             } header: {
                 Text("Análise")
             } footer: {
-                Ajuda("Sem separar, só entram os stems que já estão no cache (de um remix da mesma música).")
+                Ajuda("Sem separar, só entram os stems que já estão no cache (de um remix da mesma música). Os remixes do modelo usam o mesmo separador.")
             }
         }
         .formStyle(.grouped)
@@ -97,6 +107,7 @@ struct TabelaDeFaixasView: View {
                             Text((item.filename as NSString).deletingPathExtension).lineLimit(1)
                             if let origem = item.origem(em: estudio.projetos) {
                                 Text("Remix de \(origem)").font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
+                                    .help(item.remixBrief.map { "O pedido do modelo: \($0)" } ?? "")
                             }
                         }
                     }
@@ -130,6 +141,10 @@ struct TabelaDeFaixasView: View {
                     if let item = item(ids.first) {
                         Button("Tocar") { tocar(item) }
                         Button("Remixar esta faixa") { remixar(item) }
+                        if item.remixOf != nil, let projeto = item.sourceRemixID.flatMap(UUID.init(uuidString:)) {
+                            Button("Abrir o projeto deste remix") { abrirProjeto(projeto) }
+                                .disabled(!estudio.projetos.contains { $0.id == projeto })
+                        }
                         Divider()
                         Button("Carregar no deck A") { carregar(item, noDeckA: true) }
                         Button("Carregar no deck B") { carregar(item, noDeckA: false) }
@@ -185,6 +200,14 @@ struct TabelaDeFaixasView: View {
         guard let set = autoMix.setAtivo else { return }
         autoMix.player.pause()
         Task { await acoes.remixar(item, doSet: set) }
+    }
+
+    private func abrirProjeto(_ id: Projeto.ID) {
+        autoMix.player.pause()
+        Task {
+            await estudio.abrir(id)
+            navegacao.remixDentroDoSet = id
+        }
     }
 
     private func carregar(_ item: AutoMixLibraryItem, noDeckA: Bool) {

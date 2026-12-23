@@ -21,6 +21,8 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var caminhoDoClaude = ""
     /// O usuário confirmou o aviso da primeira sessão do Claude: a análise e o plano vão à Anthropic pela conta do Claude Code dele.
     public var claudeConfirmado = false
+    /// O "sim" ao aviso do Claude no set, que cria remixes sozinho e gasta mais cota: à parte do aviso do remix.
+    public var claudeNoSetConfirmado = false
     /// A Chave da Letra (feature da Letra, R9.1–9.3): com ela ligada, o planejador v2 recebe a letra da música. Nasce ligada; a transcrição é
     /// local e o único dado que sai do Mac é o texto da letra que vai ao planejador na nuvem.
     public var letraParaOPlanejador = true
@@ -76,6 +78,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         esforcoClaude = (try c.decodeIfPresent(String.self, forKey: .esforcoClaude)).flatMap(EsforcoDoClaudeCode.init(rawValue:))
         caminhoDoClaude = try c.decodeIfPresent(String.self, forKey: .caminhoDoClaude) ?? ""
         claudeConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeConfirmado) ?? false
+        claudeNoSetConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeNoSetConfirmado) ?? false
         letraParaOPlanejador = try c.decodeIfPresent(Bool.self, forKey: .letraParaOPlanejador) ?? true
         modeloMeta = try c.decodeIfPresent(String.self, forKey: .modeloMeta) ?? CatalogoMeta.idPadraoPrincipal
         esforcoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
@@ -112,6 +115,12 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
 
     /// O "sim" ao aviso da primeira sessão do Claude.
     public mutating func confirmarClaude() { claudeConfirmado = true }
+
+    /// O "sim" ao aviso do set, que inclui o do remix.
+    public mutating func confirmarClaudeNoSet() {
+        claudeConfirmado = true
+        claudeNoSetConfirmado = true
+    }
 
     /// O usuário mexeu na chave do áudio. Devolve verdadeiro quando é preciso mostrar o aviso antes (ligar sem confirmação): o áudio fica
     /// desligado até `confirmarAudio()`.
@@ -174,6 +183,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         case esforcoClaude = "esforco_claude"
         case caminhoDoClaude = "caminho_do_claude"
         case claudeConfirmado = "claude_confirmado"
+        case claudeNoSetConfirmado = "claude_no_set_confirmado"
         case letraParaOPlanejador = "letra_para_o_planejador"
         case modeloMeta = "modelo_meta"
         case esforcoMeta = "esforco_meta"

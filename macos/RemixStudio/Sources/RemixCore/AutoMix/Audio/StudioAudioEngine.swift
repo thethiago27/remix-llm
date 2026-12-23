@@ -26,6 +26,9 @@ public final class StudioAudioEngine {
     private var fileB: AVAudioFile?
     private var baseFrame: AVAudioFramePosition = 0
     private var timer: Timer?
+    /// Um número por trecho agendado. `player.stop()` também chama o aviso de fim do trecho que estava tocando; o aviso só vale se o trecho
+    /// dele ainda é o atual, senão buscar ou retomar parecia o fim da música.
+    private var trecho = 0
 
     public init() {
         engine.attach(player)
@@ -86,18 +89,28 @@ public final class StudioAudioEngine {
             }
         }
         let sr = max(1.0, file.processingFormat.sampleRate)
-        let start = max(0, min(file.length - 1, AVAudioFramePosition(playheadS * sr)))
+        var start = max(0, AVAudioFramePosition(playheadS * sr))
+        if start >= file.length - 1 { // no fim, tocar recomeça
+            start = 0
+            playheadS = 0
+        }
         let count = AVAudioFrameCount(max(0, file.length - start))
         guard count > 0 else { return }
+        trecho += 1
+        let meu = trecho
         player.stop()
-        player.scheduleSegment(file, startingFrame: start, frameCount: count, at: nil) { [weak self] in
+        // `.dataPlayedBack`: o aviso vem quando o som acabou de sair, não quando o arquivo acabou de ser lido
+        player.scheduleSegment(file, startingFrame: start, frameCount: count, at: nil,
+                               completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.isPlaying else { return }
+                guard let self, self.isPlaying, self.trecho == meu else { return }
                 if self.isLooping {
                     self.playheadS = 0.0
                     self.play()
                 } else {
+                    self.playheadS = self.durationS
                     self.isPlaying = false
+                    self.pararRelogio()
                 }
             }
         }
@@ -105,26 +118,44 @@ public final class StudioAudioEngine {
         player.play()
         isPlaying = true
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
+        let relogio = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(relogio, forMode: .common) // o cursor anda também durante um arraste ou com um menu aberto
+        timer = relogio
+    }
+
+    private func pararRelogio() {
+        timer?.invalidate()
+        timer = nil
+        levelL = 0
+        levelR = 0
     }
 
     public func pause() {
+        refresh() // a posição exata da pausa, para retomar dela
         player.pause()
         isPlaying = false
-        levelL *= 0.5
-        levelR *= 0.5
+        pararRelogio()
     }
 
     public func stop() {
+        trecho += 1
         player.stop()
         isPlaying = false
         playheadS = 0.0
-        levelL = 0
-        levelR = 0
-        timer?.invalidate()
-        timer = nil
+        pararRelogio()
+    }
+
+    /// Para e esquece o que estava carregado (o set aberto agora não tem render).
+    public func unload() {
+        stop()
+        fileA = nil
+        fileB = nil
+        currentURL = nil
+        alternateURL = nil
+        activeSlot = 0
+        durationS = 0
     }
 
     public func seek(to seconds: Double) {
@@ -140,7 +171,8 @@ public final class StudioAudioEngine {
             return
         }
         let sr = max(1.0, file.processingFormat.sampleRate)
-        playheadS = min(durationS, Double(baseFrame + pt.sampleTime) / sr)
+        // `sampleTime` conta na taxa do nó (44,1 kHz), não na do arquivo
+        playheadS = min(durationS, Double(baseFrame) / sr + Double(max(0, pt.sampleTime)) / pt.sampleRate)
         let lvl = Float(volume * 0.65)
         levelL = lvl
         levelR = lvl * 0.96
