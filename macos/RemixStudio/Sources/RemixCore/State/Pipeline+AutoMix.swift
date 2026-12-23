@@ -56,7 +56,8 @@ extension Pipeline {
         } else {
             stems = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoSet, separador: opcoes.separador)
             if let achados = stems, !(await stemsIntegros(achados)) {
-                aoInformar("Os stems do cache têm valores inválidos: a faixa segue sem eles até ser separada de novo.")
+                try Task.checkCancellation()
+                aoInformar("Há stems ilegíveis, vazios ou com valores inválidos no cache. A faixa segue sem eles até ser separada de novo.")
                 stems = nil
             }
         }

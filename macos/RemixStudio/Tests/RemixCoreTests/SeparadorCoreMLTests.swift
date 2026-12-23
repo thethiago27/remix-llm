@@ -376,6 +376,15 @@ struct SeparadorCoreMLNoPipelineTests {
         #expect(refeito.logs.contains("Separando stems com o HTDemucs em CoreML..."), "\(refeito.logs)")
         #expect(MotorDeBlocos.finitos(try await motor.decodificar(baixo).copiarCanal(0)))
 
+        // Mesmo com os quatro nomes presentes, um WAV truncado não serve para o próximo job.
+        let voz = baixo.deletingLastPathComponent().appending(path: "vocals.wav")
+        try Data().write(to: voz)
+        await #expect(throws: ErroDoPipeline.separacaoCoreMLIndisponivel) {
+            try await executar(pipeline(nil), .separar, projeto.id, opcoes)
+        }
+        _ = try await executar(comModelo, .separar, projeto.id, opcoes)
+        #expect(try await motor.decodificar(voz).amostras > 0)
+
         // o nativo não usa os stems do CoreML: sem os pesos do htdemucs, ele pede a confirmação do download
         await #expect(throws: ErroDoPipeline.downloadDosPesosNaoConfirmado) { try await executar(comModelo, .separar, projeto.id, OpcoesDoJob()) }
 

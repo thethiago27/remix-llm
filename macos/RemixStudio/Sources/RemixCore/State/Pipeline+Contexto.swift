@@ -104,7 +104,8 @@ extension Pipeline {
                                      fracao: 0.15))
                 return achados
             }
-            eventos.yield(.log("Os stems do cache têm valores inválidos (NaN): separando a música de novo."))
+            try Task.checkCancellation()
+            eventos.yield(.log("Há stems ilegíveis, vazios ou com valores inválidos no cache. Separando a música de novo."))
         }
         if opcoes.separador == .demucsCoreML {
             guard let compilado = try await separadorCoreML() else { throw ErroDoPipeline.separacaoCoreMLIndisponivel }
@@ -149,7 +150,7 @@ extension Pipeline {
     func stemsIntegros(_ stems: StemsEncontrados) async -> Bool {
         guard stems.origem != .projeto else { return true }
         for nome in stems.disponiveis.sorted() {
-            guard let audio = try? await motor.decodificar(stems.arquivo(nome)) else { continue }
+            guard let audio = try? await motor.decodificar(stems.arquivo(nome)), audio.amostras > 0, audio.canais > 0 else { return false }
             for canal in 0..<audio.canais where !audio.comCanal(canal, { MotorDeBlocos.finitos($0) }) { return false }
         }
         return true

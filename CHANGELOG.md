@@ -47,6 +47,7 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- O pipeline descarta stems vazios ou ilegíveis do cache e refaz a separação quando solicitada. O Set pode seguir sem esses stems.
 - **Player do set:** buscar um ponto, retomar depois da pausa ou tocar outra faixa com uma tocando não faz mais o botão voltar para "Tocar"
   com o som saindo, nem recomeça a música com o Repetir ligado. No fim, Tocar recomeça. O cursor anda no tempo certo em arquivos fora de
   44,1 kHz. Abrir um set sem render não deixa mais o áudio e a onda do set anterior no transporte.
