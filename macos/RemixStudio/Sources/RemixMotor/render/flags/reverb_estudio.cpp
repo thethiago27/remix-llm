@@ -149,6 +149,7 @@ efeitos::ParametrosFDN parametrosReverbBreque(const ReverbDoPlano &config, float
 void registrar_reverb_estudio(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_REVERB_ESTUDIO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3, 5, 6};
     flag.buses = {"vocal", "chops", "sintes", "fx", "master"};
     flag.camposDaRaiz = {"reverb"};

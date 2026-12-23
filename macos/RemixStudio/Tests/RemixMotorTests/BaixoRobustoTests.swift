@@ -51,10 +51,10 @@ private func exportarCru(_ analise: Analise, _ plano: Plano, opcoes: String?) ->
 
 @Suite("F-BAIXO-ROBUSTO (tarefa 36.11)", .serialized)
 struct BaixoRobustoTests {
-    @Test("a F-BAIXO-ROBUSTO está no catálogo do motor: sintoma 2, buses baixo, MIDI e master, experimental e sem campo do plano; a ABI é a 6")
+    @Test("a F-BAIXO-ROBUSTO está no catálogo do motor: sintoma 2, buses baixo, MIDI e master, fixa e sem campo do plano; a ABI é a 6")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-BAIXO-ROBUSTO" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-BAIXO-ROBUSTO", sintomas: [2], busesAlterados: ["baixo", "midi", "master"]))
+        #expect(doMotor == FlagDoMotor(id: "F-BAIXO-ROBUSTO", sintomas: [2], busesAlterados: ["baixo", "midi", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
         #expect(rm_versao_abi() == 11)
     }

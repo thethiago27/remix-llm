@@ -10,7 +10,7 @@ import Testing
 
 @Suite("F-BREQUE-COM-CAUDA e o campo secoes[].breque (tarefa 34.12)", .serialized)
 struct BrequeComCaudaTests {
-    @Test("a F-BREQUE-COM-CAUDA está no catálogo do motor (sintoma 5, buses fx, vocal e master, experimental) e honra o campo breque")
+    @Test("a F-BREQUE-COM-CAUDA está no catálogo do motor (sintoma 5, buses fx, vocal e master, fixa) e honra o campo breque")
     func catalogo() throws {
         var texto: OpaquePointer?, erro: OpaquePointer?
         #expect(rm_catalogo_de_flags(&texto, &erro) == RM_OK, Comment(rawValue: consumir(erro)))
@@ -19,6 +19,6 @@ struct BrequeComCaudaTests {
         let doMotor = try #require(flags.first { $0["id"] as? String == "F-BREQUE-COM-CAUDA" }, "a flag não está no catálogo")
         #expect(doMotor["campos"] as? [String] == ["breque"])
         #expect(try MotorNativo.catalogoDeFlags().first { $0.id == "F-BREQUE-COM-CAUDA" }
-                == FlagDoMotor(id: "F-BREQUE-COM-CAUDA", sintomas: [5], busesAlterados: ["fx", "vocal", "master"]))
+                == FlagDoMotor(id: "F-BREQUE-COM-CAUDA", sintomas: [5], busesAlterados: ["fx", "vocal", "master"], estado: .padraoDoV2))
     }
 }

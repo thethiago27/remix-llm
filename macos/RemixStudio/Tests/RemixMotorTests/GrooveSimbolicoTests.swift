@@ -65,10 +65,10 @@ private func baixo(_ batidas: [(Int, Int, String)], midis: [Int], groove: String
 
 @Suite("F-GROOVE-SIMBOLICO (tarefa 47.1)", .serialized)
 struct GrooveSimbolicoTests {
-    @Test("a flag está no catálogo: sintoma 5, todos os buses do render, o midi e o master, experimental, com o campo groove")
+    @Test("a flag está no catálogo: sintoma 5, todos os buses do render, o midi e o master, fixa, com o campo groove")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-GROOVE-SIMBOLICO" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-GROOVE-SIMBOLICO", sintomas: [5], busesAlterados: todosOsBuses))
+        #expect(doMotor == FlagDoMotor(id: "F-GROOVE-SIMBOLICO", sintomas: [5], busesAlterados: todosOsBuses, estado: .padraoDoV2))
         let campo = try #require(CampoDoFormato2.catalogo.first { $0.nome == "groove" })
         #expect(campo.flag == "F-GROOVE-SIMBOLICO")
     }

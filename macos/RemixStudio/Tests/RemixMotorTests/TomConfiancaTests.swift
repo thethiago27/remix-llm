@@ -56,10 +56,10 @@ private func midi(_ motor: MotorNativo, _ analise: Analise, _ plano: Plano, flag
 
 @Suite("F-TOM-CONFIANCA (tarefa 36.13)", .serialized)
 struct TomConfiancaTests {
-    @Test("a F-TOM-CONFIANCA está no catálogo do motor: sintoma 2, buses chops, sintes, baixo, MIDI e master, experimental e sem campo do plano")
+    @Test("a F-TOM-CONFIANCA está no catálogo do motor: sintoma 2, buses chops, sintes, baixo, MIDI e master, fixa e sem campo do plano")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-TOM-CONFIANCA" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-TOM-CONFIANCA", sintomas: [2], busesAlterados: ["chops", "sintes", "baixo", "midi", "master"]))
+        #expect(doMotor == FlagDoMotor(id: "F-TOM-CONFIANCA", sintomas: [2], busesAlterados: ["chops", "sintes", "baixo", "midi", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
     }
 

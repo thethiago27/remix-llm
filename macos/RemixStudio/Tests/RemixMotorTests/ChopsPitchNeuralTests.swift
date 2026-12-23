@@ -44,10 +44,10 @@ private func analiseCurta(duracaoS: Double = 2.0) -> Analise {
 
 @Suite("F-CHOPS-PITCH-NEURAL (chops com SwiftF0)", .serialized)
 struct ChopsPitchNeuralTests {
-    @Test("a flag F-CHOPS-PITCH-NEURAL está no catálogo: sintomas [2, 4], buses chops e master, experimental, sem campo")
+    @Test("a flag F-CHOPS-PITCH-NEURAL está no catálogo: sintomas [2, 4], buses chops e master, fixa, sem campo")
     func catalogo() throws {
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-CHOPS-PITCH-NEURAL" })
-        #expect(flag == FlagDoMotor(id: "F-CHOPS-PITCH-NEURAL", sintomas: [2, 4], busesAlterados: ["chops", "master"]))
+        #expect(flag == FlagDoMotor(id: "F-CHOPS-PITCH-NEURAL", sintomas: [2, 4], busesAlterados: ["chops", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != flag.id })
     }
 

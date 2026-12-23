@@ -8,6 +8,19 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Remix para DJ** (Arquivo ▸ Exportar): o `remix.wav` com o BPM e o tom nas tags ID3 (TBPM e TKEY) e, ao lado, um XML do Rekordbox com a grade de batidas e um hot cue em cada seção. Exportar um set em WAV ou AIFF grava também o XML, com um cue no começo de cada faixa.
+- **Remixar várias músicas** (Arquivo e o "+" da lista): cada música vira um remix novo com a direção da tela e entra na fila. O rodapé da lista mostra quantos já terminaram.
+- **Histórico de renders** na área do remix: clicar toca a versão, e a estrela a mantém completa.
+- **Retenção dos renders** em Ajustes ▸ Armazenamento: mostra o espaço dos projetos e compacta os renders antigos, tirando os stems e o Dolby Atmos e mantendo o `remix.wav`, o plano e as métricas. Os 3 renders mais novos de cada remix e os marcados com estrela ficam completos. A compactação depois de cada render é opcional e vem desligada.
+- **Atalhos de reprodução** (menu Reprodução): Espaço toca e pausa, ← e → andam 5 segundos, ⇧← e ⇧→ pulam de seção e ⇧⌘O troca entre a original e o remix. Os atalhos não agem enquanto um campo de texto tem o foco.
+- Aviso no fim de um job (remix ou set) com o app em segundo plano: badge no Dock e notificação.
+- Apagar um remix ou um set manda a pasta para o Lixo, e Editar ▸ Desfazer a traz de volta.
+- A lista lateral ganhou busca, ordenação, o BPM e o tom de cada remix e um indicador de job em andamento. Soltar várias músicas na lista começa um set.
+- A forma de onda do remix tem zoom (⌘− e ⌘=, ou o gesto de pinça), arrastar para tocar de outro ponto e o cursor de reprodução suave.
+- `tools/git-hooks/pre-push` compila tudo e roda as suítes de referência antes do push. Liga com `git config core.hooksPath tools/git-hooks`.
+
 ### Corrigido
 
 - O idioma automático da letra vem da detecção do Whisper. Antes, o app só testava português e inglês, e uma música em outra língua era transcrita na língua errada. As decisões antigas em cache são refeitas.
@@ -21,6 +34,15 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Alterado
 
+- **As flags do motor ficaram fixas.** As 24 que sobraram no catálogo estão sempre ligadas (estado `padraoDoV2`) e saíram do
+  Inspetor ▸ Motor. Todo job do app sai com elas, e as flags gravadas num projeto antigo não valem mais. Sem flags, o render
+  continua a linha de base dos testes de referência, e os renders golden serão regravados de propósito.
+- **F-SAT-NEURAL no funk satura também o baixo e o 808**, com o sub limpo abaixo do crossover (`bypass_below_hz`), no lugar
+  da antiga multibanda. O grave do funk muda e precisa ser ouvido.
+- **Abrir e renderizar ficou mais rápido.** Decodificar, converter e gravar WAV saíram da fila do motor e rodam em paralelo. Um job lê cada arquivo de áudio uma vez só. A letra e o RAG rodam junto com os detalhes da análise. A forma de onda de um render fica guardada (`picos.json`).
+- A análise da biblioteca de um set separa a faixa seguinte enquanto analisa a atual.
+- O modelo Whisper (1,5 GB) saiu de `~/Library/Caches`, que o macOS esvazia quando falta disco, e foi para a pasta dos modelos. A pasta antiga é movida na primeira abertura, sem baixar de novo.
+- O "Preview parcial" escolhe as seções do plano com um clique. O estilo pronto em uso fica marcado. O modelo e o raciocínio do planejador ficam recolhidos.
 - **Separação em CoreML mais rápida, com os mesmos modelos.** O HTDemucs, o DrumSep e o RoFormer preveem vários blocos ao mesmo tempo quando a memória permite, e as contas por amostra usam o Accelerate. O resultado não muda. Os três separadores passam a usar o mesmo `MotorDeBlocos`.
 - **RoFormer para a GPU** (`melband-roformer-vocals-gpu-v2`, gerado por `converter_roformer_v2.py`). Com ele na pasta dos modelos, a separação Pro roda o HTDemucs na CPU e o RoFormer na GPU ao mesmo tempo. Sem ele, o app usa o v1. O pacote ainda não está publicado.
 - O SHA-256 de cada modelo é calculado uma vez por processo enquanto o arquivo não muda.
@@ -133,6 +155,9 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Removido
 
+- **Quatro flags do motor, com o código**: F-GRADE-LOCAL e F-SMART-TEMPO (a F-GRADE-NEURAL já as descartava; eram só o
+  plano B com confiança abaixo de 0,60), F-ESTICAR-OPCOES (experimento do motor R2, sem ganho; o esticamento usa sempre o
+  R3) e F-GRAVE-SAT-MULTIBANDA (coberta pela F-SAT-NEURAL).
 - **As últimas referências à implementação antiga em Python** (o código já tinha saído na Fase 7; ficam só os scripts vivos
   de `tools/`, o Python de terceiros citado como referência de algoritmo e as entradas antigas deste arquivo).
   - **Importação dos dados antigos**: `ImportacaoPython.swift`, a seção de Ajustes ▸ Armazenamento que a chamava,

@@ -116,7 +116,7 @@ struct PreparoABComFlagsTests {
         defer { ambiente.limpar() }
         let projeto = try await ambiente.projetoComPlanoHouse()
         var opcoes = OpcoesDoJob()
-        opcoes.flags = ["F-GRADE-LOCAL", "F-BAIXO-ROBUSTO", "F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA"]
+        opcoes.flags = ["F-HARMONIA-VITERBI", "F-BAIXO-ROBUSTO", "F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA"]
         let resultado = try await ambiente.rodar(.renderizar, projeto, opcoes)
         let render = try #require(resultado.render)
         #expect(Set(render.flagsEfetivas) == opcoes.flags, "efetivas: \(render.flagsEfetivas); avisos: \(resultado.avisos)")

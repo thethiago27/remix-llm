@@ -48,16 +48,6 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
         return HarmoniaViterbi(tom: Tonalidade(tonica: Int(tonica), modo: modo), confianca: confianca, acordes: acordes)
     }
 
-    /// Pós-processamento Smart Tempo (fase do tempo "1", dejitter e snap de BPM preservando `nCompassos()`).
-    public struct SmartTempo: Sendable, Equatable {
-        public let bpmOriginal: Double
-        public let bpmAjustado: Double
-        public let bpmSnapped: Bool
-        public let deslocamentoTempos: Int
-        public let confiancaDownbeat: Double
-        public let iniciosCompasso: [Double]
-    }
-
     /// Acumulador tonal multi-janela com vocabulário de 35 classes enarmônicas (inspirado em `KeyAnalyzer` / `KeyModel`).
     public struct KeyAccumulator: Sendable, Equatable {
         public struct Candidato: Sendable, Equatable {
@@ -73,20 +63,6 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
         public let indiceClasse35: Int
         public let tomEnarmonico: String
         public let candidatosRanqueados: [Candidato]
-    }
-
-    public var smartTempo: SmartTempo? {
-        guard case .objeto(let st)? = objeto["smart_tempo"],
-              let bpmOrig = st["bpm_original"]?.comoNumero,
-              let bpmAj = st["bpm_ajustado"]?.comoNumero,
-              case .booleano(let snapped)? = st["bpm_snapped"],
-              let desl = st["deslocamento_tempos"]?.comoNumero,
-              let conf = st["confianca_downbeat"]?.comoNumero,
-              case .lista(let iniLista)? = st["inicios_compasso_s"] else { return nil }
-        let inicios = iniLista.compactMap(\.comoNumero)
-        guard inicios.count == iniLista.count, inicios.count >= 2 else { return nil }
-        return SmartTempo(bpmOriginal: bpmOrig, bpmAjustado: bpmAj, bpmSnapped: snapped,
-                          deslocamentoTempos: Int(desl), confiancaDownbeat: conf, iniciosCompasso: inicios)
     }
 
     public var keyAccumulator: KeyAccumulator? {

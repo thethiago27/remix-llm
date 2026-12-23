@@ -78,6 +78,7 @@ efeitos::ParametrosCompressorEstudio parametrosCompMasterBanda(float thresholdDb
 void registrar_comp_estudio(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_COMP_ESTUDIO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3, 5, 6};
     flag.buses = {"bateria", "chops", "vocal", "master"};
     catalogo.push_back(std::move(flag));

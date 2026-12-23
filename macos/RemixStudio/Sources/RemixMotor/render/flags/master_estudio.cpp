@@ -739,6 +739,7 @@ Audio masterizarEstudio(Audio mix, std::int64_t fimMusical, double lufsAlvo, boo
 void registrar_master_estudio(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_MASTER_ESTUDIO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3, 5, 6};
     flag.buses = {"master"};
     flag.camposDaRaiz = {"master"};

@@ -118,6 +118,7 @@ Audio caudaDoBreque(const Audio &musica, std::int64_t corte, std::int64_t fim, s
 void registrar_breque_com_cauda(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_BREQUE_COM_CAUDA);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {5};
     flag.buses = {"fx", "vocal", "master"};
     flag.camposDoPlano = {"breque"};

@@ -8,7 +8,6 @@
 #include "diagnostico/registro.hpp"
 #include "analise/analise.hpp"
 #include "analise/key_accumulator.hpp"
-#include "analise/smart_tempo.hpp"
 #include "analise/viterbi_harmonia.hpp"
 #include "librosa/beat.hpp"
 #include "ponte/dominio.hpp"
@@ -134,35 +133,6 @@ void registrar_analise(Registro &r) {
         const auto res = librosa::beat_track(y.data(), y.size(), c.parametros.value("sr", 22050.0), c.parametros.value("hop_length", 512), bpm);
         c.saida["tempo"] = res.tempo;
         c.saida["batidas"] = res.batidas;
-    };
-
-    // Smart Tempo (pós-processamento sobre ativações em cache, com suporte a hints interativos):
-    // {"analise", "grave": [4], "agudo": [4], "harmonia"?: [4], "hints"?: {"deslocamento"?, "dobrar"?, "metade"?, "snap"?, "dejitter"?}}
-    r["smart_tempo_pos_processar"] = [](Contexto &c) {
-        const auto &p = c.parametros;
-        const auto analise = lerAnalise(p.at("analise"));
-        analise::AtivacoesDeGrade act;
-        const auto ler4 = [](const nlohmann::json &v) {
-            std::array<double, 4> a{};
-            for (std::size_t i = 0; i < 4 && i < v.size(); ++i) a[i] = v.at(i).get<double>();
-            return a;
-        };
-        act.energiaGravePorTempo = ler4(p.at("grave"));
-        act.energiaAgudaPorTempo = ler4(p.at("agudo"));
-        if (p.contains("harmonia")) act.novidadeHarmonicaPorTempo = ler4(p.at("harmonia"));
-        analise::HintsDeGrade hints;
-        if (p.contains("hints") && p.at("hints").is_object()) {
-            const auto &h = p.at("hints");
-            if (h.contains("deslocamento") && !h.at("deslocamento").is_null()) {
-                hints.deslocamentoDownbeatForcado = h.at("deslocamento").get<int>();
-            }
-            hints.dobrarTempo = h.value("dobrar", false);
-            hints.metadeDoTempo = h.value("metade", false);
-            hints.snapBpmInteiro = h.value("snap", true);
-            hints.toleranciaSnapBpm = h.value("tolerancia_snap", 0.35);
-            hints.dejitter = h.value("dejitter", true);
-        }
-        c.saida = analise::para_json(analise::pos_processar_grade(analise, act, hints));
     };
 
     // KeyAccumulator multi-janela com 35 classes enarmônicas:

@@ -56,7 +56,6 @@ private struct InspetorDoRemix: View {
 
     var body: some View {
         @Bindable var navegacao = navegacao
-        @Bindable var estudio = estudio
         MolduraDoInspetor(abas: AbaDoInspetor.doRemix, aba: $navegacao.abaDoInspetorRemix,
                           rola: navegacao.abaDoInspetorRemix != .plano && navegacao.abaDoInspetorRemix != .registro) {
             switch navegacao.abaDoInspetorRemix {
@@ -68,11 +67,6 @@ private struct InspetorDoRemix: View {
                 }
                 CriticaView()
                 DiagnosticoView()
-            case .motor:
-                SecaoDaArea("Flags do motor") {
-                    Ajuda("Correções experimentais do render, uma por sintoma. Sem nenhuma ligada, o render é a linha de base do A/B de cada flag.")
-                    FlagsDoMotorView(flags: $estudio.opcoes.flags)
-                }
             case .registro:
                 RegistroDoJob()
             default:

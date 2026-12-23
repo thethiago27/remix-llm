@@ -23,6 +23,7 @@ std::string motivo(const ContextoDasFlags &contexto) {
 void registrar_afinacao_referencia(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_AFINACAO_REFERENCIA);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
     flag.buses = {"baixo", "sintes", "chops", "master"};
     flag.motivoParaIgnorar = motivo;

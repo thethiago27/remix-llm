@@ -10,6 +10,7 @@ namespace remix::flags {
 void registrar_chops_limite(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_CHOPS_LIMITE);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {4, 2};
     flag.buses = {"chops", "master"};
     catalogo.push_back(std::move(flag));

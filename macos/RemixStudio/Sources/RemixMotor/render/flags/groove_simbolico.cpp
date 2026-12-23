@@ -317,6 +317,7 @@ double atrasoDoSinte(const SecaoDoPlano &secao, std::size_t indiceDaCamada, int 
 void registrar_groove_simbolico(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_GROOVE_SIMBOLICO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {5};
     // a bateria e o baixo mudam, e os ganhos relativos da mixagem levam junto a harmonia, os chops e os sintes (medidos contra a base) e o fx
     // e a voz (contra a música), como na F-PALETA-2

@@ -220,6 +220,7 @@ Audio processarVozEstudio(const Audio &entrada, int sr, RelatorioVozEstudio *rel
 void registrar_voz_estudio(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_VOZ_ESTUDIO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {6};
     flag.buses = {"vocal", "master"};
     catalogo.push_back(std::move(flag));

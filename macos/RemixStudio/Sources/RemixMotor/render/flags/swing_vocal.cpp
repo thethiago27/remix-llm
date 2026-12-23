@@ -49,6 +49,7 @@ void aplicarSwingNaVoz(Audio &voz, const Grade &grade, int totalCompassos, doubl
 void registrar_swing_vocal(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_SWING_VOCAL);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {1};
     flag.buses = {"vocal", "master"};
     catalogo.push_back(std::move(flag));

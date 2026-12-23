@@ -11,6 +11,6 @@ struct BateriaPecasTests {
     func catalogoEABI() throws {
         #expect(rm_versao_abi() == 11)
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-BATERIA-PECAS" })
-        #expect(flag == FlagDoMotor(id: "F-BATERIA-PECAS", sintomas: [3, 5], busesAlterados: ["bateria", "master"]))
+        #expect(flag == FlagDoMotor(id: "F-BATERIA-PECAS", sintomas: [3, 5], busesAlterados: ["bateria", "master"], estado: .padraoDoV2))
     }
 }

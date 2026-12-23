@@ -32,6 +32,7 @@ std::string motivo(const ContextoDasFlags &contexto) {
 void registrar_harmonia_viterbi(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_HARMONIA_VITERBI);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
     // os acordes mudam os sintes e o baixo; os chops seguem a escala do tom, sem acorde, e não mudam
     flag.buses = {"baixo", "sintes", "midi", "master"};

@@ -22,8 +22,11 @@ final class EstudioStore {
 
     private(set) var projetos: [Projeto] = []
     private(set) var projeto: Projeto?
-    /// As opções do projeto aberto; gravadas no `projeto.json` antes de cada job.
+    /// As opções do projeto aberto; gravadas no `projeto.json` antes de cada job. As flags são sempre as fixas do motor.
     var opcoes = OpcoesDoJob()
+    /// As flags fixas do catálogo do motor (22/12/2026): todo job do app sai com elas, e as gravadas num projeto antigo (que podem ter saído do
+    /// catálogo) não valem mais. Um catálogo que não abre deixa o conjunto vazio, e o render sai na linha de base.
+    private static let flagsFixas: Set<FlagDoMotor.ID> = (try? FlagDoMotor.fixas(catalogo: MotorNativo.catalogoDeFlags())) ?? []
     private(set) var analise: Analise?
     private(set) var stemsDisponiveis: Set<String> = []
     /// A Letra Alinhada da Tela de Análise (feature da Letra), montada do cache + Letra Colada; `nil` quando não há.
@@ -101,6 +104,7 @@ final class EstudioStore {
         self.fila = FilaDeJobs { job, eventos in
             try await pipeline.executar(job.acao, projeto: job.projeto, opcoes: job.opcoes, eventos: eventos)
         }
+        opcoes.flags = Self.flagsFixas
     }
 
     var job: Job? { jobAtual.flatMap { fila.job($0) } }
@@ -144,6 +148,7 @@ final class EstudioStore {
             projeto = aberto
             letraColadaAtual = letraColada
             opcoes = OpcoesDoJob(aberto.opcoes)
+            opcoes.flags = Self.flagsFixas
             await carregarEstadoSalvo(aberto)
         } catch { mostrar(error) }
     }

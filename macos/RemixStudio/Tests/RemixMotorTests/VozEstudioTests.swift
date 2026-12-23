@@ -16,10 +16,10 @@ private func vozSintetica(freqHz: Double, amplitude: Float, duracaoS: Double = 0
 
 @Suite("F-VOZ-ESTUDIO: cadeia vocal de estúdio (CAutoVox)", .serialized)
 struct VozEstudioTests {
-    @Test("a flag F-VOZ-ESTUDIO está no catálogo: sintoma [6], buses [vocal, master], experimental")
+    @Test("a flag F-VOZ-ESTUDIO está no catálogo: sintoma [6], buses [vocal, master], fixa")
     func catalogo() throws {
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-VOZ-ESTUDIO" })
-        #expect(flag == FlagDoMotor(id: "F-VOZ-ESTUDIO", sintomas: [6], busesAlterados: ["vocal", "master"]))
+        #expect(flag == FlagDoMotor(id: "F-VOZ-ESTUDIO", sintomas: [6], busesAlterados: ["vocal", "master"], estado: .padraoDoV2))
     }
 
     @Test("de-esser split-band atua fortemente em sibilância de 7 kHz e quase nada em fundamental vocal limpa de 1 kHz")

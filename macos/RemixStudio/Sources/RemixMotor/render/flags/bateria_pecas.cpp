@@ -64,6 +64,7 @@ std::vector<std::optional<BateriaPecasDaSecao>> lerBateriaPecas(const json &plan
 void registrar_bateria_pecas(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_BATERIA_PECAS);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3, 5};
     flag.buses = {"bateria", "master"};
     flag.camposDoPlano = {"bateria_pecas"};

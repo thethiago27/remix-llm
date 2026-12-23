@@ -4,10 +4,10 @@
 // perto e grava o resultado nos detalhes, em `grade_neural`:
 //   {"modelo", "inicios_compasso_s": [os nCompassos() + 1 inícios], "bpm", "deslocamento_tempos", "confianca_downbeat"}
 // A contagem dos compassos nunca muda, então as seções, os acordes, as notas do baixo e as sílabas continuam nos mesmos índices. Com a flag,
-// os inícios entram no render no lugar dos da análise, como na F-GRADE-LOCAL (alteraAnalise, fora da Propriedade 28, sem o cache
-// compartilhado de compassos esticados). Ela tem precedência sobre a F-GRADE-LOCAL: com as duas efetivas, a local sai das efetivas, com o
-// aviso. Sem o campo nos detalhes (o modelo não foi instalado), com a confiança abaixo de 0,60 ou com os inícios de outra análise, a flag é
-// desligada com o aviso, e a F-GRADE-LOCAL vale se estiver ligada. O MIDI não muda: ele não lê a grade da fonte.
+// os inícios entram no render no lugar dos da análise (alteraAnalise, fora da Propriedade 28, sem o cache compartilhado de compassos
+// esticados). Sem o campo nos detalhes (o modelo não foi instalado), com a confiança abaixo de 0,60 ou com os inícios de outra análise, a flag
+// é desligada com o aviso, e vale a grade da análise. O MIDI não muda: ele não lê a grade da fonte. A F-GRADE-LOCAL e a F-SMART-TEMPO, as
+// grades refinadas de antes, saíram em 22/12/2026.
 #pragma once
 
 #include <string>
@@ -24,10 +24,6 @@ inline constexpr std::string_view F_GRADE_NEURAL = "F-GRADE-NEURAL";
 inline constexpr double CONFIANCA_MINIMA_DA_GRADE_NEURAL = 0.60;
 
 void registrar_grade_neural(Catalogo &catalogo);
-
-// Com a F-GRADE-NEURAL efetiva, tira das efetivas a F-GRADE-LOCAL e a F-SMART-TEMPO que estiverem lá, cada uma com o aviso "Flag <id>
-// ignorada: a F-GRADE-NEURAL tem precedência sobre ela." (a local antes). Sem a neural, nada muda.
-void darPrecedenciaAGradeNeural(FlagsDoRender &flags);
 
 struct GradeNeural {
     Analise analise;               // a análise com os inícios dos compassos da grade neural

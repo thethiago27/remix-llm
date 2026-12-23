@@ -54,6 +54,7 @@ Tonalidade candidato(const json &item, std::size_t i) {
 void registrar_tom_confianca(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_TOM_CONFIANCA);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
     flag.buses = {"chops", "sintes", "baixo", "midi", "master"};
     flag.motivoParaIgnorar = motivo;

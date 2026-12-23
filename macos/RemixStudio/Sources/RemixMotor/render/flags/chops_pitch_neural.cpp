@@ -70,6 +70,7 @@ F0VocalNeural lerF0VocalNeural(const json &detalhes) {
 void registrar_chops_pitch_neural(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_CHOPS_PITCH_NEURAL);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2, 4};
     flag.buses = {"chops", "master"};
     flag.motivoParaIgnorar = motivo;

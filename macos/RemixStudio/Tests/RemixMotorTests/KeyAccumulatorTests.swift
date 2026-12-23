@@ -3,18 +3,10 @@ import RemixMotor
 import Testing
 @testable import RemixCore
 
-// Testes do Smart Tempo (`F-SMART-TEMPO` / `smart_tempo_pos_processar`) e `KeyAccumulator` multi-janela (35 classes enarmônicas).
+// Testes do `KeyAccumulator` multi-janela (35 classes enarmônicas). O Smart Tempo e a F-SMART-TEMPO saíram em 22/12/2026.
 
-@Suite("Smart Tempo (F-SMART-TEMPO) e KeyAccumulator (35 classes)", .serialized)
-struct SmartTempoEKeyTests {
-    @Test("a flag F-SMART-TEMPO está no catálogo com alteraAnalise = true e pré-requisito de detalhes.smart_tempo")
-    func catalogo() throws {
-        let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-SMART-TEMPO" })
-        #expect(flag.sintomas == [1])
-        #expect(flag.alteraAnalise)
-        #expect(flag.busesAlterados.contains("master") && flag.busesAlterados.contains("vocal"))
-    }
-
+@Suite("KeyAccumulator (35 classes)", .serialized)
+struct KeyAccumulatorTests {
     @Test("KeyAccumulator multi-janela agrega janelas deslizantes, calcula estabilidade e devolve grafia enarmônica das 35 classes")
     func keyAccumulator35Classes() throws {
         // 1200 quadros em Mib maior (pitch classes: Eb=3, G=7, Bb=10, mais escala Eb maior: 3,5,7,8,10,0,2)

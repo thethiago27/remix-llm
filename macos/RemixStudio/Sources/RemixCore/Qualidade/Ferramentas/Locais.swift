@@ -225,8 +225,7 @@ extension FerramentasV2 {
         case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
         case "confianca":
             saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares,
-                                                viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"),
-                                                smartTempo: contexto.flags.contains("F-SMART-TEMPO"))
+                                                viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
         default:
             guard let bpm, bpm > 0 else { return .recusa(args.recusa("o aspecto esticamento pede 'bpm_alvo', o bpm do remix.").texto) }
             saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
@@ -582,9 +581,8 @@ enum InspecaoDaAnalise {
     }
 
     /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, o tom ganha o de Viterbi, com a confiança.
-    /// Com `smartTempo` (F-SMART-TEMPO) ou `keyAccumulator` nos detalhes, expõe também fase de downbeat, estabilidade tonal e grafia enarmônica.
-    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false,
-                          smartTempo: Bool = false) -> JSONValor {
+    /// Com o `keyAccumulator` nos detalhes, expõe também a estabilidade tonal e a grafia enarmônica.
+    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false) -> JSONValor {
         var tom = ObjetoJSON([("analise", .texto(analise.tonalidade.nome))])
         guard let detalhes else {
             return .objeto(ObjetoJSON([("tom", .objeto(tom)), ("detalhes", indisponiveis)]))
@@ -612,15 +610,7 @@ enum InspecaoDaAnalise {
         }
         let soltos: [JSONValor] = detalhes.blocos.filter { $0.contraste < contrasteMinimo }
             .map { [.inteiro(Int64($0.compassos.lowerBound)), .inteiro(Int64($0.compassos.upperBound))] }
-        var gradeObj = ObjetoJSON([("blocos", .lista(blocos)), ("blocos_sem_trava", .lista(soltos)), ("limiar_de_contraste", .real(contrasteMinimo))])
-        if smartTempo, let st = detalhes.smartTempo {
-            gradeObj["smart_tempo"] = .objeto(ObjetoJSON([
-                ("bpm_ajustado", .real(st.bpmAjustado)),
-                ("bpm_snapped", .booleano(st.bpmSnapped)),
-                ("deslocamento_tempos", .inteiro(Int64(st.deslocamentoTempos))),
-                ("confianca_downbeat", .real(st.confiancaDownbeat)),
-            ]))
-        }
+        let gradeObj = ObjetoJSON([("blocos", .lista(blocos)), ("blocos_sem_trava", .lista(soltos)), ("limiar_de_contraste", .real(contrasteMinimo))])
         return .objeto(ObjetoJSON([
             ("tom", .objeto(tom)),
             ("grade", .objeto(gradeObj)),

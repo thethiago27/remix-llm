@@ -76,11 +76,11 @@ private func plano(_ instrumento: Instrumento = .supersaw, baixo timbre: TimbreD
 
 @Suite("F-PALETA-2 (tarefa 46.8)", .serialized)
 struct Paleta2Tests {
-    @Test("a F-PALETA-2 está no catálogo do motor: sintoma 5, os buses onde os valores novos agem (todos os do render, o midi e o master), experimental e sem campo do plano")
+    @Test("a F-PALETA-2 está no catálogo do motor: sintoma 5, os buses onde os valores novos agem (todos os do render, o midi e o master), fixa e sem campo do plano")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-PALETA-2" }, "a flag não está no catálogo")
         #expect(doMotor == FlagDoMotor(id: "F-PALETA-2", sintomas: [5],
-                                       busesAlterados: ["sintes", "baixo", "harmonia", "fx", "vocal", "bateria", "chops", "midi", "master"]))
+                                       busesAlterados: ["sintes", "baixo", "harmonia", "fx", "vocal", "bateria", "chops", "midi", "master"], estado: .padraoDoV2))
         #expect(Efeito.allCases.filter(\.daPaleta2).map(\.rawValue) == ["downlifter", "prato_reverso", "parada_de_fita", "eco_no_vocal", "gate_ritmico"])
         #expect(Efeito.paleta1.map(\.rawValue) == LimitesDoPlano.efeitos)
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })

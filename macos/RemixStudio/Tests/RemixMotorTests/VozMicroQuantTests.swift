@@ -86,10 +86,10 @@ private func pitchMedianoHz(_ motor: MotorNativo, _ audio: AudioNativo) async th
 
 @Suite("F-VOZ-MICRO-QUANT (WSOLA C++20)", .serialized)
 struct VozMicroQuantTests {
-    @Test("a flag F-VOZ-MICRO-QUANT está no catálogo: sintoma 1, buses vocal e master, experimental, sem campo")
+    @Test("a flag F-VOZ-MICRO-QUANT está no catálogo: sintoma 1, buses vocal e master, fixa, sem campo")
     func catalogo() throws {
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-VOZ-MICRO-QUANT" })
-        #expect(flag == FlagDoMotor(id: "F-VOZ-MICRO-QUANT", sintomas: [1], busesAlterados: ["vocal", "master"]))
+        #expect(flag == FlagDoMotor(id: "F-VOZ-MICRO-QUANT", sintomas: [1], busesAlterados: ["vocal", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != flag.id })
     }
 

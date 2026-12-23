@@ -11,7 +11,7 @@
 #include "comum/erros.hpp"
 #include "dsp/filtros.hpp"
 #include "ponte/dominio.hpp"
-#include "render/flags/grave_sat.hpp"
+#include "comum/calibraveis.hpp"
 
 namespace remix::flags {
 namespace {
@@ -47,8 +47,14 @@ std::string_view nome(PerfilDeSaturacao perfil) {
     return "fita";
 }
 
-SaturacaoDoPlano lerSaturacao(const json &plano) {
+SaturacaoDoPlano lerSaturacao(const json &plano, bool funk) {
     SaturacaoDoPlano lida;
+    if (funk) {
+        // no funk, no lugar da antiga F-GRAVE-SAT-MULTIBANDA (22/12/2026): o baixo e o 808 também saturam, com o sub limpo abaixo do crossover;
+        // `buses` e `bypass_below_hz` do plano, quando vêm, mandam
+        lida.baixo = true;
+        lida.bypassBelowHz = calibraveis::GRAVE_SAT_CROSSOVER_HZ;
+    }
     const auto campo = plano.is_object() ? plano.find("saturacao") : plano.end();
     if (!plano.is_object() || campo == plano.end() || campo->is_null()) return lida;
     if (!campo->is_object()) {
@@ -97,9 +103,9 @@ SaturacaoDoPlano lerSaturacao(const json &plano) {
     return lida;
 }
 
-std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const json &opcoes, const json &plano) {
+std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const json &opcoes, const json &plano, bool funk) {
     if (!flags.ligada(F_SAT_NEURAL)) return std::nullopt;
-    SaturacaoNeural saturacao{lerSaturacao(plano), nullptr};
+    SaturacaoNeural saturacao{lerSaturacao(plano, funk), nullptr};
     const auto ignorar = [&](const std::string &motivo) {
         std::erase(flags.efetivas, std::string(F_SAT_NEURAL));
         flags.avisos.push_back("Flag " + std::string(F_SAT_NEURAL) + " ignorada: " + motivo + ".");
@@ -119,14 +125,6 @@ std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, con
     if (!modelo) return ignorar("o modelo do perfil " + perfil + " não abriu (" + erro + ")");
     saturacao.modelo = std::move(modelo);
     return saturacao;
-}
-
-void darPrecedenciaASaturacaoNeural(FlagsDoRender &flags, const Plano &plano, const SaturacaoDoPlano &saturacao) {
-    if (plano.kit != Kit::funk || !flags.ligada(F_SAT_NEURAL) || !flags.ligada(F_GRAVE_SAT_MULTIBANDA)) return;
-    if (!saturacao.bateria || !saturacao.baixo) return;
-    std::erase(flags.efetivas, std::string(F_GRAVE_SAT_MULTIBANDA));
-    flags.avisos.push_back("Flag " + std::string(F_GRAVE_SAT_MULTIBANDA) + " ignorada: a " + std::string(F_SAT_NEURAL) +
-                           " satura a bateria e o baixo no lugar dela.");
 }
 
 void saturarBus(Audio &bus, const SaturacaoNeural &saturacao, int sr) {
@@ -233,6 +231,7 @@ void saturarBus(Audio &bus, const SaturacaoNeural &saturacao, int sr) {
 void registrar_sat_neural(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_SAT_NEURAL);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3, 6};
     flag.buses = {"bateria", "baixo", "master"};
     flag.camposDaRaiz = {"saturacao"};

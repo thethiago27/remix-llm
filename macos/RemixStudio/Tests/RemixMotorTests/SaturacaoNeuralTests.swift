@@ -59,7 +59,7 @@ private func rms(_ canais: [[Float]]) -> Double {
 
 @Suite("F-SAT-NEURAL: a saturação neural no BNNS Graph (tarefa 47.9)", .serialized)
 struct SaturacaoNeuralTests {
-    @Test("a F-SAT-NEURAL está no catálogo do motor: sintomas 3 e 6, buses bateria, baixo e master, experimental, sem alteraAnalise e com o campo saturacao")
+    @Test("a F-SAT-NEURAL está no catálogo do motor: sintomas 3 e 6, buses bateria, baixo e master, fixa, sem alteraAnalise e com o campo saturacao")
     func catalogo() throws {
         var texto: OpaquePointer?, erro: OpaquePointer?
         #expect(rm_catalogo_de_flags(&texto, &erro) == RM_OK, Comment(rawValue: consumir(erro)))
@@ -69,10 +69,10 @@ struct SaturacaoNeuralTests {
         #expect(doMotor["sintomas"] as? [Int] == [3, 6])
         #expect(doMotor["buses"] as? [String] == ["bateria", "baixo", "master"])
         #expect(doMotor["altera_analise"] as? Bool == false)
-        #expect(doMotor["estado"] as? String == "experimental")
+        #expect(doMotor["estado"] as? String == "padrao_do_v2")  // fixa desde 22/12/2026
         #expect(doMotor["campos"] as? [String] == ["saturacao"])
         #expect(try MotorNativo.catalogoDeFlags().first { $0.id == "F-SAT-NEURAL" }
-                == FlagDoMotor(id: "F-SAT-NEURAL", sintomas: [3, 6], busesAlterados: ["bateria", "baixo", "master"]))
+                == FlagDoMotor(id: "F-SAT-NEURAL", sintomas: [3, 6], busesAlterados: ["bateria", "baixo", "master"], estado: .padraoDoV2))
         let campo = try #require(CampoDoFormato2.catalogo.first { $0.nome == "saturacao" })
         #expect(campo.flag == "F-SAT-NEURAL" && campo.nivel == .raiz)
     }

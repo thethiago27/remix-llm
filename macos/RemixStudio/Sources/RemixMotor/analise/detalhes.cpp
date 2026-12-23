@@ -8,7 +8,6 @@
 #include "analise/grade.hpp"
 #include "analise/harmonia.hpp"
 #include "analise/key_accumulator.hpp"
-#include "analise/smart_tempo.hpp"
 #include "analise/viterbi_harmonia.hpp"
 #include "comum/calibraveis.hpp"
 #include "comum/erros.hpp"
@@ -363,9 +362,7 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
     // F-HARMONIA-VITERBI (tarefa 47.3): os acordes de meio compasso e o tom com o relativo desempatado; a análise v1 não muda
     saida["harmonia_viterbi"] = para_json(harmonia_viterbi(cromaDoTom, analise));
     verificar(ctx);
-    // F-SMART-TEMPO + KeyAccumulator multi-janela (35 classes enarmônicas): reutilizam envelopes e croma já calculados
-    const auto ativacoesSmart = extrair_ativacoes_grade(onGrave, onAgudo, bateria.taxa, analise, &cromaDoTom);
-    saida["smart_tempo"] = para_json(pos_processar_grade(analise, ativacoesSmart));
+    // KeyAccumulator multi-janela (35 classes enarmônicas): reutiliza o croma já calculado
     saida["key_accumulator"] = para_json(acumular_tonalidade(cromaDoTom));
     verificar(ctx);
     informar(ctx, 1.0);

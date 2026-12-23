@@ -23,6 +23,7 @@ namespace remix::flags {
 void registrar_paleta_2(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_PALETA_2);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {5};
     flag.buses = {"sintes", "baixo", "harmonia", "fx", "vocal", "bateria", "chops", "midi", "master"};
     catalogo.push_back(std::move(flag));

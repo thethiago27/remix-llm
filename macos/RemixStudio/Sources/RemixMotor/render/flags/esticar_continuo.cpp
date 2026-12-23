@@ -9,6 +9,7 @@ namespace remix::flags {
 void registrar_esticar_continuo(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_ESTICAR_CONTINUO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {4};
     flag.buses = {"vocal", "bateria", "harmonia", "chops", "master"};
     catalogo.push_back(std::move(flag));

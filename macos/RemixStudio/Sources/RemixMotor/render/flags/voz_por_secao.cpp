@@ -149,6 +149,7 @@ void aplicarGanhosPorTrecho(Audio &voz, std::vector<InicioDeTrecho> trechos, con
 void registrar_voz_por_secao(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_VOZ_POR_SECAO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {6};
     flag.buses = {"vocal", "sintes", "harmonia", "chops", "fx", "master"};
     catalogo.push_back(std::move(flag));

@@ -35,10 +35,10 @@ private func swingVocal(_ canal: [Float], bpm: Double, swing: Double, compassos:
 
 @Suite("F-SWING-VOCAL (tarefa 36.7)", .serialized)
 struct SwingVocalTests {
-    @Test("a F-SWING-VOCAL está no catálogo do motor: sintoma 1, buses vocal e master, experimental e sem campo do plano")
+    @Test("a F-SWING-VOCAL está no catálogo do motor: sintoma 1, buses vocal e master, fixa e sem campo do plano")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-SWING-VOCAL" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-SWING-VOCAL", sintomas: [1], busesAlterados: ["vocal", "master"]))
+        #expect(doMotor == FlagDoMotor(id: "F-SWING-VOCAL", sintomas: [1], busesAlterados: ["vocal", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
     }
 

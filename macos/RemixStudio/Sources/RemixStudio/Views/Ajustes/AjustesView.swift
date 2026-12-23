@@ -21,8 +21,8 @@ struct AjustesView: View {
     }
 }
 
-/// Ajustes ▸ Qualidade (tarefas 33.2, 40.6 e 45.7; a seção Claude Code lê o `claude` sem gastar a cota). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026): as flags ficam na Saída de
-/// cada projeto. Aqui ficam o transporte e o `store` do Gemini (o prazo de retenção explicado antes de ligar), as interações guardadas para
+/// Ajustes ▸ Qualidade (tarefas 33.2, 40.6 e 45.7; a seção Claude Code lê o `claude` sem gastar a cota). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e as flags
+/// são fixas desde 22/12/2026. Aqui ficam o transporte e o `store` do Gemini (o prazo de retenção explicado antes de ligar), as interações guardadas para
 /// apagar, o orçamento do v2 e o áudio experimental, desligado por padrão e ligado só depois do aviso de privacidade. As regras estão em
 /// `AjustesDaQualidade` (com teste); a tela não foi conferida por clique.
 struct AjustesQualidadeView: View {
@@ -40,7 +40,7 @@ struct AjustesQualidadeView: View {
         let orcamento = estudio.ajustesDaQualidade.orcamentoV2
         Form {
             Section("Motor") {
-                Text("O motor tem um perfil só. As correções são as flags, ligadas na Saída de cada projeto; sem flags, o render é a linha de base do A/B.")
+                Text("O motor tem um perfil só, com todas as correções ligadas em todo render.")
                     .font(Tema.legenda).foregroundStyle(.secondary)
             }
             Section("Gemini") {

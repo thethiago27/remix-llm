@@ -1,4 +1,4 @@
-// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, grave_sat_multibanda, fx_sem_sub).
+// Primitivas de diagnóstico do módulo render/ (time_stretch, afinar_formantes, esticar_compasso, resolver_flags, fx_sem_sub).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -17,9 +17,7 @@
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/fx_sem_sub.hpp"
-#include "render/flags/grade_local.hpp"
 #include "render/flags/grade_neural.hpp"
-#include "render/flags/grave_sat.hpp"
 #include "render/flags/groove_simbolico.hpp"
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
@@ -401,17 +399,6 @@ void registrar_render(Registro &r) {
         c.saida = {{"batidas", std::move(saida)}};
     };
 
-    // F-GRAVE-SAT-MULTIBANDA (tarefa 34.4): a saturação da flag, a mesma da pegada do render com a flag.
-    // {"drive_db", "crossover_hz"? (L-GRAVE-SAT-CROSSOVER-HZ)} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
-    r["grave_sat_multibanda"] = [](Contexto &c) {
-        if (!c.entrada) throw ErroDeEntrada("grave_sat_multibanda: áudio de entrada ausente.");
-        const auto drive = c.parametros.at("drive_db").get<float>();
-        const double crossover = c.parametros.value("crossover_hz", calibraveis::GRAVE_SAT_CROSSOVER_HZ);
-        auto saida = flags::saturarSoAcimaDoCrossover(*c.entrada, drive, crossover, static_cast<int>(c.entrada->taxa));
-        c.saida = descreverAudio(saida);
-        c.audio_saida = std::make_unique<Audio>(std::move(saida));
-    };
-
     // F-FX-SEM-SUB (tarefa 34.10): o passa-alta da flag, o mesmo da sirene, do riser e do molhado dos chops e dos sintes no render.
     // {"crossover_hz"? (L-FX-SEM-SUB-CROSSOVER-HZ)} + entrada RMAudio -> {"canais", "amostras", "taxa"} + audio_saida
     r["fx_sem_sub"] = [](Contexto &c) {
@@ -436,17 +423,6 @@ void registrar_render(Registro &r) {
         flags::aplicarSwingNaVoz(saida, grade, c.parametros.at("compassos").get<int>(), fracao);
         c.saida = descreverAudio(saida);
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
-    };
-
-    // F-GRADE-LOCAL (tarefa 36.9): a grade da análise por bloco, a mesma que o render usa com a flag.
-    // {"analise": análise JSON, "detalhes": detalhes.json} -> {"inicios_compasso": [...], "fases": [{"compassos", "contraste", "atraso_ms", "origem"}]}
-    r["grade_local"] = [](Contexto &c) {
-        const auto refinada = flags::gradeLocal(lerAnalise(c.parametros.at("analise")), c.parametros.at("detalhes"));
-        json fases = json::array();
-        for (const auto &f : refinada.fases) {
-            fases.push_back({{"compassos", {f.primeiro, f.ultimo}}, {"contraste", f.contraste}, {"atraso_ms", f.atrasoMs}, {"origem", f.origem}});
-        }
-        c.saida = {{"inicios_compasso", refinada.analise.iniciosCompasso}, {"fases", std::move(fases)}};
     };
 
     // F-GRADE-NEURAL (tarefa 47.8): a análise com a grade neural dos detalhes, a mesma que o render usa com a flag.
@@ -479,6 +455,18 @@ void registrar_render(Registro &r) {
         c.saida["versao"] = modelo->versao();
         c.saida["bloco"] = modelo->tamanhoDoBloco();
         c.audio_saida = std::make_unique<Audio>(std::move(saida));
+    };
+
+    // F-SAT-NEURAL: o `plano.saturacao` lido, com o padrão do funk (22/12/2026: o baixo também, com o sub limpo, no lugar da antiga
+    // F-GRAVE-SAT-MULTIBANDA). {"plano": plano JSON, "funk"?: false} -> {"perfil", "drive", "buses": [...], "bypass_below_hz"}
+    r["ler_saturacao"] = [](Contexto &c) {
+        const auto lida = flags::lerSaturacao(c.parametros.at("plano"), c.parametros.value("funk", false));
+        json buses = json::array();
+        if (lida.bateria) buses.push_back("bateria");
+        if (lida.baixo) buses.push_back("baixo");
+        if (lida.master) buses.push_back("master");
+        c.saida = {{"perfil", std::string(flags::nome(lida.perfil))}, {"drive", lida.drive}, {"buses", std::move(buses)},
+                   {"bypass_below_hz", lida.bypassBelowHz}};
     };
 
     // flags::resolver e os avisos dos campos do formato 2 com um catálogo sintético (tarefas 33.1 e 33.5), porque o do motor nasce vazio.

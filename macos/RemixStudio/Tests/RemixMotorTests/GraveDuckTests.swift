@@ -10,7 +10,7 @@ import Testing
 
 @Suite("F-GRAVE-DUCK e o campo secoes[].grave (tarefa 34.1)", .serialized)
 struct GraveDuckTests {
-    @Test("a F-GRAVE-DUCK está no catálogo do motor (sintoma 3, buses baixo e master, experimental) e honra o campo grave, o mesmo do CampoDoFormato2.catalogo do Swift")
+    @Test("a F-GRAVE-DUCK está no catálogo do motor (sintoma 3, buses baixo e master, fixa) e honra o campo grave, o mesmo do CampoDoFormato2.catalogo do Swift")
     func catalogo() throws {
         var texto: OpaquePointer?, erro: OpaquePointer?
         #expect(rm_catalogo_de_flags(&texto, &erro) == RM_OK, Comment(rawValue: consumir(erro)))
@@ -20,7 +20,7 @@ struct GraveDuckTests {
         #expect(flag["sintomas"] as? [Int] == [3])
         #expect(flag["buses"] as? [String] == ["baixo", "master"])
         #expect(flag["altera_analise"] as? Bool == false)
-        #expect(flag["estado"] as? String == "experimental")
+        #expect(flag["estado"] as? String == "padrao_do_v2")  // fixa desde 22/12/2026
         #expect(flag["campos"] as? [String] == ["grave"])
         // os dois catálogos de campos do formato 2 dizem o mesmo: cada campo do Swift aponta a flag do motor que o declara, e vice-versa
         var doMotor: [String: String] = [:]
@@ -28,6 +28,6 @@ struct GraveDuckTests {
         let doSwift = Dictionary(uniqueKeysWithValues: CampoDoFormato2.catalogo.map { ($0.nome, $0.flag) })
         #expect(doSwift == doMotor, "Swift \(doSwift), motor \(doMotor)")
         let catalogoNoSwift = try MotorNativo.catalogoDeFlags()
-        #expect(catalogoNoSwift.first { $0.id == "F-GRAVE-DUCK" } == FlagDoMotor(id: "F-GRAVE-DUCK", sintomas: [3], busesAlterados: ["baixo", "master"]))
+        #expect(catalogoNoSwift.first { $0.id == "F-GRAVE-DUCK" } == FlagDoMotor(id: "F-GRAVE-DUCK", sintomas: [3], busesAlterados: ["baixo", "master"], estado: .padraoDoV2))
     }
 }

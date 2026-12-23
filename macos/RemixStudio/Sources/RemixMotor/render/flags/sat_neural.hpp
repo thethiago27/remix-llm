@@ -37,8 +37,9 @@ struct SaturacaoDoPlano {
     double bypassBelowHz = 0.0;
 };
 
-// Lê `plano.saturacao`. Um valor fora do formato é ErroDeEntrada, com o caminho do campo.
-SaturacaoDoPlano lerSaturacao(const nlohmann::json &plano);
+// Lê `plano.saturacao`. Um valor fora do formato é ErroDeEntrada, com o caminho do campo. No funk, o padrão satura também o baixo, com o sub
+// limpo abaixo de `L-GRAVE-SAT-CROSSOVER-HZ` (o que a F-GRAVE-SAT-MULTIBANDA fazia até 22/12/2026); `buses` e `bypass_below_hz` do plano mandam.
+SaturacaoDoPlano lerSaturacao(const nlohmann::json &plano, bool funk = false);
 
 struct SaturacaoNeural {
     SaturacaoDoPlano plano;
@@ -47,10 +48,8 @@ struct SaturacaoNeural {
 
 // Depois do resolver, com a flag ligada: lê o campo e abre <pesos_saturacao>/<perfil>.mlmodelc. Sem os pesos, sem o perfil na pasta ou com um
 // modelo que não abre, a flag sai das efetivas com o aviso e o resultado é vazio; "pesos_saturacao" que não é texto é ErroDeEntrada.
-std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const nlohmann::json &opcoes, const nlohmann::json &plano);
-
-// No funk, a F-GRAVE-SAT-MULTIBANDA satura a bateria e o 808; com a F-SAT-NEURAL, o modelo fica no lugar dela em cada bus que ele satura.
-void darPrecedenciaASaturacaoNeural(FlagsDoRender &flags, const Plano &plano, const SaturacaoDoPlano &saturacao);
+std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const nlohmann::json &opcoes, const nlohmann::json &plano,
+                                                       bool funk = false);
 
 // Satura o bus no lugar: com `bypassBelowHz > 0`, divide em sub/alto via LR4, satura só a banda alta + DC blocker 5 Hz e recompõe com
 // compensação exata de RMS total; com `bypassBelowHz == 0`, satura full-band (+ DC blocker 5 Hz em modelos v2) mantendo retrocompatibilidade

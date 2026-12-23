@@ -14,14 +14,12 @@
 #include "metricas/v2/render.hpp"
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/baixo_robusto.hpp"
-#include "render/flags/grave_sat.hpp"
 #include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_limite.hpp"
 #include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/comp_estudio.hpp"
 #include "render/flags/esticar_continuo.hpp"
-#include "render/flags/esticar_opcoes.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/master_estudio.hpp"
@@ -277,12 +275,6 @@ double velocidadeDoSimbolo(char simbolo) noexcept { return simbolo == 'x' ? 1.0 
 const Audio &Renderizador::compassoEsticadoStem(const StemIdentificado &stem, TipoDeStem tipo, int indice, std::int64_t alvo, int transpor) {
     if (!stem.audio) throw ErroDeEntrada("render: o plano usa um stem que não foi entregue.");
     const ChaveDeCompasso chave{stem.id, tipo, indice, alvo, transpor};
-    // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada lê o mapa do R2, computando fresco o que faltar (sem o cache compartilhado, que é do R3)
-    if (esticarComFlags_) {
-        if (const auto it = esticadosComFlags_.find(chave); it != esticadosComFlags_.end()) return *it->second;
-        auto audio = std::make_shared<const Audio>(esticarCompasso(*stem.audio, analise_, chave, SR_MIX, true));
-        return *esticadosComFlags_.emplace(chave, std::move(audio)).first->second;
-    }
     if (const auto it = esticados_.find(chave); it != esticados_.end()) return *it->second;
     auto audio = cache_->obter(chave);
     if (!audio) audio = cache_->inserir(chave, esticarCompasso(*stem.audio, analise_, chave));
@@ -580,10 +572,9 @@ ResultadoDoRender Renderizador::executar() {
         const std::int64_t n = fimMusical + CAUDA;
         std::size_t nCamadas = 0;
         for (const auto &s : plano_.secoes) nCamadas += s.sintes.size();
-        // as flags do grave (tarefas 34.1 e 34.4) e os 4 buses vivos a mais com elas: as cópias da bateria, do baixo e do 808 e a música com
-        // as flags. Fora do funk, a pegada não satura, e a F-GRAVE-SAT-MULTIBANDA não muda nada.
+        // a flag do grave (tarefa 34.1) e os buses vivos a mais com ela: as cópias do baixo e do 808 e a música com as flags. A saturação da
+        // pegada do funk, que era a F-GRAVE-SAT-MULTIBANDA (34.4), é a F-SAT-NEURAL desde 22/12/2026.
         const bool duck = opcoes_.flags.ligada(flags::F_GRAVE_DUCK);
-        const bool saturacao = plano_.kit == Kit::funk && opcoes_.flags.ligada(flags::F_GRAVE_SAT_MULTIBANDA);
         // F-BAIXO-ROBUSTO (tarefa 36.11): o baixo e o 808 com as notas corrigidas são uma segunda programação, que segue o caminho do grave com
         // as flags: os ganhos dos outros buses saem do baixo sem a flag, e o baixo com a flag vai à saída e ao master (2 buses vivos a mais)
         const bool baixoRobusto = opcoes_.flags.ligada(flags::F_BAIXO_ROBUSTO) && opcoes_.notasDoBaixoComFlags.has_value();
@@ -602,7 +593,7 @@ ResultadoDoRender Renderizador::executar() {
             analiseDoBaixoComFlags_ = analise_;
             analiseDoBaixoComFlags_->notasBaixo = *opcoes_.notasDoBaixoComFlags;
         }
-        const bool graveComFlags = duck || saturacao || notasComFlags;
+        const bool graveComFlags = duck || notasComFlags;
         // F-VOZ-POR-SECAO (tarefa 34.8): a voz e as camadas novas mudam, e os ganhos delas e dos efeitos saem da música sem a flag; a música que
         // vai ao master é outra, e o envelope da presença e o filtro dela são 2 buses a mais
         const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
@@ -622,16 +613,14 @@ ResultadoDoRender Renderizador::executar() {
             silabasComFlags_->tonalidade = tom_;
         }
         const bool chopsComFlagsAtivos = chopsLimite || tomConfianca || afinacao || chopsPitchNeural;  // a segunda programação dos chops (teto, escala, afinação ou pitch neural)
-        // F-ESTICAR-OPCOES (tarefa 36.3) e F-ESTICAR-CONTINUO (tarefa 36.1): uma segunda passada do esticamento (no motor R2, ou contínua por
-        // região) para a voz, a bateria e a harmonia; a passada sem a flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e
-        // ao master
-        const bool esticarOpcoes = opcoes_.flags.ligada(flags::F_ESTICAR_OPCOES);
+        // F-ESTICAR-CONTINUO (tarefa 36.1): uma segunda passada do esticamento, contínua por região, para a voz, a bateria e a harmonia; a
+        // passada sem a flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e ao master
         const bool esticarContinuo = opcoes_.flags.ligada(flags::F_ESTICAR_CONTINUO);
-        const bool esticarFlag = esticarOpcoes || esticarContinuo;
+        const bool esticarFlag = esticarContinuo;
         std::vector<std::optional<flags::BrequeDoRender>> breques;
         if (brequeComCauda) breques = flags::brequesDoRender(plano_, opcoes_.breque);
         // F-SAT-NEURAL (tarefa 47.9): o modelo satura a bateria e o baixo que vão à saída e ao master (a música dos ganhos fica sem a flag), e o
-        // mix antes do master; no funk, no lugar da pegada multibanda da F-GRAVE-SAT-MULTIBANDA em cada bus que ele satura
+        // mix antes do master; no funk, o padrão satura também o baixo, com o sub limpo (sat_neural.cpp)
         const auto &satNeural = opcoes_.saturacaoNeural;
         const bool satBateria = satNeural && satNeural->plano.bateria;
         const bool satBaixo = satNeural && satNeural->plano.baixo;
@@ -887,25 +876,14 @@ ResultadoDoRender Renderizador::executar() {
         etapa_ = "mixar";
         const std::int64_t compasso = grade_.amostra(1) - grade_.amostra(0);
 
-        // F-ESTICAR-OPCOES (tarefa 36.3) e F-ESTICAR-CONTINUO (tarefa 36.1): a segunda passada do esticamento, nos buses da voz, da bateria
-        // original e da harmonia. Opções: o mapa do R2 (esticadosComFlags_). Contínuo: a passada por região (esticarContinuo_). Em ambos, os
-        // cortes da voz não entram no resultado_ (passagem com a flag), e os chops seguem no R3 do compasso a compasso.
+        // F-ESTICAR-CONTINUO (tarefa 36.1): a segunda passada do esticamento, nos buses da voz, da bateria original e da harmonia, por região
+        // (esticarContinuo_). Os cortes da voz não entram no resultado_ (passagem com a flag), e os chops seguem no compasso a compasso.
         Audio vocalComFlags, bateriaOriginalComFlags, harmoniaComFlags;
         // os começos dos trechos da voz desta passada, para os ganhos por seção (F-VOZ-POR-SECAO) dela: saem do áudio esticado (as pausas), então
         // podem não ser os da primeira passada; guardam-se só eles, não os trechos
         std::vector<flags::InicioDeTrecho> iniciosComFlags;
         if (esticarFlag) {
             etapa_ = "esticar os compassos (com a flag)";
-            if (esticarOpcoes) {
-                ContextoDeEsticamento ctxWf;
-                ctxWf.cancelamento = contexto_.cancelamento;
-                ctxWf.pool = contexto_.pool;
-                CacheDeCompassos cacheWf;
-                esticadosComFlags_ =
-                    prepararEsticamentos(chavesNecessarias(plano_, analise_, grade_, entrada_.stems, bateriaPecasAtivo ? &mapaPecas : nullptr),
-                                         analise_, entrada_.stems, cacheWf, ctxWf, SR_MIX, true);
-                esticarComFlags_ = true;
-            }
             esticarContinuo_ = esticarContinuo;
             registrarCortes_ = false;
             if (espacial) aereosOriginais_ = &aereosOriginais;  // tarefa 48.1: esta é a bateria original que vai à saída
@@ -938,7 +916,6 @@ ResultadoDoRender Renderizador::executar() {
                 somar(vocalComFlags, t.posicao, t.audio);
                 iniciosComFlags.push_back({t.inicioSom, t.secao});
             }
-            esticarComFlags_ = false;
             esticarContinuo_ = false;
             registrarCortes_ = true;
             aereosOriginais_ = nullptr;
@@ -965,20 +942,19 @@ ResultadoDoRender Renderizador::executar() {
         std::vector<float> ganhoDaPresenca;
         if (vozPorSecao) ganhoDaPresenca = flags::ganhoDaPresenca(vocal, SR_MIX);
         const bool funk = plano_.kit == Kit::funk;
-        // F-GRAVE-DUCK (34.1) muda o baixo, e F-GRAVE-SAT-MULTIBANDA (34.4) muda a bateria e o baixo. O grave sem as flags sai como sempre e dá
-        // os ganhos dos outros buses, para cada flag só mudar o que declara (Propriedade 28); o grave com as flags sai de cópias da bateria, do
-        // baixo e do 808 feitas antes do bombeado e da pegada.
+        // F-GRAVE-DUCK (34.1) muda o baixo. O grave sem as flags sai como sempre e dá os ganhos dos outros buses, para cada flag só mudar o que
+        // declara (Propriedade 28); o grave com as flags sai de cópias do baixo e do 808 feitas antes do bombeado e da pegada.
         // F-BAIXO-ROBUSTO (36.11): aqui o baixo e o 808 com as flags são os da segunda programação, com as notas corrigidas, e não cópias.
         Audio bateriaComFlags, baixoComFlags, baixo808ComFlags;
         if (graveComFlags) {
             baixoComFlags = notasComFlags ? std::move(baixoNotasComFlags) : baixo;
             if (notasComFlags) {
                 baixo808ComFlags = std::move(baixo808NotasComFlags);
-            } else if (!funk || saturacao) {
+            } else if (!funk) {
                 baixo808ComFlags = baixo808;
             }
         }
-        if (saturacao || bateriaCompFunk) bateriaComFlags = bateria;
+        if (bateriaCompFunk) bateriaComFlags = bateria;
         multiplicarPorEnvelope(baixo, sidechain(kicks, n, SR_MIX));
         if (funk) {
             auto par = pegadaDeFunk(bateria, baixo808, SR_MIX);
@@ -997,20 +973,12 @@ ResultadoDoRender Renderizador::executar() {
                 multiplicarPorEnvelope(baixoComFlags, sidechain(kicks, n, SR_MIX));
             }
             if (funk) {
-                if (saturacao) {
-                    // a pegada com a saturação só acima do crossover, cada bus com a energia da pegada sem a flag
-                    auto par = flags::pegadaMultibanda(bateriaComFlags, baixo808ComFlags, bateria, baixo808, SR_MIX, compEstudio);
-                    // F-SAT-NEURAL (47.9): no bus que o modelo satura, a pegada fica a de sempre, e a saturação a mais é só a do modelo
-                    bateriaComFlags = satBateria ? (bateriaCompFunk ? pegadaDaBateriaDeFunk(bateriaComFlags, true) : bateria)
-                                                 : std::move(par.first);
-                    baixo808ComFlags = satBaixo ? baixo808 : std::move(par.second);
+                // a pegada de sempre; a saturação a mais da bateria e do 808 é a da F-SAT-NEURAL, nos buses que saem
+                if (bateriaCompFunk) bateriaComFlags = pegadaDaBateriaDeFunk(bateriaComFlags, true);
+                if (notasComFlags) {
+                    baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
                 } else {
-                    if (bateriaCompFunk) bateriaComFlags = pegadaDaBateriaDeFunk(bateriaComFlags, true);
-                    if (notasComFlags) {
-                        baixo808ComFlags = pegadaDo808DeFunk(baixo808ComFlags, SR_MIX);  // a pegada de sempre, no 808 com as notas corrigidas
-                    } else {
-                        baixo808ComFlags = baixo808;  // sem a saturação da flag, a pegada do funk é a de sempre: o 808 abaixa depois dela
-                    }
+                    baixo808ComFlags = baixo808;  // a pegada do funk é a de sempre: o 808 abaixa depois dela
                 }
                 if (envelopes) multiplicarPorEnvelope(baixo808ComFlags, envelopes->b808);
             } else if (envelopes && temSom(baixo808ComFlags) && !kicks.empty()) {
@@ -1024,8 +992,8 @@ ResultadoDoRender Renderizador::executar() {
         }
         verificarCancelamento();
 
-        // F-ESTICAR-OPCOES/CONTINUO e F-BATERIA-PECAS: a bateria programada (com a pegada) para montar a bateria com o original/peças com a flag
-        const bool outraBateria = saturacao || bateriaCompFunk;
+        // F-ESTICAR-CONTINUO e F-BATERIA-PECAS: a bateria programada (com a pegada) para montar a bateria com o original/peças com a flag
+        const bool outraBateria = bateriaCompFunk;
         const bool outraBateriaOriginal = esticarFlag || bateriaPecasAtivo;
         Audio bateriaParaFlags;
         if (outraBateriaOriginal && !outraBateria) bateriaParaFlags = bateria;
@@ -1082,7 +1050,7 @@ ResultadoDoRender Renderizador::executar() {
             multiplicarPorEnvelope(tratada, envHarmonia);
             const auto ganhoHarmonia = static_cast<float>(ganhoRelativo(tratada, base, funk ? -9.0 : -6.0));
             multiplicarPorEscalar(tratada, ganhoHarmonia);
-            // F-ESTICAR-OPCOES/CONTINUO: a harmonia esticada com a flag, com a mesma cadeia e o mesmo ganho da versão sem a flag
+            // F-ESTICAR-CONTINUO: a harmonia esticada com a flag, com a mesma cadeia e o mesmo ganho da versão sem a flag
             Audio harmoniaWf;
             if (esticarFlag) {
                 harmoniaWf = filtroPassaAltaDeQuartaOrdem(harmoniaComFlags, 180.0, SR_MIX);
@@ -1185,7 +1153,7 @@ ResultadoDoRender Renderizador::executar() {
         }
         // tarefa 48.1: a cauda molhada da voz, acompanhada com os mesmos valores já calculados para a voz (o ganho, os ganhos por seção, o
         // swing e a cadeia de estúdio ligada); o seco é o resíduo, no fim.
-        // F-ESTICAR-OPCOES/CONTINUO: a voz desta passada só dá os ganhos (o único e os por seção, contra a música sem a flag); a que vai à
+        // F-ESTICAR-CONTINUO: a voz desta passada só dá os ganhos (o único e os por seção, contra a música sem a flag); a que vai à
         // saída, e a cauda dela, são as da segunda passada, com a mesma cadeia de tratamento, os mesmos ganhos e o mesmo swing
         Audio caudaVocal;
         vocal = tratarVocal(vocal, plano_, grade_, SR_MIX, espacial && !esticarFlag ? &caudaVocal : nullptr, compEstudio, cfgReverb);

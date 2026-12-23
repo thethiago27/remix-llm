@@ -39,6 +39,7 @@ std::string motivo(const ContextoDasFlags &contexto) {
 void registrar_baixo_robusto(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_BAIXO_ROBUSTO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
     flag.buses = {"baixo", "midi", "master"};
     flag.motivoParaIgnorar = motivo;

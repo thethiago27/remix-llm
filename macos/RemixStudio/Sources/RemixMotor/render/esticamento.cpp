@@ -235,7 +235,7 @@ std::size_t CacheDeCompassos::faltas() const {
 }
 
 Audio esticarCompasso(const Audio &stem, std::span<const double> iniciosCompasso,
-                      const ChaveDeCompasso &k, double sr, bool r2) {
+                      const ChaveDeCompasso &k, double sr) {
     if (stem.canais <= 0 || stem.amostras < 0 ||
         static_cast<std::size_t>(stem.canais) != stem.dados.size()) {
         throw ErroDeEntrada("esticarCompasso: stem de entrada inválido.");
@@ -262,16 +262,15 @@ Audio esticarCompasso(const Audio &stem, std::span<const double> iniciosCompasso
         return Audio(stem.canais, k.alvo + CROSSFADE, sr);
     }
 
-    OpcoesTimeStretch opcoes = opcoesTimeStretchPorStem(k.tipo);
-    if (r2) opcoes.altaQualidade = false;  // F-ESTICAR-OPCOES (tarefa 36.3): o motor R2, onde as opções por stem mudam a saída
+    const OpcoesTimeStretch opcoes = opcoesTimeStretchPorStem(k.tipo);
     Audio esticado = timeStretch(trecho, sr, fator, static_cast<double>(k.transpor), opcoes);
     Audio resultado = ajustarTamanho(std::move(esticado), k.alvo + CROSSFADE);
     aplicarFades(resultado, CROSSFADE);
     return resultado;
 }
 
-Audio esticarCompasso(const Audio &stem, const Analise &analise, const ChaveDeCompasso &k, double sr, bool r2) {
-    return esticarCompasso(stem, std::span<const double>(analise.iniciosCompasso), k, sr, r2);
+Audio esticarCompasso(const Audio &stem, const Analise &analise, const ChaveDeCompasso &k, double sr) {
+    return esticarCompasso(stem, std::span<const double>(analise.iniciosCompasso), k, sr);
 }
 
 std::vector<ChaveDeCompasso> normalizarChaves(std::vector<ChaveDeCompasso> chaves) {
@@ -287,8 +286,7 @@ std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> prepararEsticamentos(
     const StemsParaEsticar &stems,
     CacheDeCompassos &cache,
     const ContextoDeEsticamento &ctx,
-    double sr,
-    bool r2) {
+    double sr) {
     if (ctx.cancelamento) ctx.cancelamento->verificar();
 
     const auto unicas = normalizarChaves(std::move(chaves));
@@ -321,7 +319,7 @@ std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> prepararEsticamentos(
         if (!stem) {
             throw ErroDeEntrada("prepararEsticamentos: stem não encontrado para a chave solicitada.");
         }
-        Audio esticado = esticarCompasso(*stem, analise, k, sr, r2);
+        Audio esticado = esticarCompasso(*stem, analise, k, sr);
         if (ctx.cancelamento) ctx.cancelamento->verificar();
         calculados[i] = cache.inserir(k, std::move(esticado));
         const std::size_t feitos = concluidos.fetch_add(1, std::memory_order_relaxed) + 1;

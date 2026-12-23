@@ -1,4 +1,4 @@
-// F-GRADE-NEURAL (tarefa 47.8): o registro da flag, a precedência sobre a F-GRADE-LOCAL e a F-SMART-TEMPO e a análise com a grade neural. Quem usa a análise
+// F-GRADE-NEURAL (tarefa 47.8): o registro da flag e a análise com a grade neural. Quem usa a análise
 // é o rm_renderizar (ponte/render.cpp), no lugar da análise de sempre.
 #include "render/flags/grade_neural.hpp"
 
@@ -8,8 +8,6 @@
 #include <string>
 
 #include "comum/erros.hpp"
-#include "render/flags/grade_local.hpp"
-#include "render/flags/smart_tempo.hpp"
 
 namespace remix::flags {
 namespace {
@@ -51,22 +49,13 @@ std::string motivo(const ContextoDasFlags &contexto) {
 void registrar_grade_neural(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_GRADE_NEURAL);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {1};
-    // os mesmos da F-GRADE-LOCAL: a grade da fonte corta a voz, a bateria original, a harmonia e os chops, e os ganhos que saem deles mudam
+    // a grade da fonte corta a voz, a bateria original, a harmonia e os chops, e os ganhos que saem deles mudam
     flag.buses = {"vocal", "bateria", "harmonia", "chops", "sintes", "fx", "master"};
     flag.alteraAnalise = true;
     flag.motivoParaIgnorar = motivo;
     catalogo.push_back(std::move(flag));
-}
-
-void darPrecedenciaAGradeNeural(FlagsDoRender &flags) {
-    if (!flags.ligada(F_GRADE_NEURAL)) return;
-    // as três trocam os inícios dos compassos do render; a F-SMART-TEMPO troca também o BPM, que sem os inícios dela não combina com os da neural
-    for (const auto outra : {F_GRADE_LOCAL, F_SMART_TEMPO}) {
-        if (!flags.ligada(outra)) continue;
-        std::erase(flags.efetivas, std::string(outra));
-        flags.avisos.push_back("Flag " + std::string(outra) + " ignorada: a " + std::string(F_GRADE_NEURAL) + " tem precedência sobre ela.");
-    }
 }
 
 GradeNeural gradeNeural(const Analise &analise, const json &detalhes) {

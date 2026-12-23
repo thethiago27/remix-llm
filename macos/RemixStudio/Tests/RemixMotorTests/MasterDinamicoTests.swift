@@ -9,10 +9,10 @@ import Testing
 
 @Suite("F-MASTER-DINAMICO (tarefa 34.6)", .serialized)
 struct MasterDinamicoTests {
-    @Test("a F-MASTER-DINAMICO está no catálogo do motor: sintomas 5, 6 e 3, só o bus master, experimental e sem campo do plano")
+    @Test("a F-MASTER-DINAMICO está no catálogo do motor: sintomas 5, 6 e 3, só o bus master, fixa e sem campo do plano")
     func catalogo() throws {
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-MASTER-DINAMICO" }, "a flag não está no catálogo")
-        #expect(flag == FlagDoMotor(id: "F-MASTER-DINAMICO", sintomas: [5, 6, 3], busesAlterados: ["master"]))
+        #expect(flag == FlagDoMotor(id: "F-MASTER-DINAMICO", sintomas: [5, 6, 3], busesAlterados: ["master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != flag.id })
     }
 }

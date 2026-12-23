@@ -8,7 +8,7 @@ import Foundation
 /// job cancelado deixa o cache como estava ou com a entrada completa.
 public struct CacheDeDetalhes: Sendable {
     /// Muda quando o cálculo dos detalhes muda de um jeito que altera o resultado, e quando o JSON ganha campos: o v1 tinha entradas sem
-    /// `smart_tempo` e `harmonia_viterbi`, que desligavam as flags deles.
+    /// `smart_tempo` e `harmonia_viterbi`, que desligavam as flags deles. O `smart_tempo` saiu em 22/12/2026; entradas com ele continuam válidas.
     public static let versao = "detalhes-v2"
 
     public let pasta: URL

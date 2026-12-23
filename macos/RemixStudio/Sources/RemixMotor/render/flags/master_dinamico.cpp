@@ -36,6 +36,7 @@ Audio normalizarELimitarComReducaoMaxima(const Audio &mix, std::optional<double>
 void registrar_master_dinamico(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_MASTER_DINAMICO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {5, 6, 3};
     flag.buses = {"master"};
     catalogo.push_back(std::move(flag));

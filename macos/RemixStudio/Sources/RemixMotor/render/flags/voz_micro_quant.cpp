@@ -443,6 +443,7 @@ void microQuantizarVoz(Audio &voz, const Plano &plano, const Grade &grade, doubl
 void registrar_voz_micro_quant(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_VOZ_MICRO_QUANT);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {1};
     flag.buses = {"vocal", "master"};
     catalogo.push_back(std::move(flag));

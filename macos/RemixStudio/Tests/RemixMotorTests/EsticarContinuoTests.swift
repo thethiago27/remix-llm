@@ -13,10 +13,10 @@ private let flag: Set<FlagDoMotor.ID> = ["F-ESTICAR-CONTINUO"]
 
 @Suite("F-ESTICAR-CONTINUO (tarefa 36.1)", .serialized)
 struct EsticarContinuoTests {
-    @Test("a F-ESTICAR-CONTINUO está no catálogo do motor: sintoma 4, buses vocal, bateria, harmonia, chops e master, experimental e sem campo do plano")
+    @Test("a F-ESTICAR-CONTINUO está no catálogo do motor: sintoma 4, buses vocal, bateria, harmonia, chops e master, fixa e sem campo do plano")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-ESTICAR-CONTINUO" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-ESTICAR-CONTINUO", sintomas: [4], busesAlterados: ["vocal", "bateria", "harmonia", "chops", "master"]))
+        #expect(doMotor == FlagDoMotor(id: "F-ESTICAR-CONTINUO", sintomas: [4], busesAlterados: ["vocal", "bateria", "harmonia", "chops", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
     }
 }

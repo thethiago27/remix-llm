@@ -20,7 +20,6 @@ enum AbaDoInspetor: String, CaseIterable, Identifiable {
     // Remix
     case plano = "Plano"
     case qualidade = "Qualidade"
-    case motor = "Motor"
     case registro = "Registro"
     // Set
     case roteiro = "Roteiro"
@@ -29,7 +28,7 @@ enum AbaDoInspetor: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let doRemix: [AbaDoInspetor] = [.plano, .qualidade, .motor, .registro]
+    static let doRemix: [AbaDoInspetor] = [.plano, .qualidade, .registro]
     static let doSet: [AbaDoInspetor] = [.revisor, .master, .roteiro]
 }
 

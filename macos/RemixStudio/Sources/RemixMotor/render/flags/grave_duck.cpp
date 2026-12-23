@@ -97,6 +97,7 @@ EnvelopesDoGrave envelopesDoGrave(const Plano &plano, const std::vector<std::opt
 void registrar_grave_duck(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_GRAVE_DUCK);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3};
     flag.buses = {"baixo", "master"};
     flag.camposDoPlano = {"grave"};

@@ -141,7 +141,7 @@ struct SecaoDoPlanejador: View {
     }
 }
 
-/// Preparo ▸ Saída: preview parcial, loop de crítica, o que exportar junto e o verificador. As flags do motor ficam no inspetor ▸ Motor.
+/// Preparo ▸ Saída: preview parcial, loop de crítica, o que exportar junto e o verificador. As flags do motor são fixas desde 22/12/2026.
 struct SecaoDaSaida: View {
     @Environment(EstudioStore.self) private var estudio
 
@@ -169,47 +169,6 @@ struct SecaoDaSaida: View {
                 Ajuda("Com Gemini v2, Claude e Meta, o verificador confere sempre o render inteiro e a revisão é a do v2; o loop de crítica não roda.")
             }
         }
-    }
-}
-
-/// Inspetor ▸ Motor: cada flag do catálogo do motor com o sintoma-alvo e o estado. O motor tem um perfil só desde a R9 (decisão do usuário em
-/// 01/12/2026): sem flags, o render é a linha de base do A/B de cada flag.
-struct FlagsDoMotorView: View {
-    @Binding var flags: Set<FlagDoMotor.ID>
-    @State private var catalogo = Result { try MotorNativo.catalogoDeFlags() }
-
-    var body: some View {
-        switch catalogo {
-        case .failure(let erro):
-            Aviso(texto: Pipeline.descrever(erro))
-        case .success(let doMotor):
-            VStack(alignment: .leading, spacing: Tema.espaco) {
-                if doMotor.isEmpty {
-                    Ajuda("O catálogo do motor ainda não tem flags: o render sai sem correções.")
-                }
-                ForEach(doMotor) { flag in
-                    Toggle(isOn: ligada(flag.id)) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(flag.id).font(Tema.codigo)
-                            Text("Sintoma \(flag.rotuloDosSintomas) · \(flag.estado.rotulo)").font(Tema.legenda).foregroundStyle(.secondary)
-                        }
-                    }
-                    .toggleStyle(.checkbox)
-                }
-                ForEach(FlagDoMotor.foraDoCatalogo(flags, catalogo: doMotor), id: \.self) { id in
-                    Toggle(isOn: ligada(id)) {
-                        Text("\(id): fora do catálogo do motor; desligue para renderizar").foregroundStyle(Tema.atencao)
-                    }
-                    .toggleStyle(.checkbox)
-                }
-            }
-        }
-    }
-
-    private func ligada(_ id: FlagDoMotor.ID) -> Binding<Bool> {
-        Binding(get: { flags.contains(id) }, set: { ligar in
-            if ligar { flags.insert(id) } else { flags.remove(id) }
-        })
     }
 }
 

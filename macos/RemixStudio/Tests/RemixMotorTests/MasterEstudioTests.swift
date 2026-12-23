@@ -36,7 +36,7 @@ private func picoAbsoluto(_ audio: AudioNativo) -> Float {
 
 @Suite("F-MASTER-ESTUDIO: masterização de estúdio (CAutoMaster)", .serialized)
 struct MasterEstudioTests {
-    @Test("a flag F-MASTER-ESTUDIO está no catálogo: sintomas [3, 5, 6], só bus master, experimental, campo raiz master")
+    @Test("a flag F-MASTER-ESTUDIO está no catálogo: sintomas [3, 5, 6], só bus master, fixa, campo raiz master")
     func catalogo() throws {
         var texto: OpaquePointer?, erro: OpaquePointer?
         #expect(rm_catalogo_de_flags(&texto, &erro) == RM_OK, Comment(rawValue: consumir(erro)))
@@ -46,7 +46,7 @@ struct MasterEstudioTests {
         #expect(doMotor["sintomas"] as? [Int] == [3, 5, 6])
         #expect(doMotor["buses"] as? [String] == ["master"])
         #expect(doMotor["altera_analise"] as? Bool == false)
-        #expect(doMotor["estado"] as? String == "experimental")
+        #expect(doMotor["estado"] as? String == "padrao_do_v2")  // fixa desde 22/12/2026
         #expect(doMotor["campos"] as? [String] == ["master"])
 
         var doMotorCampos: [String: String] = [:]
@@ -55,7 +55,7 @@ struct MasterEstudioTests {
         #expect(doSwift == doMotorCampos)
 
         let flag = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-MASTER-ESTUDIO" })
-        #expect(flag == FlagDoMotor(id: "F-MASTER-ESTUDIO", sintomas: [3, 5, 6], busesAlterados: ["master"]))
+        #expect(flag == FlagDoMotor(id: "F-MASTER-ESTUDIO", sintomas: [3, 5, 6], busesAlterados: ["master"], estado: .padraoDoV2))
     }
 
     @Test("spread Mid/Side seguro: remove Side no sub (<120 Hz), abre por busca binária contínua, e guarda P10 de janelas de 2 s")

@@ -12,7 +12,7 @@ namespace {
 
 constexpr std::int64_t AMOSTRAS_MINIMAS_DO_FILTRO = 64;  // o sosfiltfilt precisa de mais amostras que o preenchimento das bordas
 
-// O grave de um canal: o Butterworth de 2ª ordem ida e volta, o mesmo da F-GRAVE-SAT-MULTIBANDA.
+// O grave de um canal: o Butterworth de 2ª ordem ida e volta, o mesmo da antiga F-GRAVE-SAT-MULTIBANDA.
 std::vector<double> graveDe(const std::vector<double> &sinal, double crossoverHz, int sr) {
     return dsp::sosfiltfilt(dsp::butter(2, {crossoverHz}, "lowpass", sr), sinal.data(), sinal.size());
 }
@@ -47,6 +47,7 @@ void tirarOSubDoMolhado(Audio &saida, const Audio &seco, double ganhoDoSeco, dou
 void registrar_fx_sem_sub(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_FX_SEM_SUB);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {3};
     flag.buses = {"fx", "sintes", "chops", "master"};
     catalogo.push_back(std::move(flag));

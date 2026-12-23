@@ -61,6 +61,12 @@ extension FlagDoMotor {
         return catalogo.map(\.id).filter(escolhidas.contains)
     }
 
+    /// As flags fixas (decisão do usuário em 22/12/2026): as do catálogo com o estado `padraoDoV2`, que o app liga em todo job e que não
+    /// aparecem mais no inspetor. Sem flags, o render continua a linha de base contra o original em Python, que os testes de referência usam.
+    public static func fixas(catalogo: [FlagDoMotor]) -> Set<ID> {
+        Set(catalogo.filter { $0.estado == .padraoDoV2 }.map(\.id))
+    }
+
     /// As flags escolhidas que o catálogo do motor não tem (por exemplo, uma removida depois do A/B), em ordem alfabética.
     public static func foraDoCatalogo(_ escolhidas: Set<ID>, catalogo: [FlagDoMotor]) -> [ID] {
         let conhecidas = Set(catalogo.map(\.id))

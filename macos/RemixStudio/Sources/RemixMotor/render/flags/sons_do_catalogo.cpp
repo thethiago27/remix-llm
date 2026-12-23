@@ -131,6 +131,7 @@ void validarTimbresDoPlano(const json &plano) {
 void registrar_sons_do_catalogo(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_SONS_DO_CATALOGO);
+    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {5};
     flag.buses = {"bateria", "baixo", "sintes", "master"};
     flag.camposDoPlano = {"loops"};

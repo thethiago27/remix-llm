@@ -32,10 +32,10 @@ private func frequenciaDoPico(_ sinal: [Float], de: Double, ate: Double) -> Doub
 
 @Suite("F-AFINACAO-REFERENCIA (tarefa 36.15)", .serialized)
 struct AfinacaoReferenciaTests {
-    @Test("a F-AFINACAO-REFERENCIA está no catálogo do motor: sintoma 2, buses baixo, sintes, chops e master, experimental e sem campo do plano")
+    @Test("a F-AFINACAO-REFERENCIA está no catálogo do motor: sintoma 2, buses baixo, sintes, chops e master, fixa e sem campo do plano")
     func catalogo() throws {
         let doMotor = try #require(try MotorNativo.catalogoDeFlags().first { $0.id == "F-AFINACAO-REFERENCIA" }, "a flag não está no catálogo")
-        #expect(doMotor == FlagDoMotor(id: "F-AFINACAO-REFERENCIA", sintomas: [2], busesAlterados: ["baixo", "sintes", "chops", "master"]))
+        #expect(doMotor == FlagDoMotor(id: "F-AFINACAO-REFERENCIA", sintomas: [2], busesAlterados: ["baixo", "sintes", "chops", "master"], estado: .padraoDoV2))
         #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != doMotor.id })
     }
 

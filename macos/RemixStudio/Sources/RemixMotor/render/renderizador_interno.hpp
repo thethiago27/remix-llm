@@ -40,7 +40,7 @@ private:
     const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     const Audio &compassoEsticadoStem(const StemIdentificado &stem, TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     std::vector<TrechoDeVocal> resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela);
-    // `registrarCortes_` falso na segunda passada (F-ESTICAR-OPCOES/CONTINUO): o corte não entra no resultado_, que é o da passada sem a flag.
+    // `registrarCortes_` falso na segunda passada (F-ESTICAR-CONTINUO): o corte não entra no resultado_, que é o da passada sem a flag.
     Audio recortar(const Audio &audio, const CorteDeVocal &corte);
     Audio picotar(const Audio &trecho, std::int64_t alvo, int divisoes) const;
 
@@ -84,9 +84,6 @@ private:
     std::map<std::tuple<int, std::vector<double>, std::int64_t>, Audio> notasCache_;
     std::map<std::tuple<int, int, std::int64_t, bool, bool, std::int64_t>, Audio> notasBaixoCache_;
     std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticados_;
-    // F-ESTICAR-OPCOES (tarefa 36.3): a segunda passada do esticamento, com o motor R2, num mapa próprio (o cache compartilhado é do R3).
-    std::map<ChaveDeCompasso, std::shared_ptr<const Audio>> esticadosComFlags_;
-    bool esticarComFlags_ = false;   // `compassoEsticado` lê o mapa com a flag em vez do sem (F-ESTICAR-OPCOES)
     bool esticarContinuo_ = false;   // `compassosPorOrigem` estica a região contínua numa passada só (F-ESTICAR-CONTINUO)
     bool registrarCortes_ = true;    // os cortes da voz só entram no resultado_ na passada sem a flag
     // Os aéreos acompanhados dos sub-buses espaciais (tarefa 48.1): com eles, o hat e o perc programados também somam em
