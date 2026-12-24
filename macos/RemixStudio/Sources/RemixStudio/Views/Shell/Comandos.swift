@@ -32,13 +32,12 @@ struct MenuDeExportacaoDoSet: View {
         }
         Divider()
         Button("Copiar a tracklist") {
-            guard let set = autoMix.setAtivo, let plan = set.plan else { return }
-            let texto = AutoMixExporter.cueSheetText(plan: plan, offsetsS: set.lastRenderTrackOffsetsS ?? [], title: set.nome)
+            guard let texto = autoMix.setAtivo?.textoDaTracklist else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(texto, forType: .string)
             autoMix.statusText = "Tracklist copiada."
         }
-        .disabled(autoMix.setAtivo?.plan == nil)
+        .disabled(autoMix.setAtivo?.textoDaTracklist == nil)
     }
 }
 

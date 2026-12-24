@@ -132,6 +132,19 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
     public var opcoesEfetivas: OpcoesDoSet {
         opcoesDoPlanejador ?? plan.map { OpcoesDoSet(master: $0.master) } ?? OpcoesDoSet()
     }
+
+    /// A biblioteca pode ter mudado desde o início da análise. Só atualiza as medições das faixas que ainda existem.
+    public mutating func aplicarAnalises(_ resultados: [String: AutoMixTrackAnalysis]) {
+        for indice in library.indices {
+            let id = library[indice].id
+            guard let analise = resultados[id] else { continue }
+            library[indice].bpm = (analise.bpm * 100).rounded() / 100
+            library[indice].key = analise.key.camelot
+            library[indice].lufs = (analise.lufs * 100).rounded() / 100
+            library[indice].durationS = analise.duration
+            library[indice].analysisRelativePath = "analises/\(id).analysis.json"
+        }
+    }
 }
 
 /// Repositório em disco de projetos `.set` em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`.
@@ -205,10 +218,16 @@ public actor RepositorioDeSetsEmDisco {
     public func salvar(_ projeto: AutoMixSetProject) throws {
         var copy = projeto
         copy.updatedAt = Date()
-        let dir = pasta(de: copy.id)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Só criar(nome:) cria a pasta do set. Uma gravação tardia não pode ocupar o destino do Desfazer.
         let data = try JSONEncoder().encode(copy)
         try data.write(to: arquivoDoSet(copy.id), options: .atomic)
+    }
+
+    /// Lê, altera e grava sem suspender no meio, inclusive quando a análise e uma importação terminam juntas.
+    public func atualizar(_ id: UUID, _ mudar: @Sendable (inout AutoMixSetProject) throws -> Void) throws {
+        var projeto = try carregar(id)
+        try mudar(&projeto)
+        try salvar(projeto)
     }
 
     public func apagar(_ id: UUID) throws {

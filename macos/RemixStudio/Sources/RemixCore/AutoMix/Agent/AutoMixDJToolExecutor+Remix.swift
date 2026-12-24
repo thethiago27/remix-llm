@@ -17,13 +17,17 @@ public struct RecursosDoDJ: Sendable {
 /// Um trabalho longo da sessão (um remix, uma prévia): roda numa tarefa própria, que o fim da sessão cancela, e só muda o executor quando a chamada
 /// que o espera recolhe o resultado.
 final class TrabalhoDoDJ: Sendable {
-    typealias Aplicar = @Sendable (AutoMixDJToolExecutor) throws -> String
+    enum Resultado: Sendable {
+        /// Antes de wait_remix, a bancada pertence ao trabalho. Se for cancelado, cabe a ele descartá-la.
+        case abertura(BancadaDeRemix, instrucoes: String, motivo: String)
+        case aplicar(@Sendable (AutoMixDJToolExecutor) throws -> String)
+    }
 
     let nome: String
-    let tarefa: Task<Aplicar, any Error>
+    let tarefa: Task<Resultado, any Error>
     private let fim: Protegido<Bool>
 
-    init(nome: String, _ corpo: @escaping @Sendable () async throws -> Aplicar) {
+    init(nome: String, _ corpo: @escaping @Sendable () async throws -> Resultado) {
         let fim = Protegido(false)
         self.nome = nome
         self.fim = fim
@@ -105,7 +109,7 @@ extension AutoMixDJToolExecutor {
 
     /// Por que a sessão ainda não pode propor o plano.
     var pendenciaDoRemix: String? {
-        if let t = trabalho.mudar({ $0 }) { return "\(t.nome) ainda está rodando: use wait_remix ou cancel_remix antes de propor o plano" }
+        if let trabalho { return "\(trabalho.nome) ainda está rodando: use wait_remix ou cancel_remix antes de propor o plano" }
         return bancada == nil ? nil : "há um remix aberto: use finish_remix ou discard_remix antes de propor o plano"
     }
 
@@ -196,7 +200,7 @@ extension AutoMixDJToolExecutor {
             let (motivo, informar) = (texto("reason") ?? "", rotulado("remix de \(item.filename)"))
             return try await iniciar(call.nome) {
                 let remix = try await remixador.criar(item, pedido, aoInformar: informar)
-                return { try $0.guardar(remix, ferramenta: "create_remix", motivo: motivo) }
+                return .aplicar { try $0.guardar(remix, ferramenta: "create_remix", motivo: motivo) }
             }
 
         case "open_remix":
@@ -208,12 +212,7 @@ extension AutoMixDJToolExecutor {
             let informar = rotulado("abrindo o remix de \(item.filename)")
             return try await iniciar(call.nome) {
                 let aberta = try await remixador.abrir(item, pedido, aoInformar: informar)
-                let instrucoes = await aberta.instrucoes()
-                return { executor in
-                    executor.bancada = aberta
-                    executor.toolCalls.append(AutoMixToolCallRecord(name: "open_remix", summary: "Abriu um remix de \(item.filename): \(motivo)"))
-                    return try executor.json(["ok": true, "instructions": instrucoes])
-                }
+                return .abertura(aberta, instrucoes: await aberta.instrucoes(), motivo: motivo)
             }
 
         case "finish_remix":
@@ -221,7 +220,7 @@ extension AutoMixDJToolExecutor {
             let informar = rotulado("renderizando o remix de \(bancada.faixa.filename)")
             return try await iniciar(call.nome) {
                 let remix = try await remixador.terminar(bancada, aoInformar: informar)
-                return { executor in
+                return .aplicar { executor in
                     executor.bancada = nil
                     return try executor.guardar(remix, ferramenta: "finish_remix", motivo: bancada.pedido.pedido)
                 }
@@ -229,19 +228,18 @@ extension AutoMixDJToolExecutor {
 
         case "discard_remix":
             guard let remixador, let aberta = bancada else { return try erro("não há remix aberto") }
-            guard trabalho.mudar({ $0 }) == nil else { return try erro(pendenciaDoRemix ?? "há um trabalho em curso") }
+            guard trabalho == nil else { return try erro(pendenciaDoRemix ?? "há um trabalho em curso") }
             bancada = nil
             await remixador.descartar(aberta)
             anotar("Desistiu do remix de \(aberta.faixa.filename)")
             return #"{"ok":true}"#
 
         case "wait_remix":
-            guard trabalho.mudar({ $0 }) != nil else { return try erro("não há trabalho em curso") }
             return try await recolher()
 
         case "cancel_remix":
-            guard let t = trabalho.mudar({ $0 }) else { return try erro("não há trabalho em curso") }
-            await encerrarTrabalho()
+            guard let t = trabalho else { return try erro("não há trabalho em curso") }
+            await cancelarTrabalho(t)
             anotar("Cancelou \(t.nome)")
             return #"{"ok":true,"cancelled":true}"#
 
@@ -251,7 +249,7 @@ extension AutoMixDJToolExecutor {
             let nome = String(call.nome.dropFirst(BancadaDeRemix.prefixo.count))
             return try await iniciar(call.nome) {
                 let r = try await bancada.executar(nome, argumentos: call.argumentos, id: call.id)
-                return { executor in
+                return .aplicar { executor in
                     guard r.aceita else { return try executor.json(["error": r.texto]) }
                     executor.toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "No remix de \(bancada.faixa.filename)"))
                     return r.texto
@@ -267,28 +265,38 @@ extension AutoMixDJToolExecutor {
 
     // MARK: Trabalhos longos
 
-    private func iniciar(_ nome: String, _ corpo: @escaping @Sendable () async throws -> TrabalhoDoDJ.Aplicar) async throws -> String {
-        guard trabalho.mudar({ $0 }) == nil else {
-            return try json(["error": "um trabalho de cada vez: \(trabalho.mudar { $0?.nome } ?? "") ainda está rodando; use wait_remix"])
+    private func iniciar(_ nome: String, _ corpo: @escaping @Sendable () async throws -> TrabalhoDoDJ.Resultado) async throws -> String {
+        if let trabalho {
+            return try json(["error": "um trabalho de cada vez: \(trabalho.nome) ainda está rodando; use wait_remix"])
         }
         try Task.checkCancellation()
-        let novo = TrabalhoDoDJ(nome: nome, corpo)
-        trabalho.mudar { $0 = novo }
+        trabalho = TrabalhoDoDJ(nome: nome, corpo)
         return try await recolher()
     }
 
     /// Espera o trabalho em curso, até `esperaMaxima`, e aplica o resultado dele. Cancelar a chamada cancela o trabalho.
     private func recolher() async throws -> String {
-        guard let t = trabalho.mudar({ $0 }) else { return try json(["error": "não há trabalho em curso"]) }
+        guard let t = trabalho else { return try json(["error": "não há trabalho em curso"]) }
         if let esperaMaxima {
             let limite = ContinuousClock.now + esperaMaxima
             while !t.terminou, !Task.isCancelled, ContinuousClock.now < limite { try? await Task.sleep(for: .milliseconds(50)) }
             if !t.terminou, !Task.isCancelled { return try json(["status": "running", "job": t.nome, "next": "chame wait_remix"]) }
         }
-        defer { trabalho.mudar { if $0 === t { $0 = nil } } }
+        defer { trabalho = nil }
         do {
-            let aplicar = try await withTaskCancellationHandler { try await t.tarefa.value } onCancel: { t.tarefa.cancel() }
-            return try aplicar(self)
+            let resultado = try await withTaskCancellationHandler { try await t.tarefa.value } onCancel: { t.tarefa.cancel() }
+            switch resultado {
+            case .abertura(let aberta, let instrucoes, let motivo):
+                if Task.isCancelled {
+                    await remixador?.descartar(aberta)
+                    throw CancellationError()
+                }
+                bancada = aberta
+                toolCalls.append(AutoMixToolCallRecord(name: "open_remix", summary: "Abriu um remix de \(aberta.faixa.filename): \(motivo)"))
+                return try json(["ok": true, "instructions": instrucoes])
+            case .aplicar(let aplicar):
+                return try aplicar(self)
+            }
         } catch is CancellationError {
             return try json(["error": "\(t.nome) foi cancelado"])
         } catch {
@@ -296,12 +304,22 @@ extension AutoMixDJToolExecutor {
         }
     }
 
-    /// Cancela o trabalho em curso e espera ele parar. O fim da sessão chama, para nenhum job continuar sem dono.
-    func encerrarTrabalho() async {
-        guard let t = trabalho.mudar({ $0 }) else { return }
+    /// Cancelar uma prévia ou render não fecha a bancada em que o modelo ainda pode trabalhar.
+    private func cancelarTrabalho(_ t: TrabalhoDoDJ) async {
         t.tarefa.cancel()
-        _ = await t.tarefa.result
-        trabalho.mudar { if $0 === t { $0 = nil } }
+        if case .success(.abertura(let aberta, _, _)) = await t.tarefa.result {
+            await remixador?.descartar(aberta)
+        }
+        trabalho = nil
+    }
+
+    /// O fim da sessão entra na mesma fila das ferramentas. Espera o trabalho parar antes de descartar a bancada.
+    func encerrarTrabalho() async {
+        if let trabalho { await cancelarTrabalho(trabalho) }
+        if let aberta = bancada {
+            bancada = nil
+            await remixador?.descartar(aberta)
+        }
     }
 
     // MARK: Biblioteca

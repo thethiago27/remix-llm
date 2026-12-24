@@ -20,6 +20,32 @@ private func makeBeatPulseAudio(bpm: Double, beats: Int, sampleRate: Double = 44
 
 @Suite("AutoMix Render v2, Export & Auditor")
 struct AutoMixRenderAuditTests {
+    @Test("A tracklist só fica disponível com os horários do render para todas as faixas do plano")
+    func tracklistDoRender() throws {
+        let a = try TrackEntry(id: "a", file: "audio/Intro.wav", bpm: 120, key: "8A", lufs: -12, cueIn: 0, cueOut: 64)
+        let b = try TrackEntry(id: "b", file: "audio/Pico.wav", bpm: 124, key: "9A", lufs: -12, cueIn: 0, cueOut: 64)
+        let tr = try TransitionSpec(fromID: "a", toID: "b", style: .bassSwap, beats: 16, tempoRamp: .sCurve, curves: .bassSwapTemplate(points: 17))
+        let plano = MixPlan(tracks: [a, b], transitions: [tr])
+        var set = AutoMixSetProject(nome: "Pista", plan: plano)
+        #expect(set.textoDaTracklist == nil)
+        set.lastRenderTrackOffsetsS = [0, 24]
+        #expect(set.textoDaTracklist == nil)
+        set.lastRenderRelativePath = "renders/set_latest.wav"
+        let texto = try #require(set.textoDaTracklist)
+        #expect(texto.contains("Pista — Tracklist"))
+        #expect(texto.contains("01. [00:00] Intro") && texto.contains("02. [00:24] Pico"))
+        set.lastRenderTrackOffsetsS = nil
+        #expect(set.textoDaTracklist == nil)
+        for horarios: [Double] in [[], [0], [0, 24, 48], [0, -1], [0, .nan], [0, .infinity], [0, 1e30], [12, 24]] {
+            set.lastRenderTrackOffsetsS = horarios
+            #expect(set.textoDaTracklist == nil)
+            #expect(AutoMixExporter.tracklist(plan: plano, offsetsS: horarios).isEmpty)
+        }
+        set.lastRenderTrackOffsetsS = [0, 24]
+        set.plan = try MixPlanEditor.editTrack(plano, index: 0, gainDB: -1)
+        #expect(set.textoDaTracklist == nil)
+    }
+
     @Test("TimelineV2 compila duração e offsets exatos sem solo negativo")
     func timelineCompilation() throws {
         let t1 = try TrackEntry(id: "t1", file: "/m/1.wav", bpm: 120, key: "8A", lufs: -12, cueIn: 0, cueOut: 64)

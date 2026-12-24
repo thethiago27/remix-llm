@@ -43,6 +43,20 @@ public struct AutoMixTracklistEntry: Codable, Equatable, Sendable {
     public let key: String
 }
 
+extension AutoMixSetProject {
+    /// Os horários da tracklist e dos hot cues vêm do mesmo render do plano atual.
+    public var tracklistDoRender: [AutoMixTracklistEntry] {
+        guard lastRenderRelativePath != nil, let plan, let offsets = lastRenderTrackOffsetsS else { return [] }
+        return AutoMixExporter.tracklist(plan: plan, offsetsS: offsets)
+    }
+
+    public var textoDaTracklist: String? {
+        let faixas = tracklistDoRender
+        guard !faixas.isEmpty else { return nil }
+        return AutoMixExporter.cueSheetText(faixas, title: nome)
+    }
+}
+
 /// Exportador do set: WAV pelo gravador do motor (o mesmo dos remixes), AIFF e M4A pelo AVAudioFile, cue sheet / tracklist e diagnóstico espectral.
 public enum AutoMixExporter {
     public static func formatTimestamp(_ seconds: Double) -> String {
@@ -54,8 +68,11 @@ public enum AutoMixExporter {
     }
 
     public static func tracklist(plan: MixPlan, offsetsS: [Double]) -> [AutoMixTracklistEntry] {
-        plan.tracks.enumerated().map { idx, t in
-            let offset = idx < offsetsS.count ? offsetsS[idx] : 0.0
+        guard offsetsS.count == plan.tracks.count, offsetsS.first == 0,
+              offsetsS.allSatisfy({ Int(exactly: $0.rounded()) != nil }),
+              zip(offsetsS, offsetsS.dropFirst()).allSatisfy({ $0 <= $1 }) else { return [] }
+        return plan.tracks.enumerated().map { idx, t in
+            let offset = offsetsS[idx]
             let title = URL(fileURLWithPath: t.file).deletingPathExtension().lastPathComponent
             return AutoMixTracklistEntry(
                 index: idx + 1, trackID: t.id, title: title,
@@ -66,7 +83,11 @@ public enum AutoMixExporter {
     }
 
     public static func cueSheetText(plan: MixPlan, offsetsS: [Double], title: String = "AutoMix Set") -> String {
-        let items = tracklist(plan: plan, offsetsS: offsetsS)
+        cueSheetText(tracklist(plan: plan, offsetsS: offsetsS), title: title)
+    }
+
+    fileprivate static func cueSheetText(_ items: [AutoMixTracklistEntry], title: String) -> String {
+        guard !items.isEmpty else { return "" }
         var lines = ["\(title) — Tracklist", ""]
         for item in items {
             lines.append(String(format: "%02d. [%@] %@ (%.1f BPM · %@)", item.index, item.timestamp, item.title, item.bpm, item.key))

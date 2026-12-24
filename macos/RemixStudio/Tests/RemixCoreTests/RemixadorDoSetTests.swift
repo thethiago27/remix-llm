@@ -18,6 +18,8 @@ private struct BancadaDoSet {
     let sets: RepositorioDeSetsEmDisco
     let pipeline: Pipeline
     let turnos = TurnosDoRemix()
+    let criados = Protegido<[Projeto.ID]>([])
+    let apagados = Protegido<[Projeto.ID]>([])
 
     init() throws {
         raiz = FileManager.default.temporaryDirectory.appendingPathComponent("remix-do-set-\(UUID().uuidString)", isDirectory: true)
@@ -78,7 +80,9 @@ private struct BancadaDoSet {
         o.planejador = .geminiV2
         o.flags = FlagDoMotor.fixas(catalogo: try MotorNativo.catalogoDeFlags())
         o.letraParaOPlanejador = false
-        return RemixadorDoSet(pipeline: pipeline, sets: sets, setID: set, opcoes: o, executarJob: executarJob)
+        return RemixadorDoSet(pipeline: pipeline, sets: sets, setID: set, opcoes: o, executarJob: executarJob,
+                              aoCriarProjeto: { [criados] id, _ in criados.mudar { $0.append(id) } },
+                              aoApagarProjeto: { [apagados] id in apagados.mudar { $0.append(id) } })
     }
 
     func executor(_ s: AutoMixSetProject, _ analises: [String: AutoMixTrackAnalysis], _ base: MixPlan, _ remixador: RemixadorDoSet?,
@@ -95,6 +99,7 @@ private func chamar(_ e: AutoMixDJToolExecutor, _ nome: String, _ args: JSONValo
 }
 
 private let pedidoHouse: JSONValor = ["library_index": 0, "style": "house", "bpm": 124, "brief": "Intro mixável e drop forte.", "reason": "falta energia"]
+private let aberturaHouse: JSONValor = ["library_index": 0, "style": "house", "bpm": 124, "reason": "quero escrever o drop"]
 
 @Suite("Remixes criados pelo modelo do set", .serialized)
 struct RemixadorDoSetTests {
@@ -145,7 +150,7 @@ struct RemixadorDoSetTests {
         let e = b.executor(set, analises, base, try b.remixador(set.id))
         #expect(await chamar(e, "remix_obter_schema_plano").contains("open_remix"))
 
-        let aberto = await chamar(e, "open_remix", ["library_index": 0, "style": "house", "bpm": 124, "reason": "quero escrever o drop"])
+        let aberto = await chamar(e, "open_remix", aberturaHouse)
         #expect(aberto.contains("instructions") && aberto.contains("S1"), "\(aberto.prefix(400))")
         #expect(await chamar(e, "propose_plan", ["summary": "ok"]).contains("finish_remix"))
         #expect(await chamar(e, "finish_remix").contains("remix_registrar_plano"))
@@ -154,6 +159,8 @@ struct RemixadorDoSetTests {
         #expect(!registrado.contains(#""error""#), "\(registrado)")
         let pronto = await chamar(e, "finish_remix")
         #expect(pronto.contains(#""ok""#), "\(pronto)")
+        await e.encerrarTrabalho()
+        #expect(b.apagados.mudar { $0.isEmpty })
 
         let item = try #require(try await b.sets.carregar(set.id).library.last)
         let projeto = try await b.repositorio.carregar(try #require(UUID(uuidString: item.sourceRemixID ?? "")))
@@ -179,7 +186,100 @@ struct RemixadorDoSetTests {
         #expect(await chamar(e, "create_remix", com("library_index", 9)).contains("library_index"))
         #expect(await chamar(e, "create_remix", pedidoHouse).contains("acabou o disco"))
         #expect(try await b.repositorio.listar().count == antes)
+        #expect(b.criados.mudar { $0.count } == 1)
+        #expect(b.apagados.mudar { $0 } == b.criados.mudar { $0 })
         #expect(try await b.sets.carregar(set.id).library.count == 2 && e.workingPlan == base)
+    }
+
+    @Test("desistir ou encerrar a sessão limpa o projeto vazio e avisa o estúdio uma única vez")
+    func descartarOuEncerrar() async throws {
+        let b = try BancadaDoSet()
+        defer { b.apagar() }
+        let (set, analises, _, base) = try await b.montar()
+        let antes = try await b.repositorio.listar().map(\.id)
+        let e = b.executor(set, analises, base, try b.remixador(set.id))
+        #expect(await chamar(e, "open_remix", aberturaHouse).contains("instructions"))
+        #expect(await chamar(e, "discard_remix").contains("ok"))
+        #expect(b.apagados.mudar { $0.count } == 1)
+        #expect(await chamar(e, "open_remix", aberturaHouse).contains("instructions"))
+        await e.encerrarTrabalho()
+        await e.encerrarTrabalho()
+        #expect(e.pendenciaDoRemix == nil)
+        #expect(try await b.repositorio.listar().map(\.id) == antes)
+        #expect(b.apagados.mudar { $0 } == b.criados.mudar { $0 })
+    }
+
+    @Test("ao fechar a bancada preserva o projeto e o vínculo se já houver uma versão ou um render")
+    func preservarProjeto() async throws {
+        let b = try BancadaDoSet()
+        defer { b.apagar() }
+        let (set, analises, plano, base) = try await b.montar()
+        let e = b.executor(set, analises, base, try b.remixador(set.id))
+        #expect(await chamar(e, "open_remix", aberturaHouse).contains("instructions"))
+        let comPlano = try #require(e.bancada?.projeto)
+        _ = try await b.repositorio.salvarVersaoDoPlano(plano, origem: .edicao, em: comPlano)
+        #expect(await chamar(e, "discard_remix").contains("ok"))
+        #expect(await chamar(e, "open_remix", aberturaHouse).contains("instructions"))
+        let comRender = try #require(e.bancada?.projeto)
+        try await b.repositorio.atualizar(comRender) { $0.renders = [RenderDoProjeto(job: "j1", pasta: "renders/j1", versaoDoPlano: 1)] }
+        await e.encerrarTrabalho()
+        #expect(e.pendenciaDoRemix == nil)
+        #expect(try await b.repositorio.carregar(comPlano).versoesDoPlano.count == 1)
+        #expect(try await b.repositorio.carregar(comRender).renders.count == 1)
+        #expect(b.apagados.mudar { $0.isEmpty })
+    }
+
+    @Test("cancelar ou encerrar antes de wait_remix descarta até a abertura que já terminou")
+    func aberturaSemEspera() async throws {
+        let b = try BancadaDoSet()
+        defer { b.apagar() }
+        let (set, analises, _, base) = try await b.montar()
+        let antes = try await b.repositorio.listar().map(\.id)
+        for cancelar in [true, false] {
+            let e = b.executor(set, analises, base, try b.remixador(set.id), esperaMaxima: .zero)
+            #expect(await chamar(e, "open_remix", aberturaHouse).contains("running"))
+            let t = try #require(e.trabalho)
+            _ = try await t.tarefa.value
+            #expect(e.bancada == nil)
+            if cancelar {
+                #expect(await chamar(e, "cancel_remix").contains("cancelled"))
+            } else {
+                await e.encerrarTrabalho()
+            }
+            #expect(e.pendenciaDoRemix == nil)
+            #expect(try await b.repositorio.listar().map(\.id) == antes)
+            #expect(b.apagados.mudar { $0 } == b.criados.mudar { $0 })
+        }
+    }
+
+    @Test("o Claude encerra durante a abertura, espera a ferramenta e não deixa projeto nem vínculo")
+    func encerrarDuranteAbertura() async throws {
+        let b = try BancadaDoSet()
+        defer { b.apagar() }
+        let (set, analises, _, base) = try await b.montar()
+        let antes = try await b.repositorio.listar().map(\.id)
+        let (inicio, sinal) = AsyncStream<Void>.makeStream()
+        let remixador = try b.remixador(set.id) { _, _, _, _ in
+            sinal.yield()
+            try await Task.sleep(for: .seconds(30))
+            throw CancellationError()
+        }
+        let e = b.executor(set, analises, base, remixador, esperaMaxima: .seconds(60))
+        let sessao = SessaoDJDoClaudeCode(executor: e, limites: OrcamentoV2().doSet, aoParar: { _ in }, aoAtivar: {}, aoInformar: { _ in })
+        let chamada = Task {
+            defer { sinal.finish() }
+            return await sessao.chamar(nome: "open_remix", argumentos: aberturaHouse, idDoUso: nil)
+        }
+        for await _ in inicio { break }
+        await sessao.encerrar(cancelar: true)
+        guard case .resultado(_, true) = await chamada.value else {
+            Issue.record("A abertura deveria ter sido cancelada")
+            return
+        }
+        #expect(e.pendenciaDoRemix == nil)
+        #expect(try await b.repositorio.listar().map(\.id) == antes)
+        #expect(b.criados.mudar { $0.count } == 1)
+        #expect(b.apagados.mudar { $0 } == b.criados.mudar { $0 })
     }
 
     @Test("com limite de espera, o trabalho longo devolve running; um segundo é recusado, wait_remix espera e cancelar para o job")

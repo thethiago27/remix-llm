@@ -78,6 +78,7 @@ final class AutoMixStore {
     var fxPreviewURL: URL?
 
     private var activeTask: Task<Void, Never>?
+    @ObservationIgnored private var analisandoBiblioteca = false
     /// Conta as tarefas: uma cancelada ainda espera o job dela parar, e o fim dela não pode apagar o estado da seguinte.
     @ObservationIgnored private var geracao = 0
     /// Um remix criado pelo modelo ganhou um projeto: o app guarda o vínculo dele com a faixa do set.
@@ -120,6 +121,7 @@ final class AutoMixStore {
     }
 
     func abrirSet(_ id: UUID?) async {
+        if analisandoBiblioteca, setAtivo?.id != id { cancelarTarefa() }
         guard let id else {
             setAtivo = nil; analyses = [:]; audit = nil; roteiroJSON = ""; return
         }
@@ -134,7 +136,7 @@ final class AutoMixStore {
             undoStack.clear()
             pendingReview = nil
             pendingMarkdown = ""
-            await carregarAnalises(de: proj)
+            carregarAnalises(de: proj)
             atualizarDerivados(do: proj)
             let storage = ReviewStorage(directory: repositorio.pastaDeRevisoes(id))
             reviewHistory = storage.loadHistory()
@@ -150,18 +152,22 @@ final class AutoMixStore {
     }
 
     func renomearSet(_ id: UUID, para novoNome: String) async {
-        guard var proj = try? await repositorio.carregar(id) else { return }
         let clean = novoNome.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        proj.nome = clean
-        try? await repositorio.salvar(proj)
-        if setAtivo?.id == id { setAtivo = proj }
+        do {
+            try await repositorio.atualizar(id) { $0.nome = clean }
+        } catch {
+            mensagem = "Falha ao renomear set: \(error.localizedDescription)"
+            return
+        }
+        if setAtivo?.id == id { setAtivo?.nome = clean }
         await recarregarSets()
     }
 
     /// A pasta do set vai para o Lixo do Finder; devolve onde ela foi parar, para o Desfazer (item 4.6 do mapeamento de 22/12).
     @discardableResult
     func apagarSet(_ id: UUID) async -> URL? {
+        if analisandoBiblioteca, setAtivo?.id == id { cancelarTarefa() }
         let noLixo: URL?
         do { noLixo = try await repositorio.moverParaOLixo(id) } catch {
             mensagem = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
@@ -190,8 +196,8 @@ final class AutoMixStore {
     func importarRemixNoSet(remixWAV: URL, titulo: String, origem: String? = nil, bpm: Double?, key: String?, setID: UUID) async {
         do {
             let proj = try await repositorio.importarAudio(remixWAV, em: setID, sourceRemixID: origem ?? titulo, bpm: bpm, key: key)
+            registrarImportacao(proj)
             await recarregarSets()
-            if setAtivo?.id == setID { setAtivo = proj }
             statusText = "Remix “\(titulo)” enviado para o set “\(proj.nome)”."
         } catch {
             mensagem = "Erro ao enviar remix para o set: \(error.localizedDescription)"
@@ -200,28 +206,31 @@ final class AutoMixStore {
 
     // MARK: - Biblioteca e Análise Nativa
 
+    /// importarAudio acrescenta a faixa no fim. A cópia devolvida pode ser anterior a uma edição ou análise do set aberto.
+    private func registrarImportacao(_ projeto: AutoMixSetProject) {
+        guard setAtivo?.id == projeto.id, let nova = projeto.library.last,
+              setAtivo?.library.contains(where: { $0.id == nova.id }) == false else { return }
+        setAtivo?.library.append(nova)
+    }
+
     func importarAudios(_ urls: [URL]) async {
-        guard let set = setAtivo else { return }
+        guard let id = setAtivo?.id else { return }
         do {
-            var current = set
             for url in urls where url.isFileURL {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                current = try await repositorio.importarAudio(url, em: set.id)
+                registrarImportacao(try await repositorio.importarAudio(url, em: id))
             }
-            // um remix do modelo pode ter entrado enquanto a cópia rodava
-            let novos = (setAtivo?.id == current.id ? setAtivo?.library ?? [] : []).filter { i in !current.library.contains { $0.id == i.id } }
-            current.library += novos
-            if setAtivo?.id == current.id { setAtivo = current }
-            await recarregarSets()
         } catch {
             mensagem = "Falha ao importar faixas: \(error.localizedDescription)"
         }
+        await recarregarSets()
     }
 
     func analisarBiblioteca() {
-        guard var proj = setAtivo else { return }
+        guard let proj = setAtivo else { return }
         cancelarTarefa()
+        analisandoBiblioteca = true
         isBusy = true
         let minha = geracao
         progress = 0.0
@@ -243,20 +252,18 @@ final class AutoMixStore {
             defer { encerrar(minha) }
             let total = Double(max(1, proj.library.count))
             var feitas = 0
+            var resultados: [String: AutoMixTrackAnalysis] = [:]
             for await evento in eventos {
+                guard minha == geracao, setAtivo?.id == setID, !Task.isCancelled else { return }
                 switch evento {
                 case .status(let texto):
                     statusText = texto
                 case .pronta(let i, let ana):
                     let item = proj.library[i]
+                    resultados[item.id] = ana
                     analyses[item.id] = ana
                     analyses[item.relativePath] = ana
                     analyses[baseDir.appending(path: item.relativePath).path] = ana
-                    proj.library[i].bpm = (ana.bpm * 100).rounded() / 100
-                    proj.library[i].key = ana.key.camelot
-                    proj.library[i].lufs = (ana.lufs * 100).rounded() / 100
-                    proj.library[i].durationS = ana.duration
-                    proj.library[i].analysisRelativePath = "analises/\(item.id).analysis.json"
                     feitas += 1
                     progress = Double(feitas) / total
                 case .falhou(_, let nome, let motivo):
@@ -265,15 +272,26 @@ final class AutoMixStore {
                     progress = Double(feitas) / total
                 }
             }
-            if Task.isCancelled { statusText = "Análise cancelada"; return }
-            proj = comEscolhaAtual(proj)
-            try? await repositorio.salvar(proj)
-            setAtivo = proj
-            statusText = "Análise concluída (\(proj.library.count) faixas)."
+            guard minha == geracao, setAtivo?.id == setID, !Task.isCancelled else { return }
+            do {
+                if !resultados.isEmpty {
+                    try await repositorio.atualizar(setID) { [resultados] atual in
+                        try Task.checkCancellation()
+                        atual.aplicarAnalises(resultados)
+                    }
+                }
+                guard minha == geracao, setAtivo?.id == setID, !Task.isCancelled else { return }
+                setAtivo?.aplicarAnalises(resultados)
+                statusText = "Análise concluída (\(resultados.count) de \(proj.library.count) faixas)."
+            } catch {
+                guard minha == geracao, setAtivo?.id == setID, !Task.isCancelled else { return }
+                statusText = "Falha ao salvar a análise."
+                mensagem = "Falha ao salvar a análise das faixas: \(error.localizedDescription)"
+            }
         }
     }
 
-    private func carregarAnalises(de proj: AutoMixSetProject) async {
+    private func carregarAnalises(de proj: AutoMixSetProject) {
         analyses.removeAll()
         let base = repositorio.pasta(de: proj.id)
         let dec = JSONDecoder()
@@ -351,10 +369,12 @@ final class AutoMixStore {
                     }
                 }
                 try Task.checkCancellation()
+                guard setAtivo?.id == proj.id else { return }
+                // só o plano: uma faixa importada durante a gravação continua no set
+                try await repositorio.atualizar(proj.id) { [plano] in $0.plan = plano }
                 guard var atual = setAtivo, atual.id == proj.id else { return }
                 if let old = atual.plan { undoStack.record(previous: old) }
                 atual.plan = plano
-                try await repositorio.salvar(atual)
                 setAtivo = atual
                 atualizarDerivados(do: atual)
                 activeTab = .mix
@@ -374,7 +394,7 @@ final class AutoMixStore {
         proj.plan = newPlan
         setAtivo = proj
         atualizarDerivados(do: proj)
-        try? await repositorio.salvar(proj)
+        try? await repositorio.atualizar(proj.id) { $0.plan = newPlan }
     }
 
     func undo() async {
@@ -382,7 +402,7 @@ final class AutoMixStore {
         proj.plan = prev
         setAtivo = proj
         atualizarDerivados(do: proj)
-        try? await repositorio.salvar(proj)
+        try? await repositorio.atualizar(proj.id) { $0.plan = prev }
     }
 
     func redo() async {
@@ -390,7 +410,7 @@ final class AutoMixStore {
         proj.plan = next
         setAtivo = proj
         atualizarDerivados(do: proj)
-        try? await repositorio.salvar(proj)
+        try? await repositorio.atualizar(proj.id) { $0.plan = next }
     }
 
     func aplicarRoteiro(_ texto: String) async {
@@ -415,25 +435,19 @@ final class AutoMixStore {
     }
 
     private func guardarEscolha() {
-        guard !carregandoEscolha, let ativo = setAtivo else { return }
-        let proj = comEscolhaAtual(ativo)
-        guard proj != ativo else { return }
+        guard !carregandoEscolha, var proj = setAtivo else { return }
+        let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [planejador, modeloGemini, nivelGemini, direcao, opcoesDoSet] projeto in
+            projeto.planejador = planejador
+            projeto.modeloGemini = modeloGemini
+            projeto.nivelGemini = nivelGemini
+            projeto.direcao = direcao
+            projeto.opcoesDoPlanejador = opcoesDoSet
+        }
+        aplicar(&proj)
+        guard proj != setAtivo else { return }
         setAtivo = proj
         let repositorio = self.repositorio
-        Task { try? await repositorio.salvar(proj) }
-    }
-
-    /// O set com a escolha da folha, se for o set ativo: a análise e a renderização guardam no fim a cópia do começo, e a escolha feita no meio
-    /// não pode voltar atrás.
-    private func comEscolhaAtual(_ proj: AutoMixSetProject) -> AutoMixSetProject {
-        guard proj.id == setAtivo?.id else { return proj }
-        var p = proj
-        p.planejador = planejador
-        p.modeloGemini = modeloGemini
-        p.nivelGemini = nivelGemini
-        p.direcao = direcao
-        p.opcoesDoPlanejador = opcoesDoSet
-        return p
+        Task { try? await repositorio.atualizar(proj.id, aplicar) }
     }
 
     private func atualizarDerivados(do proj: AutoMixSetProject) {
@@ -500,14 +514,20 @@ final class AutoMixStore {
                 let outURL = rendersDir.appending(path: "set_latest.wav")
                 try await AutoMixExporter.export(audio: res.audio, to: outURL, format: .wav24, motor: motor)
                 try Task.checkCancellation()
-                guard var atual = setAtivo, atual.id == proj.id, atual.plan == plan else { throw CancellationError() }
-                atual.lastRenderRelativePath = "renders/set_latest.wav"
-                atual.lastRenderTrackOffsetsS = res.trackOffsetsS
-                atual.lastRenderLUFS = res.lufs
-                atual.lastRenderTruePeakDB = res.truePeakDB
-                atual = comEscolhaAtual(atual)
-                try await repositorio.salvar(atual)
-                guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { return }
+                guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { throw CancellationError() }
+                // só o render: uma faixa importada durante a gravação continua no set
+                let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [offsets = res.trackOffsetsS, lufs = res.lufs, pico = res.truePeakDB] projeto in
+                    projeto.lastRenderRelativePath = "renders/set_latest.wav"
+                    projeto.lastRenderTrackOffsetsS = offsets
+                    projeto.lastRenderLUFS = lufs
+                    projeto.lastRenderTruePeakDB = pico
+                }
+                try await repositorio.atualizar(proj.id) { projeto in
+                    projeto.plan = plan  // o plano da tela pode ainda estar a caminho do disco
+                    aplicar(&projeto)
+                }
+                guard var atual = setAtivo, atual.id == proj.id, atual.plan == plan else { return }
+                aplicar(&atual)
                 setAtivo = atual
                 lastWaveformRGB = res.waveformRGB
                 player.load(url: outURL, autoPlay: false)
@@ -531,8 +551,8 @@ final class AutoMixStore {
             let audio = try await motor.decodificar(srcURL)
             try await AutoMixExporter.export(audio: audio, to: url, format: formato, motor: motor)
             // item 3.1 do mapeamento de 22/12: ao lado do set, o XML do Rekordbox com um hot cue no começo de cada faixa
-            if let plano = proj.plan, let offsets = proj.lastRenderTrackOffsetsS, !offsets.isEmpty {
-                let faixas = AutoMixExporter.tracklist(plan: plano, offsetsS: offsets)
+            let faixas = proj.tracklistDoRender
+            if !faixas.isEmpty {
                 let faixa = FaixaParaDJ(titulo: proj.nome, arquivo: url, duracao: audio.duracao, bpm: nil, tom: nil, primeiraBatida: nil,
                                         marcos: faixas.map { MarcoParaDJ(nome: "\($0.index). \($0.title)", inicio: $0.startTimeS) })
                 let xml = url.deletingLastPathComponent().appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) (rekordbox).xml")
@@ -659,6 +679,7 @@ final class AutoMixStore {
                 try await estudio.executarParaOSet(acao, projeto: projeto, opcoes: opcoes, aoInformar: informar)
             },
             aoCriarProjeto: { [weak self] projeto, faixa in await self?.vincular(projeto, setID, faixa) },
+            aoApagarProjeto: { [weak self] projeto in await self?.desvincular(projeto) },
             registrar: { [weak self] item, analise in try await self?.registrarRemix(item, analise, em: setID) })
         return (recursos, nil)
     }
@@ -666,6 +687,13 @@ final class AutoMixStore {
     private func vincular(_ projeto: Projeto.ID, _ setID: UUID, _ faixa: AutoMixLibraryItem) async {
         aoCriarRemix(projeto, setID, faixa)
         await estudio.recarregar()
+    }
+
+    @ObservationIgnored var aoApagarRemix: (Projeto.ID) -> Void = { _ in }
+
+    private func desvincular(_ projeto: Projeto.ID) async {
+        aoApagarRemix(projeto)
+        await estudio.esquecerProjetoRemovido(projeto)
     }
 
     /// O remix pronto entra na biblioteca. Primeiro na memória, para nenhuma gravação do set aberto o apagar do disco; depois no disco.
@@ -761,6 +789,7 @@ final class AutoMixStore {
 
     private func encerrar(_ tarefa: Int) {
         guard tarefa == geracao else { return }
+        analisandoBiblioteca = false
         isBusy = false
         activeTask = nil
     }
@@ -769,6 +798,11 @@ final class AutoMixStore {
         geracao += 1
         activeTask?.cancel()
         activeTask = nil
+        if analisandoBiblioteca {
+            analisandoBiblioteca = false
+            progress = 0
+            statusText = "Análise cancelada."
+        }
         isBusy = false
     }
 }

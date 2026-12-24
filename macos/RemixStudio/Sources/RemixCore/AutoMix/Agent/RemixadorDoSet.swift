@@ -68,10 +68,13 @@ public struct RemixadorDoSet: Sendable {
     let executarJob: ExecutorDeJob
     /// O projeto acabou de ser criado para a faixa (o app guarda o vínculo com o set).
     let aoCriarProjeto: @Sendable (Projeto.ID, AutoMixLibraryItem) async -> Void
+    /// O projeto vazio saiu do disco. O app remove o vínculo com o set e atualiza a lista de projetos.
+    let aoApagarProjeto: @Sendable (Projeto.ID) async -> Void
     let registrar: @Sendable (AutoMixLibraryItem, AutoMixTrackAnalysis) async throws -> Void
 
     public init(pipeline: Pipeline, sets: RepositorioDeSetsEmDisco, setID: UUID, opcoes: OpcoesDoJob, separarNaAnalise: Bool = false,
                 executarJob: ExecutorDeJob? = nil, aoCriarProjeto: @escaping @Sendable (Projeto.ID, AutoMixLibraryItem) async -> Void = { _, _ in },
+                aoApagarProjeto: @escaping @Sendable (Projeto.ID) async -> Void = { _ in },
                 registrar: (@Sendable (AutoMixLibraryItem, AutoMixTrackAnalysis) async throws -> Void)? = nil) {
         self.pipeline = pipeline
         self.sets = sets
@@ -88,6 +91,7 @@ public struct RemixadorDoSet: Sendable {
             return try await pipeline.executar(acao, projeto: projeto, opcoes: opcoes, eventos: eventos)
         }
         self.aoCriarProjeto = aoCriarProjeto
+        self.aoApagarProjeto = aoApagarProjeto
         self.registrar = registrar ?? { item, _ in _ = try await sets.acrescentar(item, em: setID) }
     }
 
@@ -178,8 +182,9 @@ public struct RemixadorDoSet: Sendable {
 
     /// Um projeto que esta sessão criou e que ficou sem plano nem render não serve para nada; com um dos dois, ele fica para o usuário.
     private func apagarSeVazio(_ id: Projeto.ID) async {
-        guard let p = try? await pipeline.repositorio.carregar(id), p.versoesDoPlano.isEmpty, p.renders.isEmpty else { return }
-        try? await pipeline.repositorio.apagar(id)
+        if (try? await pipeline.repositorio.apagarRemixVazio(id)) == true {
+            await aoApagarProjeto(id)
+        }
     }
 
     private func publicar(_ resultado: ResultadoDoJob, projeto: Projeto.ID, faixa: AutoMixLibraryItem, pedido: PedidoDeRemixDoSet,
@@ -221,6 +226,16 @@ public struct RemixadorDoSet: Sendable {
             }
         }
         throw CancellationError()
+    }
+}
+
+private extension RepositorioDeProjetosEmDisco {
+    /// Confere e apaga sem suspender, para não perder uma versão gravada enquanto a sessão termina.
+    func apagarRemixVazio(_ id: Projeto.ID) throws -> Bool {
+        let projeto = try carregar(id)
+        guard projeto.versoesDoPlano.isEmpty, projeto.renders.isEmpty else { return false }
+        try apagar(id)
+        return true
     }
 }
 

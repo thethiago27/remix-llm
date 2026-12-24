@@ -35,6 +35,17 @@ public enum AnaliseDaBibliotecaDoSet {
         return analise
     }
 
+    /// Pode faltar a subpasta de análises de um set antigo. Se o set foi para o Lixo, a pasta dele fica livre para o Desfazer.
+    static func guardar(_ analise: AutoMixTrackAnalysis, em cache: URL) throws {
+        let dados = try JSONEncoder().encode(analise)
+        try Task.checkCancellation()
+        let pasta = cache.deletingLastPathComponent()
+        if !FileManager.default.fileExists(atPath: pasta.path) {
+            try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: false)
+        }
+        try dados.write(to: cache, options: .atomic)
+    }
+
     /// Analisa as faixas e devolve os eventos na ordem das faixas. Cancelar quem lê (ou encerrar o stream) cancela a análise.
     public static func analisar(_ faixas: [FaixaParaAnalisar], pastaDoSet: URL, pipeline: Pipeline, separador: TipoDeSeparador, separar: Bool,
                                 taxa: Double, motor: MotorNativo) -> AsyncStream<EventoDaAnaliseDoSet> {
@@ -43,6 +54,7 @@ public enum AnaliseDaBibliotecaDoSet {
             defer { continuacao.finish() }
             var pendentes: [FaixaParaAnalisar] = []
             for faixa in faixas {
+                guard !Task.isCancelled else { return }
                 if let analise = guardada(faixa.cache, separar: separar) {
                     continuacao.yield(.pronta(indice: faixa.indice, analise: analise))
                 } else {
@@ -62,13 +74,14 @@ public enum AnaliseDaBibliotecaDoSet {
                 proximos = nil
                 do {
                     let insumosDaFaixa = try await withTaskCancellationHandler { try await atuais.value } onCancel: { atuais.cancel() }
+                    try Task.checkCancellation()
                     // a separação da próxima começa agora, junto com a análise desta
                     if k + 1 < pendentes.count { proximos = insumos(pendentes[k + 1]) }
                     continuacao.yield(.status("Analisando \(faixa.nome) (\(k + 1)/\(pendentes.count))…"))
                     let audio = try await motor.converter(try await motor.decodificar(faixa.audio), taxa: taxa, canais: 2)
                     let analise = try await AutoMixTrackAnalyzer.analisarAudio(audio, file: faixa.audio.path, motor: motor, insumos: insumosDaFaixa)
-                    try? FileManager.default.createDirectory(at: faixa.cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    if let dados = try? JSONEncoder().encode(analise) { try? dados.write(to: faixa.cache, options: .atomic) }
+                    try Task.checkCancellation()
+                    try? guardar(analise, em: faixa.cache)
                     continuacao.yield(.pronta(indice: faixa.indice, analise: analise))
                 } catch {
                     if Task.isCancelled || error is CancellationError {

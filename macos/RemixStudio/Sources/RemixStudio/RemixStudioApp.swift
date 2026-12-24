@@ -35,6 +35,7 @@ struct RemixStudioApp: App {
         autoMix.aoCriarRemix = { projeto, set, faixa in
             navegacao.vinculos.vincular(projeto, a: .init(setID: set, itemID: faixa.id, faixa: faixa.filename))
         }
+        autoMix.aoApagarRemix = { projeto in navegacao.vinculos.esquecer(projeto: projeto) }
         _autoMix = State(initialValue: autoMix)
         _chaves = State(initialValue: ChavesDosProvedores(cofre: ambiente.cofre, cofreMeta: ambiente.cofreMeta))
         _modelos = State(initialValue: ControladorDeModelos(pesos: ambiente.pesos, pastaDoWhisper: ambiente.caches.pastaDoWhisper))

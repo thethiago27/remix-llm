@@ -23,8 +23,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     let aoInformar: @Sendable (String) -> Void
     /// O remix aberto por `open_remix`.
     var bancada: BancadaDeRemix?
-    /// O trabalho longo em curso. O cancelamento chega de fora da chamada, por isso fica protegido.
-    let trabalho = Protegido<TrabalhoDoDJ?>(nil)
+    /// O trabalho longo e a bancada só mudam na fila de chamadas da sessão.
+    var trabalho: TrabalhoDoDJ?
 
     /// Sem `opcoes`, as do master do plano (`OpcoesDoSet(master:)`).
     public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:], opcoes: PlanOptions? = nil, recursos: RecursosDoDJ = RecursosDoDJ(),

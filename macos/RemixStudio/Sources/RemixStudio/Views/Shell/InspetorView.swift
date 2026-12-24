@@ -215,8 +215,7 @@ struct MasterDoSetView: View {
         } else {
             Vazio(texto: "Renderize o set (⇧⌘R) para ver a loudness, o true peak e a forma de onda do master.")
         }
-        if let set = autoMix.setAtivo, let plan = set.plan {
-            let texto = AutoMixExporter.cueSheetText(plan: plan, offsetsS: set.lastRenderTrackOffsetsS ?? [], title: set.nome)
+        if let texto = autoMix.setAtivo?.textoDaTracklist {
             SecaoDaArea("Tracklist") {
                 Button("Copiar") {
                     NSPasteboard.general.clearContents()

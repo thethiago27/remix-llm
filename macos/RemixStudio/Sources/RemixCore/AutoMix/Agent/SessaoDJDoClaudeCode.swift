@@ -18,6 +18,7 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
     private let aoInformar: @Sendable (String) -> Void
     private var mensagem: String?
     private var encerrada = false
+    private var ferramenta: Task<String, Never>?
     private var ocupada = false
     private var fila: [CheckedContinuation<Void, Never>] = []
     private var semId = 0
@@ -59,7 +60,11 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
             }
         }
         defer { batimento.cancel() }
-        let texto = await executor.execute(ChamadaDeFuncao(id: idDoUso ?? "mcp-\(semId)", nome: nome, argumentos: argumentos))
+        let chamada = ChamadaDeFuncao(id: idDoUso ?? "mcp-\(semId)", nome: nome, argumentos: argumentos)
+        let tarefa = Task { await executor.execute(chamada) }
+        ferramenta = tarefa
+        let texto = await withTaskCancellationHandler { await tarefa.value } onCancel: { tarefa.cancel() }
+        ferramenta = nil
         aoAtivar()
         if executor.finalSummary != nil { parar(.verificado) }
         return .resultado(texto: texto, erro: texto.hasPrefix(#"{"error""#))
@@ -85,12 +90,13 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
 
     func anotar(_ linha: JSONValor) { linhas.append(linha) }
 
-    /// O fim da sessão: cancela o remix em curso, se houver, e espera a ferramenta devolver. Nenhuma chamada roda depois.
+    /// Interrompe a chamada antes de entrar na fila. Só depois que ela devolve é seguro recolher o trabalho e fechar a bancada.
     func encerrar(cancelar: Bool) async {
         encerrada = true
-        await executor.encerrarTrabalho()
+        ferramenta?.cancel()
         await entrar()
-        sair()
+        defer { sair() }
+        await executor.encerrarTrabalho()
     }
 
     private func parar(_ motivo: MotivoDaParadaV2) {
