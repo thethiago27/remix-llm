@@ -1,7 +1,8 @@
 import RemixCore
 import SwiftUI
 
-/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta e Claude Code (com o modelo dos Ajustes).
+/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta e Claude Code (com o modelo e o
+/// esforço, os mesmos dos Ajustes).
 struct PlanejadorDoSetView: View {
     @Environment(AutoMixStore.self) private var store
     @Environment(ChavesDosProvedores.self) private var chaves
@@ -11,7 +12,8 @@ struct PlanejadorDoSetView: View {
 
     var body: some View {
         @Bindable var store = store
-        let ajustes = store.estudio.ajustesDaQualidade
+        @Bindable var estudio = store.estudio
+        let ajustes = estudio.ajustesDaQualidade
         Picker("Planejador", selection: $store.planejador) {
             ForEach(PlanejadorDoSet.allCases, id: \.self) { Text($0.rotulo).tag($0) }
         }
@@ -33,8 +35,7 @@ struct PlanejadorDoSetView: View {
                 Text("Meta Model API (stateless): \(CatalogoMeta.buscar(ajustes.modeloMeta)?.nome ?? ajustes.modeloMeta) "
                      + "(\(ajustes.esforcoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
             case .claudeCode:
-                Text("Claude pelo seu Claude Code (assinatura), sem áudio. Modelo \(ajustes.modeloClaude.rotulo), esforço "
-                     + "\(ajustes.esforcoClaude?.rawValue ?? "padrão do modelo"); troque em Ajustes ▸ Qualidade ▸ Claude Code.")
+                Text("Claude pelo seu Claude Code (assinatura), sem áudio. O modelo e o esforço são os mesmos de Ajustes ▸ Qualidade e do Remix.")
             }
         }
         .font(Tema.legenda).foregroundStyle(.secondary)
@@ -50,6 +51,7 @@ struct PlanejadorDoSetView: View {
             if let situacao = store.estudio.situacaoDoClaude, !situacao.pronto {
                 Aviso(texto: situacao.avisoDeCobranca ?? situacao.linhaDoLogin)
             }
+            SeletorDoModeloClaude(modelo: $estudio.ajustesDaQualidade.modeloClaude, esforco: $estudio.ajustesDaQualidade.esforcoClaude)
             if !ajustes.claudeNoSetConfirmado {
                 Text(AutoMixStore.avisoDoClaude).font(Tema.legenda)
                 Button("Usar o Claude") { store.confirmarAvisoDoClaude() }

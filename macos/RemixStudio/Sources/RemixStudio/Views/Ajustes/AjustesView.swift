@@ -85,13 +85,7 @@ struct AjustesQualidadeView: View {
                 if let procurados = estudio.situacaoDoClaude?.procurados, !procurados.isEmpty {
                     Text("Procurado em: " + procurados.joined(separator: ", ")).font(Tema.legenda).foregroundStyle(.secondary)
                 }
-                Picker("Modelo", selection: $estudio.ajustesDaQualidade.modeloClaude) {
-                    ForEach(ModeloDoClaudeCode.allCases, id: \.self) { Text($0.rotulo).tag($0) }
-                }
-                Picker("Esforço", selection: $estudio.ajustesDaQualidade.esforcoClaude) {
-                    Text("Padrão do modelo").tag(EsforcoDoClaudeCode?.none)
-                    ForEach(EsforcoDoClaudeCode.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
-                }
+                SeletorDoModeloClaude(modelo: $estudio.ajustesDaQualidade.modeloClaude, esforco: $estudio.ajustesDaQualidade.esforcoClaude)
                 HStack {
                     Button("Verificar") { Task { await estudio.verificarOClaude() } }.disabled(estudio.verificandoOClaude)
                     if estudio.verificandoOClaude { ProgressView().controlSize(.small) }

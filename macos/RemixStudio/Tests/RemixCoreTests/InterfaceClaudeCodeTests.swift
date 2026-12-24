@@ -29,6 +29,33 @@ struct InterfaceClaudeCodeTests {
         #expect(!json.contains("email") && !json.contains("token"))
     }
 
+    @Test("o modelo do Claude: os apelidos, as versões do catálogo e qualquer ID claude-…; o que não é modelo não entra no argv")
+    func modelos() throws {
+        #expect(ModeloDoClaudeCode.apelidos.map(\.rawValue) == ["opus", "sonnet", "haiku", "fable"])
+        for m in ModeloDoClaudeCode.apelidos + ModeloDoClaudeCode.versoes {
+            #expect(ModeloDoClaudeCode(rawValue: m.rawValue) == m && m.estaNoCatalogo && m.rotulo != m.rawValue, "\(m.rawValue)")
+        }
+        #expect(ModeloDoClaudeCode.opus.rotulo == "Opus (mais recente)")
+        #expect(ModeloDoClaudeCode(rawValue: "claude-opus-5-5")?.rotulo == "Opus 5.5")
+        // um modelo lançado depois do app entra pelo ID, e a tela mostra o ID
+        let novo = try #require(ModeloDoClaudeCode(rawValue: "claude-opus-9-1"))
+        #expect(!novo.estaNoCatalogo && novo.rotulo == "claude-opus-9-1")
+        for ruim in ["", "gpt-5", "Opus", "claude-", "claude--x", "claude-opus-", "claude-opus 5", "claude-Opus-5", "--model", "claude-opus\n", "claude-ópus"] {
+            #expect(ModeloDoClaudeCode(rawValue: ruim) == nil, "\(ruim)")
+        }
+        // o ajuste grava o ID como texto, no formato de sempre, e ele chega ao --model do job
+        var ajustes = AjustesDaQualidade()
+        ajustes.modeloClaude = novo
+        let dados = try JSONEncoder().encode(ajustes)
+        #expect(String(decoding: dados, as: UTF8.self).contains(#""modelo_claude":"claude-opus-9-1""#))
+        #expect(try JSONDecoder().decode(AjustesDaQualidade.self, from: dados) == ajustes)
+        var opcoes = OpcoesDoJob()
+        ajustes.aplicar(em: &opcoes)
+        let raiz = URL(fileURLWithPath: "/tmp/s")
+        let argv = ArgumentosDoClaudeCode.argv(modelo: opcoes.modeloClaude, esforco: nil, maxTurnos: 1, sistema: raiz, mcp: raiz)
+        #expect(argv[4...5] == ["--model", "claude-opus-9-1"])
+    }
+
     @Test("o job recebe o modelo, o esforço e o caminho do Claude; o caminho vazio ou em branco vira nulo")
     func aplicar() {
         var ajustes = AjustesDaQualidade()

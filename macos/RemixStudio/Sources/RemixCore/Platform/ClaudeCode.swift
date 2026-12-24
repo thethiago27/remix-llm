@@ -5,16 +5,52 @@ import Foundation
 // Code do usuário (nenhuma ferramenta embutida, nenhum settings, hook, plugin, comando ou MCP dele, nada gravado) e é cobrada na assinatura: as
 // variáveis que trocariam o login por uma chave ou por outro provedor saem do ambiente.
 
-/// O modelo, pelo apelido que o `claude` resolve para o modelo atual da família. A assinatura decide quais estão disponíveis.
-public enum ModeloDoClaudeCode: String, Codable, Sendable, CaseIterable, Hashable {
-    case opus, sonnet, fable
+/// O valor do `--model`: um apelido, que o `claude` instalado resolve para o modelo atual da família, ou o ID completo de uma versão
+/// (`claude-opus-5-5`). Um ID fora do catálogo também vale, para um modelo novo não esperar uma atualização do app. A assinatura e a versão do
+/// `claude` decidem quais estão disponíveis; um modelo recusado volta como `ErroDoClaudeCode.sessao`.
+public struct ModeloDoClaudeCode: RawRepresentable, Codable, Sendable, Hashable {
+    public static let prefixoDoID = "claude-"
+    public let rawValue: String
 
+    /// Nulo quando não é um apelido conhecido nem um ID `claude-…` só com minúsculas, números, `-` e `.` (o valor vai no argv).
+    public init?(rawValue: String) {
+        guard Self.apelidos.contains(where: { $0.rawValue == rawValue }) || Self.pareceID(rawValue) else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(conhecido: String) { rawValue = conhecido }
+
+    private static func pareceID(_ texto: String) -> Bool {
+        let resto = texto.dropFirst(prefixoDoID.count)
+        guard texto.hasPrefix(prefixoDoID), let primeiro = resto.first, let ultimo = resto.last, primeiro != "-", primeiro != ".",
+              ultimo != "-", ultimo != "." else { return false }
+        return resto.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }
+    }
+
+    public static let opus = ModeloDoClaudeCode(conhecido: "opus")
+    public static let sonnet = ModeloDoClaudeCode(conhecido: "sonnet")
+    public static let haiku = ModeloDoClaudeCode(conhecido: "haiku")
+    public static let fable = ModeloDoClaudeCode(conhecido: "fable")
+
+    /// Seguem o modelo mais novo da família que o `claude` instalado conhece.
+    public static let apelidos: [ModeloDoClaudeCode] = [.opus, .sonnet, .haiku, .fable]
+
+    /// As versões oferecidas por nome (conferidas em 23/12/2026); as outras entram pelo ID.
+    public static let versoes: [ModeloDoClaudeCode] = nomesDasVersoes.map { ModeloDoClaudeCode(conhecido: $0.id) }
+
+    private static let nomesDasVersoes: [(id: String, nome: String)] = [
+        ("claude-opus-5-6", "Opus 5.6"), ("claude-opus-5-5", "Opus 5.5"), ("claude-opus-5", "Opus 5"),
+        ("claude-sonnet-5-6", "Sonnet 5.6"), ("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-sonnet-5", "Sonnet 5"),
+        ("claude-haiku-5-5", "Haiku 5.5"),
+        ("claude-fable-5-2", "Fable 5.2"), ("claude-fable-5-1", "Fable 5.1"),
+    ]
+
+    public var estaNoCatalogo: Bool { Self.apelidos.contains(self) || Self.versoes.contains(self) }
+
+    /// O nome na tela; o próprio ID quando ele não está no catálogo.
     public var rotulo: String {
-        switch self {
-        case .opus: "Opus"
-        case .sonnet: "Sonnet"
-        case .fable: "Fable"
-        }
+        if Self.apelidos.contains(self) { return "\(rawValue.capitalized) (mais recente)" }
+        return Self.nomesDasVersoes.first { $0.id == rawValue }?.nome ?? rawValue
     }
 }
 

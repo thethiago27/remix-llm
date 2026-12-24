@@ -66,12 +66,15 @@ struct SecaoDoPlanejador: View {
                 }
                 TextField("BPM alvo", value: $estudio.opcoes.bpmAlvo, format: .number)
             case .claudeCode:
-                Ajuda("Pelo seu Claude Code (assinatura), com as mesmas skills e ferramentas do Gemini v2. O modelo e o esforço ficam em "
-                      + "Ajustes ▸ Qualidade.")
-                    .help("Modelo \(estudio.ajustesDaQualidade.modeloClaude.rotulo), esforço "
-                          + "\(estudio.ajustesDaQualidade.esforcoClaude?.rawValue ?? "padrão do modelo").")
+                Ajuda("Pelo seu Claude Code (assinatura), com as mesmas skills e ferramentas do Gemini v2.")
                 if let situacao = estudio.situacaoDoClaude, !situacao.pronto {
                     Aviso(texto: situacao.avisoDeCobranca ?? situacao.linhaDoLogin)
+                }
+                DisclosureGroup(isExpanded: $mostrarDetalhes) {
+                    SeletorDoModeloClaude(modelo: $estudio.ajustesDaQualidade.modeloClaude, esforco: $estudio.ajustesDaQualidade.esforcoClaude)
+                    Ajuda("A escolha é a mesma de Ajustes ▸ Qualidade e vale também para o Set.")
+                } label: {
+                    LabeledContent("Modelo e esforço", value: mostrarDetalhes ? "" : resumoDoClaude)
                 }
             case .meta:
                 Ajuda("Pela Meta, com as mesmas skills e ferramentas do v2. Os modelos de planejamento e de revisão ficam em Ajustes ▸ Meta.")
@@ -110,6 +113,12 @@ struct SecaoDoPlanejador: View {
     private var resumoDoModelo: String {
         let nome = modeloEscolhido?.nome ?? (estudio.opcoes.modelo ?? CatalogoGemini.idPadrao)
         return estudio.opcoes.nivel.map { "\(nome) · \($0.rawValue)" } ?? nome
+    }
+
+    /// O modelo e o esforço do Claude numa linha, para o grupo recolhido.
+    private var resumoDoClaude: String {
+        let ajustes = estudio.ajustesDaQualidade
+        return ajustes.esforcoClaude.map { "\(ajustes.modeloClaude.rotulo) · \($0.rawValue)" } ?? ajustes.modeloClaude.rotulo
     }
 
     @ViewBuilder private var modelo: some View {
