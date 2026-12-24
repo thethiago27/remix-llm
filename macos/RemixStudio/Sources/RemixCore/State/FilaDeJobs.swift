@@ -215,6 +215,9 @@ public final class FilaDeJobs {
 
     public func job(_ id: Job.ID) -> Job? { jobs.first { $0.id == id } }
 
+    /// O projeto tem um job na fila ou rodando, venha ele da tela, do lote ou do set: os arquivos dele não podem mudar.
+    public func ocupa(_ projeto: UUID) -> Bool { jobs.contains { $0.projeto == projeto && !$0.estado.terminal } }
+
     /// O job que está rodando agora, se houver.
     public var atual: Job? { emExecucao.flatMap { job($0.id) } }
 

@@ -249,6 +249,65 @@ struct PersistenciaTests {
         #expect(try await repo.listar().map(\.id) == [p2.id])
     }
 
+    /// Um projeto com música, stems prontos e o separador neles, e uma música nova com o mesmo nome de arquivo da antiga.
+    private func projetoComStems(_ repo: RepositorioDeProjetosEmDisco, em raiz: URL) async throws -> (id: Projeto.ID, antiga: URL, nova: URL) {
+        let (antiga, nova) = (raiz.appending(path: "a/musica.wav"), raiz.appending(path: "b/musica.wav"))
+        for (url, texto) in [(antiga, "a música antiga"), (nova, "a música nova")] {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(texto.utf8).write(to: url)
+        }
+        let id = try await repo.criar(nome: "Troca").id
+        _ = try await repo.importarMusica(antiga, em: id)
+        let stems = repo.pasta(de: id).appending(path: "stems")
+        try FileManager.default.createDirectory(at: stems, withIntermediateDirectories: true)
+        try Data("voz antiga".utf8).write(to: stems.appending(path: "vocals.wav"))
+        try await repo.atualizar(id) {
+            $0.stemsProntos = ["stems/vocals.wav"]
+            $0.opcoes.separador = TipoDeSeparador.stemsProntos.salvo
+        }
+        return (id, antiga, nova)
+    }
+
+    @Test("trocar a música tira do projeto os stems da anterior, que ficam guardados; importar a mesma música de novo não mexe neles")
+    func trocarMusicaComStems() async throws {
+        let raiz = try pastaTemporariaPersistencia()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let repo = RepositorioDeProjetosEmDisco(raiz: raiz.appending(path: "projetos"))
+        let caches = GerenciadorDeCaches(raiz: raiz.appending(path: "caches"))
+        let (id, antiga, nova) = try await projetoComStems(repo, em: raiz)
+        let pasta = repo.pasta(de: id)
+
+        let mesma = try await repo.importarMusica(antiga, em: id)
+        #expect(mesma.stemsProntos == ["stems/vocals.wav"] && mesma.opcoes.separador == TipoDeSeparador.stemsProntos.salvo)
+        #expect(caches.buscarStems(chave: try #require(mesma.musica?.chave), pastaDoProjeto: pasta)?.origem == .projeto)
+
+        let trocada = try await repo.importarMusica(nova, em: id)
+        #expect(trocada.stemsProntos.isEmpty && trocada.opcoes.separador == TipoDeSeparador.demucsNativo.salvo)
+        #expect(caches.buscarStems(chave: try #require(trocada.musica?.chave), pastaDoProjeto: pasta) == nil)
+        #expect(try Data(contentsOf: pasta.appending(path: "fonte/musica.wav")) == Data(contentsOf: nova))
+        #expect(try Data(contentsOf: pasta.appending(path: "stems-anteriores/vocals.wav")) == Data("voz antiga".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: pasta.appending(path: "fonte").path) == ["musica.wav"])
+        #expect(try await repo.carregar(id) == trocada)
+    }
+
+    @Test("se a troca da música falha ao gravar o projeto.json, a música e os stems de antes continuam no lugar")
+    func trocaQueFalha() async throws {
+        let raiz = try pastaTemporariaPersistencia()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let projetos = raiz.appending(path: "projetos")
+        let (id, antiga, nova) = try await projetoComStems(RepositorioDeProjetosEmDisco(raiz: projetos), em: raiz)
+        let repo = RepositorioDeProjetosEmDisco(raiz: projetos) { destino in
+            if destino.lastPathComponent == "projeto.json" { throw CocoaError(.fileWriteOutOfSpace) }
+        }
+        let antes = try await repo.carregar(id)
+        await #expect(throws: ErroDePersistencia.self) { _ = try await repo.importarMusica(nova, em: id) }
+        #expect(try await repo.carregar(id) == antes)
+        let pasta = repo.pasta(de: id)
+        #expect(try Data(contentsOf: pasta.appending(path: "fonte/musica.wav")) == Data(contentsOf: antiga))
+        #expect(try Data(contentsOf: pasta.appending(path: "stems/vocals.wav")) == Data("voz antiga".utf8))
+        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: pasta.path)).isDisjoint(with: ["stems-anteriores"]))
+    }
+
     @Test("salvarVersaoDoPlano grava bytes exatos de EscritorJSON, metadados completos e atualiza versaoAtual")
     func versoesDoPlano() async throws {
         let raiz = try pastaTemporariaPersistencia()

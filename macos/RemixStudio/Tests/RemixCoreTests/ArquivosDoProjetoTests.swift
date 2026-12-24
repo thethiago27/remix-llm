@@ -24,6 +24,32 @@ private func nomes(em pasta: URL) -> [String] {
 
 @Suite("Arquivos do projeto e render salvo")
 struct ArquivosDoProjetoTests {
+    @Test("a exportação para DJ recusa a própria origem, inclusive por outro nome, e preserva o destino se a cópia falha")
+    func exportarSemApagar() throws {
+        let raiz = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let origem = try wav("remix.wav", em: raiz, conteudo: "RIFFxxxxWAVE")
+        let anterior = try Data(contentsOf: origem)
+        let outroNome = raiz.appending(path: "outro.wav")
+        try FileManager.default.linkItem(at: origem, to: outroNome)
+        func exportar(_ de: URL, _ para: URL) throws -> Bool {
+            try TagsDoWAV.copiarComTags(de, para: para, titulo: "Mix", bpm: 120, tom: nil)
+        }
+        for destino in [outroNome, origem] {
+            #expect(throws: ErroDePersistencia.self) { try ArquivosDeExportacao.copiar(origem, para: destino) }
+            #expect(throws: ErroDePersistencia.self) { try exportar(origem, destino) }
+            #expect(try Data(contentsOf: destino) == anterior)
+        }
+        let alvo = try wav("destino.wav", em: raiz, conteudo: "anterior")
+        #expect(throws: ErroDePersistencia.self) { try exportar(raiz.appending(path: "ausente.wav"), alvo) }
+        #expect(try Data(contentsOf: alvo) == Data("anterior".utf8))
+        #expect(try exportar(origem, alvo))
+        #expect(try Data(contentsOf: alvo).count > anterior.count)
+        try ArquivosDeExportacao.copiar(origem, para: alvo)
+        #expect(try Data(contentsOf: alvo) == anterior)
+        #expect(try Data(contentsOf: origem) == anterior)
+    }
+
     @Test("stems prontos de uma pasta: só os nomes do Demucs, em minúsculas, e a lista do projeto em ordem alfabética, sem sobrar a temporária")
     func stemsDeUmaPasta() throws {
         let raiz = try pastaTemporaria()

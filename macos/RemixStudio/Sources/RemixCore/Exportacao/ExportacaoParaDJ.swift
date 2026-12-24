@@ -133,9 +133,12 @@ public enum TagsDoWAV {
     /// de 4 GiB) é copiado sem tags; devolve se marcou.
     @discardableResult
     public static func copiarComTags(_ origem: URL, para destino: URL, titulo: String?, bpm: Double?, tom: String?) throws -> Bool {
-        let arquivos = FileManager.default
-        if arquivos.fileExists(atPath: destino.path) { try arquivos.removeItem(at: destino) }
-        try arquivos.copyItem(at: origem, to: destino)
+        try ArquivosDeExportacao.copiar(origem, para: destino) { copia in
+            try acrescentarTags(em: copia, titulo: titulo, bpm: bpm, tom: tom)
+        }
+    }
+
+    private static func acrescentarTags(em destino: URL, titulo: String?, bpm: Double?, tom: String?) throws -> Bool {
         let handle = try FileHandle(forUpdating: destino)
         defer { try? handle.close() }
         guard let cabecalho = try handle.read(upToCount: 12), cabecalho.count == 12,

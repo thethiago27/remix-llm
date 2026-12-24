@@ -54,6 +54,27 @@ struct FilaDeJobsTests {
         #expect(fila.job(primeiro)?.progresso == 1.0)
     }
 
+    @Test("um projeto está ocupado desde a entrada na fila, seja qual for o job que roda, e fica livre no fim ou no cancelamento")
+    func projetoOcupado() async {
+        let porta = Porta()
+        let fila = FilaDeJobs { _, _ in
+            await porta.esperar()
+            return ResultadoDoJob()
+        }
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let primeiro = fila.enfileirar(.completo, projeto: a, opcoes: OpcoesDoJob())
+        let segundo = fila.enfileirar(.completo, projeto: b, opcoes: OpcoesDoJob())
+        let terceiro = fila.enfileirar(.completo, projeto: c, opcoes: OpcoesDoJob())
+        #expect(fila.job(segundo)?.estado == .naFila)
+        #expect(fila.ocupa(a) && fila.ocupa(b) && fila.ocupa(c) && !fila.ocupa(UUID()))
+        fila.cancelar(terceiro)
+        #expect(!fila.ocupa(c))
+        await porta.abrir()
+        _ = await fila.aguardar(primeiro)
+        _ = await fila.aguardar(segundo)
+        #expect(!fila.ocupa(a) && !fila.ocupa(b))
+    }
+
     @Test("cancelar um job na fila tira-o da fila sem executar; cancelar o que roda cancela a Task e vira cancelado")
     func cancelamento() async {
         let registro = Registro()

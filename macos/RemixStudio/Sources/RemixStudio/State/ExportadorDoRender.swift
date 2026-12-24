@@ -100,10 +100,7 @@ nonisolated struct Exportacao: Sendable {
         let arquivos = FileManager.default
         switch conteudo {
         case .arquivo(let origem):
-            do {
-                if arquivos.fileExists(atPath: destino.path) { try arquivos.removeItem(at: destino) }
-                try arquivos.copyItem(at: origem, to: destino)
-            } catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
+            try ArquivosDeExportacao.copiar(origem, para: destino)
         case .texto(let texto):
             do { try Data(texto.utf8).write(to: destino, options: .atomic) }
             catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
@@ -117,13 +114,12 @@ nonisolated struct Exportacao: Sendable {
                 let faixa = FaixaParaDJ(titulo: titulo, arquivo: destino, duracao: duracao, bpm: plano?.bpm, tom: tom,
                                         primeiraBatida: plano == nil ? nil : (marcos.first?.inicio ?? 0), marcos: marcos)
                 try Data(XMLDoRekordbox.gerar([faixa], playlist: "RemixStudio").utf8).write(to: Self.xmlAoLado(de: destino), options: .atomic)
-            } catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
+            } catch let erro as ErroDePersistencia { throw erro } catch { throw ErroDePersistencia.gravacao(arquivo: destino.lastPathComponent, motivo: error.localizedDescription) }
         case .wavsDaPasta(let pasta):
             try arquivos.createDirectory(at: destino, withIntermediateDirectories: true)
             for arquivo in try arquivos.contentsOfDirectory(at: pasta, includingPropertiesForKeys: nil) where arquivo.pathExtension == "wav" {
                 let alvo = destino.appendingPathComponent(arquivo.lastPathComponent)
-                if arquivos.fileExists(atPath: alvo.path) { try arquivos.removeItem(at: alvo) }
-                try arquivos.copyItem(at: arquivo, to: alvo)
+                try ArquivosDeExportacao.copiar(arquivo, para: alvo)
             }
         }
     }

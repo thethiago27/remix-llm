@@ -312,6 +312,11 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         try Lixo.restaurar(noLixo, para: pasta(de: id))
     }
 
+    /// Onde ficam os stems prontos da música anterior: fora de `stems/`, que a busca de stems lê antes dos caches.
+    static let pastaDosStemsAnteriores = "stems-anteriores"
+
+    /// Copia a música para `fonte/`. Trocar por outra (chave diferente) tira do projeto o que era da anterior: os stems prontos vão para
+    /// `stems-anteriores/` e o BPM e o tom da lista somem. Se a gravação falha, a música e os stems de antes voltam ao lugar.
     public func importarMusica(_ url: URL, em id: Projeto.ID) throws -> Projeto {
         var projeto = try carregar(id)
         let nomeArquivo = url.lastPathComponent
@@ -320,15 +325,49 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
         let chave = try chaveDaMusica(url)
         let destino = pastaDeFonte(id).appending(path: nomeArquivo)
-        try Self.copiarAtomicamente(de: url, para: destino, aoGravarTemporario: aoGravarTemporario)
-
-        projeto.musica = MusicaDoProjeto(
-            arquivo: caminhoRelativo,
-            original: url.path(percentEncoded: false),
-            chave: chave
-        )
-        projeto.atualizadoEm = Self.agoraEmSegundos()
-        try salvar(projeto)
+        let trocou = projeto.musica.map { $0.chave != chave } ?? false
+        let stems = pasta(de: id).appending(path: "stems", directoryHint: .isDirectory)
+        let guardados = pasta(de: id).appending(path: Self.pastaDosStemsAnteriores, directoryHint: .isDirectory)
+        // a música de antes pode ter o mesmo nome da nova: fica de lado até o projeto.json estar gravado
+        let fonteAnterior = pastaDeFonte(id).appending(path: ".\(nomeArquivo).\(UUID().uuidString).anterior")
+        var afastados: [(lugar: URL, guardado: URL)] = []
+        func afastar(_ lugar: URL, para guardado: URL) throws {
+            guard FileManager.default.fileExists(atPath: lugar.path) else { return }
+            do { try FileManager.default.moveItem(at: lugar, to: guardado) } catch {
+                throw ErroDePersistencia.gravacao(arquivo: lugar.lastPathComponent, motivo: error.localizedDescription)
+            }
+            afastados.append((lugar, guardado))
+        }
+        // os stems já guardados de uma troca anterior só dão lugar aos novos depois de tudo gravado
+        let stemsAfastados = pasta(de: id).appending(path: ".stems.\(UUID().uuidString).anterior", directoryHint: .isDirectory)
+        do {
+            if trocou, url.resolvingSymlinksInPath() != destino.resolvingSymlinksInPath() { try afastar(destino, para: fonteAnterior) }
+            try Self.copiarAtomicamente(de: url, para: destino, aoGravarTemporario: aoGravarTemporario)
+            projeto.musica = MusicaDoProjeto(
+                arquivo: caminhoRelativo,
+                original: url.path(percentEncoded: false),
+                chave: chave
+            )
+            if trocou {
+                try afastar(stems, para: stemsAfastados)
+                projeto.stemsProntos = []
+                projeto.resumo = nil
+                if TipoDeSeparador(salvo: projeto.opcoes.separador) == .stemsProntos { projeto.opcoes.separador = TipoDeSeparador.demucsNativo.salvo }
+            }
+            projeto.atualizadoEm = Self.agoraEmSegundos()
+            try salvar(projeto)
+        } catch {
+            for item in afastados.reversed() {
+                try? FileManager.default.removeItem(at: item.lugar)
+                try? FileManager.default.moveItem(at: item.guardado, to: item.lugar)
+            }
+            throw error
+        }
+        try? FileManager.default.removeItem(at: fonteAnterior)
+        if FileManager.default.fileExists(atPath: stemsAfastados.path) {
+            try? FileManager.default.removeItem(at: guardados)
+            try? FileManager.default.moveItem(at: stemsAfastados, to: guardados)
+        }
         return projeto
     }
 
@@ -460,8 +499,8 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
         }
     }
 
-    private static func substituir(_ destino: URL, aoGravarTemporario: (@Sendable (URL) throws -> Void)?,
-                                    escrever: (URL) throws -> Void) throws {
+    static func substituir<T>(_ destino: URL, aoGravarTemporario: (@Sendable (URL) throws -> Void)? = nil,
+                              escrever: (URL) throws -> T) throws -> T {
         let pastaDestino = destino.deletingLastPathComponent()
         let nome = destino.lastPathComponent
         do {
@@ -472,9 +511,10 @@ public actor RepositorioDeProjetosEmDisco: RepositorioDeProjetos {
 
         let temporario = pastaDestino.appending(path: ".\(nome).\(UUID().uuidString).tmp")
         do {
-            try escrever(temporario)
+            let resultado = try escrever(temporario)
             try aoGravarTemporario?(destino)
             try renomearAtomicamente(origem: temporario, destino: destino)
+            return resultado
         } catch let erro as ErroDePersistencia {
             try? FileManager.default.removeItem(at: temporario)
             throw erro

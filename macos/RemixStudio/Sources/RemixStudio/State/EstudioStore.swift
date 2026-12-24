@@ -114,10 +114,11 @@ final class EstudioStore {
     var ocupado: Bool { pedidoEmCurso || (job.map { !$0.estado.terminal } ?? false) }
     @ObservationIgnored private var ilegiveisAvisados: Set<Projeto.ID> = []
 
-    /// Recusa mexer nos arquivos do projeto enquanto um job dele os lê e grava, e diz por quê.
+    /// Recusa mexer nos arquivos do projeto enquanto um job dele espera na fila ou os lê e grava, e diz por quê. Vale para qualquer job da fila:
+    /// os do lote e os do set não passam por `jobAtual`.
     private func recusarDuranteOJob(_ id: Projeto.ID) -> Bool {
-        guard ocupado, pedidoEmCurso || job?.projeto == id else { return false }
-        mensagem = "Este projeto tem um job em andamento. Espere terminar ou cancele antes de mudar os arquivos dele."
+        guard pedidoEmCurso || fila.ocupa(id) else { return false }
+        mensagem = "Este projeto tem um job na fila ou em andamento. Espere terminar ou cancele antes de mudar os arquivos dele."
         return true
     }
     var pastaDoProjeto: URL? { projeto.map { repositorio.pasta(de: $0.id) } }
@@ -246,18 +247,40 @@ final class EstudioStore {
         } catch { mostrar(error) }
     }
 
+    /// O modelo do set desistiu de um remix vazio e a pasta dele já saiu do disco: ele também sai da lista e, se estava aberto, da tela.
+    func esquecerProjetoRemovido(_ id: Projeto.ID) async {
+        if projeto?.id == id { fechar() }
+        await recarregar()
+    }
+
     // MARK: Fonte
 
     func abrirMusica(_ url: URL) async {
-        guard let id = projeto?.id, !recusarDuranteOJob(id) else { return }
+        guard let anterior = projeto, !recusarDuranteOJob(anterior.id) else { return }
         do {
-            let atualizado = try await repositorio.importarMusica(url, em: id)
-            if projeto?.id == id {
+            let atualizado = try await repositorio.importarMusica(url, em: anterior.id)
+            if projeto?.id == anterior.id {
                 projeto = atualizado
+                if !anterior.stemsProntos.isEmpty, atualizado.stemsProntos.isEmpty {
+                    if opcoes.separador == .stemsProntos { opcoes.separador = .demucsNativo }
+                    mensagem = "Os stems prontos eram da música anterior e saíram do projeto. Uma cópia ficou na pasta stems-anteriores."
+                }
                 analise = nil
+                stemsDisponiveis = []
+                letra = nil
+                // o remix aberto continua no player; o original passa a ser a música nova
+                try? player.carregar(remix: remixAberto(em: atualizado), original: musicaURL(atualizado))
+                await carregarAnaliseSalva(atualizado)
             }
             await recarregar()
         } catch { mostrar(error) }
+    }
+
+    /// O `remix.wav` do render que a tela mostra, se ele está no disco.
+    private func remixAberto(em p: Projeto) -> URL? {
+        guard let render = renderAtual, let pasta = try? repositorio.resolverCaminho(render.pasta, campo: "renders.pasta", em: p.id) else { return nil }
+        let remix = pasta.appendingPathComponent("remix.wav")
+        return FileManager.default.fileExists(atPath: remix.path) ? remix : nil
     }
 
     /// Stems prontos: uma pasta ou arquivos com os nomes do Demucs (`vocals.wav` obrigatório), copiados para `stems/` do projeto.
@@ -646,17 +669,22 @@ final class EstudioStore {
             guard aindaAberto() else { return }
             textoDoPlano = EscritorJSON.escrever(plano, indentacao: 2)
         }
-        let pipeline = pipeline
-        let guardada = await foraDaTela { pipeline.estadoEmCache(de: aberto) }
+        await carregarAnaliseSalva(aberto)
         guard aindaAberto() else { return }
-        if let guardada {
-            analise = guardada.analise
-            stemsDisponiveis = guardada.stems
-            await guardarResumo(guardada.analise, em: aberto.id)
-        }
-        letra = guardada?.letra
         if let render = aberto.renders.last { await carregarRender(render) }
         else { try? player.carregar(remix: nil, original: musicaURL(aberto)) }
+    }
+
+    /// A análise, os stems e a letra que os caches já têm da música do projeto, se ela ainda é a da tela.
+    private func carregarAnaliseSalva(_ aberto: Projeto) async {
+        let pipeline = pipeline
+        let guardada = await foraDaTela { pipeline.estadoEmCache(de: aberto) }
+        guard projeto?.id == aberto.id, projeto?.musica == aberto.musica else { return }
+        letra = guardada?.letra
+        guard let guardada else { return }
+        analise = guardada.analise
+        stemsDisponiveis = guardada.stems
+        await guardarResumo(guardada.analise, em: aberto.id)
     }
 
     private func musicaURL(_ p: Projeto) -> URL? {
@@ -673,9 +701,7 @@ final class EstudioStore {
     }
 
     /// O projeto tem um job na fila ou rodando.
-    func ocupado(_ id: Projeto.ID) -> Bool {
-        fila.jobs.contains { $0.projeto == id && !$0.estado.terminal }
-    }
+    func ocupado(_ id: Projeto.ID) -> Bool { fila.ocupa(id) }
 
     // MARK: Histórico de renders (item 3.3 do mapeamento de 22/12)
 
