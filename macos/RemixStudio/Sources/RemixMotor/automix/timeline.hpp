@@ -24,6 +24,7 @@ struct TrackPlan {
     int32_t cue_in = 0;
     int32_t cue_out = 0;
     int32_t pitch_shift_semitones = 0;
+    std::vector<EffectSpec> fx;
     std::vector<LoopSpec> loops;
     std::vector<BeatCut> cuts;
 };
@@ -42,7 +43,7 @@ struct TransitionPlan {
     std::string stem_mode = "none";
     std::optional<EffectSpec> fx_out;
     std::optional<EffectSpec> fx_in;
-    std::optional<LoopSpec> loop_b;
+    std::optional<LoopSpec> loop_a, loop_b;
     std::optional<AutomationCurvesPlan> curves;
     std::optional<int32_t> swap_beat;
 };
@@ -97,6 +98,7 @@ struct TransitionWindow {
     double start_s = 0.0, end_s = 0.0;
     TempoRamp ramp;
     double a_start_beat = 0.0, b_start_beat = 0.0;
+    double b_resume_beat = 0.0;  // posição de B na fonte ao fim da janela, descontadas as repetições
     double tempo_scale = 1.0;
     std::optional<double> swap_s;
     double duration_s() const { return end_s > start_s ? end_s - start_s : 0.0; }
@@ -117,7 +119,7 @@ std::vector<BeatGrid> parse_grids(const nlohmann::json &j);
 double tempo_scale_for(double bpm_a, double bpm_b);
 
 // Janela da transição `index`, começando em `start_s` na saída.
-TransitionWindow make_window(const MixPlanData &plan, const std::vector<BeatGrid> &grids, int32_t index, double start_s);
+TransitionWindow make_window(const MixPlanData &plan, const BeatGrid &ga, const BeatGrid &gb, int32_t index, double start_s);
 
 // Lança ErroDeEntrada quando uma faixa não tem tempo sozinha entre as transições.
 SetTimeline compile_timeline(const MixPlanData &plan, const std::vector<BeatGrid> &grids, int32_t sample_rate);

@@ -24,6 +24,9 @@ LoopSpec parse_loop(const json &j) {
     l.at_beat = j.at("at_beat").get<double>();
     l.length_beats = j.at("length_beats").get<double>();
     l.repeats = j.value("repeats", 2);
+    if (l.at_beat < 0.0 || !(l.length_beats > 0.0) || l.repeats < 2) {
+        throw ErroDeEntrada("loop inválido: confira a batida inicial, a duração e o número de repetições.");
+    }
     l.mode = j.value("mode", std::string("repeat"));
     l.role = j.value("role", std::string("solo_hook"));
     l.params = j.contains("params") && j["params"].is_object() ? j["params"] : json::object();
@@ -140,6 +143,9 @@ MixPlanData parse_mix_plan(const json &j) {
         t.cue_in = tj.at("cue_in").get<int32_t>();
         t.cue_out = tj.at("cue_out").get<int32_t>();
         t.pitch_shift_semitones = tj.value("pitch_shift_semitones", 0);
+        if (tj.contains("fx") && tj["fx"].is_array()) {
+            for (const auto &fx : tj["fx"]) t.fx.push_back(parse_effect(fx));
+        }
         if (tj.contains("loops") && tj["loops"].is_array()) {
             for (const auto &lj : tj["loops"]) t.loops.push_back(parse_loop(lj));
         }
@@ -157,6 +163,7 @@ MixPlanData parse_mix_plan(const json &j) {
             t.stem_mode = rj.value("stem_mode", std::string("none"));
             if (rj.contains("fx_out") && rj["fx_out"].is_object()) t.fx_out = parse_effect(rj["fx_out"]);
             if (rj.contains("fx_in") && rj["fx_in"].is_object()) t.fx_in = parse_effect(rj["fx_in"]);
+            if (rj.contains("loop_a") && rj["loop_a"].is_object()) t.loop_a = parse_loop(rj["loop_a"]);
             if (rj.contains("loop_b") && rj["loop_b"].is_object()) t.loop_b = parse_loop(rj["loop_b"]);
             if (rj.contains("swap_beat") && rj["swap_beat"].is_number()) t.swap_beat = rj["swap_beat"].get<int32_t>();
             if (rj.contains("curves") && rj["curves"].is_object()) {
@@ -226,11 +233,9 @@ std::vector<BeatGrid> parse_grids(const json &j) {
     return out;
 }
 
-TransitionWindow make_window(const MixPlanData &plan, const std::vector<BeatGrid> &grids, int32_t index, double start_s) {
+TransitionWindow make_window(const MixPlanData &plan, const BeatGrid &ga, const BeatGrid &gb, int32_t index, double start_s) {
     const auto &ea = plan.tracks[static_cast<std::size_t>(index)];
     const auto &eb = plan.tracks[static_cast<std::size_t>(index) + 1];
-    const auto &ga = grids[static_cast<std::size_t>(index)];
-    const auto &gb = grids[static_cast<std::size_t>(index) + 1];
     const auto &tr = plan.transitions[static_cast<std::size_t>(index)];
     const double a_start = static_cast<double>(ea.cue_out - tr.beats);
     const double b_start = static_cast<double>(eb.cue_in);
@@ -239,7 +244,8 @@ TransitionWindow make_window(const MixPlanData &plan, const std::vector<BeatGrid
     double scale = tempo_scale_for(ga.local_bpm(a_start), gb.local_bpm(b_start));
     if (scale == 0.5 && (gb.size() < 4 || b_start + 2.0 * beats > static_cast<double>(eb.cue_out) + kEps)) scale = 1.0;
     const double bpm_start = ga.local_bpm(a_start);
-    const double b_last = b_start + std::max(0.0, beats / scale - kEps);
+    const double b_consumed = beats / scale - loop_b_extra(tr, scale);
+    const double b_last = b_start + std::max(0.0, b_consumed - kEps);
     const double bpm_end = gb.local_bpm(b_last) * scale;
     TempoRamp ramp;
     ramp.bpm_start = bpm_start;
@@ -255,6 +261,7 @@ TransitionWindow make_window(const MixPlanData &plan, const std::vector<BeatGrid
     w.ramp = ramp;
     w.a_start_beat = a_start;
     w.b_start_beat = b_start;
+    w.b_resume_beat = b_start + b_consumed;
     w.tempo_scale = scale;
     if (tr.swap_beat) w.swap_s = start_s + ramp.time(static_cast<double>(*tr.swap_beat));
     return w;
@@ -287,10 +294,9 @@ SetTimeline compile_timeline(const MixPlanData &plan, const std::vector<BeatGrid
         if (!solo.empty()) t = solo.back().out_end_s;
         const TransitionWindow *w_out = nullptr;
         if (tr_out) {
-            out.windows.push_back(make_window(plan, grids, static_cast<int32_t>(i), t));
+            out.windows.push_back(make_window(plan, grid, grids[i + 1], static_cast<int32_t>(i), t));
             w_out = &out.windows.back();
-            resume[i + 1] = w_out->b_start_beat + static_cast<double>(tr_out->beats) / w_out->tempo_scale -
-                            loop_b_extra(*tr_out, w_out->tempo_scale);
+            resume[i + 1] = w_out->b_resume_beat;
             t = w_out->end_s;
         }
         // O push acima pode realocar `out.windows`: só agora o ponteiro da janela de entrada é estável.
