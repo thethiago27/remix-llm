@@ -19,7 +19,8 @@ Audio fit_length(const Audio &audio, int64_t target_samples);
 Audio shift_audio(const Audio &audio, int64_t shift_samples);
 
 // Transpõe `length` amostras a partir de `start` sem mudar a duração, com o áudio vizinho como contexto dos dois lados. Usa o Rubber Band em
-// tempo real: no modo offline, com tom diferente de zero, a saída adianta cerca de 1,3 ms por segundo.
+// tempo real, em blocos pequenos: ele arredonda o avanço de cada quadro e só corrige o erro uma vez por bloco. No modo offline, com a música
+// inteira num bloco só, a saída foge da batida mais de 1 ms por segundo, com o tom ou o andamento alterado.
 Audio transpose_slice(const Audio &audio, int64_t start, int64_t length, double semitones, bool high_quality,
                       const Cancelamento *cancelamento = nullptr);
 

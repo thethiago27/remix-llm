@@ -23,6 +23,7 @@ using RB = RubberBand::RubberBandStretcher;
 // Constantes de pedalboard/TimeStretch.h.
 constexpr double MAX_SEMITONS = 72.0;         // MAX_SEMITONES_TO_PITCH_SHIFT
 constexpr std::size_t BLOCO_DO_STUDY = 2048;  // STUDY_BLOCK_SAMPLE_SIZE
+constexpr std::size_t BLOCO_SEM_DERIVA = 2048;  // OpcoesTimeStretch::semDeriva: uns 8 quadros do R3 entre duas correções do salto
 
 // O pedalboard cala o std::cerr durante a chamada (SuppressOutput liga o failbit do stream global). Mexer no std::cerr não é
 // seguro com vários esticamentos em paralelo; o equivalente por instância é um Logger que descarta as mensagens.
@@ -169,7 +170,7 @@ Audio esticar(const Audio &entrada, double taxa, double fator, double semitons, 
     };
 
     // Modo offline: o study() vê a entrada inteira, em blocos de 2.048 amostras, antes do primeiro process().
-    const std::size_t maximo = esticador.getProcessSizeLimit();
+    const std::size_t maximo = opcoes.semDeriva ? BLOCO_SEM_DERIVA : esticador.getProcessSizeLimit();
     esticador.setExpectedInputDuration(n);
     esticador.setMaxProcessSize(maximo);
     for (std::size_t i = 0; i < n; i += BLOCO_DO_STUDY) {

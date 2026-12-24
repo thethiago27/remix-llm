@@ -85,7 +85,8 @@ struct TabelaDeFaixasView: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(AutoMixStore.self) private var autoMix
     @Environment(NavegacaoDoEstudio.self) private var navegacao
-    @State private var selecao: AutoMixLibraryItem.ID?
+    @Environment(\.undoManager) private var desfazer
+    @State private var selecao: Set<AutoMixLibraryItem.ID> = []
     @State private var ordem = [KeyPathComparator(\AutoMixLibraryItem.addedAt)]
 
     var body: some View {
@@ -138,7 +139,7 @@ struct TabelaDeFaixasView: View {
                     .width(min: 80, ideal: 92)
                 }
                 .contextMenu(forSelectionType: AutoMixLibraryItem.ID.self) { ids in
-                    if let item = item(ids.first) {
+                    if let item = unica(ids) {
                         Button("Tocar") { tocar(item) }
                         Button("Remixar esta faixa") { remixar(item) }
                         if item.remixOf != nil, let projeto = item.sourceRemixID.flatMap(UUID.init(uuidString:)) {
@@ -148,10 +149,16 @@ struct TabelaDeFaixasView: View {
                         Divider()
                         Button("Carregar no deck A") { carregar(item, noDeckA: true) }
                         Button("Carregar no deck B") { carregar(item, noDeckA: false) }
+                        Divider()
+                    }
+                    if !ids.isEmpty {
+                        Button(ids.count == 1 ? "Remover do set" : "Remover \(ids.count) faixas do set", role: .destructive) { remover(ids) }
+                            .disabled(autoMix.isBusy)
                     }
                 } primaryAction: { ids in
-                    if let item = item(ids.first) { tocar(item) }
+                    if let item = unica(ids) { tocar(item) }
                 }
+                .onDeleteCommand { remover(selecao) }
                 Divider()
                 barraDeAcoes
             }
@@ -162,28 +169,49 @@ struct TabelaDeFaixasView: View {
 
     /// As ações da faixa selecionada, à vista (o menu de contexto e o duplo clique fazem o mesmo).
     private var barraDeAcoes: some View {
-        let item = item(selecao)
+        let item = unica(selecao)
         return HStack(spacing: Tema.espacoPequeno) {
-            Button { if let item { tocar(item) } } label: { Label("Tocar", systemImage: "play.fill") }
-            Button { if let item { remixar(item) } } label: { Label("Remixar faixa", systemImage: "wand.and.stars") }
-                .help("Abre um remix desta faixa aqui mesmo; quando renderizar, Devolver ao set põe o remix ao lado da original")
+            Group {
+                Button { if let item { tocar(item) } } label: { Label("Tocar", systemImage: "play.fill") }
+                Button { if let item { remixar(item) } } label: { Label("Remixar faixa", systemImage: "wand.and.stars") }
+                    .help("Abre um remix desta faixa aqui mesmo; quando renderizar, Devolver ao set põe o remix ao lado da original")
+                Divider().frame(height: 16)
+                Button("Deck A") { if let item { carregar(item, noDeckA: true) } }
+                Button("Deck B") { if let item { carregar(item, noDeckA: false) } }
+            }
+            .disabled(item == nil)
             Divider().frame(height: 16)
-            Button("Deck A") { if let item { carregar(item, noDeckA: true) } }
-            Button("Deck B") { if let item { carregar(item, noDeckA: false) } }
+            Button { remover(selecao) } label: { Label("Remover", systemImage: "trash") }
+                .help("Tira do set as faixas selecionadas (⌫). Os arquivos copiados vão para o Lixo, e ⌘Z traz de volta")
+                .disabled(selecao.isEmpty || autoMix.isBusy)
             Spacer()
-            Text(item.map { ($0.filename as NSString).deletingPathExtension } ?? "Selecione uma faixa")
+            Text(item.map { ($0.filename as NSString).deletingPathExtension }
+                ?? (selecao.isEmpty ? "Selecione uma faixa" : "\(selecao.count) faixas selecionadas"))
                 .font(Tema.legenda).foregroundStyle(.secondary).lineLimit(1)
         }
         .controlSize(.small)
-        .disabled(item == nil)
         .padding(.horizontal, Tema.espaco)
         .padding(.vertical, Tema.espacoPequeno)
         .background(.bar)
     }
 
-    private func item(_ id: AutoMixLibraryItem.ID?) -> AutoMixLibraryItem? {
-        guard let id else { return nil }
-        return autoMix.setAtivo?.library.first { $0.id == id }
+    /// A faixa, quando há exatamente uma escolhida: tocar, remixar e carregar num deck valem para uma só.
+    private func unica(_ ids: Set<AutoMixLibraryItem.ID>) -> AutoMixLibraryItem? {
+        guard ids.count == 1 else { return nil }
+        return autoMix.setAtivo?.library.first { ids.contains($0.id) }
+    }
+
+    /// Tira as faixas do set e registra o Desfazer, que devolve os arquivos, a biblioteca e o set montado.
+    private func remover(_ ids: Set<AutoMixLibraryItem.ID>) {
+        guard let set = autoMix.setAtivo?.id, !ids.isEmpty else { return }
+        Task {
+            guard let removidas = await autoMix.removerFaixas(ids) else { return }
+            selecao.subtract(ids)
+            desfazer?.registerUndo(withTarget: autoMix) { autoMix in
+                Task { @MainActor in await autoMix.devolverFaixas(removidas, em: set) }
+            }
+            desfazer?.setActionName(removidas.itens.count == 1 ? "Remover faixa" : "Remover faixas")
+        }
     }
 
     private func url(_ item: AutoMixLibraryItem) -> URL? {

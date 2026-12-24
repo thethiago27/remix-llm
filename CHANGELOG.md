@@ -24,6 +24,9 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Remover faixas do set** (`Storage/RemocaoDeFaixas.swift`, `Views/AutoMix/Library/AutoMixLibraryView.swift`): em Set ▸ Faixas, o botão
+  **Remover**, a tecla ⌫ e o menu de contexto tiram uma ou várias faixas da biblioteca e do set montado. As outras faixas ficam com os cues,
+  efeitos e transições delas; só a emenda entre as novas vizinhas é refeita. O áudio copiado e a análise vão para o Lixo, e ⌘Z traz de volta.
 - **Auditoria do áudio do set** (`automix/set_audit.cpp`, `Render/AuditoriaDoRender.swift`, `Render/RenderizadorDoSet.swift`): depois de cada
   render, o app mede o áudio e mostra os defeitos, com o tempo de cada um, em Mix ▸ **Áudio do render**. A medição cobre batida fora da
   grade, salto na emenda, decks separados, buraco e silêncio nas emendas, transição ou solo que esvazia, grave somado, clipping e grade
@@ -60,9 +63,14 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Voz e harmonia fora da grade no remix** (`render/time_stretch.cpp`, flag nova `F-ESTICAR-NA-GRADE`, **experimental, ainda desligada no
+  app**): ao mudar o andamento ou o tom, o esticamento se afastava da grade até 2,4 ms por segundo. No fim de um drop de 16 compassos, a
+  voz ficava 37 ms atrasada em "Guess" e 31 ms adiantada em "Hot & Sexy"; com a flag, até 1,3 ms. Vale também para a bateria original e
+  para os loops do Catálogo de Sons. Sem a flag, o render sai com os mesmos bits.
 - **Batida e emendas do set** (`automix/stretch.cpp`, `automix/set_render.cpp`): as janelas saíam uns 46 ms adiantadas, as faixas com tom
   ajustado se afastavam da grade ao longo do solo (até 85 ms) e algumas emendas abriam até 20 ms de silêncio. Todo set renderizado de novo
   soa diferente.
+  As repetições do eco em espiral também caem na batida: numa janela de 16 s, chegavam ao fim até 52 ms adiantadas.
 - **Grade do set:** uma música com o andamento mal detectado (173 no lugar de 128 BPM) é conferida contra os ataques do áudio e refeita com as
   batidas do *Beat This!*, e a grade de uma música de andamento constante não oscila mais. **Analise a biblioteca de novo e monte o set outra
   vez** para os sets antigos ganharem a correção; o auditor avisa quais faixas faltam.

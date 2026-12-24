@@ -21,6 +21,10 @@ struct OpcoesTimeStretch {
     std::optional<bool> janelaLonga;               // use_long_fft_window; vazio (None) deixa a janela padrão do motor
     bool suavizacaoNoTempo = false;                // use_time_domain_smoothing
     bool preservarFormantes = true;                // preserve_formants
+    // F-ESTICAR-NA-GRADE: manda a entrada ao Rubber Band em blocos pequenos. O R3 calcula o salto de saída, um inteiro, uma vez por
+    // process(), e só ali corrige o erro de arredondamento. Com o bloco máximo do pedalboard (524.288 amostras), o erro se repete em
+    // centenas de quadros e a batida sai da grade até 2,4 ms por segundo. O padrão segue o pedalboard, bit a bit.
+    bool semDeriva = false;
 };
 
 // Opções do Rubber Band por tipo de stem.

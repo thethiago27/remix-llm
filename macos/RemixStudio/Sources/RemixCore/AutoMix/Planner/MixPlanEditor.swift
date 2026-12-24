@@ -33,6 +33,11 @@ public struct UndoStack<Value: Sendable>: Sendable {
         return next
     }
 
+    /// Algum passo, para trás ou para a frente, atende à condição?
+    public func contains(where condition: (Value) -> Bool) -> Bool {
+        past.contains(where: condition) || future.contains(where: condition)
+    }
+
     public mutating func clear() {
         past.removeAll()
         future.removeAll()
@@ -264,8 +269,15 @@ public enum MixPlanEditor {
                 )
             }
         }
-        // a camada segue o par de faixas dela; se o par se desfez, sai
-        let layers = plan.layers.compactMap { l -> LoopLayer? in
+        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes,
+                                layers: layers(of: plan, following: newTransitions)).ajustandoCamadas()
+        try candidate.validate()
+        return candidate
+    }
+
+    /// A camada segue o par de faixas dela; se o par se desfez, sai.
+    private static func layers(of plan: MixPlan, following newTransitions: [TransitionSpec]) -> [LoopLayer] {
+        plan.layers.compactMap { l in
             guard plan.transitions.indices.contains(l.transition) else { return nil }
             let par = plan.transitions[l.transition]
             guard let i = newTransitions.firstIndex(where: { $0.fromID == par.fromID && $0.toID == par.toID }) else { return nil }
@@ -273,8 +285,53 @@ public enum MixPlanEditor {
             nova.transition = i
             return nova
         }
-        let candidate = MixPlan(tracks: newTracks, transitions: newTransitions, master: plan.master, notes: plan.notes, layers: layers).ajustandoCamadas()
+    }
+
+    /// Tira faixas do plano sem remontar o resto: cues, efeitos e transições das que ficam não mudam. Cada par novo de vizinhas ganha uma
+    /// transição com a menor das duas durações que ele substitui (os solos nunca encolhem), no estilo que as regras escolhem quando há a análise
+    /// das duas e em bass swap sem ela. `nil` se não sobra nenhuma faixa.
+    public static func removeTracks(_ plan: MixPlan, at indices: Set<Int>, analyses: [String: AutoMixTrackAnalysis] = [:]) throws -> MixPlan? {
+        guard indices.allSatisfy(plan.tracks.indices.contains) else {
+            throw AutoMixPlanError.invalidEdit("índice de faixa inválido: \(indices.sorted())")
+        }
+        let kept = plan.tracks.indices.filter { !indices.contains($0) }
+        guard !kept.isEmpty else { return nil }
+        var newTransitions: [TransitionSpec] = []
+        var joined: [Int] = []
+        for (a, b) in zip(kept, kept.dropFirst()) {
+            if b == a + 1 {
+                newTransitions.append(plan.transitions[a])
+            } else {
+                joined.append(newTransitions.count)
+                let beats = min(plan.transitions[a].beats, plan.transitions[b - 1].beats)
+                newTransitions.append(try TransitionSpec(
+                    fromID: plan.tracks[a].id, toID: plan.tracks[b].id, style: .bassSwap, beats: beats,
+                    tempoRamp: .sCurve, curves: .bassSwapTemplate(points: TransitionGrammar.nPoints),
+                    swapBeat: max(1, beats / 2)
+                ))
+            }
+        }
+        var candidate = MixPlan(tracks: kept.map { plan.tracks[$0] }, transitions: newTransitions, master: plan.master, notes: plan.notes,
+                                layers: layers(of: plan, following: newTransitions)).ajustandoCamadas()
         try candidate.validate()
+
+        let facts = FactsCache()
+        let options = PlanOptions(
+            energyArc: plan.master.energyArc, mixMode: plan.master.mixMode,
+            creativity: plan.master.creativity, targetLUFS: plan.master.targetLUFS,
+            truePeakDB: plan.master.truePeakDB, sampleRate: plan.master.sampleRate,
+            useStems: false
+        )
+        for i in joined {
+            let a = candidate.tracks[i], b = candidate.tracks[i + 1]
+            guard let aa = analyses[a.id] ?? analyses[a.file], let ab = analyses[b.id] ?? analyses[b.file] else { continue }
+            let (_, rf) = measureTransition(a, b, facts.get(aa), facts.get(ab), beats: candidate.transitions[i].beats, options: options)
+            let style = StyleRules.ruleStyle(rf, options: options).style
+            // se o estilo das regras não couber na janela, fica o bass swap
+            if let dressed = try? editTransition(candidate, index: i, request: DressRequest(style: style), analyses: analyses, factsCache: facts) {
+                candidate = dressed
+            }
+        }
         return candidate
     }
 }

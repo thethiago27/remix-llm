@@ -8,7 +8,7 @@ public enum ErroDoLixo: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .destinoOcupado(let nome): "Já existe uma pasta com o nome “\(nome)”: o item ficou no Lixo. Tire-o de lá pelo Finder."
+        case .destinoOcupado(let nome): "Já existe um item com o nome “\(nome)”: o apagado ficou no Lixo. Tire-o de lá pelo Finder."
         case .foraDoLixo(let nome): "“\(nome)” não está mais no Lixo. Se o Lixo foi esvaziado, o item não volta."
         }
     }

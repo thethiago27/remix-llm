@@ -85,6 +85,7 @@ OpcoesTimeStretch lerOpcoesTimeStretch(const json &p) {
     }
     if (const json *v = opcao(p, "use_time_domain_smoothing", "suavizacao_no_tempo")) opcoes.suavizacaoNoTempo = v->get<bool>();
     if (const json *v = opcao(p, "preserve_formants", "preservar_formantes")) opcoes.preservarFormantes = v->get<bool>();
+    opcoes.semDeriva = p.value("sem_deriva", false);  // F-ESTICAR-NA-GRADE; o pedalboard não tem
     return opcoes;
 }
 

@@ -32,6 +32,7 @@ void registrar_bateria_pecas(Catalogo &catalogo);        // render/flags/bateria
 void registrar_reverb_estudio(Catalogo &catalogo);       // render/flags/reverb_estudio.cpp (MADSP FDN)
 void registrar_comp_estudio(Catalogo &catalogo);         // render/flags/comp_estudio.cpp (MADSP Opto/VCA/FET)
 void registrar_sons_do_catalogo(Catalogo &catalogo);     // render/flags/sons_do_catalogo.cpp (Catálogo de Sons, ABI 9)
+void registrar_esticar_na_grade(Catalogo &catalogo);     // render/flags/esticar_na_grade.cpp
 
 namespace {
 
@@ -73,6 +74,7 @@ const Catalogo &catalogo() {
         registrar_reverb_estudio(registradas);
         registrar_comp_estudio(registradas);
         registrar_sons_do_catalogo(registradas);
+        registrar_esticar_na_grade(registradas);
         return registradas;
     }();
     return tabela;

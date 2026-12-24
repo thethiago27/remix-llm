@@ -227,6 +227,66 @@ final class AutoMixStore {
         await recarregarSets()
     }
 
+    /// Tira faixas do set aberto: da biblioteca e, se estavam lá, do set montado. O áudio e a análise vão para o Lixo; o que volta daqui serve
+    /// ao Desfazer (`devolverFaixas`).
+    func removerFaixas(_ ids: Set<AutoMixLibraryItem.ID>) async -> FaixasRemovidas? {
+        guard !isBusy, var proj = setAtivo, proj.library.contains(where: { ids.contains($0.id) }) else { return nil }
+        // um trabalho começado no meio gravaria um plano com a faixa que saiu
+        isBusy = true
+        defer { isBusy = false }
+        let base = repositorio.pasta(de: proj.id)
+        let removidas: FaixasRemovidas
+        do {
+            let analises = proj.plan?.analisesPorFaixa(analyses, baseDir: base) ?? [:]
+            removidas = try await repositorio.removerFaixas(try proj.removerFaixas(ids, analises: analises), em: proj.id)
+        } catch {
+            mensagem = "Falha ao remover do set: \(error.localizedDescription)"
+            return nil
+        }
+        if setAtivo?.id == proj.id {
+            if let url = player.currentURL, removidas.itens.contains(where: { base.appending(path: $0.faixa.relativePath).path == url.path }) {
+                player.unload()
+            }
+            setAtivo?.aplicar(removidas)
+            for item in removidas.itens {
+                for chave in chavesDaAnalise(item.faixa, base) { analyses[chave] = nil }
+            }
+            // desfazer uma edição do Mix ou aplicar uma revisão antiga traria de volta uma faixa sem áudio
+            if undoStack.contains(where: removidas.aparecem) { undoStack.clear() }
+            if let pendente = pendingReview, removidas.mudouOPlano || removidas.aparecem(em: pendente.proposedPlan) { descartarRevisaoPendente() }
+            if removidas.mudouOPlano { planoTrocado() }
+            let quais = removidas.itens.count == 1 ? "“\(removidas.itens[0].faixa.filename)” removida" : "\(removidas.itens.count) faixas removidas"
+            statusText = "\(quais) do set. Editar ▸ Desfazer (⌘Z) traz de volta."
+        }
+        await recarregarSets()
+        return removidas
+    }
+
+    /// O Desfazer de `removerFaixas`, também com outro set aberto.
+    func devolverFaixas(_ removidas: FaixasRemovidas, em id: UUID) async {
+        do {
+            try await repositorio.devolverFaixas(removidas, em: id)
+        } catch {
+            mensagem = "As faixas não voltaram para o set: \(error.localizedDescription)"
+            return
+        }
+        if setAtivo?.id == id {
+            setAtivo?.devolver(removidas)
+            for item in removidas.itens { carregarAnalise(de: item.faixa, base: repositorio.pasta(de: id)) }
+            if removidas.mudouOPlano { planoTrocado() }
+            statusText = removidas.itens.count == 1 ? "A faixa voltou para o set." : "As faixas voltaram para o set."
+        }
+        await recarregarSets()
+    }
+
+    /// O auditor, o roteiro e a seleção do Mix acompanham um plano que ganhou ou perdeu faixas.
+    private func planoTrocado() {
+        guard let proj = setAtivo else { return }
+        selectedTrackIndex = min(selectedTrackIndex, max(0, (proj.plan?.tracks.count ?? 0) - 1))
+        selectedTransitionIndex = min(selectedTransitionIndex, max(0, (proj.plan?.transitions.count ?? 0) - 1))
+        atualizarDerivados(do: proj)
+    }
+
     func analisarBiblioteca() {
         guard let proj = setAtivo else { return }
         cancelarTarefa()
@@ -294,17 +354,18 @@ final class AutoMixStore {
     private func carregarAnalises(de proj: AutoMixSetProject) {
         analyses.removeAll()
         let base = repositorio.pasta(de: proj.id)
-        let dec = JSONDecoder()
-        for item in proj.library {
-            guard let rel = item.analysisRelativePath else { continue }
-            let url = base.appending(path: rel)
-            if let data = try? Data(contentsOf: url),
-               let ana = try? dec.decode(AutoMixTrackAnalysis.self, from: data) {
-                analyses[item.id] = ana
-                analyses[item.relativePath] = ana
-                analyses[base.appending(path: item.relativePath).path] = ana
-            }
-        }
+        for item in proj.library { carregarAnalise(de: item, base: base) }
+    }
+
+    private func carregarAnalise(de item: AutoMixLibraryItem, base: URL) {
+        guard let rel = item.analysisRelativePath, let data = try? Data(contentsOf: base.appending(path: rel)),
+              let ana = try? JSONDecoder().decode(AutoMixTrackAnalysis.self, from: data) else { return }
+        for chave in chavesDaAnalise(item, base) { analyses[chave] = ana }
+    }
+
+    /// As chaves de uma faixa em `analyses`: o id, o caminho relativo e o absoluto.
+    private func chavesDaAnalise(_ item: AutoMixLibraryItem, _ base: URL) -> [String] {
+        [item.id, item.relativePath, base.appending(path: item.relativePath).path]
     }
 
     // MARK: - Planejador v2, Edição e Undo/Redo

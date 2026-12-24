@@ -168,5 +168,13 @@ struct AutoMixPlannerTests {
         // Reordenação
         let reordered = try MixPlanEditor.reorderTracks(plan, newOrder: [2, 0, 1])
         #expect(reordered.tracks.map(\.id) == [plan.tracks[2].id, plan.tracks[0].id, plan.tracks[1].id])
+
+        // Remoção: com as análises, o par novo recebe o estilo das regras; as faixas que ficam não mudam
+        let semMeio = try #require(try MixPlanEditor.removeTracks(plan, at: [1], analyses: plan.analisesPorFaixa(Dictionary(uniqueKeysWithValues: tracks.map { ($0.file, $0) }), baseDir: nil)))
+        try semMeio.validate()
+        #expect(semMeio.tracks == [plan.tracks[0], plan.tracks[2]])
+        #expect(semMeio.transitions.count == 1 && semMeio.transitions[0].curves != nil)
+        #expect(try MixPlanEditor.removeTracks(plan, at: [0, 1, 2]) == nil)
+        #expect(throws: AutoMixPlanError.self) { try MixPlanEditor.removeTracks(plan, at: [3]) }
     }
 }

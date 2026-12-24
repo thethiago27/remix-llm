@@ -20,6 +20,7 @@
 #include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/comp_estudio.hpp"
 #include "render/flags/esticar_continuo.hpp"
+#include "render/flags/esticar_na_grade.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/master_dinamico.hpp"
 #include "render/flags/master_estudio.hpp"
@@ -331,7 +332,9 @@ bool Renderizador::regiaoContinuaStem(const Audio &fonte, TipoDeStem tipo, const
     const std::int64_t extra = static_cast<std::int64_t>(arredondar_par(static_cast<double>(CROSSFADE) * fator));
     const Audio trecho = fatiarComoNumPy(fonte, s0, s1 + extra);
     if (trecho.amostras < MINIMO_AMOSTRAS_STRETCH || !(fator > 0.0) || !std::isfinite(fator) || !temSom(trecho)) return true;
-    Audio esticado = timeStretch(trecho, SR_MIX, fator, static_cast<double>(transpor), opcoesTimeStretchPorStem(tipo));
+    OpcoesTimeStretch opcoes = opcoesTimeStretchPorStem(tipo);
+    opcoes.semDeriva = opcoes_.flags.ligada(flags::F_ESTICAR_NA_GRADE);
+    Audio esticado = timeStretch(trecho, SR_MIX, fator, static_cast<double>(transpor), opcoes);
     Audio ajustado = ajustarTamanho(std::move(esticado), tgtTotal + CROSSFADE);
     aplicarFades(ajustado, CROSSFADE);
     somar(buffer, tIni, ajustado);
@@ -712,7 +715,9 @@ ResultadoDoRender Renderizador::executar() {
                 const TipoDeStem tipoStretch = (loop.papel == flags::PapelDoLoop::percussao || loop.papel == flags::PapelDoLoop::bateria)
                                                    ? TipoDeStem::bateria
                                                    : TipoDeStem::harmonia;
-                Audio esticado = timeStretch(*loop.audio, SR_MIX, fator, loop.semitons, opcoesTimeStretchPorStem(tipoStretch));
+                OpcoesTimeStretch opcoesDoLoop = opcoesTimeStretchPorStem(tipoStretch);
+                opcoesDoLoop.semDeriva = opcoes_.flags.ligada(flags::F_ESTICAR_NA_GRADE);
+                Audio esticado = timeStretch(*loop.audio, SR_MIX, fator, loop.semitons, opcoesDoLoop);
                 Audio ajustado = estereoZerado(alvo);
                 const std::int64_t copiar = std::min(esticado.amostras, alvo);
                 for (int32_t c = 0; c < 2; ++c) {

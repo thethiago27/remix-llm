@@ -17,13 +17,17 @@ private let fixasEsperadas: Set<FlagDoMotor.ID> = [
     "F-BREQUE-COM-CAUDA", "F-ESTICAR-CONTINUO", "F-CHOPS-LIMITE", "F-GRAVE-DUCK",
 ]
 
+/// Entraram depois da decisão e ainda não passaram pelo A/B: o app não as liga nos jobs.
+private let experimentais: Set<FlagDoMotor.ID> = ["F-ESTICAR-NA-GRADE"]
+
 @Suite("Flags fixas do motor (22/12/2026)")
 struct FlagsFixasTests {
-    @Test("o catálogo tem as 24 flags fixas, todas no estado padrão do v2, e nenhuma das quatro que saíram")
+    @Test("o catálogo tem as 24 flags fixas no estado padrão do v2, a experimental que espera o A/B e nenhuma das quatro que saíram")
     func catalogo() throws {
         let catalogo = try MotorNativo.catalogoDeFlags()
-        #expect(Set(catalogo.map(\.id)) == fixasEsperadas)
-        #expect(catalogo.allSatisfy { $0.estado == .padraoDoV2 }, "\(catalogo.filter { $0.estado != .padraoDoV2 }.map(\.id))")
+        #expect(Set(catalogo.map(\.id)) == fixasEsperadas.union(experimentais))
+        #expect(Set(catalogo.filter { $0.estado == .experimental }.map(\.id)) == experimentais)
+        #expect(catalogo.allSatisfy { $0.estado != .aprovada })
         #expect(FlagDoMotor.fixas(catalogo: catalogo) == fixasEsperadas)
         #expect(Set(catalogo.map(\.id)).isDisjoint(with: removidas))
     }

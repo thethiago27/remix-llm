@@ -14,7 +14,6 @@
 #include "comum/pcg64.hpp"
 #include "dsp/filtros.hpp"
 #include "efeitos/reverb.hpp"
-#include "render/time_stretch.hpp"
 
 namespace remix::automix {
 
@@ -867,7 +866,7 @@ Audio effect_spiral_echo(const Audio &audio,
         Audio swapped(2, take, sr);
         std::memcpy(swapped.canal(0), tap.canal(1), static_cast<std::size_t>(take) * sizeof(float));
         std::memcpy(swapped.canal(1), tap.canal(0), static_cast<std::size_t>(take) * sizeof(float));
-        Audio shifted = (std::abs(semitones) > 1e-3) ? fit_length(afinarComFormantes(swapped, sr, semitones), take) : swapped;
+        Audio shifted = (std::abs(semitones) > 1e-3) ? transpose_slice(swapped, 0, take, semitones, true) : swapped;
         tap = sosfilt_audio(shifted, sos_bp);
         const auto gf = static_cast<float>(gain);
         for (int32_t c = 0; c < 2; ++c) {

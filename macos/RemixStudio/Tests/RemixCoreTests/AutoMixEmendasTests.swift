@@ -83,6 +83,17 @@ struct AutoMixEmendasTests {
         }
     }
 
+    @Test("as repetições do eco em espiral, que sobem de tom, caem na batida até o fim da janela")
+    func ecoEmEspiral() async throws {
+        let eco = try EffectSpec(kind: .spiralEcho, atBeat: 0, durationBeats: 32, params: ["subdivision": .double(0.5), "dry_fade_start": .double(0.98)])
+        let saida = try await motor.aplicarEfeitoDJ(estalos(bpm: 120, batidas: 32), bpm: 120, spec: eco, wetOnly: true)
+        // a 1ª repetição cai no contratempo; a 2ª, já transposta duas vezes, na batida
+        for atraso in [0.25, 0.5] {
+            let ms = adiantamento(saida.copiarCanal(0), esperados: (2..<30).map { Double($0) * 0.5 + atraso })
+            #expect(ms.allSatisfy { abs($0) < 6 }, "repetição a \(atraso) s, adiantamento em ms: \(ms.map { ($0 * 10).rounded() / 10 })")
+        }
+    }
+
     @Test("nenhuma emenda do set vai a zero", arguments: [0, 1])
     func emendasCheias(semitons: Int) async throws {
         let lp = try LoopSpec(atBeat: 8, lengthBeats: 4, repeats: 2)

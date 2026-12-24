@@ -13,7 +13,7 @@ música (MP3, WAV, AIFF…)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
-   │  render C++20    perfil único + 24 flags, sempre ligadas no app (voz/master de estúdio, groove simbólico, BNNS TCN, reverb FDN, compressor de estúdio…)
+   │  render C++20    perfil único + 25 flags, 24 sempre ligadas no app (voz/master de estúdio, groove simbólico, BNNS TCN, reverb FDN, compressor de estúdio…)
    ▼
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
@@ -105,14 +105,14 @@ Fora das releases, o modelo de transcrição da letra — **Whisper large-v3-tur
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v13**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. As 24 do catálogo atual já estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v13**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP, análise ou síntese entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. Das 25 do catálogo atual, 24 estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais. A `F-ESTICAR-NA-GRADE` ainda é `experimental` e fica desligada até passar no A/B.
 
-### Catálogo atual (24 flags)
+### Catálogo atual (25 flags)
 
 | Grupo | Flags | O que fazem |
 |---|---|---|
 | **Grave, dinâmica e masterização** | `F-GRAVE-DUCK`, `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL`, `F-REVERB-ESTUDIO`, `F-COMP-ESTUDIO` | Controle de dono do grave (`grave`), compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak; com `F-COMP-ESTUDIO`, a cola multibanda usa o compressor de estúdio), limpeza de sub em FX, breques com cauda (`breque`), saturação causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`; contrato v1 overlap-save ou v2 stateful streaming autodetectado, `bypass_below_hz` opcional LR4 preserva o sub e DC blocker de 5 Hz nos modelos v2), reverb FDN (Feedback Delay Network) no lugar do Freeverb nos buses vocal, chops, sintes, fx e master (campo `reverb` da raiz, com presets musicais por bus) e compressores de estúdio Opto/VCA/FET no lugar do compressor comum nos buses bateria, chops, vocal e master; a cadeia de master de estúdio lê o campo `master` da raiz do plano |
-| **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-VOZ-MICRO-QUANT`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-CHOPS-PITCH-NEURAL`, `F-ESTICAR-CONTINUO` | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, micro-quantização rítmica dos ataques vocais sobre a grade reta (WSOLA em C++20, sem mudar afinação nem formantes), swing na voz, limites seguros de transposição em chops, pitch neural (SwiftF0) na seleção e afinação de sílabas em chops sem erros de oitava, e esticamento contínuo no Rubber Band (sempre o motor R3) |
+| **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-VOZ-MICRO-QUANT`, `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-CHOPS-PITCH-NEURAL`, `F-ESTICAR-CONTINUO`, `F-ESTICAR-NA-GRADE` (experimental) | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, micro-quantização rítmica dos ataques vocais sobre a grade reta (WSOLA em C++20, sem mudar afinação nem formantes), swing na voz, limites seguros de transposição em chops, pitch neural (SwiftF0) na seleção e afinação de sílabas em chops sem erros de oitava, esticamento contínuo no Rubber Band (sempre o motor R3) e, com a `F-ESTICAR-NA-GRADE`, esse esticamento e o dos loops sem se afastar da grade |
 | **Análise, tempo e harmonia** | `F-GRADE-NEURAL`, `F-BAIXO-ROBUSTO`, `F-TOM-CONFIANCA`, `F-AFINACAO-REFERENCIA`, `F-HARMONIA-VITERBI` | Grade/downbeat neural *Beat This!*, estimador robusto de baixo, confiança/desempate de tom, compensação de afinação A4 e acordes de meio-compasso por Viterbi (25 estados) |
 | **Arranjo e síntese** | `F-PALETA-2`, `F-GROOVE-SIMBOLICO`, `F-BATERIA-PECAS`, `F-SONS-DO-CATALOGO` | Paleta estendida de timbres/instrumentos (inclui `guitarra` sintética, `baixo_eletrico` e o kit `rock` com kick, caixa, chimbal e crash; não substituem gravações reais), motor simbólico determinístico (`PCG64`) de fills de frase, ghost notes, micro-timing limitado (sem deslocar kick nem tempo 1) e notas de aproximação no baixo — refletido também no MIDI exportado — e seleção de peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep), e loops e timbres do Catálogo de Sons (`secoes[].loops` e `timbres` na raiz) |
 
@@ -249,7 +249,7 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 
 | Caminho | Papel |
 |---|---|
-| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / detalhes), render, 24 flags, chops, síntese, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, timeline e render de sets, via ABI C v12 |
+| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / detalhes), render, 25 flags, chops, síntese, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, timeline e render de sets, via ABI C v12 |
 | `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 17 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Shell`, `Remix`, `Fonte`, `Direcao`, `Analise` com painel `Letra`, `Plano`, `Critica`, `Diagnostico`, `AutoMix`, `Skills`, `AB`, `Ajustes` e o `Editor` do remix em janela própria) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
@@ -271,5 +271,5 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 ## Limitações atuais
 
 - **Compasso 4/4**: a grade e o fraseado estrutural assumem 4/4 com seções em múltiplos de 4 compassos.
-- **Flags ainda sem todas as escutas**: as 24 flags estão ligadas no app, mas parte delas ainda não passou pelas sessões A/B cegas. Sem flags, o motor continua a linha de base dos testes de referência.
+- **Flags ainda sem todas as escutas**: 24 das 25 flags estão ligadas no app, mas parte delas ainda não passou pelas sessões A/B cegas. Sem flags, o motor continua a linha de base dos testes de referência.
 - **Audição por LLM**: o modo `ouvir_previa` é experimental e opt-in (apenas Gemini); todas as decisões de aprovação continuam baseadas em validação estática, lint e métricas objetivas v2.
