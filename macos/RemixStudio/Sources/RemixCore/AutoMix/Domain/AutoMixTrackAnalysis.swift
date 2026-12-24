@@ -200,6 +200,26 @@ public struct BeatSpectralProfile: Codable, Equatable, Sendable {
     }
 }
 
+/// A grade medida contra os ataques da música pelo motor: `fit` é a força deles no pente da grade dividida pela do melhor andamento constante.
+/// Nas grades certas fica acima de 0,9; Padam Padam a 173 BPM (a música tem 128) deu 0,14.
+public struct GridCheck: Codable, Equatable, Sendable {
+    public let bpm: Double
+    public let measuredBPM: Double
+    public let fit: Double
+
+    public init(bpm: Double, measuredBPM: Double, fit: Double) {
+        self.bpm = bpm
+        self.measuredBPM = measuredBPM
+        self.fit = fit
+    }
+
+    enum CodingKeys: String, CodingKey { case bpm, fit, measuredBPM = "measured_bpm" }
+
+    /// Abaixo disto a grade não é a da música, salvo se for a mesma na metade ou no dobro.
+    public static let minimumFit = 0.6
+    public var disagrees: Bool { fit < Self.minimumFit && !GradeNeural.andamentosConcordam(measuredBPM, bpm) }
+}
+
 /// Análise completa de uma música para AutoMix, indexada pela grade de batidas.
 public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
     public let file: String
@@ -223,6 +243,11 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
     public let bassActivity: [Double]
     public let otherActivity: [Double]
     public let loudnessShortTerm: [Double]
+    /// A conferência da grade contra os ataques da música; nula nas análises antigas.
+    public let gridCheck: GridCheck?
+    /// A versão da montagem da grade; nula nas análises de antes de 24/12/2026, sem a conferência contra o áudio.
+    public let gridVersion: Int?
+    public static let currentGridVersion = 2
 
     enum CodingKeys: String, CodingKey {
         case file, grid, duration, key, lufs, profile, hits, risers, drop, sections, highlights, embedding
@@ -234,6 +259,8 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         case bassActivity = "bass_activity"
         case otherActivity = "other_activity"
         case loudnessShortTerm = "loudness_short_term"
+        case gridCheck = "grid_check"
+        case gridVersion = "grid_version"
     }
 
     public init(
@@ -256,7 +283,9 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         drumActivity: [Double] = [],
         bassActivity: [Double] = [],
         otherActivity: [Double] = [],
-        loudnessShortTerm: [Double] = []
+        loudnessShortTerm: [Double] = [],
+        gridCheck: GridCheck? = nil,
+        gridVersion: Int? = AutoMixTrackAnalysis.currentGridVersion
     ) {
         self.file = file
         self.grid = grid
@@ -278,9 +307,14 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
         self.bassActivity = bassActivity
         self.otherActivity = otherActivity
         self.loudnessShortTerm = loudnessShortTerm
+        self.gridCheck = gridCheck
+        self.gridVersion = gridVersion
     }
 
     public var bpm: Double { grid.bpm }
+
+    /// As batidas da grade não caem nas batidas da música.
+    public var gridDisagreesWithAudio: Bool { gridCheck?.disagrees ?? false }
 
     public var meanEnergy: Double {
         guard profile.count > 0 else { return 0.0 }

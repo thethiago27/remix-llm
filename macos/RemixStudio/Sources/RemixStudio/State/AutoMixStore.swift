@@ -49,8 +49,8 @@ final class AutoMixStore {
     var selectedTrackIndex: Int = 0
     var roteiroJSON: String = ""
     /// Separar os stems na análise (sem isso, só os que já estão no cache, de um remix da mesma música).
-    var separarStems = false
-    var separador: TipoDeSeparador = .demucsNativo
+    var separarStems = false { didSet { guardarEscolha() } }
+    var separador: TipoDeSeparador = .demucsNativo { didSet { guardarEscolha() } }
     /// A escolha da folha de criação, guardada no set ativo a cada mudança: quem monta o set, o modelo e o nível do Gemini v2 (`nil` é o
     /// padrão do catálogo), a Direção e as opções do planejador.
     var planejador: PlanejadorDoSet = .automatico { didSet { guardarEscolha() } }
@@ -432,16 +432,20 @@ final class AutoMixStore {
         nivelGemini = proj.nivelGemini
         direcao = proj.direcao ?? ""
         opcoesDoSet = proj.opcoesEfetivas
+        separarStems = proj.separarStems ?? false
+        separador = proj.separadorDeStems ?? .demucsNativo
     }
 
     private func guardarEscolha() {
         guard !carregandoEscolha, var proj = setAtivo else { return }
-        let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [planejador, modeloGemini, nivelGemini, direcao, opcoesDoSet] projeto in
+        let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [planejador, modeloGemini, nivelGemini, direcao, opcoesDoSet, separarStems, separador] projeto in
             projeto.planejador = planejador
             projeto.modeloGemini = modeloGemini
             projeto.nivelGemini = nivelGemini
             projeto.direcao = direcao
             projeto.opcoesDoPlanejador = opcoesDoSet
+            projeto.separarStems = separarStems
+            projeto.separadorDeStems = separador
         }
         aplicar(&proj)
         guard proj != setAtivo else { return }
@@ -481,34 +485,11 @@ final class AutoMixStore {
         activeTask = Task {
             defer { encerrar(minha) }
             do {
-                let taxa = Double(plan.master.sampleRate)
-                let comStems = Set(plan.transitions.indices.filter { plan.transitions[$0].useStems }.flatMap { [$0, $0 + 1] })
-                var audios: [AudioNativo] = []
-                var grids: [BeatGrid] = []
-                var stems: [Int: AutoMixDeckStems] = [:]
-                for (indice, entry) in plan.tracks.enumerated() {
-                    let fullURL = entry.file.hasPrefix("/") ? URL(fileURLWithPath: entry.file) : base.appending(path: entry.file)
-                    let audio = try await motor.converter(try await motor.decodificar(fullURL), taxa: taxa, canais: 2)
-                    audios.append(audio)
-                    if comStems.contains(indice), let achados = try? pipeline.caches.buscarStems(chave: chaveDaMusica(fullURL), pastaDoProjeto: base,
-                                                                                                  separador: separador) {
-                        stems[indice] = try await AutoMixDeckStems.carregar(achados, taxa: taxa, motor: motor)
-                    }
-                    if let ana = analyses[entry.id] ?? analyses[entry.file] {
-                        grids.append(ana.grid)
-                    } else {
-                        grids.append(try BeatGrid.regular(bpm: entry.bpm, count: max(entry.cueOut + 16, 64)))
-                    }
-                }
-                var loops: [LoopDoCatalogoDoRender] = [], avisosDosLoops: [String] = []
-                if !plan.layers.isEmpty {
-                    let sons = try await pipeline.sonsDoSet(estudio.ajustesDaQualidade.timbres)
-                    (loops, avisosDosLoops) = await Task.detached { sons.loopsDoRender(plan) }.value
-                }
                 let storeRef = self
-                let res = try await motor.renderizarSet(plan: plan, audios: audios, grids: grids, stems: stems, loops: loops, highQuality: true) { pct, msg in
+                let resultado = try await renderizador(proj.id).renderizar(plan, analyses: analyses) { pct, msg in
                     Task { @MainActor in storeRef.progress = pct; storeRef.statusText = msg }
                 }
+                let res = resultado.render
                 try Task.checkCancellation()
                 guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { throw CancellationError() }
                 let outURL = rendersDir.appending(path: "set_latest.wav")
@@ -516,11 +497,12 @@ final class AutoMixStore {
                 try Task.checkCancellation()
                 guard setAtivo?.id == proj.id, setAtivo?.plan == plan else { throw CancellationError() }
                 // só o render: uma faixa importada durante a gravação continua no set
-                let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [offsets = res.trackOffsetsS, lufs = res.lufs, pico = res.truePeakDB] projeto in
+                let aplicar: @Sendable (inout AutoMixSetProject) -> Void = { [offsets = res.trackOffsetsS, lufs = res.lufs, pico = res.truePeakDB, achados = resultado.medicao == nil ? nil : resultado.achados] projeto in
                     projeto.lastRenderRelativePath = "renders/set_latest.wav"
                     projeto.lastRenderTrackOffsetsS = offsets
                     projeto.lastRenderLUFS = lufs
                     projeto.lastRenderTruePeakDB = pico
+                    projeto.lastRenderAudit = achados
                 }
                 try await repositorio.atualizar(proj.id) { projeto in
                     projeto.plan = plan  // o plano da tela pode ainda estar a caminho do disco
@@ -532,12 +514,20 @@ final class AutoMixStore {
                 lastWaveformRGB = res.waveformRGB
                 player.load(url: outURL, autoPlay: false)
                 statusText = String(format: "Render pronto · %.1f LUFS · %.2f dBTP", res.lufs, res.truePeakDB)
-                if !avisosDosLoops.isEmpty { mensagem = avisosDosLoops.joined(separator: "\n") }
+                    + (resultado.achados.isEmpty ? "" : " · \(resultado.achados.count) \(resultado.achados.count == 1 ? "achado" : "achados") na conferência do áudio")
+                if !resultado.avisos.isEmpty { mensagem = resultado.avisos.joined(separator: "\n") }
             } catch is CancellationError {
                 statusText = "Render cancelado"
             } catch {
                 mensagem = "Erro no render: \(error.localizedDescription)"
             }
+        }
+    }
+
+    private func renderizador(_ setID: UUID) -> RenderizadorDoSet {
+        let (pipeline, timbres) = (self.pipeline, estudio.ajustesDaQualidade.timbres)
+        return RenderizadorDoSet(motor: motor, caches: pipeline.caches, pasta: repositorio.pasta(de: setID), separador: separador) {
+            try await pipeline.sonsDoSet(timbres)
         }
     }
 
@@ -653,10 +643,11 @@ final class AutoMixStore {
     /// O que a sessão do modelo recebe além do plano: a biblioteca e, com os remixes permitidos, quem os cria. Sem o separador instalado, a sessão
     /// segue sem remixes e a frase diz o que falta: nada é baixado sem o sim do usuário.
     private func recursosDoDJ(_ setID: UUID) async -> (RecursosDoDJ, String?) {
-        var recursos = RecursosDoDJ(biblioteca: setAtivo?.id == setID ? setAtivo?.library ?? [] : [])
+        let doSet = setAtivo?.id == setID ? setAtivo : nil
+        var recursos = RecursosDoDJ(biblioteca: doSet?.library ?? [], renderizador: renderizador(setID), achadosDoRender: doSet?.lastRenderAudit ?? [])
         // sem o Catálogo, a sessão segue sem as camadas de loop
         if opcoesDoSet.allowLoops, let sons = try? await pipeline.sonsDoSet(estudio.ajustesDaQualidade.timbres) {
-            recursos = RecursosDoDJ(biblioteca: recursos.biblioteca, sons: sons)
+            recursos.sons = sons.vazio ? nil : sons
         }
         guard opcoesDoSet.allowRemixes else { return (recursos, nil) }
         guard await pipeline.separadorInstalado(separador) else {

@@ -13,7 +13,6 @@
 #include "comum/numerico.hpp"
 #include "dsp/fft.hpp"
 #include "dsp/filtros.hpp"
-#include "render/time_stretch.hpp"
 
 namespace remix::automix {
 
@@ -63,11 +62,11 @@ void rodarComPilhaGrande(F &&corpo) {
     if (tarefa.erro) std::rethrow_exception(tarefa.erro);
 }
 
-// `alinhar`: enche o começo com getPreferredStartPad(), como a biblioteca pede no modo em tempo real. Sem isso a saída fica adiantada
-// (46 ms no motor R3, 23 ms no R2); as transições sem camadas de loop ainda saem assim, para o áudio delas não mudar.
+// O começo é enchido com getPreferredStartPad(), como a biblioteca pede no modo em tempo real: sem isso a saída fica adiantada
+// (46 ms no motor R3, 23 ms no R2) e a batida pula na entrada e na saída da janela.
 Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
                           double pitch_semitones, bool high_quality,
-                          const Cancelamento *cancelamento, bool alinhar = false) {
+                          const Cancelamento *cancelamento) {
     const auto n_in = static_cast<std::size_t>(seg.amostras);
     if (n_in == 0) return Audio(2, 0, seg.taxa);
 
@@ -86,7 +85,7 @@ Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
         constexpr std::size_t kBlock = 256;
         stretcher.setMaxProcessSize(kBlock);
 
-        if (alinhar) stretcher.setTimeRatio(1.0 / std::clamp(speed[0], 0.5, 2.0));
+        stretcher.setTimeRatio(1.0 / std::clamp(speed[0], 0.5, 2.0));
         const std::size_t latency = stretcher.getStartDelay();
         double expected_out = 0.0;
         for (std::size_t i = 0; i < n_in; ++i) {
@@ -111,15 +110,13 @@ Audio rubberband_variable(const Audio &seg, const std::vector<double> &speed,
             }
         };
 
-        if (alinhar) {
-            const std::vector<float> zeros(kBlock, 0.0f);
-            const float *z[2] = {zeros.data(), zeros.data()};
-            for (std::size_t falta = stretcher.getPreferredStartPad(); falta > 0;) {
-                const std::size_t chunk = std::min(kBlock, falta);
-                stretcher.process(z, chunk, false);
-                falta -= chunk;
-                drenar(tmp_l.size());
-            }
+        const std::vector<float> zeros(kBlock, 0.0f);
+        const float *z[2] = {zeros.data(), zeros.data()};
+        for (std::size_t falta = stretcher.getPreferredStartPad(); falta > 0;) {
+            const std::size_t chunk = std::min(kBlock, falta);
+            stretcher.process(z, chunk, false);
+            falta -= chunk;
+            drenar(tmp_l.size());
         }
 
         std::size_t pos = 0;
@@ -241,35 +238,13 @@ Audio shift_audio(const Audio &audio, int64_t shift_samples) {
     return out;
 }
 
-Audio time_stretch_constant(const Audio &audio,
-                            double speed_ratio,
-                            double pitch_shift_semitones,
-                            bool high_quality) {
-    const Audio x = ensure_stereo(audio);
-    if (std::abs(speed_ratio - 1.0) < 1e-4 && std::abs(pitch_shift_semitones) < 1e-4) {
-        return x;
-    }
-    if (!std::isfinite(speed_ratio) || speed_ratio <= 0.0) {
-        throw ErroDeEntrada("speed_ratio precisa ser finito e > 0.");
-    }
-    const int64_t n = x.amostras;
-    const auto guard = static_cast<int64_t>(std::llround(kStretchGuardSeconds * x.taxa));
-    Audio padded(2, n + 2 * guard, x.taxa);
-    if (n > 0) {
-        const auto bytes = static_cast<std::size_t>(n) * sizeof(float);
-        std::memcpy(padded.canal(0) + guard, x.canal(0), bytes);
-        std::memcpy(padded.canal(1) + guard, x.canal(1), bytes);
-    }
-    OpcoesTimeStretch opts;
-    opts.altaQualidade = high_quality;
-    opts.transientes = Transientes::crisp;
-    opts.detector = Detector::compound;
-    opts.continuidadeDeFase = true;
-    opts.preservarFormantes = true;
-    const Audio stretched = timeStretch(padded, x.taxa, speed_ratio, pitch_shift_semitones, opts);
-    const auto start = static_cast<int64_t>(std::llround(static_cast<double>(guard) / speed_ratio));
-    const auto len = static_cast<int64_t>(std::llround(static_cast<double>(n) / speed_ratio));
-    return take_samples(stretched, start, len);
+Audio transpose_slice(const Audio &audio, int64_t start, int64_t length, double semitones, bool high_quality,
+                      const Cancelamento *cancelamento) {
+    if (std::abs(semitones) < 1e-4) return take_samples(audio, start, length);
+    const auto guard = static_cast<int64_t>(std::llround(kStretchGuardSeconds * audio.taxa));
+    const Audio seg = take_samples(audio, start - guard, length + 2 * guard);
+    const std::vector<double> speed(static_cast<std::size_t>(seg.amostras), 1.0);
+    return take_samples(rubberband_variable(seg, speed, semitones, high_quality, cancelamento), guard, length);
 }
 
 std::vector<double> tempo_ramp_source_times(const BeatGrid &grid,
@@ -321,8 +296,7 @@ Audio warp_to_tempo_ramp(const Audio &audio,
                          bool high_quality,
                          int64_t pad_before,
                          int64_t pad_after,
-                         const Cancelamento *cancelamento,
-                         bool alinhar) {
+                         const Cancelamento *cancelamento) {
     const Audio x = ensure_stereo(audio);
     grid.validate();
     ramp.validate();
@@ -353,9 +327,6 @@ Audio warp_to_tempo_ramp(const Audio &audio,
     // Derivada central como np.gradient(t_out)
     std::vector<double> speed(n_seg);
     double max_dev = 0.0;
-    double s_min = 1e9;
-    double s_max = -1e9;
-    double s_sum = 0.0;
     const double inv_sr = 1.0 / sr;
     for (std::size_t i = 0; i < n_seg; ++i) {
         double grad = 0.0;
@@ -369,28 +340,13 @@ Audio warp_to_tempo_ramp(const Audio &audio,
         const double sp = std::clamp(inv_sr / std::max(grad, 1e-12), 0.5, 2.0);
         speed[i] = sp;
         max_dev = std::max(max_dev, std::abs(sp - 1.0));
-        s_min = std::min(s_min, sp);
-        s_max = std::max(s_max, sp);
-        s_sum += sp;
     }
 
     if (max_dev < 1e-4 && std::abs(pitch_shift_semitones) < 1e-4) {
         return take_samples(seg, first, total);
     }
 
-    if ((s_max - s_min) < 1e-7) {
-        const double const_speed = s_sum / static_cast<double>(n_seg);
-        OpcoesTimeStretch opts;
-        opts.altaQualidade = high_quality;
-        opts.transientes = Transientes::crisp;
-        opts.detector = Detector::compound;
-        opts.continuidadeDeFase = true;
-        opts.preservarFormantes = true;
-        const Audio warped = timeStretch(seg, sr, const_speed, pitch_shift_semitones, opts);
-        return take_samples(warped, first, total);
-    }
-
-    const Audio warped = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento, alinhar);
+    const Audio warped = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento);
     return take_samples(warped, first, total);
 }
 
@@ -422,7 +378,7 @@ Audio warp_loop_to_beat_times(const Audio &loop, double loop_beats, const std::v
         speed[static_cast<std::size_t>(i)] = std::clamp(por_tique / std::max(dur, 1e-9), 0.5, 2.0);
         if (i < guarda) saida_da_guarda += 1.0 / speed[static_cast<std::size_t>(i)];
     }
-    const Audio esticado = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento, true);
+    const Audio esticado = rubberband_variable(seg, speed, pitch_shift_semitones, high_quality, cancelamento);
     return take_samples(esticado, std::llround(saida_da_guarda), alvo);
 }
 

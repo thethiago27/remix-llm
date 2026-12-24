@@ -3,9 +3,9 @@ name: mixagem-de-set-dj
 description: Conduz a montagem, a revisão e a composição de um set DJ no motor de transições do app. Cobre os estilos de transição, harmonia Camelot, zona solo, efeitos, loops, remixes e camadas do Catálogo. Use só nas sessões de Set (Revisor, Compositor e Planejador do Set); remix de faixa única não usa esta skill.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-22"
-  ferramentas: "inspect_plan audit_mix list_tracks update_transition update_track_cues add_track_fx set_loop read_track_analysis pair_compatibility reorder_tracks propose_plan list_library add_track remove_track replace_track remix_options create_remix open_remix finish_remix discard_remix search_loops add_loop_layer remove_loop_layer"
+  versao: "0.3.0"
+  revisado_em: "2026-12-24"
+  ferramentas: "inspect_plan audit_mix list_tracks update_transition update_track_cues add_track_fx set_loop read_track_analysis pair_compatibility reorder_tracks propose_plan list_library add_track remove_track replace_track remix_options create_remix open_remix finish_remix discard_remix search_loops add_loop_layer remove_loop_layer check_render"
 ---
 
 # Mixagem de set DJ
@@ -13,6 +13,7 @@ metadata:
 ## Quando usar
 
 - Ao revisar ou compor um set e o auditor apontar `HARMONIC_CLASH`, `BPM_GAP_LARGE`, `BASS_CLASH`, `VOCAL_CLASH` ou `STYLE_REPETITION`.
+- Ao receber achados do áudio do render (`RENDER_LEVEL_DIP`, `RENDER_SOLO_HOLE`, `RENDER_BASS_BUILDUP`).
 - Ao escolher o estilo e a duração de uma transição entre duas faixas.
 - Ao posicionar efeitos, loops e cortes dentro de uma faixa, sem invadir as janelas de transição.
 
@@ -33,7 +34,9 @@ metadata:
 - Prefira pares de tons Camelot iguais, relativos (A e B do mesmo número) ou vizinhos; um par distante gera `HARMONIC_CLASH` e pede corte curto ou `pitch_shift_semitones` [manual · direta · F115]
 - Mantenha `pitch_shift_semitones` em `-1`, `0` ou `+1`; acima disso o auditor avisa `PITCH_SHIFT_EXCESSIVE` por causa dos artefatos [manual · direta · F115]
 - Siga o arco de energia pedido (`warmup_peak_cooldown`, `ascending`, `club_peak`, `chill` ou `keep_order`) ao ordenar as faixas com `reorder_tracks` [manual · direta · F115]
+- Com andamentos diferentes, use a rampa `s_curve`: na `constant` a faixa que entra salta de andamento no fim (`TEMPO_JUMP`); acima de `9%` de esticamento o auditor avisa `DECK_STRETCH_EXCESSIVE` [manual · direta · F115]
 - Com andamentos muito distantes, encurte a transição ou use `echo_out` ou `filter_sweep` em vez de um blend longo [manual · direta · F115]
+- Não cruze o fim que apaga de uma faixa com a pausa antes do drop da outra: o auditor avisa `WINDOW_LEVEL_DIP` [manual · direta · F115]
 - Transições longas que seguem a frase musical (blocos de `32` batidas) são as mais comuns em mixes reais [validado · a validar · F10]
 
 ### Zona solo, efeitos e loops
@@ -42,6 +45,8 @@ metadata:
 - Mantenha efeitos e loops dentro do trecho solo, entre o fim da transição de entrada e o começo da de saída [manual · direta · F115]
 - Não use `vinyl_brake`, `backspin`, `echo_out` nem `spiral_echo` no trecho solo: eles silenciam o sinal seco [manual · direta · F115]
 - No trecho solo só `noise_riser` e `sub_drop` entram como camada [manual · direta · F115]
+- Um efeito de tensão (`noise_riser`, `filter_sweep`, `gate_stutter`) acaba no primeiro tempo de um drop; no meio dele abre um buraco e o auditor avisa `FX_NOT_RESOLVED` [manual · direta · F115]
+- O loop de saída vem de até `64` batidas antes da janela e toca com a força do trecho que substitui; senão o auditor avisa `LOOP_FAR` ou `LOOP_WEAK` [manual · direta · F115]
 - Deixe pelo menos `12` batidas de solo em cada faixa; abaixo disso o auditor avisa `SOLO_TOO_SHORT` [manual · direta · F115]
 
 ### Remixes e loops do Catálogo
@@ -64,6 +69,7 @@ metadata:
 ## Como conferir
 
 - `audit_mix`: a nota deve subir e os avisos de transição e de zona solo devem sumir.
+- `check_render`: nas transições mudadas, nenhum achado `RENDER_*` que dependa do plano; um achado do render em si vai no resumo.
 - `pair_compatibility`: confira o par de tons e de andamentos antes de trocar o estilo.
 - `inspect_plan`: confirme que cada `swap_beat` fica entre `1` e a duração da transição menos `1`.
 

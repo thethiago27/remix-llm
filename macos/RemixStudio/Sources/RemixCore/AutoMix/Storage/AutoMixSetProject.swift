@@ -56,7 +56,8 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
     public var library: [AutoMixLibraryItem]
     public var plan: MixPlan? {
         didSet {
-            guard lastRenderRelativePath != nil || lastRenderTrackOffsetsS != nil || lastRenderLUFS != nil || lastRenderTruePeakDB != nil,
+            guard lastRenderRelativePath != nil || lastRenderTrackOffsetsS != nil || lastRenderLUFS != nil || lastRenderTruePeakDB != nil
+                || lastRenderAudit != nil,
                   plan != oldValue else { return }
             // Parâmetros de FX como 160.0 podem voltar do JSON como 160, com a mesma revisão.
             if let plan, let oldValue {
@@ -68,12 +69,15 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
             lastRenderTrackOffsetsS = nil
             lastRenderLUFS = nil
             lastRenderTruePeakDB = nil
+            lastRenderAudit = nil
         }
     }
     public var lastRenderRelativePath: String?
     public var lastRenderTrackOffsetsS: [Double]?
     public var lastRenderLUFS: Double?
     public var lastRenderTruePeakDB: Double?
+    /// O que a medição do último render achou (`AuditoriaDoRender`); `nil` num render de antes dela.
+    public var lastRenderAudit: [AuditIssue]?
     /// O planejador escolhido na folha de criação (`nil` é o Automático), o modelo e o nível do Gemini v2 (`nil` é o padrão do catálogo),
     /// a Direção em texto livre e as opções da folha (`nil` num set antigo: `OpcoesDoSet(master:)`).
     public var planejador: PlanejadorDoSet?
@@ -81,6 +85,9 @@ public struct AutoMixSetProject: Codable, Equatable, Sendable, Identifiable {
     public var nivelGemini: NivelDeRaciocinio?
     public var direcao: String?
     public var opcoesDoPlanejador: OpcoesDoSet?
+    /// A separação na análise e o separador escolhidos para este set (`nil` num set antigo).
+    public var separarStems: Bool?
+    public var separadorDeStems: TipoDeSeparador?
 
     public init(
         id: UUID = UUID(),

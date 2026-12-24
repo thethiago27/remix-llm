@@ -126,6 +126,8 @@ public enum AutoMixWindows {
         public let energyJump: Double
         public let archetype: String
         public let deliversDrop: Bool
+        /// Quanto a passagem esvazia, em dB (`RegrasDeSom.quedaDaJanela`).
+        public let levelDip: Double
     }
 
     public static func measureWindow(
@@ -175,7 +177,8 @@ public enum AutoMixWindows {
             cueOutA: cueOutA, cueInB: cueInB, beats: length,
             clashBeats: clashBeats, vocalOverlap: vocalOverlap, tiv: tiv,
             harmonicClash: harmClash, rhythm: rhythm, luJump: luJump,
-            energyJump: eB - eA, archetype: arch, deliversDrop: delivers
+            energyJump: eB - eA, archetype: arch, deliversDrop: delivers,
+            levelDip: RegrasDeSom.quedaDaJanela(fa.analysis, cueOut: cueOutA, fb.analysis, cueIn: cueInB, batidas: length)
         )
     }
 
@@ -197,6 +200,7 @@ public enum AutoMixWindows {
         let pacingTerm = max(0.0, 1.0 - abs(soloActual - targetSolo) / max(32.0, targetSolo))
         let archTerm = archBonus[req.options.creativity]?[m.archetype] ?? 0.05
         let swapPen = m.deliversDrop ? 0.30 * abs(Double(swap) / max(1.0, Double(m.beats)) - 0.5) : 0.0
+        let vazio = min(0.4, 0.1 * max(0, m.levelDip - RegrasDeSom.quedaToleradaNaEscolhaDB))
         let lenBonus: Double
         if let first = req.lengths.first, m.beats == first { lenBonus = 0.03 }
         else if req.lengths.count > 1, m.beats == req.lengths[1] { lenBonus = 0.015 }
@@ -204,7 +208,7 @@ public enum AutoMixWindows {
 
         let score = wPhrase * plNorm + wTIV * m.tiv - wVocalClash * (Double(m.clashBeats) / Double(vocalClashMaxBeats))
             + archTerm + wEnergy * energyTerm + wRhythm * m.rhythm + wSoloPacing * pacingTerm
-            + lenBonus - swapPen
+            + lenBonus - swapPen - vazio
 
         let dec = WindowDecision(
             cueOutA: m.cueOutA, cueInB: m.cueInB, beats: m.beats,
@@ -217,7 +221,7 @@ public enum AutoMixWindows {
             measures: [
                 "phrase_norm": plNorm, "tiv": m.tiv, "clash_beats": Double(m.clashBeats),
                 "archetype_bonus": archTerm, "energy_term": energyTerm,
-                "rhythm": m.rhythm, "pacing": pacingTerm, "lu_jump": m.luJump,
+                "rhythm": m.rhythm, "pacing": pacingTerm, "lu_jump": m.luJump, "level_dip": m.levelDip,
             ]
         )
     }

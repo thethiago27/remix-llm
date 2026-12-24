@@ -24,6 +24,16 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Auditoria do áudio do set** (`automix/set_audit.cpp`, `Render/AuditoriaDoRender.swift`, `Render/RenderizadorDoSet.swift`): depois de cada
+  render, o app mede o áudio e mostra os defeitos, com o tempo de cada um, em Mix ▸ **Áudio do render**. A medição cobre batida fora da
+  grade, salto na emenda, decks separados, buraco e silêncio nas emendas, transição ou solo que esvazia, grave somado, clipping e grade
+  com o andamento errado.
+  - O Revisor e o Compositor DJ recebem os defeitos do último render em `audit_mix` e conferem uma transição, só no trecho dela, com a
+    ferramenta nova `check_render(index)`.
+  - O auditor do plano ganhou avisos antes do render: `GRID_UNRELIABLE`, `PLAN_GRID_CHANGED`, `ANALYSIS_OUTDATED`, `WINDOW_LEVEL_DIP`,
+    `LOOP_WEAK`, `LOOP_FAR`, `FX_NOT_RESOLVED`, `DECK_STRETCH_EXCESSIVE`, `TEMPO_JUMP`, `MASHUP_WITHOUT_BASE` e `STEMS_MISSING`.
+  - `add_track_fx` e `set_loop` devolvem o aviso na hora em que o modelo põe um efeito ou um loop fora do lugar.
+  - Motor na ABI 13.
 - **Escolha do modelo Claude** (`Platform/ClaudeCode.swift`, `Views/Ajustes/SeletorDoModeloClaude.swift`): o planejador Claude Code oferece
   Opus, Sonnet, Haiku e Fable na versão mais recente que o `claude` instalado conhece, versões fixas (Opus 5.6, Sonnet 5.5…) e qualquer ID
   `claude-…`. O seletor aparece também no Preparo do remix e em **Montar Set**; a escolha é uma só, a de Ajustes ▸ Qualidade.
@@ -50,6 +60,17 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Batida e emendas do set** (`automix/stretch.cpp`, `automix/set_render.cpp`): as janelas saíam uns 46 ms adiantadas, as faixas com tom
+  ajustado se afastavam da grade ao longo do solo (até 85 ms) e algumas emendas abriam até 20 ms de silêncio. Todo set renderizado de novo
+  soa diferente.
+- **Grade do set:** uma música com o andamento mal detectado (173 no lugar de 128 BPM) é conferida contra os ataques do áudio e refeita com as
+  batidas do *Beat This!*, e a grade de uma música de andamento constante não oscila mais. **Analise a biblioteca de novo e monte o set outra
+  vez** para os sets antigos ganharem a correção; o auditor avisa quais faixas faltam.
+- **Montagem do set:** o loop de saída não vem mais de um trecho fraco ou distante; riser, filtro e repetição só entram quando resolvem num
+  drop; a janela evita o ponto em que as duas faixas estão fracas; faixas de andamentos diferentes não usam mais a rampa constante; e trocar
+  uma transição para mashup refaz as curvas.
+- **Stems do set:** o app lembra o separador e a opção **Separar stems** de cada set e usa os stems que já existem, de qualquer separador.
+  Antes, depois de reabrir o app, as transições com stems tocavam a mixagem inteira, sem aviso.
 - O pipeline descarta stems vazios ou ilegíveis do cache e refaz a separação quando solicitada. O Set pode seguir sem esses stems.
 - **Exportar sobre o próprio render não apaga mais o arquivo.** O app recusa quando a origem e o destino são o mesmo arquivo, e nos outros
   casos só troca o destino depois de a cópia estar completa. Vale para o remix, os stems e o Remix para DJ.

@@ -8,7 +8,8 @@ import Foundation
 //      parte desse tempo no total (0,25 quando os quatro empatam; perto de 1 quando só ele tem downbeat);
 //   2. cada um dos nCompassos() + 1 inícios anda esse deslocamento (um quarto do compasso dele por tempo) e encaixa no pico de downbeat que
 //      está a até 70 ms; sem pico perto, fica onde andou. Nada sai de [0, duração], e os inícios continuam crescentes;
-//   3. o bpm sai da mediana dos intervalos entre os picos de beat (só informativo: o render não o usa).
+//   3. o bpm sai da mediana dos intervalos entre os picos de beat (só informativo: o render não o usa). Quando ele não bate com os compassos
+//      da análise (a análise tomou 3 tempos por um compasso, por exemplo), a grade leva também os picos, para o AutoMix refazer a grade.
 
 /// A grade neural de uma análise, o objeto `grade_neural` dos detalhes.
 public struct GradeNeural: Sendable, Equatable {
@@ -17,20 +18,45 @@ public struct GradeNeural: Sendable, Equatable {
     public var bpm: Double
     public var deslocamentoTempos: Int
     public var confiancaDownbeat: Double
+    /// Os picos de beat e de downbeat do modelo, em segundos; só quando `discordaDosCompassos`.
+    public var batidas: [Double]?
+    public var downbeats: [Double]?
 
-    public init(modelo: String, iniciosCompasso: [Double], bpm: Double, deslocamentoTempos: Int, confiancaDownbeat: Double) {
+    public init(modelo: String, iniciosCompasso: [Double], bpm: Double, deslocamentoTempos: Int, confiancaDownbeat: Double,
+                batidas: [Double]? = nil, downbeats: [Double]? = nil) {
         self.modelo = modelo
         self.iniciosCompasso = iniciosCompasso
         self.bpm = bpm
         self.deslocamentoTempos = deslocamentoTempos
         self.confiancaDownbeat = confiancaDownbeat
+        self.batidas = batidas
+        self.downbeats = downbeats
+    }
+
+    /// Diferença relativa de andamento a partir da qual as duas grades não podem ser a mesma. Nas músicas certas ela fica abaixo de 2,5%.
+    public static let discordanciaMaxima = 0.04
+
+    /// Os dois andamentos são o mesmo, ou um é o dobro do outro (as batidas continuam caindo nas batidas).
+    public static func andamentosConcordam(_ a: Double, _ b: Double) -> Bool {
+        guard a > 0, b > 0 else { return false }
+        return [0.5, 1, 2].contains { abs(a / (b * $0) - 1) <= discordanciaMaxima }
+    }
+
+    /// O andamento medido pelo modelo não é o dos compassos da análise.
+    public var discordaDosCompassos: Bool {
+        let compassos = zip(iniciosCompasso.dropFirst(), iniciosCompasso).map { $0 - $1 }.filter { $0 > 0 }.sorted()
+        guard bpm > 0, !compassos.isEmpty else { return false }
+        return !Self.andamentosConcordam(bpm, 240 / compassos[compassos.count / 2])
     }
 
     public var json: JSONValor {
-        .objeto(ObjetoJSON([
+        var campos: [(String, JSONValor)] = [
             ("modelo", .texto(modelo)), ("inicios_compasso_s", .lista(iniciosCompasso.map { .real($0) })), ("bpm", .real(bpm)),
             ("deslocamento_tempos", .inteiro(Int64(deslocamentoTempos))), ("confianca_downbeat", .real(confiancaDownbeat)),
-        ]))
+        ]
+        if let batidas { campos.append(("batidas_s", .lista(batidas.map { .real($0) }))) }
+        if let downbeats { campos.append(("downbeats_s", .lista(downbeats.map { .real($0) }))) }
+        return .objeto(ObjetoJSON(campos))
     }
 
     /// Lida de volta do JSON (o cache da grade neural); nula se faltar um campo.
@@ -40,7 +66,12 @@ public struct GradeNeural: Sendable, Equatable {
               let confianca = o["confianca_downbeat"]?.comoNumero else { return nil }
         let valores = inicios.compactMap(\.comoNumero)
         guard valores.count == inicios.count else { return nil }
-        self.init(modelo: modelo, iniciosCompasso: valores, bpm: bpm, deslocamentoTempos: Int(deslocamento), confiancaDownbeat: confianca)
+        func tempos(_ chave: String) -> [Double]? {
+            guard case .lista(let itens)? = o[chave] else { return nil }
+            return itens.compactMap(\.comoNumero)
+        }
+        self.init(modelo: modelo, iniciosCompasso: valores, bpm: bpm, deslocamentoTempos: Int(deslocamento), confiancaDownbeat: confianca,
+                  batidas: tempos("batidas_s"), downbeats: tempos("downbeats_s"))
     }
 }
 
@@ -124,6 +155,8 @@ public enum AlinhamentoDaGradeNeural {
             let compassos = zip(alinhados.dropFirst(), alinhados).map { $0 - $1 }.sorted()
             bpm = 240 / compassos[compassos.count / 2]
         }
-        return GradeNeural(modelo: modelo, iniciosCompasso: alinhados, bpm: bpm, deslocamentoTempos: deslocamento, confiancaDownbeat: confianca)
+        var grade = GradeNeural(modelo: modelo, iniciosCompasso: alinhados, bpm: bpm, deslocamentoTempos: deslocamento, confiancaDownbeat: confianca)
+        if grade.discordaDosCompassos { (grade.batidas, grade.downbeats) = (batidas, downbeats) }
+        return grade
     }
 }

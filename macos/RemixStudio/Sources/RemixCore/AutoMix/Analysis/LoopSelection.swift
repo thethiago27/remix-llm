@@ -48,10 +48,15 @@ public func findBestLoopOut(
 ) -> LoopSpec? {
     let startTr = max(0, cueOut - transitionBeats)
     let bpb = max(1, track.grid.beatsPerBar)
+    // um loop da introdução no lugar de um drop derruba a transição inteira
+    func temForca(_ inicio: Int, _ batidas: Int) -> Bool {
+        RegrasDeSom.quedaDoLoop(inicio: inicio, batidas: batidas, cueOut: cueOut, janela: transitionBeats, perfil: track.profile) <= RegrasDeSom.quedaMaximaDoLoopDB
+    }
     var bestCand: LoopCandidate?
     var bestScore = -1e9
     for lc in track.loopCandidates where lc.kind == .instrumentalGroove {
         if lc.startBeat + lc.lengthBeats > cueOut || lc.vocalMean >= 0.32 { continue }
+        if lc.startBeat < startTr - RegrasDeSom.alcanceDoLoop || !temForca(lc.startBeat, lc.lengthBeats) { continue }
         let vbc = vocalBoundaryCleanliness(track.profile, startBeat: lc.startBeat, lengthBeats: lc.lengthBeats)
         if vbc < 0.35 { continue }
         let dist = Double(abs(lc.startBeat - startTr))
@@ -77,7 +82,7 @@ public func findBestLoopOut(
     let hiSearch = max(loSearch, min(cueOut - loopLen, n - loopLen))
     var bestB: Int?
     var bestCost = 1e9
-    for b in stride(from: track.grid.snapToBar(Double(loSearch), direction: .ceil), through: hiSearch, by: bpb) {
+    for b in stride(from: track.grid.snapToBar(Double(loSearch), direction: .ceil), through: hiSearch, by: bpb) where temForca(b, loopLen) {
         let v = sliceMean(track.profile.vocalActivity, b, b + loopLen)
         let p = sliceMean(track.profile.percussiveRatio, b, b + loopLen)
         let vbc = vocalBoundaryCleanliness(track.profile, startBeat: b, lengthBeats: loopLen)

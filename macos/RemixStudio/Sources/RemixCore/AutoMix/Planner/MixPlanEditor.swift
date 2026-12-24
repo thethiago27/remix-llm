@@ -167,6 +167,9 @@ public enum MixPlanEditor {
         var stemMode = request.stemMode ?? old.stemMode
         if let reqMode = request.stemMode, reqMode != .none, request.useStems == nil { useStems = true }
         if !useStems { stemMode = .none }
+        // o mashup tem curvas próprias (a base de B inteira desde o começo): com as do estilo, a base entraria muda e só a voz de A tocaria
+        let ehMashup = stemMode == .vocalMashupA
+        let refeita = styleChanged || ehMashup != (old.useStems && old.stemMode == .vocalMashupA) || (ehMashup && request.stemMode != nil)
 
         let opts = PlanOptions(
             energyArc: plan.master.energyArc, mixMode: plan.master.mixMode,
@@ -194,16 +197,21 @@ public enum MixPlanEditor {
             curves = .equalPower(points: TransitionGrammar.nPoints)
         } else if request.template == "bass_swap" {
             curves = .bassSwapTemplate(points: TransitionGrammar.nPoints)
-        } else if styleChanged, let c = compiled?.curves {
+        } else if ehMashup, refeita {
+            curves = .stemMashupTemplate(points: TransitionGrammar.nPoints)
+        } else if refeita, let c = compiled?.curves {
             curves = c
+        } else if refeita, !styleChanged {
+            curves = .equalPower(points: TransitionGrammar.nPoints)
         } else {
             curves = old.curves ?? compiled?.curves ?? .equalPower(points: TransitionGrammar.nPoints)
         }
 
-        let fxOut = request.clear.contains("fx_out") ? nil : (request.fxOut ?? (styleChanged ? compiled?.fxOut : clampFX(old.fxOut, beats: beats, isIn: false)))
-        let fxIn = request.clear.contains("fx_in") ? nil : (request.fxIn ?? (styleChanged ? compiled?.fxIn : clampFX(old.fxIn, beats: beats, isIn: true)))
-        let loopA = request.clear.contains("loop_a") ? nil : (request.loopA ?? (styleChanged ? compiled?.loopA : old.loopA))
-        let loopB = request.clear.contains("loop_b") ? nil : (request.loopB ?? (styleChanged ? compiled?.loopB : old.loopB))
+        let novo = ehMashup ? nil : compiled
+        let fxOut = request.clear.contains("fx_out") ? nil : (request.fxOut ?? (refeita ? novo?.fxOut : clampFX(old.fxOut, beats: beats, isIn: false)))
+        let fxIn = request.clear.contains("fx_in") ? nil : (request.fxIn ?? (refeita ? novo?.fxIn : clampFX(old.fxIn, beats: beats, isIn: true)))
+        let loopA = request.clear.contains("loop_a") ? nil : (request.loopA ?? (refeita ? novo?.loopA : old.loopA))
+        let loopB = request.clear.contains("loop_b") ? nil : (request.loopB ?? (refeita ? novo?.loopB : old.loopB))
         let swapBeat = inferSwapBeat(curves: curves, beats: beats) ?? old.swapBeat.flatMap { $0 > 0 && $0 < beats ? $0 : nil }
 
         let updated = try TransitionSpec(

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <vector>
 
+#include "automix/set_audit.hpp"
 #include "automix/set_render.hpp"
 #include "automix/timeline.hpp"
 #include "comum/erros.hpp"
@@ -138,6 +139,35 @@ extern "C" RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plan
                                               .dump());
         }
         *saida = selar_novo(std::move(res.audio));
+    });
+}
+
+// ABI 13: a medição do set renderizado e da grade contra o áudio (automix/set_audit).
+extern "C" RMStatus rm_automix_auditar_render(RMJob *job, const char *plano_json, const char *grades_json,
+                                              const RMAudio *const *audios, int32_t num_audios, const RMAudio *render,
+                                              RMTexto **relatorio_json, RMTexto **erro) noexcept {
+    if (relatorio_json) *relatorio_json = nullptr;
+    return remix::proteger(erro, [&]() {
+        if (!relatorio_json) throw remix::ErroDeEntrada("ponteiro relatorio_json nulo.");
+        const auto plano = remix::automix::parse_mix_plan(parse_json(plano_json, "plano_json"));
+        const auto grades = remix::automix::parse_grids(parse_json(grades_json, "grades_json"));
+        std::vector<const remix::Audio *> fontes;
+        for (int32_t i = 0; audios && i < num_audios; ++i) fontes.push_back(&audio_selado(audios[i], "audios[]"));
+        auto progresso = [job](double fracao, const std::string &etapa) {
+            if (job) job->progresso.informar(fracao, etapa);
+        };
+        *relatorio_json = new RMTexto(remix::automix::audit_render(plano, fontes, grades, audio_selado(render, "render"),
+                                                                   job ? &job->cancelamento : nullptr, progresso).dump());
+    });
+}
+
+extern "C" RMStatus rm_automix_conferir_grade(const RMAudio *audio, const char *grade_json, RMTexto **resultado_json, RMTexto **erro) noexcept {
+    if (resultado_json) *resultado_json = nullptr;
+    return remix::proteger(erro, [&]() {
+        if (!resultado_json) throw remix::ErroDeEntrada("ponteiro resultado_json nulo.");
+        const auto grades = remix::automix::parse_grids(json::array({parse_json(grade_json, "grade_json")}));
+        const auto g = remix::automix::check_grid(audio_selado(audio, "audio"), grades.at(0));
+        *resultado_json = new RMTexto(json{{"bpm", g.bpm}, {"measured_bpm", g.measured_bpm}, {"fit", g.fit}}.dump());
     });
 }
 

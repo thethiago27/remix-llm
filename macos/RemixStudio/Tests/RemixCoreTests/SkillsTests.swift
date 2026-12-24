@@ -15,8 +15,8 @@ struct SkillsTests {
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "mixagem-de-set-dj", "pop", "punk-rock", "synth-pop",
                             "tempo-e-groove", "tensao-e-drop", "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.9.0: a 0.8.0 com os remixes e os loops do Catálogo na skill de DJ.
-    static let retratoDoResumo = (versao: "0.9.0", sha256: "1f42f54deae84e0e3340164a66c7dfa63518d49c9733d7fbae1e758906281abc")
+    /// Retrato do bundle 0.10.0: a 0.9.0 com os achados do áudio e do plano do set na skill de DJ.
+    static let retratoDoResumo = (versao: "0.10.0", sha256: "a4b7ae2179d2a7c99bbfd34ac15db6a8eea769fa37de2940ad4c212abef080d6")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
         "camadas-e-loops": ("0.2.0", "afb9d0caf8fb1fd7242f60adf411a4cc44b0020c4b0cd9a749cea0e5e2882162"),
         "efeitos-e-transicoes": ("0.3.0", "77ae37c670a6c0565eec4134b1898b2e164189644097af28cc01bfab17676d73"),
@@ -28,7 +28,7 @@ struct SkillsTests {
         "harmonia-e-afinacao": ("0.3.0", "fffb6b82101ac52704c85aa196351bbc42acb5f765e990dd2124c982fa277b0e"),
         "house-e-vertentes": ("0.3.0", "1b55c0c081c7ba0fa7ed780c18dce3826e1c16d9f9894a366d3dfdfd6b161dea"),
         "loudness-e-dinamica": ("0.5.0", "54f8a9096f96b838823caf92632a47a27100e7816b799b2d8d278d6a4c5ef020"),
-        "mixagem-de-set-dj": ("0.2.0", "79dc29cfc3fa131f3b1c0fda16d0ff96bf410a77a6ecf48f46d93e29680e789e"),
+        "mixagem-de-set-dj": ("0.3.0", "d1e00ac46681728896894204d0dc23bc746acd77d71a7839c5776d9255124856"),
         "pop": ("0.1.0", "c47dfc493ea5fa1709f8eadf772ccc0cd084d6722f2c3330cdbd97ecbb38bb43"),
         "punk-rock": ("0.2.0", "e52f871c1c3ef046d62aefa437aec36886192c8a2b7d8a3331c0c2151c09b611"),
         "synth-pop": ("0.1.0", "2478d25e543a817a1a285a3e20d40c60af182208a5b77b9f361521e1561e14df"),

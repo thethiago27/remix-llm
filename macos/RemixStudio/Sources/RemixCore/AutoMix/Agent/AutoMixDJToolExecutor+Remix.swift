@@ -7,7 +7,15 @@ public struct RecursosDoDJ: Sendable {
     /// O Catálogo de Sons, para os loops sobre as transições; `nil` com os loops desligados.
     public var sons: SonsDoSet?
 
-    public init(biblioteca: [AutoMixLibraryItem] = [], remixador: RemixadorDoSet? = nil, sons: SonsDoSet? = nil) {
+    /// Renderiza e mede uma transição (`check_render`); `nil`, a sessão só tem a auditoria do plano.
+    public var renderizador: RenderizadorDoSet?
+    /// O que a medição do último render deste plano achou.
+    public var achadosDoRender: [AuditIssue]
+
+    public init(biblioteca: [AutoMixLibraryItem] = [], remixador: RemixadorDoSet? = nil, sons: SonsDoSet? = nil, renderizador: RenderizadorDoSet? = nil,
+                achadosDoRender: [AuditIssue] = []) {
+        self.renderizador = renderizador
+        self.achadosDoRender = achadosDoRender
         self.sons = sons.flatMap { $0.vazio ? nil : $0 }
         self.biblioteca = biblioteca
         self.remixador = remixador
@@ -64,6 +72,13 @@ extension AutoMixDJToolExecutor {
             ]
         }
         if recursos.sons != nil { lista += declaracoesDosLoops }
+        if recursos.renderizador != nil {
+            lista.append(DeclaracaoDeFerramenta(
+                nome: "check_render",
+                descricao: "Renderiza a transição `index` do plano de trabalho com um pouco das duas faixas em volta e mede o áudio: batida, emendas, volume, grave "
+                    + "e pico. Devolve os achados (códigos RENDER_*) com o tempo no set. Leva uns segundos: use nas transições que você mudou, depois do audit_mix.",
+                parametros: objeto(["index": ["type": "integer", "minimum": 0]], ["index"])))
+        }
         guard let remixador = recursos.remixador, !recursos.biblioteca.isEmpty else { return lista }
         let estilo: JSONValor = ["type": "string", "enum": .textos(PlanejadorPorRegras.estilos)]
         let flags: JSONValor = ["type": "array", "items": ["type": "string"], "description": .texto("Opcional: correções do motor a desligar neste remix "

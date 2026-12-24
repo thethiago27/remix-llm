@@ -26,11 +26,11 @@ public struct CacheDaGradeNeural: Sendable {
         pasta.appending(path: "\(mix.deletingPathExtension().lastPathComponent)_\(assinatura)_grade-neural.json")
     }
 
-    /// A grade guardada, ou `nil` se não existe ou está corrompida (então ela se refaz).
+    /// A grade guardada, ou `nil` se não existe, está corrompida ou discorda da análise sem trazer as batidas do modelo (então ela se refaz).
     public func ler(mix: URL, vocal: URL? = nil, base: URL? = nil, harmonia: URL? = nil, modelo: String) throws -> GradeNeural? {
         let destino = arquivo(mix: mix, assinatura: try Self.assinatura(mix: mix, vocal: vocal, base: base, harmonia: harmonia, modelo: modelo))
         guard let texto = try? String(contentsOf: destino, encoding: .utf8), let json = try? LeitorJSON.ler(texto) else { return nil }
-        return GradeNeural(json: json)
+        return GradeNeural(json: json).flatMap { $0.discordaDosCompassos && $0.batidas == nil ? nil : $0 }
     }
 
     @discardableResult

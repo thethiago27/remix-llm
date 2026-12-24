@@ -28,10 +28,11 @@ public enum EventoDaAnaliseDoSet: Sendable {
 /// separação usa a GPU e o Neural Engine, e a análise usa a CPU do motor: enquanto a faixa N é analisada, a separação da faixa N+1 já
 /// roda. Nunca há duas separações ao mesmo tempo, então a memória fica a de uma separação mais uma análise.
 public enum AnaliseDaBibliotecaDoSet {
-    /// A análise guardada, se ainda vale: com a separação ligada, uma análise feita sem ela (sem a atividade dos instrumentos) se refaz.
+    /// A análise guardada, se ainda vale: com a separação ligada, uma análise feita sem ela (sem a atividade dos instrumentos) se refaz; uma com
+    /// a grade de uma versão anterior também.
     public static func guardada(_ cache: URL, separar: Bool) -> AutoMixTrackAnalysis? {
         guard let dados = try? Data(contentsOf: cache), let analise = try? JSONDecoder().decode(AutoMixTrackAnalysis.self, from: dados),
-              !(separar && !analise.hasInstrumentActivity) else { return nil }
+              analise.gridVersion == AutoMixTrackAnalysis.currentGridVersion, !(separar && !analise.hasInstrumentActivity) else { return nil }
         return analise
     }
 

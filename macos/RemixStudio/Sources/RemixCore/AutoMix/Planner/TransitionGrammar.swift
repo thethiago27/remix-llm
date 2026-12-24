@@ -400,7 +400,9 @@ public enum TransitionGrammar {
 
         let fxOut = isMashup ? nil : tpl.fxOut?.build(length: length, swap: swap, options: options)
         let fxIn = isMashup ? nil : tpl.fxIn?.build(length: length, swap: swap, options: options)
-        let ramp: RampCurve = (tpl.rampCurve == .constant || d.facts.stretchCost <= 1e-4) ? .constant : tpl.rampCurve
+        // a rampa constante segura o andamento de A até o fim; com faixas de andamentos diferentes, B saltaria para o dele ali
+        let ramp: RampCurve = d.facts.stretchCost <= 1e-4 ? .constant
+            : (tpl.rampCurve == .constant && d.facts.stretchCost > RegrasDeSom.degrauMaximo * ishizakiSpeedupSlope ? .sCurve : tpl.rampCurve)
         let ruleIdx = Double(TransitionStyle.allCases.firstIndex(of: d.rule.style) ?? 0)
         let metrics: [String: Double] = [
             "camelot_compat": (d.camelotScore * 10000).rounded() / 10000,

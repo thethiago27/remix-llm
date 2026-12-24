@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 #include "automix/crossover.hpp"
 #include "automix/curvas.hpp"
@@ -25,13 +26,6 @@ constexpr double kPi = 3.14159265358979323846;
 
 void verificar(const Cancelamento *c) {
     if (c) c->verificar();
-}
-
-Audio slice_clamped(const Audio &audio, int64_t start, int64_t end) {
-    const Audio x = ensure_stereo(audio);
-    const int64_t s0 = std::clamp<int64_t>(start, 0, x.amostras);
-    const int64_t s1 = std::max(s0, std::min<int64_t>(x.amostras, end));
-    return take_samples(x, s0, s1 - s0);
 }
 
 Audio apply_gain(const Audio &audio, float gain) {
@@ -79,24 +73,27 @@ Audio apply_deck_strip(const Audio &audio, const std::vector<double> &gain, cons
     return apply_envelope(cur, gain);
 }
 
-void mix_into(std::vector<float> &dst_l, std::vector<float> &dst_r, const Audio &src, int64_t offset, int64_t crossfade) {
+// Fade de uma ponta do clipe. `equal_power` é para trechos que não continuam um ao outro (um corte); os contínuos somam em amplitude.
+struct EdgeFade {
+    int64_t samples = 0;
+    bool equal_power = false;
+    float gain(int64_t from_edge) const {
+        if (from_edge >= samples) return 1.0f;
+        const double u = (static_cast<double>(from_edge) + 0.5) / static_cast<double>(samples);
+        const double w = std::sin(0.5 * kPi * u);
+        return static_cast<float>(equal_power ? w : w * w);
+    }
+};
+
+void mix_into(std::vector<float> &dst_l, std::vector<float> &dst_r, const Audio &src, int64_t offset, EdgeFade in, EdgeFade out) {
     const auto dst_n = static_cast<int64_t>(dst_l.size());
-    if (src.amostras <= 0 || offset >= dst_n) return;
     const float *sl = src.canal(0);
     const float *sr = src.canais > 1 ? src.canal(1) : src.canal(0);
-    const int64_t n = std::min<int64_t>(src.amostras, dst_n - std::max<int64_t>(0, offset));
-    const int64_t start_i = offset < 0 ? -offset : 0;
-    const int64_t fade = std::min<int64_t>(crossfade, n / 2);
-    for (int64_t i = start_i; i < n; ++i) {
-        const int64_t d = offset + i;
-        if (d < 0 || d >= dst_n) continue;
-        float w = 1.0f;
-        if (fade > 1) {
-            if (i < fade) w = static_cast<float>(i) / static_cast<float>(fade - 1);
-            else if (i >= n - fade) w = static_cast<float>(n - 1 - i) / static_cast<float>(fade - 1);
-        }
-        dst_l[static_cast<std::size_t>(d)] += sl[i] * w;
-        dst_r[static_cast<std::size_t>(d)] += sr[i] * w;
+    const int64_t n = src.amostras;
+    for (int64_t i = std::max<int64_t>(0, -offset); i < std::min(n, dst_n - offset); ++i) {
+        const float w = in.gain(i) * out.gain(n - 1 - i);
+        dst_l[static_cast<std::size_t>(offset + i)] += sl[i] * w;
+        dst_r[static_cast<std::size_t>(offset + i)] += sr[i] * w;
     }
 }
 
@@ -201,13 +198,12 @@ struct WindowAudio {
 WindowAudio render_window(const TransitionWindow &window, const TransitionPlan &spec, const TrackPlan &entry_a,
                           const TrackPlan &entry_b, const Audio &audio_a, const Audio &audio_b, const BeatGrid &grid_a,
                           const BeatGrid &grid_b, const DeckStems &stems_a, const DeckStems &stems_b, const MasterPlan &master,
-                          bool high_quality, const Cancelamento *cancelamento, bool alinhar) {
+                          bool high_quality, const Cancelamento *cancelamento) {
     verificar(cancelamento);
     const double sr = audio_a.taxa;
     const int64_t target = std::max<int64_t>(1, std::llround(window.duration_s() * sr));
 
     // 1. A fonte de cada deck (mix ou stems) passa pelos mesmos cues, loop, rampa, tom e ganho.
-    const bool align_decks = alinhar || spec.loop_a || spec.loop_b;
     const double swap_frac = static_cast<double>(spec.swap_beat.value_or(std::max(1, spec.beats / 2))) /
                              static_cast<double>(std::max(1, spec.beats));
     auto render_deck = [&](const Audio &audio, const DeckStems &stems, const TrackPlan &entry, const BeatGrid &grid,
@@ -220,10 +216,10 @@ WindowAudio render_window(const TransitionWindow &window, const TransitionPlan &
             if (loop) {
                 const auto source = looped_source(src, grid, *loop, start, ramp.beats, outgoing);
                 warped = warp_to_tempo_ramp(source.audio, source.grid, 0.0, ramp, entry.pitch_shift_semitones,
-                                            high_quality, 0, 0, cancelamento, true);
+                                            high_quality, 0, 0, cancelamento);
             } else {
                 warped = warp_to_tempo_ramp(src, grid, start, ramp, entry.pitch_shift_semitones,
-                                            high_quality, 0, 0, cancelamento, align_decks);
+                                            high_quality, 0, 0, cancelamento);
             }
             return apply_gain(fit_length(warped, target), gain);
         };
@@ -333,11 +329,9 @@ const LoopSource *find_loop(const std::vector<LoopSource> &loops, const std::str
     return nullptr;
 }
 
-// A transição toca algum loop: aí os decks saem alinhados à grade, junto com ele.
-bool has_layer(const MixPlanData &plan, const std::vector<LoopSource> &loops, int32_t index) {
-    return std::any_of(plan.layers.begin(), plan.layers.end(),
-                       [&](const LoopLayerPlan &l) { return l.transition == index && find_loop(loops, l.sound_id) != nullptr; });
-}
+// Uma emenda dura 8 ms. O trecho solo traz da própria faixa a sobra que cobre o fade da vizinha, então a soma nunca vai a zero: antes de um
+// solo ele começa 8 ms mais cedo (o ataque do compasso sai inteiro); antes de uma janela o solo que sai segue por mais 8 ms.
+constexpr double kJoinSeconds = 0.008;
 
 void add_at(float *dst_l, float *dst_r, int64_t dst_n, const Audio &src, int64_t offset) {
     const int64_t i0 = std::max<int64_t>(0, -offset);
@@ -406,8 +400,7 @@ RenderResult render_transition(const MixPlanData &plan, int32_t index, const Aud
     const auto &eb = plan.tracks[static_cast<std::size_t>(index) + 1];
     const auto &tr = plan.transitions[static_cast<std::size_t>(index)];
     const auto win = make_window(plan, grid_a, grid_b, index, 0.0);
-    auto raw = render_window(win, tr, ea, eb, audio_a, audio_b, grid_a, grid_b, stems_a, stems_b, plan.master, high_quality,
-                             cancelamento, has_layer(plan, loops, index));
+    auto raw = render_window(win, tr, ea, eb, audio_a, audio_b, grid_a, grid_b, stems_a, stems_b, plan.master, high_quality, cancelamento);
     for (const auto &layer : plan.layers) {
         const LoopSource *fonte = layer.transition == index ? find_loop(loops, layer.sound_id) : nullptr;
         if (!fonte) continue;
@@ -448,6 +441,8 @@ RenderResult render_set(const MixPlanData &plan, const std::vector<const Audio *
     const double total_steps = static_cast<double>(std::max<std::size_t>(1, res.timeline.decks.size() + res.timeline.windows.size()));
     double done = 0.0;
 
+    const int64_t join = std::llround(kJoinSeconds * sr);
+
     // 1. Trechos solo de cada deck.
     for (const auto &deck : res.timeline.decks) {
         verificar(cancelamento);
@@ -456,33 +451,61 @@ RenderResult render_set(const MixPlanData &plan, const std::vector<const Audio *
         const auto &grid = grids[index];
         const Audio &src = *audios[index];
         const float gain = calibrate_gain(entry, plan.master.target_lufs);
+        const bool window_before = index > 0, window_after = index < res.timeline.windows.size();
+        std::vector<DeckSegment> solos;
         for (const auto &seg : deck.segments) {
-            if (seg.kind != SegmentKind::raw && seg.kind != SegmentKind::loop) continue;
+            if (seg.kind == SegmentKind::raw || seg.kind == SegmentKind::loop) solos.push_back(seg);
+        }
+        if (solos.empty() && window_before && window_after) {
+            // sem solo, uma janela começa onde a outra termina: um trecho de duração zero dá só as duas sobras
+            const auto &win = res.timeline.windows[index - 1];
+            const double at = grid.time(win.b_resume_beat);
+            solos.push_back({SegmentKind::raw, at, at, win.end_s, win.end_s, std::nullopt, std::nullopt});
+        }
+        for (std::size_t k = 0; k < solos.size(); ++k) {
+            verificar(cancelamento);
+            const auto &seg = solos[k];
+            const bool first = k == 0, last = k + 1 == solos.size();
+            const int64_t pre = first && !window_before ? 0 : join;
+            const int64_t post = last && window_after ? join : 0;
             const int64_t s0 = std::max<int64_t>(0, std::llround(seg.src_start_s * sr));
             const int64_t s1 = std::max<int64_t>(s0, std::llround(seg.src_end_s * sr));
-            verificar(cancelamento);
-            Audio clip = slice_clamped(src, s0, s1);
-            if (deck.pitch_semitones != 0) clip = time_stretch_constant(clip, 1.0, deck.pitch_semitones, high_quality);
+            Audio clip = transpose_slice(src, s0 - pre, s1 - s0 + pre + post, deck.pitch_semitones, high_quality, cancelamento);
             // O FX usa batidas da fonte, antes de repetir o trecho e mesmo após cortes.
-            if (!entry.fx.empty()) clip = apply_track_effects(clip, grid, entry.fx, seg.src_start_s);
+            // Só entra o efeito que toca o trecho: a sobra da emenda não dispara o que começa depois dela.
+            std::vector<EffectSpec> fx;
+            std::copy_if(entry.fx.begin(), entry.fx.end(), std::back_inserter(fx), [&](const EffectSpec &e) {
+                return grid.time(e.at_beat) < seg.src_end_s - 0.002 && grid.time(e.at_beat + e.duration_beats) > seg.src_start_s + 0.002;
+            });
+            if (!fx.empty()) clip = apply_track_effects(clip, grid, fx, static_cast<double>(s0 - pre) / sr);
             if (seg.kind == SegmentKind::loop && seg.loop) {
-                clip = render_loop_clip(clip, grid.local_bpm(seg.loop->at_beat), *seg.loop);
+                const Audio before = take_samples(clip, 0, pre), after = take_samples(clip, pre + s1 - s0, post);
+                clip = render_loop_clip(take_samples(clip, pre, s1 - s0), grid.local_bpm(seg.loop->at_beat), *seg.loop);
+                for (int32_t c = 0; c < 2; ++c) {
+                    auto &d = clip.dados[c];
+                    d.insert(d.begin(), before.dados[c].begin(), before.dados[c].end());
+                    d.insert(d.end(), after.dados[c].begin(), after.dados[c].end());
+                }
+                clip.amostras += pre + post;
             }
             clip = apply_gain(clip, gain);
-            mix_into(master_l, master_r, clip, std::max<int64_t>(0, std::llround(seg.out_start_s * sr)), 256);
+            auto cut_between = [&](std::size_t left) { return std::fabs(solos[left].src_end_s - solos[left + 1].src_start_s) > 1e-6; };
+            const EdgeFade in{pre, !first && cut_between(k - 1)};
+            const EdgeFade out{last ? post : join, !last && cut_between(k)};
+            mix_into(master_l, master_r, clip, std::llround(seg.out_start_s * sr) - pre, in, out);
         }
         done += 1.0;
         informar(done / total_steps * 0.9, "Deck " + entry.id + " renderizado");
     }
 
-    // 2. Janelas de transição.
+    // 2. Janelas de transição. A ponta da janela sobe ou desce junto com a sobra do solo vizinho; as pontas do set ficam com a master.
     for (const auto &win : res.timeline.windows) {
         verificar(cancelamento);
         const auto i = static_cast<std::size_t>(win.index);
         auto tr = render_window(win, plan.transitions[i], plan.tracks[i], plan.tracks[i + 1], *audios[i], *audios[i + 1],
-                                grids[i], grids[i + 1], stems_de(i), stems_de(i + 1), plan.master, high_quality, cancelamento,
-                                has_layer(plan, loops, static_cast<int32_t>(i)));
-        mix_into(master_l, master_r, tr.audio, std::max<int64_t>(0, std::llround(win.start_s * sr)), 128);
+                                grids[i], grids[i + 1], stems_de(i), stems_de(i + 1), plan.master, high_quality, cancelamento);
+        const EdgeFade in{win.start_s > 0.0 ? join : 0}, out{win.end_s < res.timeline.duration_s - 1e-6 ? join : 0};
+        mix_into(master_l, master_r, tr.audio, std::llround(win.start_s * sr), in, out);
         done += 1.0;
         informar(done / total_steps * 0.9, "Transição #" + std::to_string(i + 1) + " renderizada");
     }

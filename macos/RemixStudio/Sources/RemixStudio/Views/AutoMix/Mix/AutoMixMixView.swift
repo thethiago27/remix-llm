@@ -115,14 +115,7 @@ private struct SequenciaDoSetView: View {
                     if audit.issues.isEmpty {
                         Estado(tipo: .ok, texto: "Nenhum achado")
                     }
-                    ForEach(audit.issues) { issue in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Estado(tipo: issue.severity == .critical ? .erro : .atencao, texto: issue.message)
-                            Text(issue.suggestion).font(Tema.legenda).foregroundStyle(.secondary)
-                                .padding(.leading, 18)
-                        }
-                        .selectionDisabled()
-                    }
+                    ForEach(audit.issues) { AchadoView(issue: $0) }
                 } header: {
                     HStack {
                         Text("Auditor")
@@ -131,6 +124,14 @@ private struct SequenciaDoSetView: View {
                             .font(Tema.numeroPequeno)
                             .foregroundStyle(audit.score >= 85 ? Tema.ok : (audit.score >= 65 ? Tema.atencao : Tema.erro))
                     }
+                }
+            }
+            if let achados = autoMix.setAtivo?.lastRenderAudit {
+                Section("Áudio do render") {
+                    if achados.isEmpty {
+                        Estado(tipo: .ok, texto: "Batida, emendas, volume e pico conferidos")
+                    }
+                    ForEach(achados) { AchadoView(issue: $0) }
                 }
             }
         }
@@ -363,5 +364,19 @@ private extension PapelDoLoop {
         case .harmonico: "Harmônico"
         case .textura: "Textura"
         }
+    }
+}
+
+/// Um achado do auditor, do plano ou do áudio do render, com o que fazer.
+private struct AchadoView: View {
+    let issue: AuditIssue
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Estado(tipo: issue.severity == .critical ? .erro : .atencao, texto: issue.message)
+            Text(issue.suggestion).font(Tema.legenda).foregroundStyle(.secondary)
+                .padding(.leading, 18)
+        }
+        .selectionDisabled()
     }
 }

@@ -18,10 +18,10 @@ Audio take_samples(const Audio &audio, int64_t start, int64_t length);
 Audio fit_length(const Audio &audio, int64_t target_samples);
 Audio shift_audio(const Audio &audio, int64_t shift_samples);
 
-Audio time_stretch_constant(const Audio &audio,
-                            double speed_ratio = 1.0,
-                            double pitch_shift_semitones = 0.0,
-                            bool high_quality = true);
+// Transpõe `length` amostras a partir de `start` sem mudar a duração, com o áudio vizinho como contexto dos dois lados. Usa o Rubber Band em
+// tempo real: no modo offline, com tom diferente de zero, a saída adianta cerca de 1,3 ms por segundo.
+Audio transpose_slice(const Audio &audio, int64_t start, int64_t length, double semitones, bool high_quality,
+                      const Cancelamento *cancelamento = nullptr);
 
 std::vector<double> tempo_ramp_source_times(const BeatGrid &grid,
                                             double start_beat,
@@ -41,8 +41,7 @@ Audio warp_to_tempo_ramp(const Audio &audio,
                          bool high_quality = true,
                          int64_t pad_before = 0,
                          int64_t pad_after = 0,
-                         const Cancelamento *cancelamento = nullptr,
-                         bool alinhar = false);
+                         const Cancelamento *cancelamento = nullptr);
 
 // Repete `loop` (com `loop_beats` batidas) e o estica para a batida k/`por_batida` cair em `tempos[k]`, em segundos crescentes a partir de
 // tempos[0]. A saída vai de tempos[0] a tempos.back().

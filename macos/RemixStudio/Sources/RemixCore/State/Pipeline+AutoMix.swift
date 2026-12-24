@@ -54,7 +54,7 @@ extension Pipeline {
                 aoInformar("Stems indisponíveis (\(Self.descrever(error))); a faixa segue sem eles.")
             }
         } else {
-            stems = caches.buscarStems(chave: chave, pastaDoProjeto: pastaDoSet, separador: opcoes.separador)
+            stems = caches.buscarStemsDeQualquerSeparador(chave: chave, pastaDoProjeto: pastaDoSet, preferido: opcoes.separador)
             if let achados = stems, !(await stemsIntegros(achados)) {
                 try Task.checkCancellation()
                 aoInformar("Há stems ilegíveis, vazios ou com valores inválidos no cache. A faixa segue sem eles até ser separada de novo.")

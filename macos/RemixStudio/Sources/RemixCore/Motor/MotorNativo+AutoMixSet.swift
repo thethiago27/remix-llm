@@ -96,7 +96,44 @@ private func comLoops<T>(_ loops: [LoopDoCatalogoDoRender], _ corpo: (UnsafePoin
     return try withExtendedLifetime(loops) { try tabela.withUnsafeBufferPointer { try corpo($0.baseAddress, Int32($0.count)) } }
 }
 
-/// Ponte Swift para a timeline e o render do set (ABI 11).
+/// O que `rm_automix_auditar_render` mediu. Sem julgamento: os limites estão em `AuditoriaDoRender`.
+public struct MedicaoDoRender: Codable, Equatable, Sendable {
+    public struct Grade: Codable, Equatable, Sendable {
+        public let track: Int
+        public let bpm, measuredBpm, fit: Double
+    }
+    public struct Buraco: Codable, Equatable, Sendable {
+        public let timeS, dropDb, beat: Double
+    }
+    public struct Solo: Codable, Equatable, Sendable {
+        public let track: Int
+        public let startS, endS: Double
+        public let lagStartMs, lagStartConfidence, lagEndMs, lagEndConfidence: Double?
+        public let holes: [Buraco]
+    }
+    public struct Janela: Codable, Equatable, Sendable {
+        public let index: Int
+        public let startS, endS, bpmStart, bpmEnd: Double
+        public let lagAMs, lagAConfidence, lagBMs, lagBConfidence: Double?
+        public let beforeLufs, afterLufs: Double
+        /// O volume de cada quarto da janela, e o da faixa mais forte ali se tocasse sozinha.
+        public let quartersLufs, offeredLufs: [Double]
+        public let bassExcessDb: Double
+        public let momentaryMinLufs: Double?
+        public let momentaryMinS: Double
+    }
+    public struct Emenda: Codable, Equatable, Sendable {
+        public let timeS, depthDb, sourceDepthDb, silenceMs, sourceSilenceMs: Double
+    }
+    public let durationS, truePeakDb: Double
+    public let clippedSamples: Int
+    public let grids: [Grade]
+    public let solos: [Solo]
+    public let windows: [Janela]
+    public let joins: [Emenda]
+}
+
+/// Ponte Swift para a timeline e o render do set (ABI 11) e para a medição dele (ABI 13).
 public extension MotorNativo {
     static func compilarTimeline(plan: MixPlan, grids: [BeatGrid], sampleRate: Int) throws -> SetTimeline {
         let planoJSON = try jsonDoPlano(plan)
@@ -155,6 +192,41 @@ public extension MotorNativo {
             return SetRenderResult(
                 audio: audio, timeline: timeline, durationS: audio.duracao, lufs: rel.lufs, truePeakDB: rel.truePeakDB,
                 trackOffsetsS: timeline.trackOffsetsS, waveformRGB: rel.waveform)
+        }
+    }
+
+    /// Mede um render do set contra as músicas dele (na mesma taxa).
+    func medirRenderDoSet(_ render: AudioNativo, plan: MixPlan, audios: [AudioNativo], grids: [BeatGrid],
+                          progresso: @escaping @Sendable (Double, String) -> Void = { _, _ in }) async throws -> MedicaoDoRender {
+        let planoJSON = try jsonDoPlano(plan)
+        let gradesJSON = try jsonDasGrades(grids)
+        let handles: [OpaquePointer?] = audios.map { $0.handle }
+        return try await noMotor(progresso: { progresso($0.fracao, $0.etapa) }) { job in
+            var relatorio: OpaquePointer?
+            var erro: OpaquePointer?
+            let status = withExtendedLifetime((audios, render)) {
+                handles.withUnsafeBufferPointer { h in
+                    rm_automix_auditar_render(job, planoJSON, gradesJSON, h.baseAddress, Int32(h.count), render.handle, &relatorio, &erro)
+                }
+            }
+            let texto = consumirTexto(relatorio)
+            try verificar(status, erro: erro)
+            let dec = JSONDecoder()
+            dec.keyDecodingStrategy = .convertFromSnakeCase
+            return try dec.decode(MedicaoDoRender.self, from: Data(texto.utf8))
+        }
+    }
+
+    /// Mede a grade contra os ataques da música.
+    func conferirGrade(_ audio: AudioNativo, grid: BeatGrid) async throws -> GridCheck {
+        let gradeJSON = String(decoding: try JSONEncoder().encode(grid), as: UTF8.self)
+        return try await noMotor(progresso: { _ in }) { _ in
+            var resultado: OpaquePointer?
+            var erro: OpaquePointer?
+            let status = withExtendedLifetime(audio) { rm_automix_conferir_grade(audio.handle, gradeJSON, &resultado, &erro) }
+            let texto = consumirTexto(resultado)
+            try verificar(status, erro: erro)
+            return try JSONDecoder().decode(GridCheck.self, from: Data(texto.utf8))
         }
     }
 

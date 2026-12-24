@@ -1,5 +1,5 @@
 {
-  "versao_bundle": "0.9.0",
+  "versao_bundle": "0.10.0",
   "skills": [
     {
       "nome": "camadas-e-loops",
@@ -157,13 +157,13 @@
     },
     {
       "nome": "mixagem-de-set-dj",
-      "versao": "0.2.0",
+      "versao": "0.3.0",
       "arquivos": {
-        "SKILL.md": "5dff32625c0eef8c34bd5a04575c9dab01faef956b2a73a1eeacd86317fa02b2",
+        "SKILL.md": "170620ee88a72fc8443fc597ccaee02e5b478e48a24a2e62b9b4d295fc025577",
         "exemplos/bom-bass-swap-com-troca-no-meio.json": "5c3f8604f92ad23361056f5518d1e6b5c27a23b337b5fa89e36b0586757a71b7"
       },
       "tokens_estimados": {
-        "corpo": 1124,
+        "corpo": 1365,
         "exemplos/bom-bass-swap-com-troca-no-meio.json": 104
       }
     },

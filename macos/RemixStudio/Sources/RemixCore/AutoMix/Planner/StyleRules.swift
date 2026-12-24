@@ -290,10 +290,17 @@ public enum StyleRules {
             }
             let cuts = options.allowCuts ? selectCuts(facts, soloStart: soloStart, soloEnd: soloEnd, mixMode: options.mixMode) : []
             var fxList: [EffectSpec] = []
+            let bpbDaFaixa = max(1, facts.beatsPerBar)
             if options.addTrackFX {
                 let soloDrops = facts.drops.filter { $0 >= soloStart + 4 && $0 <= soloEnd - 4 && !inCut(Double($0), Double($0 + 2), cuts) }
-                if let riser = facts.analysis.risers.first(where: { $0.count >= 2 && $0[0] >= soloStart + 4 && $0[1] <= soloEnd - 4 && !inCut(Double($0[0]), Double($0[1]), cuts) }) {
-                    let r0 = riser[0], r1 = riser[1]
+                // a subida da música só ganha um efeito se ela resolve num drop: o efeito acaba no drop, não onde a subida foi detectada
+                let resolucoes = RegrasDeSom.resolucoes(facts).filter { $0 >= soloStart + 4 && $0 <= soloEnd - 4 }
+                let subida = facts.analysis.risers.lazy.compactMap { riser -> (Int, Int)? in
+                    guard riser.count >= 2, riser[0] >= soloStart + 4, !inCut(Double(riser[0]), Double(riser[1]), cuts),
+                          let fim = RegrasDeSom.resolucao(perto: riser[1], em: resolucoes, compasso: bpbDaFaixa), fim > riser[0] else { return nil }
+                    return (riser[0], fim)
+                }.first
+                if let (r0, r1) = subida {
                     let dur = max(2, min(4, r1 - r0))
                     let startB = max(soloStart + 2, r1 - dur)
                     let voc = meanRange(facts.cumVocal, start: startB, end: r1)

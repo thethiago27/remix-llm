@@ -234,6 +234,15 @@ public struct GerenciadorDeCaches: Sendable {
         return nil
     }
 
+    /// Os stems da música em qualquer cache: os do separador preferido e, sem eles, os do melhor que houver. O render de um set usa a separação que
+    /// já existe em vez de tocar a mixagem inteira no lugar dos stems.
+    public func buscarStemsDeQualquerSeparador(chave: String, pastaDoProjeto: URL? = nil, preferido: TipoDeSeparador) -> StemsEncontrados? {
+        for separador in [preferido, .demucsCoreMLPro, .demucsCoreML, .demucsNativo] {
+            if let achados = buscarStems(chave: chave, pastaDoProjeto: pastaDoProjeto, separador: separador) { return achados }
+        }
+        return nil
+    }
+
     private static func chaveSegura(_ chave: String) -> Bool {
         guard !chave.isEmpty,
               !chave.contains("/"),

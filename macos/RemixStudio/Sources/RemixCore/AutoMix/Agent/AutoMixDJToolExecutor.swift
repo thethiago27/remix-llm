@@ -16,6 +16,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     var biblioteca: [AutoMixLibraryItem]
     let remixador: RemixadorDoSet?
     let sons: SonsDoSet?
+    let renderizador: RenderizadorDoSet?
+    let achadosDoRender: [AuditIssue]
     /// As ferramentas desta sessão: as de sempre e as dos recursos ligados.
     public let declaracoes: [DeclaracaoDeFerramenta]
     /// Quanto uma chamada espera por um trabalho longo antes de devolver "ainda rodando" (o Claude Code corta chamadas longas); `nil` espera o fim.
@@ -32,6 +34,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         self.biblioteca = recursos.biblioteca
         self.remixador = recursos.remixador
         self.sons = recursos.sons
+        self.renderizador = recursos.renderizador
+        self.achadosDoRender = recursos.achadosDoRender
         self.esperaMaxima = esperaMaxima
         self.aoInformar = aoInformar
         self.declaracoes = Self.declarations + Self.declaracoesDosRecursos(recursos, comEspera: esperaMaxima != nil)
@@ -61,7 +65,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
         DeclaracaoDeFerramenta(
             nome: "audit_mix",
-            descricao: "Executa a auditoria determinística do plano de trabalho e retorna nota (0..100) e issues.",
+            descricao: "Executa a auditoria determinística do plano de trabalho e retorna nota (0..100) e issues. Com um render do plano original já "
+                + "medido, last_render_issues traz o que o áudio dele mostrou.",
             parametros: nil
         ),
         DeclaracaoDeFerramenta(
@@ -111,7 +116,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
         DeclaracaoDeFerramenta(
             nome: "add_track_fx",
-            descricao: "Adiciona um efeito DJ beat-synced na zona solo de uma faixa.",
+            descricao: "Adiciona um efeito DJ beat-synced na zona solo de uma faixa. at_beat é a batida da música (a mesma de cue_in e das seções de "
+                + "read_track_analysis), não a do set. Um efeito de tensão (noise_riser, filter_sweep…) precisa acabar no início de um drop.",
             parametros: [
                 "type": "object",
                 "properties": [
@@ -125,7 +131,8 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
         DeclaracaoDeFerramenta(
             nome: "set_loop",
-            descricao: "Define o loop com at_beat e length_beats juntos. Para limpar, envie apenas transition_index e deck.",
+            descricao: "Define o loop com at_beat e length_beats juntos. at_beat é a batida da música do deck, não a da janela: no deck a, use um trecho logo "
+                + "antes da saída (cue_out - beats), tão forte quanto ele. Para limpar, envie apenas transition_index e deck.",
             parametros: [
                 "type": "object",
                 "properties": [
@@ -140,7 +147,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         ),
         DeclaracaoDeFerramenta(
             nome: "read_track_analysis",
-            descricao: "Lê a análise de uma faixa do set (índice 0..N-1 do plano atual): BPM, tom Camelot, energia média, LUFS, duração, "
+            descricao: "Lê a análise de uma faixa do set (índice 0..N-1 do plano atual): BPM, se a grade confere com o áudio (grid_reliable), tom Camelot, energia média, LUFS, duração, "
                 + "seções (início, fim, rótulo, energia, em batidas), drop principal, candidatos de cue de entrada e de saída, loops e se há stems.",
             parametros: [
                 "type": "object",
@@ -297,7 +304,19 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
             case "audit_mix":
                 let audit = MixAuditor.audit(plan: workingPlan, analyses: analyses)
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: String(format: "Auditor: %.1f/100 (%d issues)", audit.score, audit.issues.count)))
-                return try encodeJSON(audit)
+                guard !achadosDoRender.isEmpty else { return try encodeJSON(audit) }
+                var resposta = try JSONSerialization.jsonObject(with: JSONEncoder().encode(audit)) as? [String: Any] ?? [:]
+                resposta["last_render_issues"] = try Self.objetos(achadosDoRender)
+                return try json(resposta)
+
+            case "check_render":
+                guard let renderizador, let idx = intArg("index"), workingPlan.transitions.indices.contains(idx) else {
+                    return try json(["error": "index fora do set"])
+                }
+                aoInformar("Renderizando e medindo a transição #\(idx + 1)")
+                let resultado = try await renderizador.conferir(transicao: idx, de: workingPlan, analyses: analyses)
+                toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Mediu a transição #\(idx + 1) (\(resultado.achados.count) achados)"))
+                return try json(["index": idx, "issues": Self.objetos(resultado.achados), "warnings": resultado.avisos])
 
             case "list_tracks":
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Listou \(workingPlan.tracks.count) faixas"))
@@ -358,7 +377,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 let newFX = workingPlan.tracks[idx].fx + [fx]
                 workingPlan = try MixPlanEditor.editTrack(workingPlan, index: idx, fx: newFX)
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "FX '\(kind.rawValue)' em t\(idx + 1) @ B\(atBeat)"))
-                return #"{"ok":true}"#
+                return try confirmacao(alvo: "track:\(faixa.id)", codigos: ["FX_NOT_RESOLVED", "SOLO_STOP_FX", "SOLO_FX_OVERLAP", "FX_OUT_OF_BOUNDS"])
 
             case "set_loop":
                 guard let tIdx = intArg("transition_index"), let deck = stringArg("deck") else {
@@ -375,7 +394,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                 }
                 workingPlan = try MixPlanEditor.editTransition(workingPlan, index: tIdx, request: req, analyses: analyses)
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Loop \(deck.uppercased()) ajustado na transição #\(tIdx + 1)"))
-                return #"{"ok":true}"#
+                return try confirmacao(alvo: "transition:\(tIdx)", codigos: ["LOOP_WEAK", "LOOP_FAR"])
 
             case "reorder_tracks":
                 guard let order = intListArg("order") else { return #"{"error":"order obrigatório"}"# }
@@ -413,6 +432,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
                     "index": idx,
                     "file": URL(fileURLWithPath: a.file).lastPathComponent,
                     "bpm": Self.arredondar(a.grid.bpm, 100),
+                    "grid_reliable": !a.gridDisagreesWithAudio,
                     "key": a.key.camelot,
                     "energy": Self.arredondar(a.meanEnergy),
                     "lufs": Self.arredondar(a.lufs, 10),
@@ -515,6 +535,17 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
             "vocal_clash_beats": fatos.vocalClashBeats, "drop_at_swap": fatos.deliversDropB,
             "alternatives": opcoesDJ,
         ])
+    }
+
+    static func objetos(_ achados: [AuditIssue]) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(achados))
+    }
+
+    /// O `ok` de uma edição, com o que o auditor diz dela na hora, para o modelo corrigir sem esperar o `audit_mix`.
+    private func confirmacao(alvo: String, codigos: Set<String>) throws -> String {
+        let avisos = MixAuditor.audit(plan: workingPlan, analyses: analyses).issues.filter { $0.target == alvo && codigos.contains($0.code) }
+        guard !avisos.isEmpty else { return #"{"ok":true}"# }
+        return try json(["ok": true, "issues": Self.objetos(avisos)])
     }
 
     private func encodeJSON<T: Encodable>(_ value: T) throws -> String {

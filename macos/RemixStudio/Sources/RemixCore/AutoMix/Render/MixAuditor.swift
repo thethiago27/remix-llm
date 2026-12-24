@@ -107,6 +107,15 @@ public enum MixAuditor {
         var trackAudits: [TrackAudit] = []
         var transitionAudits: [TransitionAudit] = []
         let nTracks = plan.tracks.count
+        func nome(_ entry: TrackEntry) -> String { URL(fileURLWithPath: entry.file).deletingPathExtension().lastPathComponent }
+        func bpm(_ x: Double) -> String { String(format: "%.1f", x) }
+        // um aviso só para o set: refazer a análise é trabalho do usuário, não do modelo, e não desconta da nota
+        let antigas = plan.tracks.filter { (analyses[$0.id] ?? analyses[$0.file]).map { $0.gridVersion != AutoMixTrackAnalysis.currentGridVersion } ?? false }
+        if !antigas.isEmpty {
+            issues.append(AuditIssue(severity: .info, target: "set", code: "ANALYSIS_OUTDATED",
+                message: "\(antigas.count) de \(nTracks) faixas têm uma análise antiga, com a grade de batidas sem conferência contra o áudio.",
+                suggestion: "Use Analisar na biblioteca do set e monte o set de novo."))
+        }
 
         // 1. Auditoria por faixa
         for (idx, entry) in plan.tracks.enumerated() {
@@ -145,8 +154,25 @@ public enum MixAuditor {
                     suggestion: "Mantenha pitch_shift_semitones em -1, 0 ou +1."))
             }
 
+            if let ana, ana.gridDisagreesWithAudio {
+                issues.append(AuditIssue(severity: .critical, target: "track:\(entry.id)", code: "GRID_UNRELIABLE",
+                    message: "A grade de \(nome(entry)) está a \(bpm(ana.bpm)) BPM, mas o áudio mede \(bpm(ana.gridCheck?.measuredBPM ?? 0)): as batidas não caem na música.",
+                    suggestion: "Analise a faixa de novo. Até lá, deixe-a fora do set."))
+            } else if let ana, !GradeNeural.andamentosConcordam(entry.bpm, ana.bpm) {
+                issues.append(AuditIssue(severity: .critical, target: "track:\(entry.id)", code: "PLAN_GRID_CHANGED",
+                    message: "O plano conta as batidas de \(nome(entry)) a \(bpm(entry.bpm)) BPM, e a análise atual está a \(bpm(ana.bpm)).",
+                    suggestion: "Monte o set de novo: os cues desta faixa apontam para outros pontos da música."))
+            }
+
             var fxOK = true
+            let resolucoes = ana.map { a in Set(a.sections.map(\.startBeat) + [a.drop, soloEnd].compactMap { $0 }) } ?? []
             for (fxI, fx) in entry.fx.enumerated() {
+                if ana != nil, RegrasDeSom.criaTensao(fx), let perto = resolucoes.min(by: { abs(Double($0) - fx.atBeat - fx.durationBeats) < abs(Double($1) - fx.atBeat - fx.durationBeats) }),
+                   abs(Double(perto) - fx.atBeat - fx.durationBeats) > 1 {
+                    issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "FX_NOT_RESOLVED",
+                        message: "'\(fx.kind.rawValue)' em \(nome(entry)) acaba na batida \(Int((fx.atBeat + fx.durationBeats).rounded())), no meio de um trecho; a virada mais próxima é a \(perto).",
+                        suggestion: "Faça o efeito acabar num drop ou começo de seção (at_beat + duration_beats = \(perto)), ou tire-o."))
+                }
                 let fxEnd = fx.atBeat + fx.durationBeats
                 if fx.atBeat < Double(soloStart) - 0.5 || fxEnd > Double(soloEnd) + 0.5 {
                     fxOK = false
@@ -251,6 +277,50 @@ public enum MixAuditor {
                 trScore -= 5.0
             }
 
+            func avisar(_ severity: AuditSeverity, _ code: String, _ message: String, _ suggestion: String, _ desconto: Double) {
+                issues.append(AuditIssue(severity: severity, target: "transition:\(idx)", code: code, message: "Transição #\(idx + 1): \(message)", suggestion: suggestion))
+                trScore -= desconto
+            }
+            let (esticamento, degrau) = RegrasDeSom.esticamento(bpmA: ea.bpm, bpmB: eb.bpm, rampa: tr.tempoRamp)
+            if esticamento > RegrasDeSom.esticamentoMaximo {
+                avisar(.warning, "DECK_STRETCH_EXCESSIVE", "um dos decks toca \(Int((esticamento * 100).rounded()))% fora do andamento dele (\(bpm(ea.bpm)) → \(bpm(eb.bpm)) BPM).",
+                       "Ponha uma faixa de andamento intermediário entre as duas, ou confira o BPM delas.", 15)
+            }
+            if degrau > RegrasDeSom.degrauMaximo {
+                avisar(.warning, "TEMPO_JUMP", String(format: "com a rampa constante, \(nome(eb)) salta %.1f%% de andamento no fim da janela.", degrau * 100),
+                       "Use tempo_ramp=s_curve.", 10)
+            }
+            if tr.useStems, tr.stemMode == .vocalMashupA, let g = tr.curves?.gainB, (g.first ?? 1) < 0.5 {
+                avisar(.critical, "MASHUP_WITHOUT_BASE", "o mashup está com as curvas de outro estilo; a base de \(nome(eb)) entra muda e só a voz de \(nome(ea)) toca no começo.",
+                       "Chame update_transition com stem_mode=vocal_mashup_a para refazer as curvas.", 20)
+            }
+            if let lp = tr.loopA, let aa = anaA {
+                let queda = RegrasDeSom.quedaDoLoop(inicio: Int(lp.atBeat.rounded()), batidas: max(1, Int(lp.lengthBeats.rounded())), cueOut: ea.cueOut, janela: tr.beats, perfil: aa.profile)
+                if queda > RegrasDeSom.quedaMaximaDoLoopDB {
+                    avisar(.warning, "LOOP_WEAK", String(format: "o loop de saída (batida %.0f) toca %.1f dB abaixo do trecho que substitui.", lp.atBeat, queda),
+                           "Escolha um loop perto da saída com a mesma força (loops de read_track_analysis), ou limpe o loop.", 12)
+                }
+                if lp.atBeat < Double(ea.cueOut - tr.beats - RegrasDeSom.alcanceDoLoop) {
+                    avisar(.warning, "LOOP_FAR", String(format: "o loop de saída vem da batida %.0f, longe da janela, que começa na %d.", lp.atBeat, ea.cueOut - tr.beats),
+                           "at_beat é a batida absoluta da faixa: use um valor perto de \(ea.cueOut - tr.beats).", 8)
+                }
+            }
+            if let aa = anaA, let ab = anaB {
+                // no mashup, A é só a voz: quem segura o volume é a base de B
+                let mashup = tr.useStems && tr.stemMode == .vocalMashupA
+                let queda = RegrasDeSom.quedaDaJanela(aa, cueOut: ea.cueOut, loopA: tr.loopA, ab, cueIn: eb.cueIn, batidas: tr.beats,
+                                                      ganhos: (mashup ? [0] : curves.gainA, curves.gainB))
+                if queda > RegrasDeSom.quedaMaximaDaJanelaDB {
+                    avisar(.warning, "WINDOW_LEVEL_DIP", String(format: "um compasso inteiro da passagem fica uns %.0f dB abaixo das duas faixas em volta.", queda),
+                           "Mude o cue de saída ou o de entrada: as duas faixas estão fracas, ou com o fader baixo, ao mesmo tempo.", 12)
+                }
+            }
+            let semStems = tr.useStems ? [(ea, anaA), (eb, anaB)].filter { $0.1?.hasInstrumentActivity == false }.map { nome($0.0) } : []
+            if !semStems.isEmpty {
+                avisar(.warning, "STEMS_MISSING", "ela pede stems, mas \(semStems.joined(separator: " e ")) foi analisada sem eles; o render tocaria a mixagem inteira.",
+                       "Ligue Separar stems na análise e analise de novo, ou use stem_mode=none com um estilo sem stems.", 10)
+            }
+
             if let aa = anaA, let ab = anaB {
                 let pa = aa.profile.sliceBeats(ea.cueOut - tr.beats, ea.cueOut)
                 let pb = ab.profile.sliceBeats(eb.cueIn, eb.cueIn + tr.beats)
@@ -258,7 +328,7 @@ public enum MixAuditor {
                 if m > 0 {
                     var clashes = 0
                     for i in 0..<m where pa.vocalActivity[i] >= 0.35 && pb.vocalActivity[i] >= 0.35 { clashes += 1 }
-                    if clashes > 8 && !(tr.useStems && (tr.stemMode == .vocalBridgeA || tr.stemMode == .vocalMashupA || tr.stemMode == .vocalDuckA)) {
+                    if clashes > 8 && !(tr.useStems && semStems.isEmpty && (tr.stemMode == .vocalBridgeA || tr.stemMode == .vocalMashupA || tr.stemMode == .vocalDuckA)) {
                         issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: "VOCAL_CLASH",
                             message: "Transição #\(idx + 1): vocais ativos simultâneos por \(clashes) batidas.",
                             suggestion: "Use 'stem_vocal_bridge', 'echo_out' ou desloque a janela."))
@@ -269,20 +339,15 @@ public enum MixAuditor {
 
             // Loops do Catálogo por cima da passagem
             let camadas = plan.layers.filter { $0.transition == idx }
-            func aviso(_ code: String, _ message: String, _ suggestion: String, _ desconto: Double) {
-                issues.append(AuditIssue(severity: .warning, target: "transition:\(idx)", code: code, message: "Transição #\(idx + 1): \(message)",
-                                         suggestion: suggestion))
-                trScore -= desconto
-            }
             if camadas.count > 2 {
-                aviso("LOOP_LAYERS_EXCESSIVE", "\(camadas.count) camadas de loop.", "Fique com uma ou duas camadas, de papéis diferentes.", 6)
+                avisar(.warning, "LOOP_LAYERS_EXCESSIVE", "\(camadas.count) camadas de loop.", "Fique com uma ou duas camadas, de papéis diferentes.", 6)
             }
             if camadas.contains(where: { $0.role == .baixo || $0.role == .bateria }) {
-                aviso("LOOP_LAYER_BASS", "um loop de baixo ou de bateria soma grave ao das faixas.",
+                avisar(.warning, "LOOP_LAYER_BASS", "um loop de baixo ou de bateria soma grave ao das faixas.",
                       "Prefira percussão ou textura, ou deixe a camada só onde os dois graves estão cortados.", 6)
             }
             if camadas.contains(where: { $0.role.ehTonal }) && cam < 0.6 {
-                aviso("LOOP_LAYER_HARMONIC_CLASH", "um loop com altura sobre duas faixas de tons distantes.",
+                avisar(.warning, "LOOP_LAYER_HARMONIC_CLASH", "um loop com altura sobre duas faixas de tons distantes.",
                       "Troque por um loop de percussão, ou limite a camada ao lado de uma das faixas.", 6)
             }
 

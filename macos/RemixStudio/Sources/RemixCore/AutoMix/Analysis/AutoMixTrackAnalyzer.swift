@@ -9,12 +9,18 @@ public enum AutoMixTrackAnalyzer {
     public static let temposPorCompasso = 4
 
     /// A grade de batidas: os inícios de compasso do Beat This! (quando há) ou os da análise do motor, cada compasso dividido em 4 tempos.
+    /// Com andamento constante, os compassos ficam numa reta (`GradeDasBatidas.retificar`).
+    /// Os inícios do Beat This! são os da análise deslocados; se o andamento dele discorda deles, a grade sai das batidas do próprio modelo.
     /// Com `bpmForcado`, uma grade regular a partir do primeiro compasso.
     public static func gradeDeBatidas(analise: Analise, grade: GradeNeural?, duracao: Double, bpmForcado: Double? = nil) throws -> BeatGrid {
-        let inicios = (grade?.iniciosCompasso.count ?? 0) >= 2 ? grade!.iniciosCompasso : analise.iniciosCompasso
+        let inicios = GradeDasBatidas.retificar((grade?.iniciosCompasso.count ?? 0) >= 2 ? grade!.iniciosCompasso : analise.iniciosCompasso)
         if let bpm = bpmForcado, bpm > 0 {
             let offset = max(0.0, inicios.first ?? 0.0)
             return try BeatGrid.regular(bpm: bpm, count: max(4, Int(((duracao - offset) * bpm / 60.0).rounded())), offset: offset)
+        }
+        if let grade, grade.discordaDosCompassos, let batidas = grade.batidas,
+           let neural = GradeDasBatidas.montar(batidas: batidas, downbeats: grade.downbeats ?? [], duracao: duracao) {
+            return neural
         }
         guard inicios.count >= 2 else {
             throw AutoMixDomainError.invalidValue("a análise não tem compassos para montar a grade de batidas")
@@ -95,7 +101,8 @@ public enum AutoMixTrackAnalyzer {
             embedding: perfil.embedding,
             drumActivity: drumAct,
             bassActivity: bassAct,
-            otherActivity: otherAct
+            otherActivity: otherAct,
+            gridCheck: try await motor.conferirGrade(audio, grid: grid)
         )
     }
 

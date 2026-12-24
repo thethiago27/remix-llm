@@ -223,6 +223,17 @@ RMStatus rm_automix_renderizar_transicao(RMJob *job, const char *plano_json, int
                                          const char *opcoes_json, RMAudio **saida, RMTexto **relatorio_json,
                                          RMTexto **erro) RM_NOEXCEPT;
 
+// Auditoria do set renderizado (ABI 13): só mede, contra as músicas de origem na taxa do render; os limites ficam no Swift (AuditoriaDoRender).
+// rm_automix_auditar_render: recebe o plano, as grades e os áudios do render e o próprio render. O relatório traz grids (a grade contra os
+//   ataques da música), solos (atraso da batida no começo e no fim, buracos de volume), windows (atraso de cada deck, volume por quarto e o que as
+//   músicas ofereciam, grave), joins (o buraco de cada emenda e o que já havia na música), true_peak_db, clipped_samples e duration_s.
+// rm_automix_conferir_grade: {"bpm", "measured_bpm", "fit"}; `fit` perto de 1 é a grade certa.
+RMStatus rm_automix_auditar_render(RMJob *job, const char *plano_json, const char *grades_json,
+                                   const RMAudio *const *audios, int32_t num_audios, const RMAudio *render,
+                                   RMTexto **relatorio_json, RMTexto **erro) RM_NOEXCEPT;
+RMStatus rm_automix_conferir_grade(const RMAudio *audio, const char *grade_json,
+                                   RMTexto **resultado_json, RMTexto **erro) RM_NOEXCEPT;
+
 // Console DJ em tempo real (ABI 11). Dois decks (0 e 1) com varispeed, EQ de 3 bandas LR4, ganho e crossfader equal-power.
 // A prévia é aproximada: não bate amostra a amostra com o render offline. `rm_tr_renderizar` é o único que roda na thread de áudio
 // (sem alocar nem travar); os outros vêm da thread principal. `rm_tr_carregar` copia o áudio (selado). Parâmetros do deck:
