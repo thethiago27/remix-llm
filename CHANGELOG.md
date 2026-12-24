@@ -24,6 +24,9 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Escolha do modelo Claude** (`Platform/ClaudeCode.swift`, `Views/Ajustes/SeletorDoModeloClaude.swift`): o planejador Claude Code oferece
+  Opus, Sonnet, Haiku e Fable na versão mais recente que o `claude` instalado conhece, versões fixas (Opus 5.6, Sonnet 5.5…) e qualquer ID
+  `claude-…`. O seletor aparece também no Preparo do remix e em **Montar Set**; a escolha é uma só, a de Ajustes ▸ Qualidade.
 - **Set autônomo** (design em `docs/superpowers/specs/2026-12-22-set-autonomo-design.md`): ao montar, revisar ou compor um set, o modelo
   pode usar as ferramentas de remix, sem pedir confirmação e sem limite de quantidade.
   - Cria remixes de dois modos: com um pedido escrito por ele (`create_remix`) ou escrevendo o plano com as ferramentas do planejador
@@ -48,6 +51,20 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 ### Corrigido
 
 - O pipeline descarta stems vazios ou ilegíveis do cache e refaz a separação quando solicitada. O Set pode seguir sem esses stems.
+- **Exportar sobre o próprio render não apaga mais o arquivo.** O app recusa quando a origem e o destino são o mesmo arquivo, e nos outros
+  casos só troca o destino depois de a cópia estar completa. Vale para o remix, os stems e o Remix para DJ.
+- **Projeto na fila fica protegido.** Trocar a música, mexer nos stems ou apagar um projeto é recusado também quando o job dele veio do
+  **Remixar várias músicas** ou de um set, e não só da tela.
+- **Trocar a música tira do projeto os stems prontos da anterior**, que ficam guardados em `stems-anteriores/`. Antes, o remix novo usava a voz
+  da música antiga. Se a gravação falha, a música e os stems de antes continuam no lugar.
+- O player carrega a música assim que ela é importada ou trocada, sem precisar reabrir o projeto.
+- **Análise do set:** as músicas importadas durante a análise não somem mais, abrir outro set no meio dela não volta para o primeiro, e apagar
+  o set não impede mais o Desfazer.
+- **Transições do set** (`automix/set_render.cpp`, `automix/timeline.cpp`): os mashups e as trocas de vocal usam o trecho certo da música; o tom de
+  uma faixa vale nela inteira, e não só nas transições; os loops de saída e de entrada repetem; e os efeitos que o modelo põe numa faixa soam
+  no render. Sets que usam esses recursos soam diferente ao renderizar de novo.
+- **Tracklist:** os tempos vêm do render, e copiar antes de renderizar, ou depois de mudar o plano, não dá mais tempos errados.
+- **Set autônomo:** um remix que o modelo abre e abandona sai da lista e do disco, sem deixar referência no set.
 - **Player do set:** buscar um ponto, retomar depois da pausa ou tocar outra faixa com uma tocando não faz mais o botão voltar para "Tocar"
   com o som saindo, nem recomeça a música com o Repetir ligado. No fim, Tocar recomeça. O cursor anda no tempo certo em arquivos fora de
   44,1 kHz. Abrir um set sem render não deixa mais o áudio e a onda do set anterior no transporte.
