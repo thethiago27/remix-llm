@@ -1,15 +1,13 @@
 {
   "tipo": "bom",
-  "origem": "drop com peças da bateria original separadas do kick do plano (F113)",
+  "origem": "drop com peças da bateria original separadas do kick dela (F113); os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "o_que_mudou": [
     "drop_1: bateria_pecas traz snare e pratos da fonte sem o kick original, mesmo com bateria_original falsa",
-    "o kick do plano é o dono do grave, então o kick da fonte fica fora da seção"
+    "o loop de baixo é o dono do grave, e a percussão não tem kick"
   ],
   "secoes": [
     {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal", "harmonia_original": false,
      "bateria_original": false, "bateria_pecas": ["snare", "cymbals"],
-     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x.",
-     "baixo": {"timbre": "808", "padrao": "..x...x...x...x.", "volume": 0.8},
-     "grave": {"dono": "kick"}, "fx": []}
+     "loops": [{"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"}, {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"}], "fx": []}
   ]
 }

@@ -212,11 +212,6 @@ public final class IndiceDoCatalogo: @unchecked Sendable {
 
         try verificarCancelamento()
         // Kits são diretórios agregados leves.
-        let kits = FontesDeSons.varrerKits(config: config)
-        for kit in kits {
-            brutosPorChave[kit.chaveNoIndice] = (kit.fonte.rawValue, kit.tamanhoArquivo, kit.mtimeArquivo, [kit])
-        }
-
         // Atribui IDs determinísticos resolvendo colisões por extensão dentro do mesmo (tipo, fonteID, pasta).
         let recursosPorChave = Self.resolverIDs(brutosPorChave: brutosPorChave)
         let removidos = Set(anteriores.keys).subtracting(recursosPorChave.keys).count
@@ -386,8 +381,7 @@ public final class IndiceDoCatalogo: @unchecked Sendable {
             descritores: r.descritores, beatCount: r.beatCount, compassos: r.compassos,
             bpmOriginal: r.bpmOriginal, tonica: r.tonica, modo: r.modo,
             timeSignature: r.timeSignature, papelPadrao: r.papelPadrao,
-            papeisPermitidos: r.papeisPermitidos, program: r.program,
-            bankMSB: r.bankMSB, bankLSB: r.bankLSB, slotsDeBateria: r.slotsDeBateria,
+            papeisPermitidos: r.papeisPermitidos,
             ganhoCalibracaoDB: r.ganhoCalibracaoDB, tamanhoArquivo: r.tamanhoArquivo,
             mtimeArquivo: r.mtimeArquivo, prioridadeRaiz: r.prioridadeRaiz
         )
@@ -487,6 +481,8 @@ public final class IndiceDoCatalogo: @unchecked Sendable {
                 croma BLOB
             );
             """)
+        // As fontes de instrumentos saíram em 24/12/2026: um índice de antes perde só as linhas delas, e os perfis dos loops ficam.
+        try executarLocked("DELETE FROM arquivos WHERE fonte IN ('logic', 'bancoLivre');")
     }
 
     private func lerMetaLocked(_ chave: String) throws -> String? {

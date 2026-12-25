@@ -1,0 +1,88 @@
+import AVFoundation
+import Foundation
+
+/// Decodifica um loop (`.caf`, `.aif`, `.wav`) direto num `AudioNativo`, a 44.100 Hz por padrão.
+public enum DecodificadorDeLoops {
+    public static let taxaPadrao = 44_100.0
+
+    /// `nil` quando o arquivo não abre, está vazio, tem amostra não finita ou só silêncio.
+    public static func decodificar(_ url: URL, taxaAlvo: Double = taxaPadrao,
+                                         duracaoMaximaS: Double = 32,
+                                         forcarEstereo: Bool = false) -> AudioNativo? {
+        guard let arquivo = try? AVAudioFile(forReading: url) else { return nil }
+        let formatoEntrada = arquivo.processingFormat
+        let canaisSaida = forcarEstereo ? 2 : max(1, min(2, Int(formatoEntrada.channelCount)))
+        guard let formatoSaida = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: taxaAlvo,
+            channels: AVAudioChannelCount(canaisSaida),
+            interleaved: false
+        ) else { return nil }
+
+        let totalEntrada = Int(arquivo.length)
+        guard totalEntrada > 0 else { return nil }
+        let limiteEntrada = min(totalEntrada, Int(duracaoMaximaS * formatoEntrada.sampleRate))
+        guard let bufferEntrada = AVAudioPCMBuffer(pcmFormat: formatoEntrada, frameCapacity: AVAudioFrameCount(limiteEntrada)) else {
+            return nil
+        }
+        do {
+            try arquivo.read(into: bufferEntrada, frameCount: AVAudioFrameCount(limiteEntrada))
+        } catch {
+            return nil
+        }
+        guard bufferEntrada.frameLength > 0 else { return nil }
+
+        let bufferFinal: AVAudioPCMBuffer
+        if formatoEntrada.sampleRate == taxaAlvo && formatoEntrada.commonFormat == .pcmFormatFloat32
+            && !formatoEntrada.isInterleaved && Int(formatoEntrada.channelCount) == canaisSaida {
+            bufferFinal = bufferEntrada
+        } else {
+            guard let conversor = AVAudioConverter(from: formatoEntrada, to: formatoSaida) else { return nil }
+            let capacidadeSaida = AVAudioFrameCount(max(1, Int((Double(bufferEntrada.frameLength) * taxaAlvo / formatoEntrada.sampleRate).rounded(.up)) + 64))
+            guard let convertido = AVAudioPCMBuffer(pcmFormat: formatoSaida, frameCapacity: capacidadeSaida) else { return nil }
+            let jaEntregue = CaixaBool()
+            var erro: NSError?
+            let status = conversor.convert(to: convertido, error: &erro) { _, outStatus in
+                if jaEntregue.trocarParaTrue() {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                outStatus.pointee = .haveData
+                return bufferEntrada
+            }
+            guard status != .error, erro == nil, convertido.frameLength > 0 else { return nil }
+            bufferFinal = convertido
+        }
+
+        let frames = min(Int(bufferFinal.frameLength), Int(duracaoMaximaS * taxaAlvo))
+        guard frames > 0, let canaisPtr = bufferFinal.floatChannelData else { return nil }
+
+        var pico: Float = 0
+        for c in 0..<canaisSaida {
+            let ptr = canaisPtr[c]
+            for i in 0..<frames {
+                let v = ptr[i]
+                if !v.isFinite { return nil }
+                let a = abs(v)
+                if a > pico { pico = a }
+            }
+        }
+        guard pico > 1e-5 else { return nil }
+
+        return try? AudioNativo.construir(canais: canaisSaida, amostras: frames, taxa: taxaAlvo) { c, dst in
+            dst.baseAddress?.update(from: canaisPtr[c], count: frames)
+        }
+    }
+}
+
+private final class CaixaBool: @unchecked Sendable {
+    private let lock = NSLock()
+    private var valor = false
+    func trocarParaTrue() -> Bool {
+        lock.withLock {
+            let anterior = valor
+            valor = true
+            return anterior
+        }
+    }
+}

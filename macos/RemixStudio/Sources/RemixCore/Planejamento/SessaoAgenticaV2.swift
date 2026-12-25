@@ -283,7 +283,7 @@ struct SessaoAgenticaV2: Sendable {
     /// verificador. `executarFerramenta` devolve o texto do resultado (uma recusa começa com `{"error"`), e `terminou` interrompe até o lote em curso.
     static func conduzirFerramentas<C: ConversaV2>(
         _ inicial: C, chave: String, instrucao: String, pedido: String, ferramentas: [DeclaracaoDeFerramenta], orcamento: OrcamentoV2,
-        aoRegistrarLog: RegistradorDeLog? = nil, terminou: @Sendable () -> Bool,
+        aoRegistrarLog: RegistradorDeLog? = nil, aoChamarModelo: @Sendable () -> Void = {}, terminou: @Sendable () -> Bool,
         executarFerramenta: @Sendable (ChamadaDeFuncao) async -> String
     ) async throws -> ResultadoDaSessaoDeFerramentas {
         typealias Erro = ErroDoProvedor<C.Provedor>
@@ -296,6 +296,7 @@ struct SessaoAgenticaV2: Sendable {
         laco: while consumo.podeChamarModelo {
             try Task.checkCancellation()
             consumo.contarModelo()
+            aoChamarModelo()
             log("\(rotulos.prefixo) chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo): \(rotulos.chamada)")
             let turno: TurnoDoModelo
             do {

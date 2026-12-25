@@ -1,274 +1,77 @@
 {
-  "justificativa": "Piano house a 124 (original a 127): stabs de piano em 3+3+2 seguindo os acordes da original (Ré#m Lá#m Dó# Sol#, bem definidos), órgão de house no contratempo, baixo sintetizado no contratempo seguindo o baixo, chimbal disco e um leve swing. A melodia de pluck é nova, na pentatônica de Dó# maior.",
+  "justificativa": "Piano house a 124 (original a 127): um loop de piano compatível com os acordes da original (Ré#m Lá#m Dó# Sol#, bem definidos) abre a música e volta em todas as partes, sobre loops de bateria e de baixo de house.",
+  "formato": 2,
   "bpm": 124,
   "kit": "house",
   "swing": 0.08,
   "transpor_semitons": 0,
   "secoes": [
     {
-      "nome": "intro",
-      "compassos": 8,
-      "fonte": "S3",
-      "vocal": "nenhum",
-      "kick": "",
-      "clap": "",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        }
+      "nome": "intro", "compassos": 8, "fonte": "S3", "vocal": "nenhum",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_abrindo"
-      ]
+      "fx": ["filtro_abrindo"]
     },
     {
-      "nome": "verso",
-      "compassos": 16,
-      "fonte": "S3",
-      "vocal": "normal",
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "o.x.o.x.o.x.o.x.",
-      "perc": "",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        }
+      "nome": "verso", "compassos": 16, "fonte": "S3", "vocal": "normal",
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "..x...x...x...x.",
-        "graus": [
-          1
-        ],
-        "timbre": "sintetizado",
-        "seguir_original": true
-      },
       "fx": []
     },
     {
-      "nome": "build",
-      "compassos": 4,
-      "fonte": "S8",
-      "vocal": "stutter",
-      "kick": "",
-      "clap": "....x.......x...",
-      "hat": "x.x.x.x.x.x.x.x.",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        }
+      "nome": "build", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando",
-        "riser",
-        "virada",
-        "pausa_antes_do_drop"
-      ]
+      "fx": ["filtro_fechando", "pausa_antes_do_drop"]
     },
     {
-      "nome": "drop",
-      "compassos": 16,
-      "fonte": "S8",
-      "vocal": "normal",
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "o.x.o.x.o.x.o.x.",
-      "perc": "",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        },
-        {
-          "instrumento": "orgao",
-          "papel": "acordes",
-          "padrao": "..x...x...x...x.",
-          "oitava": 1
-        },
-        {
-          "instrumento": "pluck",
-          "papel": "melodia",
-          "padrao": "x.x...x...x.x...x.x...x.x.x.....",
-          "graus": [
-            5,
-            6,
-            8,
-            6,
-            5,
-            3,
-            5,
-            6,
-            5,
-            3,
-            2,
-            1
-          ],
-          "oitava": 0
-        }
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal",
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "..x...x...x...x.",
-        "graus": [
-          1
-        ],
-        "timbre": "sintetizado",
-        "seguir_original": true
-      },
       "fx": []
     },
     {
-      "nome": "break",
-      "compassos": 8,
-      "fonte": "S4",
-      "vocal": "normal",
-      "kick": "",
-      "clap": "",
-      "hat": "",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x.......x......."
-        }
+      "nome": "break", "compassos": 8, "fonte": "S4", "vocal": "normal",
+      "loops": [
+        {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "x...............",
-        "graus": [
-          1
-        ],
-        "timbre": "sintetizado",
-        "seguir_original": true
-      },
-      "fx": [
-        "reverb_no_vocal"
-      ]
+      "fx": ["reverb_no_vocal"]
     },
     {
-      "nome": "build",
-      "compassos": 4,
-      "fonte": "S8",
-      "vocal": "stutter",
-      "kick": "",
-      "clap": "....x.......x...",
-      "hat": "x.x.x.x.x.x.x.x.",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        }
+      "nome": "build", "compassos": 4, "fonte": "S8", "vocal": "stutter",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando",
-        "riser",
-        "virada",
-        "pausa_antes_do_drop"
-      ]
+      "fx": ["filtro_fechando", "pausa_antes_do_drop"]
     },
     {
-      "nome": "drop",
-      "compassos": 16,
-      "fonte": "S8",
-      "vocal": "normal",
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "o.x.o.x.o.x.o.x.",
-      "perc": "",
-      "sintes": [
-        {
-          "instrumento": "piano",
-          "papel": "acordes",
-          "padrao": "x..x..x...x.x...x..x..x...x..x.."
-        },
-        {
-          "instrumento": "orgao",
-          "papel": "acordes",
-          "padrao": "..x...x...x...x.",
-          "oitava": 1
-        },
-        {
-          "instrumento": "pluck",
-          "papel": "melodia",
-          "padrao": "x.x...x...x.x...x.x...x.x.x.....",
-          "graus": [
-            5,
-            6,
-            8,
-            6,
-            5,
-            3,
-            5,
-            6,
-            5,
-            3,
-            2,
-            1
-          ],
-          "oitava": 0
-        }
+      "nome": "drop", "compassos": 16, "fonte": "S8", "vocal": "normal",
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "..x...x...x...x.",
-        "graus": [
-          1
-        ],
-        "timbre": "sintetizado",
-        "seguir_original": true
-      },
       "fx": []
     },
     {
-      "nome": "outro",
-      "compassos": 8,
-      "fonte": "S8",
-      "vocal": "nenhum",
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "o.x.o.x.o.x.o.x.",
-      "perc": "",
-      "sintes": [
-        {
-          "instrumento": "orgao",
-          "papel": "acordes",
-          "padrao": "..x...x...x...x.",
-          "oitava": 1
-        }
+      "nome": "outro", "compassos": 8, "fonte": "S8", "vocal": "nenhum",
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/keys/house-piano-stabs-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando"
-      ]
+      "fx": ["filtro_fechando"]
     }
   ]
 }

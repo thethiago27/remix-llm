@@ -14,8 +14,6 @@
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/paleta_2.hpp"
 #include "render/flags/reverb_estudio.hpp"
-#include "sintese/instrumentos.hpp"
-#include "sintese/sintese.hpp"
 
 namespace remix {
 namespace {
@@ -113,35 +111,6 @@ void silenciar(Audio &bus, std::int64_t a, std::int64_t b, int sr) {
     for (std::int32_t c = 0; c < bus.canais; ++c) std::fill(bus.canal(c) + a, bus.canal(c) + b, 0.0f);
 }
 
-std::vector<float> sidechain(const std::vector<std::int64_t> &kicks, std::int64_t n, int sr, double profundidade,
-                             double recuperacaoS) {
-    std::vector<float> envelope(static_cast<std::size_t>(n), 1.0f);
-    aplicarSidechain(envelope, kicks, sr, profundidade, recuperacaoS);
-    return envelope;
-}
-
-void aplicarSidechain(std::vector<float> &envelope, const std::vector<std::int64_t> &kicks, int sr, double profundidade, double recuperacaoS) {
-    const auto n = static_cast<std::int64_t>(envelope.size());
-    const auto janela = static_cast<std::int64_t>(0.35 * sr);
-    const auto ataque = static_cast<std::int64_t>(0.003 * sr);
-    std::vector<double> curva(static_cast<std::size_t>(janela));
-    for (std::int64_t t = 0; t < janela; ++t) {
-        curva[static_cast<std::size_t>(t)] =
-            1.0 - profundidade * std::exp(-static_cast<double>(std::max<std::int64_t>(t - ataque, 0)) / (recuperacaoS * sr));
-    }
-    for (std::int64_t t = 0; t < std::min(ataque, janela); ++t) {
-        curva[static_cast<std::size_t>(t)] = 1.0 - profundidade * static_cast<double>(t) / static_cast<double>(ataque);
-    }
-    for (std::int64_t p : kicks) {
-        if (p < 0 || p >= n) continue;
-        const std::int64_t fim = std::min(p + janela, n);
-        for (std::int64_t i = p; i < fim; ++i) {
-            const double atual = envelope[static_cast<std::size_t>(i)];
-            envelope[static_cast<std::size_t>(i)] = static_cast<float>(std::min(atual, curva[static_cast<std::size_t>(i - p)]));
-        }
-    }
-}
-
 double ganhoRelativo(const Audio &audio, const Audio &referencia, double relativoLufs) {
     const auto lufsAudio = lufs_integrado(audio);
     const auto lufsRef = lufs_integrado(referencia);
@@ -202,10 +171,6 @@ Audio tratarChops(const Audio &chops, const Grade &grade, int sr, Audio *semSubN
     return tratados;
 }
 
-std::pair<Audio, Audio> pegadaDeFunk(const Audio &bateria, const Audio &baixo808, int sr) {
-    return {pegadaDaBateriaDeFunk(bateria), pegadaDo808DeFunk(baixo808, sr)};
-}
-
 Audio pegadaDaBateriaDeFunk(const Audio &bateria, bool compEstudio) {
     CadeiaOffline b;
     if (compEstudio) {
@@ -216,15 +181,6 @@ Audio pegadaDaBateriaDeFunk(const Audio &bateria, bool compEstudio) {
     b.adicionar(std::make_unique<efeitos::Distorcao>(9.0f));
     b.adicionar(std::make_unique<efeitos::Ganho>(-6.0f));
     return processarCadeia(b, bateria);
-}
-
-Audio pegadaDo808DeFunk(const Audio &baixo808, int sr) {
-    (void)sr;
-    CadeiaOffline s;
-    s.adicionar(std::make_unique<efeitos::Distorcao>(6.0f));
-    s.adicionar(std::make_unique<efeitos::FiltroPassaBaixa>(2500.0f));
-    s.adicionar(std::make_unique<efeitos::Ganho>(-4.0f));
-    return processarCadeia(s, baixo808);
 }
 
 Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, int sr, Audio *cauda, bool compEstudio,
@@ -335,7 +291,7 @@ Audio tratarVocal(const Audio &vocal, const Plano &plano, const Grade &grade, in
 }
 
 void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica, Audio &fx, const std::vector<Audio *> &busesPausa,
-                           int sr, const std::vector<Audio *> &outrasMusicas, double crossoverDaSireneEDoRiser,
+                           int sr, const std::vector<Audio *> &outrasMusicas,
                            const std::vector<std::optional<flags::BrequeDoRender>> *breques, const std::vector<Audio *> &copiasEspaciais,
                            const flags::ReverbDoPlano *reverbEstudio) {
     std::vector<Audio *> musicas = {&musica};
@@ -365,39 +321,8 @@ void aplicarEfeitosDeSecao(const Plano &plano, const Grade &grade, Audio &musica
                 varrerNaSecao(*alvo, a, fimFiltro, filtro, 30.0f, 1100.0f, b - a, crossfade);
             }
         }
-        if (contem(secao.fx, Efeito::impacto)) {
-            const std::int64_t duracao = std::min(static_cast<std::int64_t>(2.5 * sr), b - a);
-            somar(fx, a, sintese::impacto(duracao, sr), 0.5);
-        }
-        if (contem(secao.fx, Efeito::sirene)) {
-            Audio sirene = sintese::sirene(b - a, 60.0 / grade.bpm, sr);
-            if (crossoverDaSireneEDoRiser > 0.0) flags::tirarOSub(sirene, crossoverDaSireneEDoRiser, sr);
-            somar(fx, a, sirene, 0.12);
-        }
-        if (contem(secao.fx, Efeito::riser)) {
-            const std::int64_t n = b - a;
-            Audio ruido(2, n, sr);
-            const Audio esq = sintese::ruido_branco(n, static_cast<std::uint64_t>(100 + idx * 2));
-            const Audio dir = sintese::ruido_branco(n, static_cast<std::uint64_t>(101 + idx * 2));
-            std::copy_n(esq.canal(0), n, ruido.canal(0));
-            std::copy_n(dir.canal(0), n, ruido.canal(1));
-            efeitos::LadderFilter filtro(efeitos::ModoLadder::HPF12, 300.0f, 0.2f);
-            Audio varrido = efeitos::varrer_filtro(ruido, filtro, 300.0f, 7000.0f);
-            if (crossoverDaSireneEDoRiser > 0.0) flags::tirarOSub(varrido, crossoverDaSireneEDoRiser, sr);
-            const auto rampa = linspace(0.0, 1.0, n, true);
-            for (std::int32_t c = 0; c < 2; ++c) {
-                float *d = fx.canal(c) + a;
-                const float *v = varrido.canal(c);
-                for (std::int64_t i = 0; i < n; ++i) {
-                    const float r = static_cast<float>(rampa[static_cast<std::size_t>(i)]);
-                    d[i] += v[i] * ((r * r) * 0.15f);
-                }
-            }
-        }
-        // paleta 2 (F-PALETA-2, tarefa 46.8b): o downlifter e o prato reverso no fx, e a parada de fita no último tempo da base inteira (a
-        // música, o fx e os buses de instrumento, como a pausa_antes_do_drop: a voz segue)
-        if (contem(secao.fx, Efeito::downlifter)) flags::downlifter(fx, a, b, grade.amostra(inicio + 1) - a, idx, crossoverDaSireneEDoRiser, sr);
-        if (contem(secao.fx, Efeito::pratoReverso)) flags::pratoReverso(fx, a, b, grade.amostra(inicio + 1) - a, idx, crossoverDaSireneEDoRiser, sr);
+        // paleta 2 (F-PALETA-2, tarefa 46.8b): a parada de fita no último tempo da base inteira (a música, o fx e os buses de instrumento, como a
+        // pausa_antes_do_drop: a voz segue)
         if (contem(secao.fx, Efeito::paradaDeFita)) {
             const std::int64_t ultimoTempo = grade.amostra(inicio + secao.compassos - 0.25);
             for (Audio *alvo : comoMusica) flags::paradaDeFita(*alvo, ultimoTempo, b, sr);

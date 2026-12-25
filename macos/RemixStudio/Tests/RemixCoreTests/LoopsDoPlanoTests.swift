@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-@Suite("Loops e timbres no plano: leitura, escrita e validação (tarefa 7.3)")
+@Suite("Loops no plano: leitura, escrita e validação (tarefa 7.3)")
 struct LoopsDoPlanoTests {
     private func criarAnalise() throws -> Analise {
         try Analise(json: [
@@ -29,58 +29,37 @@ struct LoopsDoPlanoTests {
                 raiz: raiz, caminhoRelativo: "lento.caf", nome: "Lento", compassos: 4, bpmOriginal: 70.0,
                 papelPadrao: .percussao, papeisPermitidos: [.percussao]
             ),
-            RecursoDeSom(
-                id: "inst:logic/piano-warm", tipo: .inst, fonte: .logic, fonteID: "logic",
-                raiz: raiz, caminhoRelativo: "piano.exs", nome: "Warm Piano", categoria: "Keyboards", subcategoria: "Piano"
-            ),
-            RecursoDeSom(
-                id: "kit:logic/house-kit", tipo: .kit, fonte: .logic, fonteID: "logic",
-                raiz: raiz, caminhoRelativo: "house-kit", nome: "House Kit", genero: "house",
-                slotsDeBateria: ["kick": "kick.wav"]
-            ),
         ])
     }
 
-    private func planoBaseJSON(loops: JSONValor? = nil, timbres: JSONValor? = nil) -> JSONValor {
+    private func planoBaseJSON(loops: JSONValor? = nil) -> JSONValor {
         var secao = ObjetoJSON([
             ("nome", "drop"),
             ("fonte", "S1"),
             ("compassos", 4),
             ("vocal", "normal"),
-            ("kick", "x...x...x...x..."),
-            ("baixo", ["padrao": "..x...x...x...x.", "graus": [1]]),
         ])
         if let loops { secao["loops"] = loops }
-        var raiz = ObjetoJSON([
+        return .objeto(ObjetoJSON([
             ("bpm", 120.0),
             ("kit", "house"),
             ("secoes", .lista([.objeto(secao)])),
-        ])
-        if let timbres { raiz["timbres"] = timbres }
-        return .objeto(raiz)
+        ]))
     }
 
-    @Test("round trip JSON preserva loops e timbres quando presentes e omite quando ausentes")
+    @Test("round trip JSON preserva loops quando presentes e omite quando ausentes")
     func roundTripJSON() throws {
         var secao = SecaoDoPlano(nome: "drop", compassos: 4)
         secao.fonte = "S1"
         secao.loops = [LoopDoPlano(id: "loop:apple-loops/perc-ok", volume: 0.75, papel: .percussao)]
-        var plano = Plano(bpm: 120, secoes: [secao])
-        plano.timbres = TimbresDoPlano(
-            sintes: ["piano": "inst:logic/piano-warm"],
-            baixo: ["sintetizado": "sintese"],
-            bateria: "kit:logic/house-kit"
-        )
+        let plano = Plano(bpm: 120, secoes: [secao])
         let dict = plano.paraDict()
         #expect(dict.campo("formato") == .inteiro(2))
-        #expect(dict.campo("timbres")?.campo("bateria") == .texto("kit:logic/house-kit"))
         let relido = try Plano(json: dict)
         #expect(relido.secoes[0].loops == secao.loops)
-        #expect(relido.timbres == plano.timbres)
 
         let simples = Plano(bpm: 120, secoes: [SecaoDoPlano(nome: "drop", compassos: 4)])
         let simplesDict = simples.paraDict()
-        #expect(simplesDict.campo("timbres") == nil)
         if case .lista(let secoesSimples)? = simplesDict.campo("secoes") {
             #expect(secoesSimples.first?.campo("loops") == nil)
         } else {
@@ -88,13 +67,12 @@ struct LoopsDoPlanoTests {
         }
     }
 
-    @Test("com F-SONS-DO-CATALOGO aceita loops e timbres válidos do Retrato")
+    @Test("com F-SONS-DO-CATALOGO aceita loops válidos do Retrato")
     func validoComFlag() throws {
         let analise = try criarAnalise()
         let retrato = criarRetrato()
         let json = planoBaseJSON(
-            loops: [["id": "loop:apple-loops/perc-ok", "volume": 0.8, "papel": "percussao"]],
-            timbres: ["sintes": ["piano": "inst:logic/piano-warm"], "baixo": ["sintetizado": "sintese"], "bateria": "kit:logic/house-kit"]
+            loops: [["id": "loop:apple-loops/perc-ok", "volume": 0.8, "papel": "percussao"]]
         )
         let res = validarPlano(json, analise: analise, stems: nil, flags: [LimitesDoPlano.flagDosSons], sons: ContextoDeValidacaoDeSons(retrato: retrato))
         #expect(res.ok, "erros inesperados: \(res.erros)")
@@ -110,22 +88,12 @@ struct LoopsDoPlanoTests {
         #expect(res.erros.contains { $0.contains("perc-okk") && $0.contains("perc-ok") })
     }
 
-    @Test("com F-SONS-DO-CATALOGO recusa tipo errado, papel não permitido, esticamento fora da faixa e repetição (10.5–10.8)")
+    @Test("com F-SONS-DO-CATALOGO recusa papel não permitido, esticamento fora da faixa e repetição (10.5–10.8)")
     func errosSemanticos() throws {
         let analise = try criarAnalise()
         let retrato = criarRetrato()
         let ctx = ContextoDeValidacaoDeSons(retrato: retrato)
         let flags: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDosSons]
-
-        // Tipo errado em loops[]
-        let rTipo = validarPlano(planoBaseJSON(loops: [["id": "inst:logic/piano-warm", "volume": 0.8]]), analise: analise, stems: nil, flags: flags, sons: ctx)
-        #expect(!rTipo.ok)
-        #expect(rTipo.erros.contains { $0.contains("loop") })
-
-        // Tipo errado em timbres.bateria
-        let rKit = validarPlano(planoBaseJSON(timbres: ["bateria": "loop:apple-loops/perc-ok"]), analise: analise, stems: nil, flags: flags, sons: ctx)
-        #expect(!rKit.ok)
-        #expect(rKit.erros.contains { $0.contains("kit") })
 
         // Papel não permitido
         let rPapel = validarPlano(planoBaseJSON(loops: [["id": "loop:apple-loops/perc-ok", "volume": 0.8, "papel": "baixo"]]), analise: analise, stems: nil, flags: flags, sons: ctx)
@@ -170,7 +138,7 @@ struct LoopsDoPlanoTests {
     func semFlagSoFormato() throws {
         let analise = try criarAnalise()
         let ok = validarPlano(
-            planoBaseJSON(loops: [["id": "loop:qualquer/coisa", "volume": 0.5]], timbres: ["bateria": "kit:qualquer/x"]),
+            planoBaseJSON(loops: [["id": "loop:qualquer/coisa", "volume": 0.5]]),
             analise: analise, stems: nil, flags: []
         )
         #expect(ok.ok, "sem flag deveria aceitar formato válido: \(ok.erros)")
@@ -180,5 +148,24 @@ struct LoopsDoPlanoTests {
             analise: analise, stems: nil, flags: []
         )
         #expect(!ruim.ok)
+    }
+
+    @Test("um plano antigo, com sons sintetizados, abre e é regravado como veio, e a validação o recusa dizendo o que saiu")
+    func planoAntigo() throws {
+        guard case .objeto(var raiz) = planoBaseJSON(), case .lista(let secoes)? = raiz["secoes"], case .objeto(var secao) = secoes[0] else {
+            Issue.record("plano base sem seção"); return
+        }
+        secao["kick"] = "x...x...x...x..."
+        secao["baixo"] = ["padrao": "..x...x...x...x.", "graus": [1]]
+        secao["fx"] = ["riser", "filtro_fechando"]
+        raiz["secoes"] = .lista([.objeto(secao)])
+        raiz["timbres"] = ["bateria": "kit:logic/house-kit"]
+        let antigo = JSONValor.objeto(raiz)
+        let regravado = try Plano(json: antigo).paraDict()
+        #expect(PartesRemovidas.citadas(em: regravado) == ["kick", "baixo", "riser", "timbres"])
+        #expect(try Plano(json: regravado) == Plano(json: antigo))
+
+        let res = validarPlano(antigo, analise: try criarAnalise(), stems: nil)
+        #expect(!res.ok && res.erros.contains(PartesRemovidas.mensagem(["kick", "baixo", "riser", "timbres"])), "\(res.erros)")
     }
 }

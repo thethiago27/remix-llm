@@ -44,7 +44,7 @@ struct CatalogoIDTests {
             for _ in 0..<n { partes.append(fragmentos[Int(next() % UInt64(fragmentos.count))]) }
             let ext = extensoes[Int(next() % UInt64(extensoes.count))]
             let caminho = partes.joined(separator: "/") + ext
-            let tipo = tipos[idxTipo]
+            let tipo = tipos[idxTipo % tipos.count]
             let fonte = fontes[idxFonte]
             let prefixo = "\(tipo.rawValue):\(fonte)/"
             let base = FormadorDeID.caminhoBaseNormalizado(caminho)

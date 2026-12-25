@@ -58,6 +58,10 @@ final class AutoMixStore {
     var nivelGemini: NivelDeRaciocinio? { didSet { guardarEscolha() } }
     var direcao = "" { didSet { guardarEscolha() } }
     var opcoesDoSet = OpcoesDoSet() { didSet { guardarEscolha() } }
+    /// Os ajudantes da última montagem, na tela até a próxima.
+    private(set) var ajudantes: EstadoDosAjudantes?
+    @ObservationIgnored private var equipe: EquipeDeAjudantes?
+    @ObservationIgnored private var doSetDosAjudantes: UUID?
     private var carregandoEscolha = false
 
     var undoStack = UndoStack<MixPlan>()
@@ -392,8 +396,10 @@ final class AutoMixStore {
         let minha = geracao
         progress = 0.1
         statusText = "Montando o set base pelas regras…"
+        (ajudantes, equipe) = (nil, nil)
         let opts = opcoesDoSet.planOptions(baseDir: repositorio.pasta(de: proj.id))
         let (analises, direcao, orcamento) = (analyses, self.direcao, estudio.ajustesDaQualidade.orcamentoV2.limitado.doSet)
+        let comAjudantes = opcoesDoSet.allowHelpers
 
         activeTask = Task {
             defer { encerrar(minha) }
@@ -406,7 +412,8 @@ final class AutoMixStore {
                     progress = 0.3
                     let rotulo = provedor.rotulo
                     statusText = "\(rotulo) montando o set…"
-                    let (recursos, semRemix) = await recursosDoDJ(proj.id)
+                    var (recursos, semRemix) = await recursosDoDJ(proj.id)
+                    if comAjudantes { recursos.equipe = novaEquipe(provedor, set: proj.id, direcao: direcao, geracao: minha) }
                     do {
                         let report = try await AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
                             .montar(base: plano, analyses: analises, opcoes: opts, direcao: direcao, recursos: recursos) { info in
@@ -492,6 +499,7 @@ final class AutoMixStore {
         modeloGemini = proj.modeloGemini
         nivelGemini = proj.nivelGemini
         direcao = proj.direcao ?? ""
+        if doSetDosAjudantes != proj.id { ajudantes = nil }
         opcoesDoSet = proj.opcoesEfetivas
         separarStems = proj.separarStems ?? false
         separador = proj.separadorDeStems ?? .demucsNativo
@@ -736,6 +744,24 @@ final class AutoMixStore {
         return (recursos, nil)
     }
 
+    private func novaEquipe(_ provedor: ProvedorDJ, set: UUID, direcao: String, geracao minha: Int) -> EquipeDeAjudantes {
+        let ajustes = estudio.ajustesDaQualidade
+        let nova = EquipeDeAjudantes(provedor: provedor, limites: ajustes.ajudantes, orcamentoDoRemix: ajustes.orcamentoV2, direcao: direcao) { [weak self] estado in
+            Task { @MainActor in
+                guard let self, self.geracao == minha, self.setAtivo?.id == set else { return }
+                self.ajudantes = estado
+            }
+        }
+        equipe = nova
+        doSetDosAjudantes = set
+        return nova
+    }
+
+    func cancelarAjudante(_ id: RetratoDoAjudante.ID) {
+        guard let equipe else { return }
+        Task { await equipe.cancelar(id) }
+    }
+
     private func vincular(_ projeto: Projeto.ID, _ setID: UUID, _ faixa: AutoMixLibraryItem) async {
         aoCriarRemix(projeto, setID, faixa)
         await estudio.recarregar()
@@ -848,6 +874,8 @@ final class AutoMixStore {
 
     func cancelarTarefa() {
         geracao += 1
+        // só a montagem em curso: a lista de uma que terminou fica até a próxima
+        if isBusy, equipe != nil { (ajudantes, equipe) = (nil, nil) }
         activeTask?.cancel()
         activeTask = nil
         if analisandoBiblioteca {

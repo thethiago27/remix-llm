@@ -16,44 +16,35 @@ public enum ErroDeTravaDeSons: Error, Equatable, Sendable, LocalizedError {
 }
 
 /// Sessão de Sons imutável durante um job do `Pipeline` (Requisitos 5.1, 5.2, 13.1–13.8, 15.1–15.6, 16.1–16.2).
-/// Substitui a antiga `SessaoDeTimbresDoJob` com injeção automática.
 public final class SessaoDeSonsDoJob: @unchecked Sendable {
     public let retrato: RetratoDoCatalogo
     public let trava: TravaDeSons?
-    public let preferencia: PreferenciaDeTimbres
+    public let preferencia: PreferenciaDeSons
     public let indiceDeCatalogo: IndiceDoCatalogo?
-    public let projetoSamples: [AudioNativo?]
     public let flagAtiva: Bool
-    public let bancoLivre: BancoLivre
 
     private let lock = NSLock()
     private var cacheLoopsDecodificados: [String: AudioNativo] = [:]
-    private var cacheKits: [String: (samples: [AudioNativo?], fontes: [FonteDeTimbre?])] = [:]
-    private var renderizadorAtivo: RenderizadorSamplerOffline?
     private var avisosAcumulados: [String] = []
 
     public init(
         retrato: RetratoDoCatalogo = .vazio,
         trava: TravaDeSons? = nil,
-        preferencia: PreferenciaDeTimbres = .automatico,
+        preferencia: PreferenciaDeSons = .padrao,
         indiceDeCatalogo: IndiceDoCatalogo? = nil,
-        projetoSamples: [AudioNativo?] = [nil, nil, nil, nil],
-        flagAtiva: Bool = true,
-        bancoLivre: BancoLivre = BancoLivre()
+        flagAtiva: Bool = true
     ) {
         self.retrato = retrato
         self.trava = trava
         self.preferencia = preferencia
         self.indiceDeCatalogo = indiceDeCatalogo
-        self.projetoSamples = projetoSamples
         self.flagAtiva = flagAtiva
-        self.bancoLivre = bancoLivre
     }
 
     /// Linha de log resumida (Requisito 5.4).
     public var linhaDeLog: String {
         guard flagAtiva else {
-            return "Catálogo de Sons desligado (sem F-SONS-DO-CATALOGO): usando apenas samples do projeto e síntese C++20."
+            return "Catálogo de Sons desligado (sem F-SONS-DO-CATALOGO): o remix usa só a voz e os stems da original."
         }
         let fontes = FonteDeSons.allCases
             .compactMap { f in retrato.contagemPorFonte[f].map { "\(f.rawValue)=\($0)" } }
@@ -69,33 +60,16 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         lock.withLock { avisosAcumulados }
     }
 
-    public func trocasDeTimbre() -> [(instrumento: String, falhou: String, usado: String)] {
-        lock.withLock { renderizadorAtivo?.trocasDeTimbre() ?? [] }
-    }
-
-    public func limparTrocasDeTimbre() {
-        lock.withLock { renderizadorAtivo?.limparTrocasDeTimbre() }
-    }
-
-    /// Resolve o plano em loops decodificados, mapa de timbres, kit de bateria e Trava de Sons efetiva.
-    /// Sem `flagAtiva`, devolve apenas os samples do projeto, sem loops e sem callback de sampler (Requisito 16.2).
+    /// Resolve o plano em loops decodificados e Trava de Sons efetiva.
+    /// Sem `flagAtiva`, devolve os stems sem loops (Requisito 16.2).
     public func aplicar(
         em base: StemsDoRender,
         plano: Plano,
         analise: Analise,
-        detalhes: DetalhesDaAnalise? = nil,
-        flags: Set<FlagDoMotor.ID> = []
+        detalhes: DetalhesDaAnalise? = nil
     ) throws -> (stems: StemsDoRender, trava: TravaDeSons) {
         var saida = base
-        var samplesProjeto = base.samples
-        while samplesProjeto.count < 4 { samplesProjeto.append(nil) }
-        for i in 0..<4 where samplesProjeto[i] == nil && i < projetoSamples.count {
-            samplesProjeto[i] = projetoSamples[i]
-        }
-
         guard flagAtiva else {
-            saida.samples = Array(samplesProjeto.prefix(4))
-            saida.sintetizadorExterno = nil
             saida.loops = []
             return (saida, TravaDeSons(assinaturaCatalogo: "", itens: []))
         }
@@ -104,9 +78,9 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         var avisosNovos: [String] = []
         var loopsAusentes: [String] = []
 
-        // 1. Resolve somente os loops citados em `secoes[].loops` (Requisito 16.1).
+        // Resolve somente os loops citados em `secoes[].loops` (Requisito 16.1).
         let acordes = PerfilHarmonico.acordesPorSecao(
-            analise: analise, detalhes: detalhes, flags: flags, transporSemitons: plano.transporSemitons
+            analise: analise, detalhes: detalhes, transporSemitons: plano.transporSemitons
         )
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: plano.tom, analise: analise, transporSemitons: plano.transporSemitons)
 
@@ -183,106 +157,6 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         }
         saida.loops = loopsMotor
 
-        // 2. Resolve mapa de timbres (plano ou primeiro candidato do Ranqueador — Requisitos 15.1, 15.2, 13.8).
-        var mapaDeTimbres: [String: String] = [:]
-        var timbresResolvidos: [String: String] = [:]
-        var instrumentosUsados = Set<String>()
-        var baixosUsados = Set<String>()
-        for sec in plano.secoes {
-            for s in sec.sintes { instrumentosUsados.insert(s.instrumento.rawValue) }
-            if !sec.baixo.padrao.isEmpty { baixosUsados.insert(sec.baixo.timbre.rawValue) }
-        }
-
-        func resolverTimbre(chave: String, explicito: String?) -> String {
-            if let travado = trava?.item(id: explicito ?? ""), explicito != "sintese" {
-                if let url = localizarArquivo(raizID: travado.raizID, fonte: travado.fonte, caminhoRelativo: travado.caminhoRelativo, recurso: retrato.porID[travado.id]),
-                   FileManager.default.fileExists(atPath: url.path) {
-                    itensTrava.append(travado)
-                    return travado.id
-                }
-                // Requisito 13.8: timbre ausente cai para o próximo candidato do Ranqueador e loga.
-                let substituto = RanqueadorDeSons.candidatosDeTimbre(instrumento: chave, kit: plano.kit, no: retrato)
-                    .first { $0.id != travado.id }
-                avisosNovos.append("Trava de Sons: timbre '\(travado.id)' ausente para '\(chave)'; usando '\(substituto?.id ?? "sintese")'.")
-                if let substituto {
-                    itensTrava.append(TravaDeSons.item(de: substituto, bpmPlano: nil))
-                    return substituto.id
-                }
-                return "sintese"
-            }
-            if explicito == "sintese" { return "sintese" }
-            if let id = explicito, let r = retrato.porID[id] {
-                itensTrava.append(TravaDeSons.item(de: r, bpmPlano: nil))
-                return r.id
-            }
-            if let primeiro = RanqueadorDeSons.candidatosDeTimbre(instrumento: chave, kit: plano.kit, no: retrato).first {
-                itensTrava.append(TravaDeSons.item(de: primeiro, bpmPlano: nil))
-                return primeiro.id
-            }
-            return "sintese"
-        }
-
-        for inst in instrumentosUsados.sorted() {
-            let res = resolverTimbre(chave: inst, explicito: plano.timbres?.sintes?[inst])
-            mapaDeTimbres[inst] = res
-            timbresResolvidos["sintes.\(inst)"] = res
-        }
-        for bx in baixosUsados.sorted() {
-            let res = resolverTimbre(chave: bx, explicito: plano.timbres?.baixo?[bx])
-            mapaDeTimbres[bx] = res
-            timbresResolvidos["baixo.\(bx)"] = res
-        }
-
-        // 3. Resolve kit de bateria (precedência do projeto por slot — Requisito 15.6).
-        let kitID: String
-        if plano.timbres?.bateria == "sintese" {
-            kitID = "sintese"
-        } else if let exp = plano.timbres?.bateria, retrato.porID[exp]?.tipo == .kit {
-            kitID = exp
-        } else if let travadoKit = trava?.itens.first(where: { $0.tipo == .kit }) {
-            kitID = travadoKit.id
-        } else {
-            kitID = RanqueadorDeSons.candidatosDeKit(kit: plano.kit, no: retrato).first?.id ?? "sintese"
-        }
-        timbresResolvidos["bateria"] = kitID
-
-        let kitResolvido = obterOuCarregarKit(id: kitID)
-        if let recKit = retrato.porID[kitID], kitID != "sintese" {
-            itensTrava.append(TravaDeSons.item(de: recKit, bpmPlano: nil, sha256: ""))
-        }
-
-        var samplesMesclados: [AudioNativo?] = []
-        var procedenciaBateria: [String: FonteDeTimbre] = [:]
-        for (i, slot) in ResolvedorDeTimbres.slotsBateria.enumerated() {
-            if let doProjeto = samplesProjeto[i] {
-                samplesMesclados.append(doProjeto)
-                procedenciaBateria[slot] = .projeto("\(slot).wav")
-            } else if i < kitResolvido.samples.count, let doKit = kitResolvido.samples[i] {
-                samplesMesclados.append(doKit)
-                procedenciaBateria[slot] = kitResolvido.fontes[i] ?? .sintese
-            } else {
-                samplesMesclados.append(nil)
-                procedenciaBateria[slot] = .sintese
-            }
-        }
-        saida.samples = samplesMesclados
-
-        if preferencia.modo != .sintese {
-            let renderizador = lock.withLock { () -> RenderizadorSamplerOffline in
-                if let existente = renderizadorAtivo {
-                    existente.atualizarMapaDeTimbres(mapaDeTimbres)
-                    return existente
-                }
-                let novo = RenderizadorSamplerOffline(retrato: retrato, modo: preferencia.modo, kit: plano.kit, mapaDeTimbres: mapaDeTimbres)
-                renderizadorAtivo = novo
-                return novo
-            }
-            renderizador.registrarProcedenciaBateria(procedenciaBateria)
-            saida.sintetizadorExterno = renderizador
-        } else {
-            saida.sintetizadorExterno = nil
-        }
-
         if !avisosNovos.isEmpty {
             lock.withLock { avisosAcumulados.append(contentsOf: avisosNovos) }
         }
@@ -290,15 +164,14 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         let travaFinal = TravaDeSons(
             assinaturaCatalogo: retrato.assinatura,
             itens: deduplicarItens(itensTrava),
-            loopsPorSecao: loopsPorSecao.isEmpty ? nil : loopsPorSecao,
-            timbresResolvidos: timbresResolvidos.isEmpty ? nil : timbresResolvidos
+            loopsPorSecao: loopsPorSecao.isEmpty ? nil : loopsPorSecao
         )
         return (saida, travaFinal)
     }
 
     /// Requisito 13.10: valida se todos os arquivos da trava existem e mantêm o SHA-256 gravado antes de uma Sessão A/B.
     public func validarConsistenciaParaAB(_ trava: TravaDeSons) throws {
-        for item in trava.itens where !item.caminhoRelativo.isEmpty && item.tipo == .loop {
+        for item in trava.itens where !item.caminhoRelativo.isEmpty {
             let recurso = retrato.porID[item.id]
             guard let url = localizarArquivo(raizID: item.raizID, fonte: item.fonte, caminhoRelativo: item.caminhoRelativo, recurso: recurso),
                   FileManager.default.fileExists(atPath: url.path) else {
@@ -317,66 +190,12 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
 
     private func decodificarLoopEmCache(id: String, url: URL) -> AudioNativo? {
         if let cached = lock.withLock({ cacheLoopsDecodificados[id] }) { return cached }
-        guard let audio = ResolvedorDeTimbres.decodificarSample(url, duracaoMaximaS: 32.0, forcarEstereo: true) else {
+        guard let audio = DecodificadorDeLoops.decodificar(url, duracaoMaximaS: 32.0, forcarEstereo: true) else {
             return nil
         }
         return lock.withLock {
             cacheLoopsDecodificados[id] = audio
             return audio
-        }
-    }
-
-    private func obterOuCarregarKit(id: String) -> (samples: [AudioNativo?], fontes: [FonteDeTimbre?]) {
-        guard id != "sintese", preferencia.modo != .sintese else {
-            return ([nil, nil, nil, nil], [.sintese, .sintese, .sintese, .sintese])
-        }
-        if let pronto = lock.withLock({ cacheKits[id] }) { return pronto }
-        guard let recurso = retrato.porID[id], let slotsMapa = recurso.slotsDeBateria else {
-            return ([nil, nil, nil, nil], [.sintese, .sintese, .sintese, .sintese])
-        }
-        var audios: [AudioNativo?] = []
-        var fontes: [FonteDeTimbre?] = []
-        let fonteEnum: FonteDeTimbre = recurso.fonte == .logic ? .logic(recurso.nome) : .bancoLivre(recurso.nome)
-
-        for slot in ResolvedorDeTimbres.slotsBateria {
-            guard let valor = slotsMapa[slot] else {
-                audios.append(nil)
-                fontes.append(.sintese)
-                continue
-            }
-            if valor.hasPrefix("gm:") {
-                let partes = valor.split(separator: ":")
-                if partes.count == 3, let prog = UInt8(partes[1]), let nota = UInt8(partes[2]) {
-                    let urlBanco: URL
-                    let candidato = recurso.raiz.appendingPathComponent(recurso.caminhoRelativo)
-                    var isDir: ObjCBool = false
-                    if FileManager.default.fileExists(atPath: candidato.path, isDirectory: &isDir), !isDir.boolValue {
-                        urlBanco = candidato
-                    } else {
-                        urlBanco = recurso.urlCompleta
-                    }
-                    let gm = NotaPercussaoGM(url: urlBanco, nomeDoBanco: recurso.pacote, program: prog, notaMIDI: nota, rotulo: recurso.nome)
-                    audios.append(RenderizadorSamplerOffline.renderizarOneShotPercussao(gm: gm))
-                    fontes.append(fonteEnum)
-                } else {
-                    audios.append(nil)
-                    fontes.append(.sintese)
-                }
-            } else {
-                let url = recurso.raiz.appendingPathComponent(valor)
-                if let audio = ResolvedorDeTimbres.decodificarSample(url) {
-                    audios.append(audio)
-                    fontes.append(fonteEnum)
-                } else {
-                    audios.append(nil)
-                    fontes.append(.sintese)
-                }
-            }
-        }
-        let pacote = (samples: audios, fontes: fontes)
-        return lock.withLock {
-            cacheKits[id] = pacote
-            return pacote
         }
     }
 
@@ -391,10 +210,6 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         switch fonte {
         case .appleLoops:
             raizes = IndiceAppleLoops.raizesPadrao(customizada: preferencia.resolverPastaLogicCustomizada())
-        case .logic:
-            raizes = IndiceLogicPro.raizesPadrao(customizada: preferencia.resolverPastaLogicCustomizada())
-        case .bancoLivre:
-            raizes = [bancoLivre.pastaBase] + bancoLivre.pastasExtrasSoundFonts + (bancoLivre.soundBankFallback.map { [$0.deletingLastPathComponent()] } ?? [])
         case .pastaDoUsuario:
             raizes = preferencia.pastasDoUsuario
                 .map { URL(fileURLWithPath: $0, isDirectory: true) }

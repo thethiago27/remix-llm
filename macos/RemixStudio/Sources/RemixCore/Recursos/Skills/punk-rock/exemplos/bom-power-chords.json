@@ -1,36 +1,11 @@
 {
   "tipo": "bom",
-  "origem": "exemplo de referência da skill punk-rock; usar apenas com F-PALETA-2",
+  "origem": "exemplo construído para esta skill; o kit rock só vale com F-PALETA-2; os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "por_que": [
-    "a guitarra sintética aparece no refrão em uma camada de acordes",
-    "voicing de quinta mantém a harmonia enxuta",
-    "kit rock sintético com caixa nos tempos fortes e crash de frase; baixo elétrico segue a fundamental original"
+    "o loop de guitarra com power chords aparece só no refrão",
+    "bateria de rock com caixa no dois e no quatro, e baixo elétrico compatível com a fonte"
   ],
-  "cabecalho": {"bpm": 120, "kit": "rock", "swing": 0},
-  "secao": {
-    "nome": "refrao",
-    "compassos": 8,
-    "fonte": "S2",
-    "vocal": "normal",
-    "kick": "x.......x.......",
-    "clap": "....x.......x...",
-    "hat": "x.x.x.x.x.x.x.x.",
-    "perc": "x...............................",
-    "baixo": {
-      "padrao": "x.x.x.x.x.x.x.x.",
-      "timbre": "baixo_eletrico",
-      "seguir_original": true,
-      "volume": 0.75
-    },
-    "sintes": [
-      {
-        "instrumento": "guitarra",
-        "papel": "acordes",
-        "padrao": "x.x.x.x.x.x.x.x.",
-        "voicing": "5",
-        "seguir_original": true,
-        "volume": 0.65
-      }
-    ]
-  }
+  "cabecalho": {"bpm": 160, "kit": "rock", "swing": 0},
+  "secao": {"nome": "refrao", "compassos": 8, "fonte": "S2", "vocal": "normal",
+            "loops": [{"id": "loop:apple/beats/punk-drums-160", "volume": 1.0, "papel": "bateria"}, {"id": "loop:apple/bass/picked-bass-160", "volume": 0.8, "papel": "baixo"}, {"id": "loop:apple/guitar/power-chords-160", "volume": 0.7, "papel": "harmonico"}]}
 }

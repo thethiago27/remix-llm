@@ -96,7 +96,7 @@ struct CatalogoMetadadosTests {
                 timeSignature: formulas[iform],
                 papelPadrao: padrao, papeisPermitidos: permitidos
             )
-            let retrato = CatalogoDeSons.filtrarRetrato(recursos: [rec], modo: .automatico, fontesLigadas: Set(FonteDeSons.allCases))
+            let retrato = CatalogoDeSons.filtrarRetrato(recursos: [rec], fontesLigadas: Set(FonteDeSons.allCases))
             let deveEntrar = cat.lowercased() != "vocals"
                 && formulas[iform] == "4/4"
                 && temBPM

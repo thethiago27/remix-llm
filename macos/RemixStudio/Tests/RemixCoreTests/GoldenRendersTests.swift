@@ -136,24 +136,16 @@ private func remixDeReferencia() async throws -> AudioNativo {
     ])
     var secao = SecaoDoPlano(nome: "drop", compassos: n)
     secao.fonte = "S1"
-    secao.kick = "x...x...x...x..."
-    secao.baixo.padrao = "x.......x......."
-    secao.baixo.timbre = .baixoEletrico
-    secao.baixo.seguirOriginal = true
-    var piano = Sinte(instrumento: .piano)
-    piano.papel = .acordes
-    piano.padrao = "x.......x......."
-    piano.oitava = 0
-    piano.voicing = .triade
-    piano.seguirOriginal = true
-    piano.volume = 0.8
-    piano.graus = [1]
-    secao.sintes = [piano]
+    secao.vocal = .normal
+    secao.harmoniaOriginal = true
+    secao.loops = [LoopDoPlano(id: "loop:golden/pulso", volume: 0.8, papel: .bateria)]
     let plano = Plano(bpm: 120, secoes: [secao])
-    let vocal = try AudioNativo.construir(canais: 2, amostras: 8 * 44100, taxa: 44100.0) { _, buf in buf.initialize(repeating: 0) }
+    let vocal = try pulsos(bpm: 60, batidas: 8, freq: 220)
+    let harmonia = try pulsos(bpm: 120, batidas: 16, freq: 110)
+    let loop = LoopDoCatalogoDoRender(id: "loop:golden/pulso", audio: try pulsos(bpm: 120, batidas: 4, freq: 55), compassos: 1, papel: .bateria)
     let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
-    let r = try await motor.renderizar(analise: analise, plano: plano, stems: StemsDoRender(vocal: vocal),
-                                       opcoes: OpcoesDeRender(flags: ["F-PALETA-2"]))
+    let r = try await motor.renderizar(analise: analise, plano: plano, stems: StemsDoRender(vocal: vocal, harmonia: harmonia, loops: [loop]),
+                                       opcoes: OpcoesDeRender(flags: [LimitesDoPlano.flagDosSons]))
     return r.master
 }
 

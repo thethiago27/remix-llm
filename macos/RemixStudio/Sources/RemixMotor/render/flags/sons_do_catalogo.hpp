@@ -1,4 +1,4 @@
-// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): loops explícitos por seção (`secoes[].loops`) e timbres na raiz (`timbres`).
+// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): loops explícitos por seção (`secoes[].loops`).
 #pragma once
 
 #include <optional>
@@ -32,9 +32,6 @@ struct LoopsDaSecao {
 /// Lê e valida `secoes[].loops` contra os IDs disponíveis na tabela da ABI 9 (Requisito 14.9).
 /// Chamado somente quando `F-SONS-DO-CATALOGO` está ligada.
 std::vector<LoopsDaSecao> lerLoopsDoPlano(const nlohmann::json &plano, const std::unordered_map<std::string, PapelDoLoop> &tabelaIDs);
-
-/// Valida o formato básico de `timbres` na raiz do plano quando a flag está ligada.
-void validarTimbresDoPlano(const nlohmann::json &plano);
 
 void registrar_sons_do_catalogo(Catalogo &catalogo);
 

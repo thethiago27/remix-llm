@@ -62,7 +62,6 @@ struct CatalogoIndiceERetratoTests {
 
         let config = FontesDeSons.ConfiguracaoDeFontes(
             raizesAppleLoops: [raizLoops],
-            bancoLivre: BancoLivre(pastaBase: tmp.appendingPathComponent("SemLivre"), pastasExtrasSoundFonts: [], soundBankFallback: nil),
             fontesLigadas: [.appleLoops]
         )
 
@@ -90,7 +89,7 @@ struct CatalogoIndiceERetratoTests {
         #expect(recsIncr == recsZero)
     }
 
-    @Test("dedup de Apple Loops por prioridade de raiz (1.7), filtros de modo/fonte (2.5–2.7) e cancelamento (3.10)")
+    @Test("dedup de Apple Loops por prioridade de raiz (1.7), filtro de fonte (2.5–2.7) e cancelamento (3.10)")
     func dedupFiltrosECancelamento() throws {
         let rCustom = RecursoDeSom(
             id: "loop:apple/pack/a", tipo: .loop, fonte: .appleLoops, raiz: URL(fileURLWithPath: "/custom"),
@@ -102,21 +101,10 @@ struct CatalogoIndiceERetratoTests {
             caminhoRelativo: "Pack/a.caf", nome: "Sistema", categoria: "Percussion", beatCount: 8, compassos: 2,
             bpmOriginal: 120, timeSignature: "4/4", papelPadrao: .percussao, papeisPermitidos: [.percussao], prioridadeRaiz: 2
         )
-        let rInst = RecursoDeSom(id: "inst:logic/piano", tipo: .inst, fonte: .logic, raiz: URL(fileURLWithPath: "/logic"), caminhoRelativo: "piano.exs", nome: "Piano")
-        let rGM = RecursoDeSom(id: "gm:gm-macos/piano", tipo: .gm, fonte: .bancoLivre, fonteID: "gm-macos", raiz: URL(fileURLWithPath: "/sys"), caminhoRelativo: "gs/piano", nome: "GM Piano")
 
-        let auto = CatalogoDeSons.filtrarRetrato(recursos: [rSistema, rCustom, rInst, rGM], modo: .automatico, fontesLigadas: Set(FonteDeSons.allCases))
-        #expect(auto.porID["loop:apple/pack/a"]?.nome == "Custom")
-        #expect(auto.porID["inst:logic/piano"] != nil && auto.porID["gm:gm-macos/piano"] != nil)
-
-        let livre = CatalogoDeSons.filtrarRetrato(recursos: [rCustom, rInst, rGM], modo: .bancoLivre, fontesLigadas: Set(FonteDeSons.allCases))
-        #expect(livre.porID["inst:logic/piano"] == nil && livre.porID["gm:gm-macos/piano"] != nil)
-
-        let sintese = CatalogoDeSons.filtrarRetrato(recursos: [rCustom, rInst, rGM], modo: .sintese, fontesLigadas: Set(FonteDeSons.allCases))
-        #expect(sintese.porID["inst:logic/piano"] == nil && sintese.porID["gm:gm-macos/piano"] == nil && sintese.porID["loop:apple/pack/a"] != nil)
-
-        let semApple = CatalogoDeSons.filtrarRetrato(recursos: [rCustom, rInst], modo: .automatico, fontesLigadas: [.logic])
-        #expect(semApple.porID["loop:apple/pack/a"] == nil)
+        let todas = CatalogoDeSons.filtrarRetrato(recursos: [rSistema, rCustom], fontesLigadas: Set(FonteDeSons.allCases))
+        #expect(todas.porID["loop:apple/pack/a"]?.nome == "Custom")
+        #expect(CatalogoDeSons.filtrarRetrato(recursos: [rCustom], fontesLigadas: [.pastaDoUsuario]).recursos.isEmpty)
 
         // Cancelamento não confirma transação.
         let idxMem = try IndiceDoCatalogo(url: nil)
@@ -125,7 +113,6 @@ struct CatalogoIndiceERetratoTests {
         try Self.gravarCAFSintetico(em: tmp.appendingPathComponent("a.caf"))
         let cfg = FontesDeSons.ConfiguracaoDeFontes(
             raizesAppleLoops: [tmp],
-            bancoLivre: BancoLivre(pastaBase: tmp.appendingPathComponent("none"), pastasExtrasSoundFonts: [], soundBankFallback: nil),
             fontesLigadas: [.appleLoops]
         )
         #expect(throws: ErroDoIndiceDeCatalogo.cancelado) {

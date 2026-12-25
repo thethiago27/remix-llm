@@ -1,19 +1,15 @@
 {
   "tipo": "bom",
-  "origem": "exemplo construído para esta skill (F116, F119, F120 e F122); não é de um job",
+  "origem": "exemplo construído para esta skill (F116, F119, F120 e F122); não é de um job; os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "por_que": [
-    "o verso tem só kick espaçado, palma e baixo, e deixa a voz na frente",
-    "o refrão muda a energia: kick em todos os tempos, chimbal, baixo sincopado e piano",
-    "o segundo acorde do piano entra uma colcheia antes do tempo três"
+    "o verso tem só um loop de bateria contido e deixa a voz na frente",
+    "o refrão muda a energia: outra bateria, com kick em todos os tempos, baixo sincopado e piano"
   ],
   "cabecalho": {"bpm": 124, "kit": "house"},
   "secoes": [
     {"nome": "verso", "compassos": 8, "fonte": "S2", "vocal": "normal",
-     "kick": "x.........x.....", "clap": "....x.......x...", "hat": "",
-     "baixo": {"padrao": "x.........x.....", "timbre": "sintetizado", "seguir_original": true, "volume": 0.8}},
+     "loops": [{"id": "loop:apple/beats/half-time-pop-124", "volume": 0.8, "papel": "bateria"}]},
     {"nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "normal",
-     "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
-     "baixo": {"padrao": "x..x..x...x..xx.", "timbre": "sintetizado", "seguir_original": true},
-     "sintes": [{"instrumento": "piano", "papel": "acordes", "padrao": "x.....x.........", "seguir_original": true}]}
+     "loops": [{"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"}, {"id": "loop:apple/bass/house-bass-124", "volume": 0.9, "papel": "baixo"}, {"id": "loop:apple/keys/pop-piano-124", "volume": 0.6, "papel": "harmonico"}]}
   ]
 }

@@ -137,7 +137,7 @@ public enum PerfilHarmonico {
         if let salvo = try? indice?.lerPerfil(chaveArquivo: chave, versao: versaoAlgoritmo) {
             return salvo
         }
-        guard let audio = ResolvedorDeTimbres.decodificarSample(
+        guard let audio = DecodificadorDeLoops.decodificar(
             recurso.urlCompleta, duracaoMaximaS: 32.0, forcarEstereo: true
         ) else {
             return nil
@@ -292,16 +292,15 @@ public enum PerfilHarmonico {
         return melhor?.tom
     }
 
-    /// Requisitos 6.5 e 6.6: extrai acordes por seção (`S1`, `S2`...), preferindo Viterbi quando `F-HARMONIA-VITERBI` está ligada,
+    /// Requisitos 6.5 e 6.6: extrai acordes por seção (`S1`, `S2`...), preferindo os do Viterbi dos detalhes quando há,
     /// e transpondo pelo `transporSemitons` do plano.
     public static func acordesPorSecao(
         analise: Analise,
         detalhes: DetalhesDaAnalise?,
-        flags: Set<FlagDoMotor.ID>,
         transporSemitons: Int
     ) -> [String: [Acorde]] {
         let fonteAcordes: [Acorde]
-        if flags.contains("F-HARMONIA-VITERBI"), let viterbi = detalhes?.harmoniaViterbi, !viterbi.acordes.isEmpty {
+        if let viterbi = detalhes?.harmoniaViterbi, !viterbi.acordes.isEmpty {
             var porCompasso: [Acorde] = []
             porCompasso.reserveCapacity(analise.nCompassos)
             let total = max(0, analise.nCompassos)

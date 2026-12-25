@@ -3,12 +3,12 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Ajustes ▸ Timbres: controle das Fontes de Sons do Catálogo de Sons (`F-SONS-DO-CATALOGO`),
-/// pastas de loops do usuário, reindexação com progresso/ignorados e status do Logic Pro / Banco Livre.
-struct AjustesTimbresView: View {
+/// Ajustes ▸ Sons: as fontes de loops do Catálogo de Sons, as pastas de loops do usuário, a reindexação com progresso e ignorados e a
+/// biblioteca do Logic Pro, de onde saem os Apple Loops.
+struct AjustesSonsView: View {
     @Environment(EstudioStore.self) private var estudio
-    @State private var resumoLogic = ResumoBibliotecaLogic(raiz: nil, totalKitsBateria: 0, totalEXS: 0)
-    @State private var bancoAtivo = "—"
+    /// As pastas de Apple Loops que existem nesta máquina.
+    @State private var pastasDeLoops: [URL] = []
 
     private static let formatadorData: DateFormatter = {
         let f = DateFormatter()
@@ -23,21 +23,7 @@ struct AjustesTimbresView: View {
 
         Form {
             Section {
-                Label("O Catálogo de Sons (loops, timbres explícitos e Trava de Sons) só vale nos jobs com a flag F-SONS-DO-CATALOGO ligada.", systemImage: "info.circle")
-                    .font(Tema.legenda)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Modo de timbres") {
-                Picker("Modo", selection: $estudio.ajustesDaQualidade.timbres.modo) {
-                    ForEach(ModoDeTimbres.allCases) { modo in
-                        Text(modo.rotulo).tag(modo)
-                    }
-                }
-                Text(estudio.ajustesDaQualidade.timbres.modo.descricao)
-                    .font(Tema.legenda)
-                    .foregroundStyle(.secondary)
-                Text("Arquivos explícitos em <projeto>/samples/{kick,clap,hat,perc}.wav mantêm prioridade máxima por slot em todos os modos.")
+                Text("A bateria, o baixo e a harmonia novos dos remixes vêm destes loops. Sem nenhum, o remix usa só a voz e os stems da música.")
                     .font(Tema.legenda)
                     .foregroundStyle(.secondary)
             }
@@ -111,17 +97,17 @@ struct AjustesTimbresView: View {
 
             Section("Biblioteca do Logic Pro (somente leitura)") {
                 LabeledContent("Situação") {
-                    if resumoLogic.encontrada {
-                        Label(resumoLogic.descricao, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Text(resumoLogic.descricao)
+                    if pastasDeLoops.isEmpty {
+                        Text("Apple Loops não encontrados. Baixe os loops no Logic Pro ou escolha a pasta da biblioteca.")
                             .foregroundStyle(.secondary)
+                    } else {
+                        Label("Apple Loops encontrados", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
                     }
                 }
-                if let raiz = resumoLogic.raiz {
+                ForEach(pastasDeLoops, id: \.self) { pasta in
                     LabeledContent("Caminho") {
-                        Text(raiz.path)
+                        Text(pasta.path)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(.secondary)
@@ -142,24 +128,6 @@ struct AjustesTimbresView: View {
                     .font(Tema.legenda)
                     .foregroundStyle(.secondary)
             }
-
-            Section("Banco Livre (fallback distribuível)") {
-                LabeledContent("SoundBank ativo", value: bancoAtivo)
-                HStack {
-                    Text(BancoLivre.pastaPadrao.path)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Revelar") {
-                        try? FileManager.default.createDirectory(at: BancoLivre.pastaPadrao, withIntermediateDirectories: true)
-                        NSWorkspace.shared.activateFileViewerSelecting([BancoLivre.pastaPadrao])
-                    }
-                }
-                Text("Opcionalmente coloque arquivos .sf2 livres nesta pasta (ou kits em kits/<house|funk|rock>/{kick,clap,hat,perc}.wav). Sem eles, o app usa o General MIDI nativo do macOS (gs_instruments.dls).")
-                    .font(Tema.legenda)
-                    .foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
         .task {
@@ -170,8 +138,7 @@ struct AjustesTimbresView: View {
 
     private func atualizarStatus() {
         let custom = estudio.ajustesDaQualidade.timbres.resolverPastaLogicCustomizada()
-        resumoLogic = IndiceLogicPro.resumo(customizada: custom)
-        bancoAtivo = BancoLivre().soundBankAtivo()?.nome ?? "Nenhum (apenas síntese)"
+        pastasDeLoops = IndiceAppleLoops.raizesPadrao(customizada: custom).filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func adicionarPastaDoUsuario() {

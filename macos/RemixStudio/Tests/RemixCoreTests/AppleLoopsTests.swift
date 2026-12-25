@@ -83,11 +83,10 @@ struct AppleLoopsTests {
         #expect(abs(bpm - 120.0) < 0.01)
     }
 
-    @Test("PreferenciaDeTimbres ignora chaves antigas usar_apple_loops_* na migração e SessaoDeSonsDoJob sem flag não injeta loops")
+    @Test("PreferenciaDeSons ignora chaves antigas usar_apple_loops_* na migração e SessaoDeSonsDoJob sem flag não injeta loops")
     func togglesRetrocompativeis() throws {
         let antigo = Data(#"{"modo": "automatico", "usar_apple_loops_ritmicos": false, "usar_apple_loops_melodicos": false}"#.utf8)
-        let lido = try JSONDecoder().decode(PreferenciaDeTimbres.self, from: antigo)
-        #expect(lido.modo == .automatico)
+        let lido = try JSONDecoder().decode(PreferenciaDeSons.self, from: antigo)
         #expect(lido.fontesLigadas == Set(FonteDeSons.allCases))
         #expect(lido.pastasDoUsuario.isEmpty)
 
@@ -100,10 +99,9 @@ struct AppleLoopsTests {
         ])
         let plano = Plano(bpm: 124.0, secoes: [SecaoDoPlano(nome: "drop", compassos: 2)])
         let vocal = try AudioNativo.construir(canais: 2, amostras: 1024, taxa: 44100) { _, buf in buf.initialize(repeating: 0) }
-        let sessaoSemFlag = SessaoDeSonsDoJob(preferencia: .automatico, flagAtiva: false)
+        let sessaoSemFlag = SessaoDeSonsDoJob(preferencia: .padrao, flagAtiva: false)
         let (stems, trava) = try sessaoSemFlag.aplicar(em: StemsDoRender(vocal: vocal), plano: plano, analise: analise)
         #expect(stems.loops.isEmpty)
-        #expect(stems.sintetizadorExterno == nil)
         #expect(trava.itens.isEmpty)
     }
 
@@ -113,12 +111,12 @@ struct AppleLoopsTests {
         #expect(indice.loops.count > 100)
 
         let ritmico = try #require(indice.selecionarLoopRitmico(kit: "house", bpmAlvo: 124.0))
-        let audioR = try #require(ResolvedorDeTimbres.decodificarSample(ritmico.url, duracaoMaximaS: 24.0, forcarEstereo: true))
+        let audioR = try #require(DecodificadorDeLoops.decodificar(ritmico.url, duracaoMaximaS: 24.0, forcarEstereo: true))
         #expect(audioR.canais == 2 && audioR.taxa == 44100.0 && audioR.amostras > 4410)
 
         let melodico = try #require(indice.selecionarLoopMelodico(kit: "funk", bpmAlvo: 118.0, tom: Tonalidade(tonica: 9, modo: .menor)))
         #expect(abs(melodico.semitons) <= 4)
-        let audioM = try #require(ResolvedorDeTimbres.decodificarSample(melodico.loop.url, duracaoMaximaS: 24.0, forcarEstereo: true))
+        let audioM = try #require(DecodificadorDeLoops.decodificar(melodico.loop.url, duracaoMaximaS: 24.0, forcarEstereo: true))
         #expect(audioM.canais == 2 && audioM.taxa == 44100.0 && audioM.amostras > 4410)
         print("APPLE LOOPS DETECTADOS=\(indice.loops.count) RITMICO=\(ritmico.nome) (\(ritmico.categoria)/\(ritmico.subcategoria), \(ritmico.bpmOriginal ?? 0) BPM) MELODICO=\(melodico.loop.nome) (shift=\(melodico.semitons) st)")
     }
@@ -152,7 +150,7 @@ struct AppleLoopsTests {
         opcoes.estilo = "house"
         opcoes.bpmAlvo = 124
         opcoes.verificar = true
-        opcoes.timbres = PreferenciaDeTimbres(modo: .automatico)
+        opcoes.timbres = .padrao
         opcoes.flags = [LimitesDoPlano.flagDosSons]
 
         let resultado = try await rodar(.completo, opcoes)

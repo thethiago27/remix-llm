@@ -293,64 +293,45 @@ std::optional<ModoVocal> lerModoVocal(std::string_view s) {
 std::optional<Efeito> lerEfeito(std::string_view s) {
     if (s == "filtro_abrindo") return Efeito::filtroAbrindo;
     if (s == "filtro_fechando") return Efeito::filtroFechando;
-    if (s == "riser") return Efeito::riser;
-    if (s == "virada") return Efeito::virada;
     if (s == "pausa_antes_do_drop") return Efeito::pausaAntesDoDrop;
     if (s == "reverb_no_vocal") return Efeito::reverbNoVocal;
-    if (s == "sirene") return Efeito::sirene;
-    if (s == "rolo_de_caixa") return Efeito::roloDeCaixa;
-    if (s == "impacto") return Efeito::impacto;
     // paleta 2 (F-PALETA-2)
-    if (s == "downlifter") return Efeito::downlifter;
-    if (s == "prato_reverso") return Efeito::pratoReverso;
     if (s == "parada_de_fita") return Efeito::paradaDeFita;
     if (s == "eco_no_vocal") return Efeito::ecoNoVocal;
     if (s == "gate_ritmico") return Efeito::gateRitmico;
     return std::nullopt;
 }
 
-std::optional<TimbreDoBaixo> lerTimbreDoBaixo(std::string_view s) {
-    if (s == "sintetizado") return TimbreDoBaixo::sintetizado;
-    if (s == "808") return TimbreDoBaixo::b808;
-    if (s == "slap") return TimbreDoBaixo::slap;
-    if (s == "reese") return TimbreDoBaixo::reese;  // paleta 2 (F-PALETA-2)
-    if (s == "baixo_eletrico") return TimbreDoBaixo::baixoEletrico;
-    return std::nullopt;
-}
-
-std::optional<Instrumento> lerInstrumento(std::string_view s) {
-    if (s == "supersaw") return Instrumento::supersaw;
-    if (s == "pluck") return Instrumento::pluck;
-    if (s == "piano") return Instrumento::piano;
-    if (s == "orgao") return Instrumento::orgao;
-    // paleta 2 (F-PALETA-2)
-    if (s == "pad") return Instrumento::pad;
-    if (s == "stab") return Instrumento::stab;
-    if (s == "lead") return Instrumento::lead;
-    if (s == "acid") return Instrumento::acid;
-    if (s == "sino") return Instrumento::sino;
-    if (s == "guitarra") return Instrumento::guitarra;
-    return std::nullopt;
-}
-
-std::optional<Papel> lerPapel(std::string_view s) {
-    if (s == "acordes") return Papel::acordes;
-    if (s == "arpejo") return Papel::arpejo;
-    if (s == "melodia") return Papel::melodia;
-    return std::nullopt;
-}
-
-std::optional<Voicing> lerVoicing(std::string_view s) {
-    if (s == "triade") return Voicing::triade;
-    if (s == "5") return Voicing::cinco;
-    if (s == "7") return Voicing::setima;
-    return std::nullopt;
+// Os planos de antes de 24/12/2026 traziam bateria, baixo, sintetizadores e efeitos sintetizados. O motor não sintetiza mais nada: um plano
+// que ainda os cita é recusado com um erro só, em vez de sair sem essas partes. Campos vazios são aceitos.
+void recusarPartesProgramadas(const json &item, const std::string &rotulo) {
+    const auto recusar = [&](const std::string &campo) {
+        throw ErroDeEntrada(rotulo + ": '" + campo + "' usa instrumentos sintetizados, que foram removidos do motor. Gere um plano novo, com Apple Loops.");
+    };
+    for (const char *campo : {"kick", "clap", "hat", "perc"}) {
+        if (const auto *v = buscar(item, campo); v && ehVerdadeiro(*v)) recusar(campo);
+    }
+    if (const auto *b = buscar(item, "baixo"); b && b->is_object()) {
+        if (const auto *p = buscar(*b, "padrao"); p && ehVerdadeiro(*p)) recusar("baixo");
+    }
+    if (const auto *c = buscar(item, "sintes"); c && ehVerdadeiro(*c)) recusar("sintes");
+    if (const auto *fx = buscar(item, "fx"); fx && fx->is_array()) {
+        for (const auto &e : *fx) {
+            if (!e.is_string()) continue;
+            const auto &nomeDoEfeito = e.get_ref<const std::string &>();
+            for (const char *removido : {"riser", "virada", "sirene", "rolo_de_caixa", "impacto", "downlifter", "prato_reverso"}) {
+                if (nomeDoEfeito == removido) recusar("fx: " + nomeDoEfeito);
+            }
+        }
+    }
 }
 
 SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
     if (!item.is_object()) throw ErroDeEntrada(rotulo + " precisa ser um objeto.");
     const auto *nomeVal = buscar(item, "nome");
     if (!nomeVal || !nomeVal->is_string()) throw ErroDeEntrada(rotulo + ": 'nome' precisa ser um texto.");
+
+    recusarPartesProgramadas(item, rotulo);
 
     SecaoDoPlano secao;
     secao.nome = nomeVal->get<std::string>();
@@ -375,26 +356,7 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
     }
 
     if (const auto *b = buscar(item, "bateria_original")) secao.bateriaOriginal = ehVerdadeiro(*b);
-    secao.kick = lerTextoPlano(buscar(item, "kick"));
-    secao.clap = lerTextoPlano(buscar(item, "clap"));
-    secao.hat = lerTextoPlano(buscar(item, "hat"));
-    secao.perc = lerTextoPlano(buscar(item, "perc"));
     if (const auto *h = buscar(item, "harmonia_original")) secao.harmoniaOriginal = ehVerdadeiro(*h);
-
-    if (const auto *b = buscar(item, "baixo"); b && ehVerdadeiro(*b)) {
-        if (!b->is_object()) throw ErroDeEntrada(rotulo + ": 'baixo' precisa ser um objeto.");
-        secao.baixo.padrao = lerTextoPlano(buscar(*b, "padrao"));
-        auto graus = lerListaDeInteirosPlano(buscar(*b, "graus"), rotulo + ": baixo.graus");
-        secao.baixo.graus = graus.empty() ? std::vector<int>{1} : std::move(graus);
-        if (const auto *t = buscar(*b, "timbre")) {
-            if (!t->is_string()) throw ErroDeEntrada(rotulo + ": baixo.timbre " + textoDoValor(*t) + " desconhecido.");
-            const auto timbre = lerTimbreDoBaixo(t->get_ref<const std::string &>());
-            if (!timbre) throw ErroDeEntrada(rotulo + ": baixo.timbre " + textoDoValor(*t) + " desconhecido.");
-            secao.baixo.timbre = *timbre;
-        }
-        if (const auto *seg = buscar(*b, "seguir_original")) secao.baixo.seguirOriginal = ehVerdadeiro(*seg);
-        secao.baixo.volume = lerNumeroPlano(buscar(*b, "volume"), 1.0, rotulo + ": baixo.volume");
-    }
 
     if (const auto *fx = buscar(item, "fx"); fx && fx->is_array()) {
         secao.fx.reserve(fx->size());
@@ -415,47 +377,6 @@ SecaoDoPlano lerSecaoDoPlano(const json &item, const std::string &rotulo) {
         chops.fonte = lerTextoOuVazioPlano(buscar(*c, "fonte"));
         chops.volume = lerNumeroPlano(buscar(*c, "volume"), 1.0, rotulo + ": chops.volume");
         secao.chops = std::move(chops);
-    }
-
-    if (const auto *camadas = buscar(item, "sintes"); camadas && camadas->is_array()) {
-        secao.sintes.reserve(camadas->size());
-        for (std::size_t j = 0; j < camadas->size(); ++j) {
-            const auto &o = (*camadas)[j];
-            if (!o.is_object()) {
-                throw ErroDeEntrada(rotulo + ": sintes[" + std::to_string(j) + "] precisa ter um instrumento válido.");
-            }
-            const auto *instVal = buscar(o, "instrumento");
-            std::optional<Instrumento> instrumento;
-            if (instVal && instVal->is_string()) instrumento = lerInstrumento(instVal->get_ref<const std::string &>());
-            if (!instrumento) {
-                throw ErroDeEntrada(rotulo + ": sintes[" + std::to_string(j) + "] precisa ter um instrumento válido.");
-            }
-
-            Sinte sinte;
-            sinte.instrumento = *instrumento;
-            if (const auto *p = buscar(o, "papel")) {
-                if (!p->is_string()) throw ErroDeEntrada(rotulo + ": papel " + textoDoValor(*p) + " desconhecido.");
-                const auto papel = lerPapel(p->get_ref<const std::string &>());
-                if (!papel) throw ErroDeEntrada(rotulo + ": papel " + textoDoValor(*p) + " desconhecido.");
-                sinte.papel = *papel;
-            }
-            sinte.padrao = lerTextoPlano(buscar(o, "padrao"));
-            sinte.graus = lerListaDeInteirosPlano(buscar(o, "graus"), rotulo + ": sintes[" + std::to_string(j) + "].graus");
-            sinte.oitava = lerInteiroPlano(buscar(o, "oitava"), 0, rotulo + ": sintes[" + std::to_string(j) + "].oitava");
-            if (const auto *vo = buscar(o, "voicing")) {
-                if (!vo->is_string()) throw ErroDeEntrada(rotulo + ": voicing " + textoDoValor(*vo) + " desconhecido.");
-                const auto voicing = lerVoicing(vo->get_ref<const std::string &>());
-                if (!voicing) throw ErroDeEntrada(rotulo + ": voicing " + textoDoValor(*vo) + " desconhecido.");
-                sinte.voicing = *voicing;
-            }
-            if (const auto *seg = buscar(o, "seguir_original")) {
-                sinte.seguirOriginal = ehVerdadeiro(*seg);
-            } else {
-                sinte.seguirOriginal = true;
-            }
-            sinte.volume = lerNumeroPlano(buscar(o, "volume"), 1.0, rotulo + ": sintes[" + std::to_string(j) + "].volume");
-            secao.sintes.push_back(std::move(sinte));
-        }
     }
 
     return secao;
@@ -530,59 +451,11 @@ std::string_view nome(Efeito e) {
     switch (e) {
         case Efeito::filtroAbrindo: return "filtro_abrindo";
         case Efeito::filtroFechando: return "filtro_fechando";
-        case Efeito::riser: return "riser";
-        case Efeito::virada: return "virada";
         case Efeito::pausaAntesDoDrop: return "pausa_antes_do_drop";
         case Efeito::reverbNoVocal: return "reverb_no_vocal";
-        case Efeito::sirene: return "sirene";
-        case Efeito::roloDeCaixa: return "rolo_de_caixa";
-        case Efeito::impacto: return "impacto";
-        case Efeito::downlifter: return "downlifter";
-        case Efeito::pratoReverso: return "prato_reverso";
         case Efeito::paradaDeFita: return "parada_de_fita";
         case Efeito::ecoNoVocal: return "eco_no_vocal";
         case Efeito::gateRitmico: return "gate_ritmico";
-    }
-}
-
-std::string_view nome(TimbreDoBaixo t) {
-    switch (t) {
-        case TimbreDoBaixo::sintetizado: return "sintetizado";
-        case TimbreDoBaixo::b808: return "808";
-        case TimbreDoBaixo::slap: return "slap";
-        case TimbreDoBaixo::reese: return "reese";
-        case TimbreDoBaixo::baixoEletrico: return "baixo_eletrico";
-    }
-}
-
-std::string_view nome(Instrumento i) {
-    switch (i) {
-        case Instrumento::supersaw: return "supersaw";
-        case Instrumento::pluck: return "pluck";
-        case Instrumento::piano: return "piano";
-        case Instrumento::orgao: return "orgao";
-        case Instrumento::pad: return "pad";
-        case Instrumento::stab: return "stab";
-        case Instrumento::lead: return "lead";
-        case Instrumento::acid: return "acid";
-        case Instrumento::sino: return "sino";
-        case Instrumento::guitarra: return "guitarra";
-    }
-}
-
-std::string_view nome(Papel p) {
-    switch (p) {
-        case Papel::acordes: return "acordes";
-        case Papel::arpejo: return "arpejo";
-        case Papel::melodia: return "melodia";
-    }
-}
-
-std::string_view nome(Voicing v) {
-    switch (v) {
-        case Voicing::triade: return "triade";
-        case Voicing::cinco: return "5";
-        case Voicing::setima: return "7";
     }
 }
 
@@ -757,17 +630,6 @@ Plano lerPlanoJSON(std::string_view texto) {
 json paraJSON(const Plano &plano) {
     json secoes = json::array();
     for (const auto &s : plano.secoes) {
-        json grausBaixo = json::array();
-        for (const int g : s.baixo.graus) grausBaixo.push_back(g);
-
-        json baixo{
-            {"padrao", s.baixo.padrao},
-            {"graus", std::move(grausBaixo)},
-            {"timbre", std::string(nome(s.baixo.timbre))},
-            {"seguir_original", s.baixo.seguirOriginal},
-            {"volume", s.baixo.volume},
-        };
-
         json fx = json::array();
         for (const auto e : s.fx) fx.push_back(std::string(nome(e)));
 
@@ -783,22 +645,6 @@ json paraJSON(const Plano &plano) {
             };
         }
 
-        json sintes = json::array();
-        for (const auto &c : s.sintes) {
-            json grausSinte = json::array();
-            for (const int g : c.graus) grausSinte.push_back(g);
-            sintes.push_back(json{
-                {"instrumento", std::string(nome(c.instrumento))},
-                {"papel", std::string(nome(c.papel))},
-                {"padrao", c.padrao},
-                {"graus", std::move(grausSinte)},
-                {"oitava", c.oitava},
-                {"voicing", std::string(nome(c.voicing))},
-                {"seguir_original", c.seguirOriginal},
-                {"volume", c.volume},
-            });
-        }
-
         secoes.push_back(json{
             {"nome", s.nome},
             {"compassos", s.compassos},
@@ -806,15 +652,9 @@ json paraJSON(const Plano &plano) {
             {"vocal", std::string(nome(s.vocal))},
             {"loop_compassos", s.loopCompassos},
             {"bateria_original", s.bateriaOriginal},
-            {"kick", s.kick},
-            {"clap", s.clap},
-            {"hat", s.hat},
-            {"baixo", std::move(baixo)},
             {"fx", std::move(fx)},
-            {"perc", s.perc},
             {"harmonia_original", s.harmoniaOriginal},
             {"chops", std::move(chops)},
-            {"sintes", std::move(sintes)},
         });
     }
 

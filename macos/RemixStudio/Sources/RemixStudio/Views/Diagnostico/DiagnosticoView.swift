@@ -21,15 +21,6 @@ struct DiagnosticoView: View {
                             Metrica(rotulo: "LRA", valor: numero(d.lraLU, 1) + " LU")
                         }
                     }
-                    if !estudio.procedenciaDosTimbres.isEmpty {
-                        let resumo = estudio.procedenciaDosTimbres
-                            .sorted { $0.key < $1.key }
-                            .map { "\($0.key) (\($0.value.rotuloCurto))" }
-                            .joined(separator: " · ")
-                        Text("Timbres: \(resumo)")
-                            .font(Tema.legenda)
-                            .foregroundStyle(.secondary)
-                    }
                     if let trava = estudio.renderAtual?.trava, !trava.itens.isEmpty {
                         TravaDeSonsView(trava: trava)
                     }
@@ -196,7 +187,7 @@ struct DiagnosticoView: View {
         }
     }
 
-    /// Requisito 18.6: exibe os loops por seção e o timbre por instrumento a partir da Trava de Sons do render aberto.
+    /// Requisito 18.6: exibe os loops por seção a partir da Trava de Sons do render aberto.
     private struct TravaDeSonsView: View {
         let trava: TravaDeSons
 
@@ -220,17 +211,6 @@ struct DiagnosticoView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                }
-                if let timbres = trava.timbresResolvidos, !timbres.isEmpty {
-                    let itens = timbres.keys.sorted().map { chave -> String in
-                        let id = timbres[chave] ?? "sintese"
-                        if id == "sintese" { return "\(chave): síntese" }
-                        let fonte = trava.item(id: id)?.fonte.rotulo ?? "catálogo"
-                        return "\(chave): \(id) (\(fonte))"
-                    }
-                    Text("Timbres travados: \(itens.joined(separator: " · "))")
-                        .font(Tema.legenda)
-                        .foregroundStyle(.secondary)
                 }
             }
         }

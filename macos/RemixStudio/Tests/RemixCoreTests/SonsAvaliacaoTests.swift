@@ -15,19 +15,19 @@ struct SonsAvaliacaoTests {
 
     static let tarefas: [Tarefa] = [
         Tarefa(id: "T1", pedido: "Remix house 124 BPM com um loop de percussão sutil no drop.", verificar: { $0.secoes.contains { !$0.loops.isEmpty } }),
-        Tarefa(id: "T2", pedido: "Remix funky em 118 BPM escolhendo timbre de baixo elétrico ou slap se disponível.", verificar: { $0.bpm >= 100 && $0.bpm <= 135 }),
+        Tarefa(id: "T2", pedido: "Remix funky em 118 BPM com um loop de baixo elétrico ou slap, se houver.", verificar: { $0.bpm >= 100 && $0.bpm <= 135 }),
         Tarefa(id: "T3", pedido: "Remix house com intro limpa (sem loop harmônico) e drop com camada de percussão.", verificar: { $0.secoes.count >= 2 }),
-        Tarefa(id: "T4", pedido: "Remix piano house com piano acústico e sem repetir o mesmo loop em todas as seções.", verificar: { p in
+        Tarefa(id: "T4", pedido: "Remix piano house com um loop de piano e sem repetir o mesmo loop em todas as seções.", verificar: { p in
             let ids = p.secoes.flatMap { $0.loops.map(\.id) }
             guard let primeiro = ids.first else { return true }
             return p.secoes.count <= 1 || ids.filter { $0 == primeiro }.count < p.secoes.count
         }),
-        Tarefa(id: "T5", pedido: "Remix minimalista em 122 BPM sem loops extras, só síntese e bateria.", verificar: { _ in true }),
+        Tarefa(id: "T5", pedido: "Remix minimalista em 122 BPM sem loops extras, só voz e stems originais.", verificar: { _ in true }),
         Tarefa(id: "T6", pedido: "Remix com loop harmônico compatível apenas na seção de maior energia.", verificar: { _ in true }),
         Tarefa(id: "T7", pedido: "Remix com groove de shaker e chapéu sem duplicar bateria completa.", verificar: { p in
             !p.secoes.contains { $0.bateriaOriginal && $0.loops.contains { $0.papel == .bateria } }
         }),
-        Tarefa(id: "T8", pedido: "Remix energético com drop de 8 compassos e timbre de bateria coerente com o gênero.", verificar: { $0.secoes.contains { $0.compassos >= 4 } }),
+        Tarefa(id: "T8", pedido: "Remix energético com drop de 8 compassos e loop de bateria coerente com o gênero.", verificar: { $0.secoes.contains { $0.compassos >= 4 } }),
     ]
 
     @Test("≥ 8 tarefas de avaliação real atrás de REMIX_AVALIACAO_SONS")
@@ -39,9 +39,9 @@ struct SonsAvaliacaoTests {
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("aval-sons-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: raiz) }
         let indice = try IndiceDoCatalogo(url: raiz.appendingPathComponent("indice.sqlite"))
-        let pref = PreferenciaDeTimbres(modo: .automatico)
+        let pref = PreferenciaDeSons.padrao
         _ = try indice.atualizar(fontes: pref.configuracaoDeFontes())
-        let retrato = try CatalogoDeSons(indice: indice).retrato(modo: .automatico, fontesLigadas: pref.fontesLigadas)
+        let retrato = try CatalogoDeSons(indice: indice).retrato(fontesLigadas: pref.fontesLigadas)
 
         let analise = try Analise(json: [
             "bpm": 120.0,

@@ -20,8 +20,6 @@ struct CatalogoRanqueadorTests {
             RecursoDeSom(id: "loop:apple/d", tipo: .loop, fonte: .appleLoops, raiz: base, caminhoRelativo: "d.caf", nome: "Pad Indisponivel",
                          genero: "House", beatCount: 8, compassos: 2, bpmOriginal: 122, timeSignature: "4/4",
                          papelPadrao: .harmonico, papeisPermitidos: [.harmonico]),
-            RecursoDeSom(id: "inst:logic/piano", tipo: .inst, fonte: .logic, raiz: base, caminhoRelativo: "piano.exs", nome: "Steinway Grand Piano", categoria: "Keyboards"),
-            RecursoDeSom(id: "gm:gm-macos/piano", tipo: .gm, fonte: .bancoLivre, fonteID: "gm-macos", raiz: base, caminhoRelativo: "gs/piano", nome: "GM Grand Piano", categoria: "Keyboards", descritores: ["piano"]),
         ])
     }
 
@@ -39,7 +37,7 @@ struct CatalogoRanqueadorTests {
         }
     }
 
-    @Test("Property 12 & 13: ordenação estável, indisponível por último, Logic antes de Banco Livre e determinismo")
+    @Test("Property 12 & 13: ordenação estável, indisponível por último e determinismo")
     func properties12e13() {
         let retrato = Self.retratoFixture()
         let sec = Secao(id: "S1", rotulo: "A", compassoInicio: 0, compassos: 4, energia: 0.8, vocal: 0.9)
@@ -59,10 +57,5 @@ struct CatalogoRanqueadorTests {
         #expect(r1 == r2)
         #expect(r1.map(\.recurso.id) == ["loop:apple/c", "loop:apple/d"])
         #expect(!r1[0].compatibilidadeIndisponivel && r1[1].compatibilidadeIndisponivel)
-
-        // Timbres: Logic antes de Banco Livre
-        let timbres = RanqueadorDeSons.candidatosDeTimbre(instrumento: "piano", no: retrato)
-        #expect(timbres.first?.fonte == .logic)
-        #expect(timbres.last?.fonte == .bancoLivre)
     }
 }

@@ -97,46 +97,15 @@ struct ArquivosDoProjetoTests {
         #expect(nomes(em: projeto.pasta) == ["stems"])
     }
 
-    @Test("kit de bateria: só kick, clap, hat e perc, o nome em minúsculas, a lista na ordem do kit com o que a pasta já tinha")
-    func kitDeBateria() throws {
-        let raiz = try pastaTemporaria()
-        defer { try? FileManager.default.removeItem(at: raiz) }
-        let projeto = ArquivosDoProjeto(pasta: raiz.appendingPathComponent("projeto", isDirectory: true))
-        _ = try wav("perc.wav", em: projeto.pastaDosSamples, conteudo: "anterior")
-        let origem = raiz.appendingPathComponent("origem", isDirectory: true)
-        let escolhidos = [try wav("Clap.wav", em: origem), try wav("kick.wav", em: origem), try wav("snare.wav", em: origem)]
-
-        #expect(try projeto.importarSamples(escolhidos) == ["samples/kick.wav", "samples/clap.wav", "samples/perc.wav"])
-        #expect(nomes(em: projeto.pastaDosSamples) == ["clap.wav", "kick.wav", "perc.wav"])
-    }
-
-    @Test("Reimportar o próprio sample ou falhar ao copiar preserva os bytes anteriores")
-    func preservarSample() throws {
-        let raiz = try pastaTemporaria()
-        defer { try? FileManager.default.removeItem(at: raiz) }
-        let projeto = ArquivosDoProjeto(pasta: raiz)
-        let kick = try wav("kick.wav", em: projeto.pastaDosSamples, conteudo: "original")
-        #expect(throws: (any Error).self) { try projeto.importarSamples([raiz.appending(path: "kick.wav")]) }
-        #expect((try? Data(contentsOf: kick)) == Data("original".utf8))
-        let novo = try wav("kick.wav", em: raiz, conteudo: "novo")
-        _ = try projeto.importarSamples([novo])
-        #expect(try projeto.importarSamples([kick]) == ["samples/kick.wav"])
-        #expect(try Data(contentsOf: kick) == Data("novo".utf8))
-        #expect(nomes(em: projeto.pastaDosSamples) == ["kick.wav"])
-    }
-
-    @Test("limpar apaga as pastas, e não reclama quando elas não existem")
+    @Test("limpar apaga a pasta dos stems, e não reclama quando ela não existe")
     func limpar() throws {
         let raiz = try pastaTemporaria()
         defer { try? FileManager.default.removeItem(at: raiz) }
         let projeto = ArquivosDoProjeto(pasta: raiz)
         _ = try wav("vocals.wav", em: projeto.pastaDosStems)
-        _ = try wav("kick.wav", em: projeto.pastaDosSamples)
 
         try projeto.apagarStems()
-        try projeto.apagarSamples()
         try projeto.apagarStems()
-        try projeto.apagarSamples()
         #expect(nomes(em: raiz).isEmpty)
     }
 

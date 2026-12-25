@@ -38,9 +38,12 @@ public struct OpcoesDoSet: Codable, Equatable, Sendable {
     public var allowMashups: Bool
     /// O modelo que monta o set pode criar remixes das faixas quando achar necessário.
     public var allowRemixes: Bool
+    /// O modelo que monta o set pode chamar ajudantes: outras sessões do mesmo modelo.
+    public var allowHelpers: Bool
 
     public init(energyArc: EnergyArc = .warmupPeakCooldown, mixMode: MixMode = .club, creativity: CreativityLevel = .club, useStems: Bool = false,
-                allowLoops: Bool = true, allowCuts: Bool = true, allowMashups: Bool = true, allowRemixes: Bool = true) {
+                allowLoops: Bool = true, allowCuts: Bool = true, allowMashups: Bool = true, allowRemixes: Bool = true,
+                allowHelpers: Bool = true) {
         self.energyArc = energyArc
         self.mixMode = mixMode
         self.creativity = creativity
@@ -49,6 +52,7 @@ public struct OpcoesDoSet: Codable, Equatable, Sendable {
         self.allowCuts = allowCuts
         self.allowMashups = allowMashups
         self.allowRemixes = allowRemixes
+        self.allowHelpers = allowHelpers
     }
 
     /// Um set gravado antes de uma opção existir abre com o padrão dela.
@@ -62,7 +66,8 @@ public struct OpcoesDoSet: Codable, Equatable, Sendable {
                   allowLoops: try c.decodeIfPresent(Bool.self, forKey: .allowLoops) ?? p.allowLoops,
                   allowCuts: try c.decodeIfPresent(Bool.self, forKey: .allowCuts) ?? p.allowCuts,
                   allowMashups: try c.decodeIfPresent(Bool.self, forKey: .allowMashups) ?? p.allowMashups,
-                  allowRemixes: try c.decodeIfPresent(Bool.self, forKey: .allowRemixes) ?? p.allowRemixes)
+                  allowRemixes: try c.decodeIfPresent(Bool.self, forKey: .allowRemixes) ?? p.allowRemixes,
+                  allowHelpers: try c.decodeIfPresent(Bool.self, forKey: .allowHelpers) ?? p.allowHelpers)
     }
 
     /// Para um set antigo, sem as opções guardadas: o arco, o modo e a criatividade do master do plano e os padrões no resto.

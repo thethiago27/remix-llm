@@ -12,13 +12,13 @@ enum FonteDoPlano: Equatable {
     /// O laço agêntico do v2 (o Gemini v2, o Claude pelo Claude Code ou a Meta), que pode revisar a partir do verificador.
     case agentico(TipoDePlanejador)
 
-    /// "Renderizar" sem plano editado e sem versão cai no planejador escolhido, como "Gerar remix completo". O Automático usa o Gemini clássico
-    /// com a chave dele e as regras sem ela; a chave só é consultada no Automático.
+    /// "Renderizar" sem plano editado e sem versão cai no planejador escolhido, como "Gerar remix completo". O Automático usa o Gemini v2,
+    /// que escolhe loops no catálogo, com a chave dele e as regras sem ela; a chave só é consultada no Automático.
     static func para(_ acao: AcaoDoJob, opcoes: OpcoesDoJob, versaoAtual: Int?, temChaveGemini: () -> Bool) -> FonteDoPlano {
         if acao == .renderizar, let manual = opcoes.planoManual { return .edicao(manual) }
         if acao == .renderizar, let versao = opcoes.versaoDoPlano ?? versaoAtual { return .versao(versao) }
         var tipo = opcoes.planejador
-        if tipo == .automatico { tipo = temChaveGemini() ? .gemini : .regras }
+        if tipo == .automatico { tipo = temChaveGemini() ? .geminiV2 : .regras }
         switch tipo {
         case .regras: return .regras
         case .geminiV2, .claudeCode, .meta: return .agentico(tipo)
@@ -92,7 +92,7 @@ extension Pipeline {
         case .agentico(let tipo):
             // tarefa 40.5 (e 45.6): os detalhes da análise (em cache), as ferramentas com o motor e os stems do job, e a sessão do v2, do Gemini,
             // do Claude pelo Claude Code ou da Meta: o mesmo caminho daqui em diante
-            let preparado = try await prepararV2(analise: analise, musica: contexto.musica, stems: stems, pastaDoProjeto: contexto.pastaDoProjeto,
+            let preparado = try await prepararV2(analise: analise, musica: contexto.musica, stems: stems,
                                                  opcoes: opcoes, tipo: tipo, projetoID: contexto.id, idiomaDaLetra: contexto.projeto.opcoes.idiomaDaLetra,
                                                  sessaoDeSons: sessaoDeSons, leitor: contexto.leitor, eventos)
             let planejadorV2 = preparado.job.planejador
@@ -142,15 +142,10 @@ extension Pipeline {
         let retrato = sessao.retrato
         var itens: [ItemDaTravaDeSons] = []
         var loopsPorSecao: [String: [String]] = [:]
-        var timbresResolvidos: [String: String] = [:]
-        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: nil, flags: [], transporSemitons: plano.transporSemitons)
+        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: nil, transporSemitons: plano.transporSemitons)
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: plano.tom, analise: analise, transporSemitons: plano.transporSemitons)
-        var instrumentos = Set<String>()
-        var baixos = Set<String>()
 
         for secao in plano.secoes {
-            for s in secao.sintes { instrumentos.insert(s.instrumento.rawValue) }
-            if !secao.baixo.padrao.isEmpty { baixos.insert(secao.baixo.timbre.rawValue) }
             guard !secao.loops.isEmpty else { continue }
             loopsPorSecao[secao.nome] = secao.loops.map(\.id)
             for l in secao.loops {
@@ -164,26 +159,12 @@ extension Pipeline {
                 itens.append(TravaDeSons.item(de: r, bpmPlano: plano.bpm, transposicao: shift, papel: papel))
             }
         }
-        for inst in instrumentos.sorted() {
-            let id = plano.timbres?.sintes?[inst] ?? RanqueadorDeSons.candidatosDeTimbre(instrumento: inst, kit: plano.kit, no: retrato).first?.id ?? "sintese"
-            timbresResolvidos["sintes.\(inst)"] = id
-            if let r = retrato.porID[id] { itens.append(TravaDeSons.item(de: r, bpmPlano: nil)) }
-        }
-        for bx in baixos.sorted() {
-            let id = plano.timbres?.baixo?[bx] ?? RanqueadorDeSons.candidatosDeTimbre(instrumento: bx, kit: plano.kit, no: retrato).first?.id ?? "sintese"
-            timbresResolvidos["baixo.\(bx)"] = id
-            if let r = retrato.porID[id] { itens.append(TravaDeSons.item(de: r, bpmPlano: nil)) }
-        }
-        let kitID = plano.timbres?.bateria ?? RanqueadorDeSons.candidatosDeKit(kit: plano.kit, no: retrato).first?.id ?? "sintese"
-        timbresResolvidos["bateria"] = kitID
-        if let r = retrato.porID[kitID] { itens.append(TravaDeSons.item(de: r, bpmPlano: nil, sha256: "")) }
         var vistos = Set<String>()
         let unicos = itens.filter { vistos.insert("\($0.id)|\($0.papel?.rawValue ?? "")").inserted }
         return TravaDeSons(
             assinaturaCatalogo: retrato.assinatura,
             itens: unicos,
-            loopsPorSecao: loopsPorSecao.isEmpty ? nil : loopsPorSecao,
-            timbresResolvidos: timbresResolvidos.isEmpty ? nil : timbresResolvidos
+            loopsPorSecao: loopsPorSecao.isEmpty ? nil : loopsPorSecao
         )
     }
 
@@ -202,10 +183,10 @@ extension Pipeline {
     /// flags (os mesmos que o render final recebe, para as prévias e a verificação do agente medirem o que vai ser exportado); os stems do render
     /// para as prévias e a verificação; o catálogo de skills (as de fora vão para o log); e o planejador da fábrica. Sem os detalhes (o motor
     /// recusou), o v2 segue sem eles: o lint e o verificador não rodam as regras que os leem.
-    func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
+    func prepararV2(analise: Analise, musica: URL, stems: StemsEncontrados, opcoes: OpcoesDoJob, tipo: TipoDePlanejador,
                     projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob? = nil, leitor: LeitorDeAudio,
                     _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> (job: JobDoV2, foraDoCatalogo: [SkillForaDoCatalogo]) {
-        let preparo = try await prepararFerramentasV2(analise: analise, musica: musica, stems: stems, pastaDoProjeto: pastaDoProjeto, opcoes: opcoes,
+        let preparo = try await prepararFerramentasV2(analise: analise, musica: musica, stems: stems, opcoes: opcoes,
                                                       audioExperimental: tipo == .geminiV2 && opcoes.audioExperimental, projetoID: projetoID,
                                                       idiomaDaLetra: idiomaDaLetra, sessaoDeSons: sessaoDeSons, leitor: leitor, eventos)
         let faixa = FaixaDeProgresso.planejamento
@@ -228,7 +209,7 @@ extension Pipeline {
         let stems: StemsDoRender
     }
 
-    func prepararFerramentasV2(analise: Analise, musica: URL, stems: StemsEncontrados, pastaDoProjeto: URL, opcoes: OpcoesDoJob,
+    func prepararFerramentasV2(analise: Analise, musica: URL, stems: StemsEncontrados, opcoes: OpcoesDoJob,
                                audioExperimental: Bool, projetoID: Projeto.ID, idiomaDaLetra: String?, sessaoDeSons: SessaoDeSonsDoJob?,
                                leitor: LeitorDeAudio, _ eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> PreparoDasFerramentasV2 {
         eventos.yield(.etapa("Calculando os detalhes da análise para o planejador v2...", faixa: .planejamento))
@@ -248,7 +229,7 @@ extension Pipeline {
             detalhes = try await comPitchVocal(lidos, vocal: vocal, faixa: .planejamento, leitor: leitor, eventos)
         }
         // a harmonia vai sempre: as revisões do v2 podem pedir `harmonia_original`, e o render do job usa estes mesmos stems
-        let stemsDoRender = try await carregarStemsDoRender(stems, comHarmonia: true, flags: opcoes.flags, pastaDoProjeto: pastaDoProjeto,
+        let stemsDoRender = try await carregarStemsDoRender(stems, comHarmonia: true, flags: opcoes.flags,
                                                             leitor: leitor)
         await leitor.esvaziar()
         let (catalogo, limiares, rag) = try await conhecimento

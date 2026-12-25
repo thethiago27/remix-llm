@@ -3,7 +3,7 @@ import RemixCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Preparo ▸ Música: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, kit de bateria, separação e "Recalcular análise".
+/// Preparo ▸ Música: a música (arrastar ou ⌘O, copiada para o projeto), stems prontos, separação e "Recalcular análise".
 struct SecaoDaMusica: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(AutoMixStore.self) private var autoMix
@@ -56,17 +56,6 @@ struct SecaoDaMusica: View {
                 Text("Stems prontos")
                 Text(projeto.map { $0.stemsProntos.isEmpty ? "vocals.wav obrigatório; drums, bass, other, instrumental e harmonia opcionais"
                                                           : $0.stemsProntos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
-            }
-            LabeledContent {
-                HStack(spacing: Tema.micro) {
-                    Button("Escolher…") { escolher(tipos: [.wav], pastas: false, varios: true) { await estudio.definirSamples($0) } }
-                    Button("Limpar") { Task { await estudio.limparSamples() } }.disabled(projeto?.samples.isEmpty ?? true)
-                }
-                .controlSize(.small)
-            } label: {
-                Text("Kit de bateria")
-                Text(projeto.map { $0.samples.isEmpty ? "kick, clap, hat e perc em WAV; sem eles, o kit sintetizado"
-                                                     : $0.samples.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ") } ?? "")
             }
             Toggle("Recalcular a análise", isOn: $estudio.opcoes.recalcularAnalise)
         } header: {

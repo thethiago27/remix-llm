@@ -228,9 +228,7 @@ public struct PlanejadorClaudeCode: Sendable {
         self.modelo = modelo
         self.esforco = esforco
         self.orcamento = orcamento.limitado
-        self.ferramentas = FerramentasV2(motor: ferramentas.motor, skills: ferramentas.skills, audioExperimental: false,
-                                         bloquearLeituraDuplicada: ferramentas.bloquearLeituraDuplicada, rag: ferramentas.rag,
-                                         letra: ferramentas.letra)
+        self.ferramentas = ferramentas.semAudioExperimental()
         self.construtorDeInstrucoes = construtorDeInstrucoes
         self.executavel = executavel
         self.executor = executor

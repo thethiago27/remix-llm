@@ -56,7 +56,6 @@ public struct MixAudit: Codable, Equatable, Sendable {
 /// Auditor determinístico de qualidade de `MixPlan` (equivalente nativo de `reviewer/audit.py`).
 public enum MixAuditor {
     public static let soloForbiddenFX: Set<EffectKind> = [.vinylBrake, .backspin, .echoOut, .spiralEcho]
-    public static let soloLayerableFX: Set<EffectKind> = [.noiseRiser, .subDrop]
 
     private static func shannonEntropyNorm(_ labels: [String]) -> Double {
         let n = labels.count
@@ -183,12 +182,12 @@ public enum MixAuditor {
                 if soloForbiddenFX.contains(fx.kind) {
                     issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "SOLO_STOP_FX",
                         message: "FX solo '\(fx.kind.rawValue)' em \(entry.id) silencia o sinal seco no meio da faixa.",
-                        suggestion: "Substitua por 'filter_sweep', 'noise_riser', 'reverb_wash' ou 'phaser'."))
+                        suggestion: "Substitua por 'filter_sweep', 'reverb_wash' ou 'phaser'."))
                 }
                 for prev in entry.fx.prefix(fxI) {
                     let prevEnd = prev.atBeat + prev.durationBeats
                     let overlaps = !(fx.atBeat >= prevEnd - 0.05 || fxEnd <= prev.atBeat + 0.05)
-                    if overlaps && !soloLayerableFX.contains(fx.kind) && !soloLayerableFX.contains(prev.kind) {
+                    if overlaps {
                         issues.append(AuditIssue(severity: .warning, target: "track:\(entry.id)", code: "SOLO_FX_OVERLAP",
                             message: "FX solo '\(prev.kind.rawValue)' e '\(fx.kind.rawValue)' colidem em \(entry.id).",
                             suggestion: "Separe os efeitos em compassos distintos."))

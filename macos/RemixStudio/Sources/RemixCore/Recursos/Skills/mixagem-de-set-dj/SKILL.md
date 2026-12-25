@@ -3,7 +3,7 @@ name: mixagem-de-set-dj
 description: Conduz a montagem, a revisão e a composição de um set DJ no motor de transições do app. Cobre os estilos de transição, harmonia Camelot, zona solo, efeitos, loops, remixes e camadas do Catálogo. Use só nas sessões de Set (Revisor, Compositor e Planejador do Set); remix de faixa única não usa esta skill.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
+  versao: "0.4.0"
   revisado_em: "2026-12-24"
   ferramentas: "inspect_plan audit_mix list_tracks update_transition update_track_cues add_track_fx set_loop read_track_analysis pair_compatibility reorder_tracks propose_plan list_library add_track remove_track replace_track remix_options create_remix open_remix finish_remix discard_remix search_loops add_loop_layer remove_loop_layer check_render"
 ---
@@ -44,8 +44,8 @@ metadata:
 - Posicione `cue_in`, `cue_out` e cortes no primeiro tempo de um compasso; o auditor avisa `CUE_IN_NOT_BAR_ALIGNED`, `CUE_OUT_NOT_BAR_ALIGNED` e `CUT_NOT_BAR_ALIGNED` [manual · direta · F115]
 - Mantenha efeitos e loops dentro do trecho solo, entre o fim da transição de entrada e o começo da de saída [manual · direta · F115]
 - Não use `vinyl_brake`, `backspin`, `echo_out` nem `spiral_echo` no trecho solo: eles silenciam o sinal seco [manual · direta · F115]
-- No trecho solo só `noise_riser` e `sub_drop` entram como camada [manual · direta · F115]
-- Um efeito de tensão (`noise_riser`, `filter_sweep`, `gate_stutter`) acaba no primeiro tempo de um drop; no meio dele abre um buraco e o auditor avisa `FX_NOT_RESOLVED` [manual · direta · F115]
+- No trecho solo, separe os efeitos: dois ao mesmo tempo geram `SOLO_FX_OVERLAP` [manual · direta · F115]
+- Um efeito de tensão (`filter_sweep`, `beat_repeat`, `slip_roll`) acaba no primeiro tempo de um drop; no meio dele abre um buraco e o auditor avisa `FX_NOT_RESOLVED` [manual · direta · F115]
 - O loop de saída vem de até `64` batidas antes da janela e toca com a força do trecho que substitui; senão o auditor avisa `LOOP_FAR` ou `LOOP_WEAK` [manual · direta · F115]
 - Deixe pelo menos `12` batidas de solo em cada faixa; abaixo disso o auditor avisa `SOLO_TOO_SHORT` [manual · direta · F115]
 

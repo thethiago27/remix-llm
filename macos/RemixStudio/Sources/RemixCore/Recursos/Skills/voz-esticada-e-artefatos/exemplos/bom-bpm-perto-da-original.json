@@ -3,9 +3,9 @@
   "origem": "exemplo construído para esta skill, não é de um job; a original tem 100 BPM",
   "o_que_mudou": [
     "bpm 108: razão de 1,08, dentro da faixa de esticamento",
-    "o drop tem base por baixo da voz: kick nos quatro tempos e a harmonia original"
+    "o drop tem base por baixo da voz: a bateria e a harmonia originais"
   ],
   "bpm_da_original": 100,
   "plano": {"bpm": 108, "kit": "house",
-            "secoes": [{"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "kick": "x...x...x...x...", "harmonia_original": true}]}
+            "secoes": [{"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "bateria_original": true, "harmonia_original": true}]}
 }

@@ -98,7 +98,7 @@ void registrar_analise(Registro &r) {
         const auto y = sinal(c);
         c.saida["valores"] = librosa::harmonic(y.data(), y.size(), c.parametros.value("margin", 1.0));
     };
-    // F-HARMONIA-VITERBI (tarefa 47.3). {"croma": [[12 valores] por metade de compasso], "notas_baixo"?, "tonica", "modo"} -> {"estados"}
+    // Tarefa 47.3. {"croma": [[12 valores] por metade de compasso], "notas_baixo"?, "tonica", "modo"} -> {"estados"}
     r["harmonia_viterbi_decodificar"] = [](Contexto &c) {
         const auto &p = c.parametros;
         const auto &colunas = p.at("croma");

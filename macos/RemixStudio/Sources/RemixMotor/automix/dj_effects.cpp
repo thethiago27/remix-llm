@@ -11,7 +11,6 @@
 #include "automix/svf.hpp"
 #include "comum/erros.hpp"
 #include "comum/numerico.hpp"
-#include "comum/pcg64.hpp"
 #include "dsp/filtros.hpp"
 #include "efeitos/reverb.hpp"
 
@@ -735,82 +734,6 @@ Audio effect_phaser(const Audio &audio,
     return isolate_low ? apply_mid_high_fx(x, run, low_hz) : run(x);
 }
 
-Audio effect_noise_riser(const Audio &audio,
-                         const std::string &mode,
-                         double start_hz,
-                         double end_hz,
-                         double q,
-                         double level,
-                         double mix_dry,
-                         uint64_t seed) {
-    const Audio x = ensure_stereo(audio);
-    const int64_t n = x.amostras;
-    if (n < 32) return x;
-    const double sr = x.taxa;
-
-    Pcg64 rng(seed);
-    Audio white(2, n, sr);
-    for (int32_t c = 0; c < 2; ++c) {
-        float *dst = white.canal(c);
-        for (int64_t i = 0; i < n; ++i) {
-            dst[i] = static_cast<float>(rng.standard_normal());
-        }
-    }
-    const auto sos_pink = dsp::butter(1, {std::min(3200.0, 0.45 * sr)}, "lowpass", sr);
-    const Audio pink = sosfilt_audio(white, sos_pink);
-
-    const auto u = linspace(0.0, 1.0, n, true);
-    const double s_hz = std::max(40.0, start_hz);
-    const double e_hz = std::max(40.0, end_hz);
-    std::vector<double> cutoff(static_cast<std::size_t>(n));
-    std::vector<float> env(static_cast<std::size_t>(n));
-    for (int64_t i = 0; i < n; ++i) {
-        const double ui = u[static_cast<std::size_t>(i)];
-        if (mode == "down") {
-            cutoff[static_cast<std::size_t>(i)] = e_hz * std::pow(s_hz / e_hz, ui);
-            env[static_cast<std::size_t>(i)] = static_cast<float>(std::pow(1.0 - ui, 1.7) * (1.0 - std::exp(-ui * 60.0)));
-        } else {
-            cutoff[static_cast<std::size_t>(i)] = s_hz * std::pow(e_hz / s_hz, ui);
-            env[static_cast<std::size_t>(i)] = static_cast<float>(std::pow(ui, 1.85));
-        }
-    }
-    if (mode != "down") {
-        const int64_t tail = std::min<int64_t>(static_cast<int64_t>(0.006 * sr), n / 8);
-        if (tail > 1) {
-            for (int64_t i = 0; i < tail; ++i) {
-                const float g = 1.0f - static_cast<float>(i) / static_cast<float>(tail - 1);
-                env[static_cast<std::size_t>(n - tail + i)] *= g;
-            }
-        }
-    }
-
-    const Audio swept = svf_filter(pink, cutoff, {std::clamp(q, 0.6, 6.0)}, SVFMode::bp);
-    double sum_sw = 0.0, sum_x = 0.0;
-    for (int32_t c = 0; c < 2; ++c) {
-        const float *sw = swept.canal(c);
-        const float *xc = x.canal(c);
-        for (int64_t i = 0; i < n; ++i) {
-            sum_sw += static_cast<double>(sw[i]) * static_cast<double>(sw[i]);
-            sum_x += static_cast<double>(xc[i]) * static_cast<double>(xc[i]);
-        }
-    }
-    const double rms_n = std::sqrt(sum_sw / static_cast<double>(2 * n)) + 1e-6;
-    const double ref_rms = std::max(0.08, std::sqrt(sum_x / static_cast<double>(2 * n)));
-    const double scale = (ref_rms * std::clamp(level, 0.02, 1.5)) / rms_n;
-
-    Audio out(2, n, sr);
-    const auto md = static_cast<float>(mix_dry);
-    for (int32_t c = 0; c < 2; ++c) {
-        const float *xc = x.canal(c);
-        const float *sw = swept.canal(c);
-        float *dst = out.canal(c);
-        for (int64_t i = 0; i < n; ++i) {
-            dst[i] = xc[i] * md + static_cast<float>(static_cast<double>(sw[i]) * scale) * env[static_cast<std::size_t>(i)];
-        }
-    }
-    return out;
-}
-
 Audio effect_spiral_echo(const Audio &audio,
                          double bpm,
                          double subdivision,
@@ -1016,75 +939,6 @@ Audio effect_slip_roll(const Audio &audio,
     return out;
 }
 
-Audio effect_sub_drop(const Audio &audio,
-                      double bpm,
-                      double start_hz,
-                      double end_hz,
-                      double level,
-                      double decay_beats,
-                      bool wet_only) {
-    const Audio x = ensure_stereo(audio);
-    const int64_t n = x.amostras;
-    if (n < 32) return wet_only ? Audio(2, n, x.taxa) : x;
-
-    const double sr = x.taxa;
-    const double beat_sec = 60.0 / std::max(20.0, bpm);
-    const int64_t drop_len = std::min(n, std::max<int64_t>(64, static_cast<int64_t>(std::llround(std::max(0.5, decay_beats) * beat_sec * sr))));
-
-    const double s_hz = std::max(40.0, start_hz);
-    const double e_hz = std::max(24.0, std::min(s_hz, end_hz));
-    const double tau_f = std::max(0.06, 0.32 * beat_sec);
-    const double dur = std::max(0.1, static_cast<double>(drop_len) / sr);
-    const int64_t fo_n = std::min<int64_t>(static_cast<int64_t>(0.04 * sr), drop_len / 4);
-
-    double sum_sq = 0.0;
-    for (int32_t c = 0; c < 2; ++c) {
-        const float *xc = x.canal(c);
-        for (int64_t i = 0; i < n; ++i) sum_sq += static_cast<double>(xc[i]) * static_cast<double>(xc[i]);
-    }
-    const double ref_rms = std::max(0.10, std::sqrt(sum_sq / static_cast<double>(2 * n)));
-    const double amp = ref_rms * std::clamp(level, 0.05, 1.2);
-
-    std::vector<float> sub(static_cast<std::size_t>(drop_len));
-    double phase = 0.0;
-    for (int64_t i = 0; i < drop_len; ++i) {
-        const double t = static_cast<double>(i) / sr;
-        const double f_inst = e_hz + (s_hz - e_hz) * std::exp(-t / tau_f);
-        phase += (2.0 * kPi * f_inst) / sr;
-        const double atk = 1.0 - std::exp(-t / 0.005);
-        const double dec = std::exp(-t / (0.42 * dur));
-        double fo = 1.0;
-        if (fo_n > 1 && i >= drop_len - fo_n) {
-            const double u = static_cast<double>(i - (drop_len - fo_n)) / static_cast<double>(fo_n - 1);
-            fo = std::cos(0.5 * kPi * u);
-        }
-        sub[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.35 * std::sin(phase)) * atk * dec * fo * amp);
-    }
-
-    if (wet_only) {
-        Audio wet_out(2, n, sr);
-        std::memcpy(wet_out.canal(0), sub.data(), static_cast<std::size_t>(drop_len) * sizeof(float));
-        std::memcpy(wet_out.canal(1), sub.data(), static_cast<std::size_t>(drop_len) * sizeof(float));
-        return wet_out;
-    }
-
-    Audio out = x;
-    const int64_t duck_n = std::min<int64_t>(static_cast<int64_t>(0.08 * sr), drop_len);
-    if (duck_n > 4) {
-        const double inv = 1.0 / static_cast<double>(duck_n - 1);
-        for (int64_t i = 0; i < duck_n; ++i) {
-            const auto d = static_cast<float>(0.78 + 0.22 * static_cast<double>(i) * inv);
-            out.canal(0)[i] *= d;
-            out.canal(1)[i] *= d;
-        }
-    }
-    for (int64_t i = 0; i < drop_len; ++i) {
-        out.canal(0)[i] += sub[static_cast<std::size_t>(i)];
-        out.canal(1)[i] += sub[static_cast<std::size_t>(i)];
-    }
-    return out;
-}
-
 Audio render_loop_clip(const Audio &slice_audio,
                        double bpm,
                        const LoopSpec &spec,
@@ -1256,13 +1110,6 @@ Audio apply_effect_clip(const Audio &audio, double bpm, const EffectSpec &spec, 
                              json_num(p, "feedback", 0.45), json_num(p, "mix", 0.55),
                              json_bool(p, "isolate_low", true), json_num(p, "low_hz", 220.0));
     }
-    if (k == "noise_riser") {
-        return effect_noise_riser(audio, json_str(p, "mode", "up"),
-                                  json_num(p, "start_hz", 280.0), json_num(p, "end_hz", 8200.0),
-                                  json_num(p, "q", 2.6), json_num(p, "level", 0.28),
-                                  json_num(p, "mix_dry", 1.0),
-                                  static_cast<uint64_t>(std::max(0.0, json_num(p, "seed", 42.0))));
-    }
     if (k == "spiral_echo") {
         return effect_spiral_echo(audio, bpm, json_num(p, "subdivision", 0.5),
                                   json_num(p, "feedback", 0.62), json_num(p, "wet_mix", 0.72),
@@ -1282,11 +1129,6 @@ Audio apply_effect_clip(const Audio &audio, double bpm, const EffectSpec &spec, 
                                 json_num(p, "stutter_fade_ms", 4.0),
                                 json_opt_num(p, "roll_beats", std::nullopt));
     }
-    if (k == "sub_drop") {
-        return effect_sub_drop(audio, bpm, json_num(p, "start_hz", 92.0),
-                               json_num(p, "end_hz", 34.0), json_num(p, "level", 0.42),
-                               json_num(p, "decay_beats", 2.5), is_wet_only);
-    }
     throw ErroDeEntrada("efeito DJ não suportado: '" + k + "'");
 }
 
@@ -1298,7 +1140,6 @@ Audio apply_track_effects(const Audio &audio,
     const int64_t n = out.amostras;
     const double sr = out.taxa;
     const double bpm = grid.bpm();
-    const int64_t crisp_in = std::max<int64_t>(16, static_cast<int64_t>(std::llround(0.005 * sr)));
 
     for (const auto &spec : effects) {
         const double t0 = grid.time(spec.at_beat) - offset_seconds;
@@ -1313,14 +1154,8 @@ Audio apply_track_effects(const Audio &audio,
         const int64_t main_len = i1 - i0;
         Audio main_part = take_samples(processed, 0, main_len);
 
-        int64_t f_in = musical_fade_samples(sr, bpm, 0.125, main_len / 4);
-        int64_t f_out = musical_fade_samples(sr, bpm, 0.25, main_len / 4);
-        if (spec.kind == "sub_drop") {
-            f_in = std::min(crisp_in, main_len / 8);
-            f_out = musical_fade_samples(sr, bpm, 0.125, main_len / 4);
-        } else if (spec.kind == "noise_riser") {
-            f_out = musical_fade_samples(sr, bpm, 0.125, main_len / 4);
-        }
+        const int64_t f_in = musical_fade_samples(sr, bpm, 0.125, main_len / 4);
+        const int64_t f_out = musical_fade_samples(sr, bpm, 0.25, main_len / 4);
 
         if (f_in > 1) {
             const auto w_in = raised_cosine_ramp(f_in);

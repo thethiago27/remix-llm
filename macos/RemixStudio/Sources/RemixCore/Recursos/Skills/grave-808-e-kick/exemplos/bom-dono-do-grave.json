@@ -1,13 +1,10 @@
 {
   "tipo": "bom",
-  "origem": "corrigido a partir do drop_1 de \"Guess\", plano de 27/11 (F102)",
+  "origem": "exemplo construído para esta skill; os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "o_que_mudou": [
-    "o kick é o dono do grave (grave.dono, honrado com a flag F-GRAVE-DUCK)",
-    "o 808 toca nos espaços entre os kicks, com volume 1,0",
-    "com a confiança do baixo baixa, os graus seguem a tônica e a quinta em vez do baixo original"
+    "o kick do loop de bateria é o dono do grave, e o loop de baixo fica a 0,7",
+    "sem bateria_original: um kick só na seção"
   ],
   "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
-            "kick": "x..x..x...x..x..x..x..x...x.xx..",
-            "baixo": {"padrao": "..x.....x.....x...x.....x.....x.", "timbre": "808", "graus": [1, 1, 5, 5], "volume": 1.0},
-            "grave": {"dono": "kick"}}
+            "loops": [{"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"}, {"id": "loop:apple/bass/house-bass-124", "volume": 0.7, "papel": "baixo"}]}
 }

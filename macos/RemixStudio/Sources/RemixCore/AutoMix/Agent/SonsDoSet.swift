@@ -63,7 +63,7 @@ public struct SonsDoSet: Sendable {
         for camada in plano.layers where vistos.insert(camada.soundID).inserted {
             let nome = camada.name.isEmpty ? camada.soundID : camada.name
             guard let r = retrato.porID[camada.soundID], r.compassos > 0,
-                  let audio = ResolvedorDeTimbres.decodificarSample(r.urlCompleta, taxaAlvo: Double(plano.master.sampleRate), duracaoMaximaS: 64,
+                  let audio = DecodificadorDeLoops.decodificar(r.urlCompleta, taxaAlvo: Double(plano.master.sampleRate), duracaoMaximaS: 64,
                                                                    forcarEstereo: true) else {
                 avisos.append("O loop “\(nome)” não está mais no Catálogo de Sons e ficou fora do render.")
                 continue
@@ -79,7 +79,7 @@ public struct SonsDoSet: Sendable {
 
 extension Pipeline {
     /// O Catálogo de Sons para um set (indexado na primeira vez); vazio se as fontes estão desligadas ou o índice não abre.
-    public func sonsDoSet(_ preferencia: PreferenciaDeTimbres) async throws -> SonsDoSet {
+    public func sonsDoSet(_ preferencia: PreferenciaDeSons) async throws -> SonsDoSet {
         let (_, eventos) = AsyncStream<EventoDoJob>.makeStream(bufferingPolicy: .bufferingNewest(1))
         defer { eventos.finish() }
         let sessao = try await carregarSessaoDeSons(preferencia: preferencia, trava: nil, flagAtiva: true, exibirLog: false, eventos: eventos)

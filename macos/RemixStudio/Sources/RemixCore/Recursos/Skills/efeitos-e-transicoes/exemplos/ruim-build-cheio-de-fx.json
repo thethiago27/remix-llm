@@ -1,0 +1,12 @@
+{
+  "tipo": "ruim",
+  "origem": "exemplo construído para esta skill, no formato de 24/12/2026; não é de um job",
+  "problemas": [
+    "o build_2 junta filtro, gate, eco e pausa: nenhum gesto anuncia o drop (L-EMPILHAMENTO)",
+    "o drop_2 ainda abre com filtro_abrindo e esconde a volta da bateria e do grave"
+  ],
+  "secoes": [
+    {"nome": "build_2", "compassos": 8, "fx": ["filtro_fechando", "gate_ritmico", "eco_no_vocal", "pausa_antes_do_drop"]},
+    {"nome": "drop_2", "compassos": 16, "fx": ["filtro_abrindo"]}
+  ]
+}

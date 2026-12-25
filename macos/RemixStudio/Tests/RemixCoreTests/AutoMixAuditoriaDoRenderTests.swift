@@ -116,14 +116,14 @@ struct AutoMixAuditoriaDoRenderTests {
         func faixa(_ id: String, fx: [EffectSpec] = [], cortes: [BeatCut] = []) throws -> TrackEntry {
             try TrackEntry(id: id, file: "\(id).wav", bpm: 120, key: "8A", cueIn: 0, cueOut: 256, fx: fx, cuts: cortes)
         }
-        let riser = try EffectSpec(kind: .noiseRiser, atBeat: 200, durationBeats: 16)  // 208 seria o começo do trecho
+        let subida = try EffectSpec(kind: .filterSweep, atBeat: 200, durationBeats: 16)  // 208 seria o começo do trecho
         let cedo = try EffectSpec(kind: .phaser, atBeat: 40, durationBeats: 4)
         let camada = LoopLayer(soundID: "x", transition: 1, startBeat: -4, beats: 8, role: .percussao)
-        let plano = MixPlan(tracks: [try faixa("a"), try faixa("b", fx: [cedo, riser]), try faixa("c", cortes: [BeatCut(startBeat: 60, endBeat: 68)])],
+        let plano = MixPlan(tracks: [try faixa("a"), try faixa("b", fx: [cedo, subida]), try faixa("c", cortes: [BeatCut(startBeat: 60, endBeat: 68)])],
                             transitions: [try TransitionSpec(fromID: "a", toID: "b", style: .crossfade, beats: 16), try TransitionSpec(fromID: "b", toID: "c", style: .crossfade, beats: 16)],
                             layers: [camada])
         let t = try plano.trecho(daTransicao: 1)
-        #expect(t.tracks.map(\.id) == ["b", "c"] && t.tracks[0].cueIn == 200 && t.tracks[0].fx == [riser])
+        #expect(t.tracks.map(\.id) == ["b", "c"] && t.tracks[0].cueIn == 200 && t.tracks[0].fx == [subida])
         #expect(t.tracks[1].cueOut == 68 && t.tracks[1].cuts.count == 1)
         #expect(t.layers.count == 1 && t.layers[0].transition == 0)
         #expect(t.transitions == [plano.transitions[1]])

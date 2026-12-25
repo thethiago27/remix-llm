@@ -5,16 +5,19 @@ import Testing
 
 // Decisão do usuário em 22/12/2026: as flags do motor são julgadas pela utilidade. Quatro saíram, substituídas por outras melhores: a
 // F-GRADE-LOCAL e a F-SMART-TEMPO (a F-GRADE-NEURAL já tinha precedência sobre as duas), a F-ESTICAR-OPCOES (o motor R2 não ganhou nada) e a
-// F-GRAVE-SAT-MULTIBANDA (a F-SAT-NEURAL satura o 808 do funk com o sub limpo). As outras 24 são fixas: o app liga todas em todo job.
+// F-GRAVE-SAT-MULTIBANDA (a F-SAT-NEURAL satura o grave do funk com o sub limpo). As outras são fixas: o app liga todas em todo job. Em
+// 24/12/2026 saíram mais quatro, com os instrumentos programados que elas mudavam: F-GRAVE-DUCK, F-GROOVE-SIMBOLICO, F-BAIXO-ROBUSTO e
+// F-HARMONIA-VITERBI.
 
-private let removidas: Set<FlagDoMotor.ID> = ["F-GRADE-LOCAL", "F-SMART-TEMPO", "F-ESTICAR-OPCOES", "F-GRAVE-SAT-MULTIBANDA"]
+private let removidas: Set<FlagDoMotor.ID> = ["F-GRADE-LOCAL", "F-SMART-TEMPO", "F-ESTICAR-OPCOES", "F-GRAVE-SAT-MULTIBANDA",
+                                               "F-GRAVE-DUCK", "F-GROOVE-SIMBOLICO", "F-BAIXO-ROBUSTO", "F-HARMONIA-VITERBI"]
 
 private let fixasEsperadas: Set<FlagDoMotor.ID> = [
     "F-PALETA-2", "F-SONS-DO-CATALOGO", "F-BATERIA-PECAS",
-    "F-GRADE-NEURAL", "F-CHOPS-PITCH-NEURAL", "F-HARMONIA-VITERBI", "F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA", "F-BAIXO-ROBUSTO",
+    "F-GRADE-NEURAL", "F-CHOPS-PITCH-NEURAL", "F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA",
     "F-REVERB-ESTUDIO", "F-COMP-ESTUDIO", "F-MASTER-ESTUDIO", "F-MASTER-DINAMICO", "F-VOZ-ESTUDIO", "F-SAT-NEURAL", "F-VOZ-MICRO-QUANT",
-    "F-GROOVE-SIMBOLICO", "F-SWING-VOCAL", "F-VOZ-POR-SECAO", "F-FX-SEM-SUB",
-    "F-BREQUE-COM-CAUDA", "F-ESTICAR-CONTINUO", "F-CHOPS-LIMITE", "F-GRAVE-DUCK",
+    "F-SWING-VOCAL", "F-VOZ-POR-SECAO", "F-FX-SEM-SUB",
+    "F-BREQUE-COM-CAUDA", "F-ESTICAR-CONTINUO", "F-CHOPS-LIMITE",
 ]
 
 /// Entraram depois da decisão e ainda não passaram pelo A/B: o app não as liga nos jobs.
@@ -22,7 +25,7 @@ private let experimentais: Set<FlagDoMotor.ID> = ["F-ESTICAR-NA-GRADE"]
 
 @Suite("Flags fixas do motor (22/12/2026)")
 struct FlagsFixasTests {
-    @Test("o catálogo tem as 24 flags fixas no estado padrão do v2, a experimental que espera o A/B e nenhuma das quatro que saíram")
+    @Test("o catálogo tem as 20 flags fixas no estado padrão do v2, a experimental que espera o A/B e nenhuma das que saíram")
     func catalogo() throws {
         let catalogo = try MotorNativo.catalogoDeFlags()
         #expect(Set(catalogo.map(\.id)) == fixasEsperadas.union(experimentais))

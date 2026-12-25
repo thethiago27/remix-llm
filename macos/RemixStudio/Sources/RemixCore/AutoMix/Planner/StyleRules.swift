@@ -292,7 +292,6 @@ public enum StyleRules {
             var fxList: [EffectSpec] = []
             let bpbDaFaixa = max(1, facts.beatsPerBar)
             if options.addTrackFX {
-                let soloDrops = facts.drops.filter { $0 >= soloStart + 4 && $0 <= soloEnd - 4 && !inCut(Double($0), Double($0 + 2), cuts) }
                 // a subida da música só ganha um efeito se ela resolve num drop: o efeito acaba no drop, não onde a subida foi detectada
                 let resolucoes = RegrasDeSom.resolucoes(facts).filter { $0 >= soloStart + 4 && $0 <= soloEnd - 4 }
                 let subida = facts.analysis.risers.lazy.compactMap { riser -> (Int, Int)? in
@@ -314,7 +313,7 @@ public enum StyleRules {
                         cands = [.filterSweep]
                     } else {
                         if stutterSafe && perc >= 0.36 { cands.append(contentsOf: [.beatRepeat, .slipRoll]) }
-                        cands.append(contentsOf: [.noiseRiser, .filterSweep])
+                        cands.append(.filterSweep)
                     }
                     let kind = cands.first { $0 != prevKind } ?? cands[0]
                     let spec: EffectSpec?
@@ -323,21 +322,10 @@ public enum StyleRules {
                         spec = try? EffectSpec(kind: .beatRepeat, atBeat: Double(startB), durationBeats: Double(dur), params: ["divisions": .array([.double(0.5), .double(0.25), .double(0.125)]), "hpf_start_hz": .double(160), "hpf_end_hz": .double(2400)])
                     case .slipRoll:
                         spec = try? EffectSpec(kind: .slipRoll, atBeat: Double(startB), durationBeats: Double(dur), params: ["loop_beats": .double(0.5), "hpf_start_hz": .double(140), "hpf_end_hz": .double(2000)])
-                    case .noiseRiser:
-                        let rd = Double(min(8, max(4, r1 - soloStart - 2)))
-                        spec = try? EffectSpec(kind: .noiseRiser, atBeat: Double(max(soloStart + 2, r1 - Int(rd))), durationBeats: rd, params: ["mode": .string("up"), "start_hz": .double(260), "end_hz": .double(7800), "q": .double(2.4), "level": .double(0.24)])
                     default:
                         spec = try? EffectSpec(kind: .filterSweep, atBeat: Double(startB), durationBeats: Double(dur), params: ["mode": .string("hp"), "start_hz": .double(65), "end_hz": .double(2100), "q": .double(1.45)])
                     }
                     if let spec { fxList.append(spec) }
-                    if options.creativity != .subtle, let nearDrop = soloDrops.min(by: { abs($0 - r1) < abs($1 - r1) }), abs(nearDrop - r1) <= 4 {
-                        let bassAfter = facts.analysis.instrumentMean("bass", from: nearDrop, to: nearDrop + 4)
-                        if bassAfter == nil || bassAfter! >= 0.22 {
-                            if let sd = try? EffectSpec(kind: .subDrop, atBeat: Double(nearDrop), durationBeats: 2.0, params: ["start_hz": .double(90), "end_hz": .double(36), "level": .double(0.32), "decay_beats": .double(2.0)]) {
-                                fxList.append(sd)
-                            }
-                        }
-                    }
                 }
                 if options.creativity != .subtle {
                     for sec in facts.analysis.sections where sec.label == .breakdown && sec.beats >= 8 {

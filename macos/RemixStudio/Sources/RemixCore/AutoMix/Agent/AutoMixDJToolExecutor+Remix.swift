@@ -11,6 +11,8 @@ public struct RecursosDoDJ: Sendable {
     public var renderizador: RenderizadorDoSet?
     /// O que a medição do último render deste plano achou.
     public var achadosDoRender: [AuditIssue]
+    /// Os ajudantes que o modelo pode chamar; `nil`, a sessão trabalha sozinha.
+    public var equipe: EquipeDeAjudantes?
 
     public init(biblioteca: [AutoMixLibraryItem] = [], remixador: RemixadorDoSet? = nil, sons: SonsDoSet? = nil, renderizador: RenderizadorDoSet? = nil,
                 achadosDoRender: [AuditIssue] = []) {
@@ -130,32 +132,12 @@ extension AutoMixDJToolExecutor {
 
     func executarDosRecursos(_ call: ChamadaDeFuncao, _ obj: ObjetoJSON) async throws -> String {
         if let resposta = try await executarDosLoops(call, obj) { return resposta }
+        if let resposta = try await executarDosAjudantes(call, obj) { return resposta }
         func texto(_ k: String) -> String? { if case .texto(let t)? = obj[k] { t } else { nil } }
-        func textos(_ k: String) -> [String] {
-            guard case .lista(let itens)? = obj[k] else { return [] }
-            return itens.compactMap { if case .texto(let t) = $0 { t } else { nil } }
-        }
         func erro(_ motivo: String) throws -> String { try json(["error": motivo]) }
         func anotar(_ resumo: String) { toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: resumo)) }
-        func daBiblioteca() throws -> AutoMixLibraryItem {
-            guard let i = Self.inteiro(obj["library_index"]), biblioteca.indices.contains(i) else {
-                throw AutoMixDomainError.invalidValue("library_index fora da biblioteca (0..\(biblioteca.count - 1))")
-            }
-            return biblioteca[i]
-        }
-        func pedidoDeRemix(_ brief: String) throws -> PedidoDeRemixDoSet {
-            let pedido = PedidoDeRemixDoSet(estilo: texto("style") ?? "", bpm: obj["bpm"]?.comoNumero ?? 0, pedido: brief,
-                                            flagsDesligadas: Set(textos("disable_flags")), sons: textos("sound_ids"))
-            _ = try remixador?.opcoes(para: pedido)
-            if let bpm = analisesOriginais[try daBiblioteca().id]?.bpm, bpm > 0 {
-                let razao = LimitesDoPlano.razaoDoBPM
-                guard (razao.minimo...razao.maximo).contains(pedido.bpm / bpm) else {
-                    throw AutoMixDomainError.invalidValue(String(format: "bpm longe demais da faixa (%.1f): use entre %.0f e %.0f", bpm,
-                                                                 (bpm * razao.minimo).rounded(.up), (bpm * razao.maximo).rounded(.down)))
-                }
-            }
-            return pedido
-        }
+        func daBiblioteca() throws -> AutoMixLibraryItem { try itemDaBiblioteca(obj) }
+        func pedidoDeRemix(_ brief: String) throws -> PedidoDeRemixDoSet { try self.pedidoDeRemix(obj, brief: brief) }
 
         switch call.nome {
         case "list_library":
@@ -273,6 +255,33 @@ extension AutoMixDJToolExecutor {
         }
     }
 
+    func itemDaBiblioteca(_ obj: ObjetoJSON) throws -> AutoMixLibraryItem {
+        guard let i = Self.inteiro(obj["library_index"]), biblioteca.indices.contains(i) else {
+            throw AutoMixDomainError.invalidValue("library_index fora da biblioteca (0..\(biblioteca.count - 1))")
+        }
+        return biblioteca[i]
+    }
+
+    /// O pedido de um remix nos argumentos de uma ferramenta, conferido contra o catálogo e o andamento da faixa.
+    func pedidoDeRemix(_ obj: ObjetoJSON, brief: String) throws -> PedidoDeRemixDoSet {
+        func textos(_ k: String) -> [String] {
+            guard case .lista(let itens)? = obj[k] else { return [] }
+            return itens.compactMap { if case .texto(let t) = $0 { t } else { nil } }
+        }
+        let estilo = if case .texto(let t)? = obj["style"] { t } else { "" }
+        let pedido = PedidoDeRemixDoSet(estilo: estilo, bpm: obj["bpm"]?.comoNumero ?? 0, pedido: brief,
+                                        flagsDesligadas: Set(textos("disable_flags")), sons: textos("sound_ids"))
+        _ = try remixador?.opcoes(para: pedido)
+        if let bpm = analisesOriginais[try itemDaBiblioteca(obj).id]?.bpm, bpm > 0 {
+            let razao = LimitesDoPlano.razaoDoBPM
+            guard (razao.minimo...razao.maximo).contains(pedido.bpm / bpm) else {
+                throw AutoMixDomainError.invalidValue(String(format: "bpm longe demais da faixa (%.1f): use entre %.0f e %.0f", bpm,
+                                                             (bpm * razao.minimo).rounded(.up), (bpm * razao.maximo).rounded(.down)))
+            }
+        }
+        return pedido
+    }
+
     private func rotulado(_ rotulo: String) -> @Sendable (String) -> Void {
         let informar = aoInformar
         return { informar("\(rotulo): \($0)") }
@@ -331,7 +340,9 @@ extension AutoMixDJToolExecutor {
     /// O fim da sessão entra na mesma fila das ferramentas. Espera o trabalho parar antes de descartar a bancada.
     func encerrarTrabalho() async {
         if let trabalho { await cancelarTrabalho(trabalho) }
-        if let aberta = bancada {
+        await encerrarAjudantes()
+        // a bancada do Remixador é de quem o criou, que ainda pode renderizar o plano registrado
+        if let aberta = bancada, papel == nil {
             bancada = nil
             await remixador?.descartar(aberta)
         }
@@ -339,9 +350,12 @@ extension AutoMixDJToolExecutor {
 
     // MARK: Biblioteca
 
-    private func guardar(_ remix: RemixDoSet, ferramenta: String, motivo: String) throws -> String {
+    func guardar(_ remix: RemixDoSet, ferramenta: String, motivo: String) throws -> String {
         let item = remix.item
         biblioteca.append(item)
+        ultimoRemix = remix
+        // o remix pronto encerra o trabalho do Remixador
+        if papel == .remixador { finalSummary = "Remix pronto: \(item.filename)" }
         for chave in [item.id, item.relativePath, remix.analise.file] { analisesOriginais[chave] = remix.analise }
         toolCalls.append(AutoMixToolCallRecord(name: ferramenta, summary: "Criou \(item.filename): \(motivo)"))
         var resposta = retratoDaFaixa(biblioteca.count - 1)

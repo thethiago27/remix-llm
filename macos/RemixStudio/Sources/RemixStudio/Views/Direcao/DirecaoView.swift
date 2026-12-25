@@ -50,7 +50,7 @@ struct SecaoDoPlanejador: View {
             Picker("Planejador", selection: $estudio.opcoes.planejador) {
                 Text("Automático").tag(TipoDePlanejador.automatico)
                 Divider()
-                Text("Gemini").tag(TipoDePlanejador.gemini)
+                Text("Gemini clássico (sem loops)").tag(TipoDePlanejador.gemini)
                 Text("Gemini v2 (skills e ferramentas)").tag(TipoDePlanejador.geminiV2)
                 Text("Claude (Claude Code)").tag(TipoDePlanejador.claudeCode)
                 Text("Meta").tag(TipoDePlanejador.meta)
@@ -59,7 +59,7 @@ struct SecaoDoPlanejador: View {
             }
             switch estudio.opcoes.planejador {
             case .automatico:
-                Ajuda("Usa o Gemini clássico quando há chave em Ajustes ▸ Gemini, senão as regras. O v2 só roda quando escolhido.")
+                Ajuda("Usa o Gemini v2, que escolhe os loops, quando há chave em Ajustes ▸ Gemini; senão, as regras.")
             case .regras:
                 Picker("Estilo", selection: $estudio.opcoes.estilo) {
                     ForEach(PlanejadorPorRegras.estilos, id: \.self) { Text($0).tag($0) }
@@ -84,6 +84,9 @@ struct SecaoDoPlanejador: View {
                           + "(\(estudio.ajustesDaQualidade.esforcoRevisaoMeta?.rawValue ?? "padrão")).")
                 if !temChaveMeta { Aviso(texto: ErroMeta.mensagemSemChave, simbolo: "key.slash") }
             case .gemini, .geminiV2:
+                if estudio.opcoes.planejador == .gemini {
+                    Ajuda("Trabalha só com a voz, os chops e os stems da música. Para usar Apple Loops, escolha o Gemini v2, o Claude, a Meta ou as regras.")
+                }
                 if estudio.opcoes.planejador == .geminiV2 {
                     Ajuda("O modelo carrega as skills de produção e roda o lint, as prévias e o verificador dentro do orçamento de Ajustes ▸ Qualidade.")
                 }

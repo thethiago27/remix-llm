@@ -50,7 +50,7 @@ std::string_view nome(PerfilDeSaturacao perfil) {
 SaturacaoDoPlano lerSaturacao(const json &plano, bool funk) {
     SaturacaoDoPlano lida;
     if (funk) {
-        // no funk, no lugar da antiga F-GRAVE-SAT-MULTIBANDA (22/12/2026): o baixo e o 808 também saturam, com o sub limpo abaixo do crossover;
+        // no funk, no lugar da antiga F-GRAVE-SAT-MULTIBANDA (22/12/2026): os loops de baixo também saturam, com o sub limpo abaixo do crossover;
         // `buses` e `bypass_below_hz` do plano, quando vêm, mandam
         lida.baixo = true;
         lida.bypassBelowHz = calibraveis::GRAVE_SAT_CROSSOVER_HZ;

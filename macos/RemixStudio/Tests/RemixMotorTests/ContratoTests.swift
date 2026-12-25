@@ -54,9 +54,9 @@ private struct MutadorDePlano {
         .texto(""), .texto(" "), .texto("x"), .texto("house"), .texto("funk"), .texto("x...x...x...x..."),
         .texto(String(repeating: "x.", count: 16)), .texto("Dó#"), .texto("Réb"), .texto("C#"), .texto("maior"),
         .texto("menor"), .texto("loop"), .texto("normal"), .texto("stutter"), .texto("nenhum"),
-        .texto("S1"), .texto("S2"), .texto("S3"), .texto("riser"), .texto("808"), .texto("slap"),
+        .texto("S1"), .texto("S2"), .texto("S3"), .texto("filtro_fechando"), .texto("rock"),
         .lista([]), .lista([.inteiro(1)]), .lista([.inteiro(1), .inteiro(4), .inteiro(5)]),
-        .lista([.texto("riser")]), .objeto(ObjetoJSON()), .objeto(ObjetoJSON([("a", .inteiro(1))])),
+        .lista([.texto("filtro_fechando")]), .objeto(ObjetoJSON()), .objeto(ObjetoJSON([("a", .inteiro(1))])),
         .inteiroGrande("9223372036854775808"), .inteiro(-(1 << 31)),
     ]
 
@@ -124,10 +124,8 @@ struct ContratoTests {
               "fonte": null,
               "vocal": "nenhum",
               "loop_compassos": "invalido_ignorado_quando_nao_loop",
-              "baixo": null,
               "fx": null,
               "chops": {},
-              "sintes": null,
               "extra": true
             },
             {
@@ -135,22 +133,14 @@ struct ContratoTests {
               "compassos": 8,
               "fonte": "S2",
               "vocal": "loop",
-              "baixo": {"padrao": "x...x...x...x...", "graus": []},
-              "chops": {"padrao": "x...x...x...x...", "graus": [], "fonte": null},
-              "sintes": [
-                {"instrumento": "piano", "graus": null, "seguir_original": false},
-                {"instrumento": "supersaw", "padrao": "x...............", "graus": [1, 3]}
-              ]
+              "chops": {"padrao": "x...x...x...x...", "graus": [], "fonte": null}
             },
             {
               "nome": "outro",
               "compassos": 4,
               "vocal": "stutter",
               "fonte": "S1",
-              "loop_compassos": 9223372036854775808,
-              "sintes": [
-                {"instrumento": "orgao", "padrao": "x...............", "seguir_original": null}
-              ]
+              "loop_compassos": 9223372036854775808
             }
           ]
         }
@@ -162,13 +152,9 @@ struct ContratoTests {
         #expect(cppPlano.tom == Tonalidade(tonica: 1, modo: .menor))
         #expect(cppPlano.secoes[0].loopCompassos == 2)
         #expect(cppPlano.secoes[0].chops == nil)
-        #expect(cppPlano.secoes[1].baixo.graus == [1])
         #expect(cppPlano.secoes[1].chops?.graus == [1])
         #expect(cppPlano.secoes[1].chops?.fonte == "")
-        #expect(cppPlano.secoes[1].sintes[0].seguirOriginal == false)
-        #expect(cppPlano.secoes[1].sintes[1].seguirOriginal == true)
         #expect(cppPlano.secoes[2].loopCompassos == 2)
-        #expect(cppPlano.secoes[2].sintes[0].seguirOriginal == false)
     }
 
     @Test("propriedade: todo plano gerado por PlanejadorPorRegras e toda Analise gerada batem no eco Swift↔C++")

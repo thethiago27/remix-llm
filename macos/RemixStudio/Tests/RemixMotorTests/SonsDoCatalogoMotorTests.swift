@@ -189,9 +189,6 @@ struct SonsDoCatalogoMotorTests {
         await propertyCheck(count: 6, input: Gen.int(in: 0...1), Gen.int(in: 1...3)) { usarHarm, seed in
             do {
                 var s1 = SecaoDoPlano(nome: "a", compassos: 2); s1.fonte = "S1"
-                s1.kick = "x...x...x...x..."
-                s1.baixo.padrao = "..x...x...x...x."
-                s1.baixo.seguirOriginal = true
                 let planoLimpo = Plano(bpm: 120, secoes: [s1])
                 var s1ComLoop = s1
                 s1ComLoop.loops = [LoopDoPlano(id: "loop:test/ignorado-\(seed)", volume: 0.9, papel: usarHarm == 1 ? .harmonico : .percussao)]

@@ -1,10 +1,10 @@
 ---
 name: punk-rock
-description: Cria energia punk rock e pop-punk com power chords, bateria direta e baixo elétrico. Com o Catálogo de Sons, separa a composição da escolha entre sampler e síntese. Use em pedidos de punk, pop-punk, kit rock ou guitarras distorcidas.
+description: Cria energia punk rock e pop-punk com loops de guitarra, bateria direta e baixo elétrico do Catálogo de Sons e os stems da original. Use em pedidos de punk, pop-punk, kit rock ou guitarras distorcidas.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-19"
+  versao: "0.3.0"
+  revisado_em: "2026-12-24"
   sintomas: "arranjo-sem-tensao grave-embolado voz-escondida"
   ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes registrar_plano"
 ---
@@ -20,38 +20,35 @@ metadata:
 
 ### Guitarra
 
-- Com `F-PALETA-2`, use `guitarra` como camada de acordes e prefira `voicing: "5"` para power chords [heurística · F103]
-- Programe palhetadas em colcheias ou semínimas e deixe a análise fornecer as notas; retire a guitarra das partes contidas para criar contraste [heurística · F103]
-- Se o stem harmônico já traz guitarra gravada, use `harmonia_original: true` como primeira opção e acrescente outra guitarra somente quando a voz e a bateria ainda tiverem espaço [heurística · F103]
-- Com sons ativos, pesquise um instrumento de guitarra e escolha-o em `timbres.sintes.guitarra`, ou use `"sintese"`; essa escolha não altera acordes, padrão ou voicing [manual · direta · F113]
+- Se o stem harmônico já traz guitarra gravada, use `harmonia_original: true` como primeira opção [heurística · F103]
+- Sem ela, busque um loop `harmonico` de guitarra com power chords ou palhetada, com as seções da fonte para medir a compatibilidade [manual · direta · F113]
+- Retire a guitarra das partes contidas para criar contraste [heurística · F103]
 
-### Arranjo e ritmo
+### Bateria e baixo
 
-- Com `F-PALETA-2`, use `kit: "rock"`; programe caixa no dois e no quatro, chimbal em colcheias e crash apenas no início das frases [heurística · F52, F103]
-- Quando o pedido exigir bateria acústica gravada e o stem `drums` existir, prefira `bateria_original: true`; para uma substituição, escolha `timbres.bateria` pelo catálogo ou `"sintese"` [manual · direta · F113]
-- Use `baixo_eletrico` com `seguir_original: true` somente quando a confiança do baixo for suficiente; caso contrário, escreva fundamentais coerentes com os acordes [heurística · F103]
-- Busque o timbre de baixo separadamente da linha; o sampler não corrige notas ou sobreposição com o kick [manual · direta · F113]
+- Quando o stem `drums` existir e a original já for rock, prefira `bateria_original: true`; senão, busque um loop `bateria` de rock com caixa no dois e no quatro [heurística · F52, F103]
+- Com `F-PALETA-2`, `kit: "rock"` dá a mix do estilo, mais seca; ele não toca nenhum som [manual · direta · F113]
+- Busque um loop de `baixo` elétrico tocado com palheta, e só o cite com compatibilidade na fonte da seção [heurística · F103]
 
-### Camadas e loops
+### Forma
 
-- Use loops de bateria completa com cautela: se o plano já programa kick e caixa, procure antes percussão ou textura para não duplicar o kit [manual · direta · F113]
-- Faça guitarras, loops e pratos acompanharem a forma, entrando nos refrões e saindo nos versos ou breaks [heurística · F103]
+- Faça guitarras e baixo acompanharem a forma, entrando nos refrões e saindo nos versos ou breaks [heurística · F103]
 
 ## O que evitar
 
 - Guitarra em todas as seções sem verificar se a voz e o ataque da caixa continuam claros [heurística · F103]
-- Chamar todo resultado de "instrumento gravado": o som pode vir de stem, sampler, banco GM ou síntese [manual · direta · F113]
-- Inventar afinação, tonalidade, patch ou ID sem consultar análise, schema e catálogo [manual · direta · F113]
-- Trocar para um patch mais agressivo para compensar um arranjo sem contraste [heurística · F103]
+- Prometer guitarra ou bateria que nem o stem nem a biblioteca de loops tem [manual · direta · F113]
+- Inventar afinação, tonalidade ou ID sem consultar análise, schema e catálogo [manual · direta · F113]
+- Trocar para um loop mais agressivo para compensar um arranjo sem contraste [heurística · F103]
 
 ## Exemplos
 
-- `exemplos/bom-power-chords.json`: power chords de quinta, baixo elétrico e kit rock; o exemplo descreve a composição e deixa a fonte sonora para o job.
+- `exemplos/bom-power-chords.json`: refrão com loops de guitarra, bateria de rock e baixo elétrico; os IDs são ilustrativos.
 
 ## Como conferir
 
 - `inspecionar_analise(secoes)`: confirme harmonia, energia e disponibilidade de `drums` e harmonia.
-- `registrar_plano`: com sons ativos, leia a procedência resolvida na Ficha de Sons.
+- `registrar_plano`: com sons ativos, leia os loops resolvidos na Ficha de Sons.
 - `lint_musical`: procure disputa de grave, duplicação de bateria e excesso de harmonia.
 - `previa_secoes`: confirme que guitarra, voz e caixa permanecem distinguíveis.
 

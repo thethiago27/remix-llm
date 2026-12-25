@@ -41,7 +41,7 @@ public struct RetratoDoCatalogo: Sendable, Equatable {
     }
 }
 
-/// Constrói o Retrato do Catálogo aplicando deduplicação por prioridade, filtros de fonte/modo,
+/// Constrói o Retrato do Catálogo aplicando deduplicação por prioridade, filtros de fonte,
 /// exclusões de loops e assinatura determinística (Requisitos 1.7, 2.5–2.7, 4.9, 5.3).
 public struct CatalogoDeSons: Sendable {
     public let indice: IndiceDoCatalogo?
@@ -51,29 +51,20 @@ public struct CatalogoDeSons: Sendable {
     }
 
     /// Carrega os recursos do Índice e constrói o Retrato filtrado.
-    public func retrato(modo: ModoDeTimbres, fontesLigadas: Set<FonteDeSons>) throws -> RetratoDoCatalogo {
+    public func retrato(fontesLigadas: Set<FonteDeSons>) throws -> RetratoDoCatalogo {
         guard let indice else { return .vazio }
         let todos = try indice.todosRecursos()
-        return Self.filtrarRetrato(recursos: todos, modo: modo, fontesLigadas: fontesLigadas)
+        return Self.filtrarRetrato(recursos: todos, fontesLigadas: fontesLigadas)
     }
 
     /// Função pura que monta o Retrato a partir de uma lista bruta de recursos.
     public static func filtrarRetrato(
         recursos: [RecursoDeSom],
-        modo: ModoDeTimbres,
         fontesLigadas: Set<FonteDeSons>
     ) -> RetratoDoCatalogo {
-        // 1. Filtra fontes desligadas (2.5), modo (2.6, 2.7) e exclusões de loop (4.9).
+        // 1. Filtra fontes desligadas (2.5) e exclusões de loop (4.9).
         let filtrados = recursos.filter { r in
             guard fontesLigadas.contains(r.fonte) else { return false }
-            switch modo {
-            case .automatico:
-                break
-            case .bancoLivre:
-                if r.fonte == .logic && (r.tipo == .inst || r.tipo == .kit) { return false }
-            case .sintese:
-                if r.tipo == .inst || r.tipo == .gm || r.tipo == .kit { return false }
-            }
             if r.tipo == .loop && !AtribuidorDePapel.elegivelParaRetrato(r) {
                 return false
             }

@@ -33,7 +33,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: a conferir
 - O que conferir: Insert contra Post Fader (p. 187 segundo o material), Flux Mode (pp. 56–57), loops (pp. 68–70) e Freeze nos efeitos (pp. 204–219). O download respondeu HTTP 403 em 03/12/2026.
 - Data: 2026-12-03
-- Usada em: efeitos-e-transicoes
+- Usada em: nenhuma skill
 - Observações: a regra que usa esta fonte tem nível `manual`, que não exige fonte conferida.
 
 **F2.** AlphaTheta (2026). rekordbox 7.2.18 Instruction Manual (rekordbox7.2.18_manual_EN.pdf, 266 páginas). https://cdn.rekordbox.com/files/20260807093645/rekordbox7.2.18_manual_EN.pdf
@@ -576,7 +576,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: §4 (p. 6): 28 participantes com formação musical, 10 mixes × 5 condições = 50 estímulos, notas de consonância e de agradabilidade, que correlacionam .94; p. 7: as condições pelo modelo de consonância (D e E) tiveram notas significativamente maiores que A, B e C (p < .0001 comparando D com A), e o "Key Match" do Traktor (B) ficou entre as piores, sem diferença significativa da condição dissonante (C).
 - Data: 2026-12-03
-- Usada em: harmonia-e-afinacao
+- Usada em: camadas-e-loops, grave-808-e-kick, harmonia-e-afinacao
 - Observações: o material dá o título da extensão de 2016 (Applied Sciences 6(5):123, "Psychoacoustic Approaches for Harmonic Music Mixing") e uma URL do DAFx-15 (submission_59) que abre outro artigo (Marchand & Peeters, "Swing Ratio Estimation"). O artigo certo é o submission_36. Não abri a extensão de 2016.
 
 ## Pilar 5: avaliação perceptiva e medidas objetivas (material, 4.5 e 8.6)
@@ -665,7 +665,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: os números medidos nos dois jobs de funk a 120 BPM: drop 1,0 a 1,4 LU mais baixo que o fim do build em 2 de 3 transições; kick e 808 ativos juntos em 24% das janelas de 10 ms; o grave dá 0,35 e 0,67 do pico de entrada do limiter; a nota do 808 bate com o pYIN do stem de baixo em 45% e 48% dos compassos dos drops; a voz fica de +2,8 e +4,3 dB acima do resto em 1,6–4 kHz (medianas); "Guess" empata Dó maior 0,607 e Dó menor 0,601; a grade de "Hot & Sexy" perde a trava nos compassos 80–97; os builds empilham filtro_fechando, riser, sirene e pausa_antes_do_drop; `harmonia_original` aparece em 8 de 10 e 7 de 9 seções; seções fora de múltiplos de 8 (5 e 3).
 - Data: 2026-12-03
-- Usada em: todas as skills menos house-e-vertentes
+- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, loudness-e-dinamica, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos
 - Observações: medidas de duas músicas, num gênero; servem para achar o problema, não para provar a correção. As regras que a citam são `heurística`.
 
 **F102.** Os planos de 27/11: `.stems/referencias/qualidade/jobs/5be1a1ff214444f2/plano.json` ("Guess") e `.stems/referencias/qualidade/jobs/e1358f4eed6c4985/plano.json` ("Hot & Sexy"), só leitura.
@@ -678,8 +678,8 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 - Situação: conferida
 - Conferido: lido em 03/12/2026: as receitas de estilo (brazilian bass e slap house, piano e disco house, big room e future rave, funk brasileiro), as faixas de BPM das receitas, a faixa de BPM do remix (0,8 a 1,25 do original, melhor entre 0,9 e 1,12) e a lista de efeitos.
 - Data: 2026-12-03
-- Usada em: efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, punk-rock, tempo-e-groove, voz-esticada-e-artefatos, pop, synth-pop
-- Observações: as receitas não citam fonte; servem de ponto de partida, sempre como `heurística`.
+- Usada em: camadas-e-loops, efeitos-e-transicoes, espaco-da-voz, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, pop, punk-rock, synth-pop, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos
+- Observações: as receitas saíram do prompt em 24/12/2026, com os instrumentos programados, e continuam no histórico do git; elas não citam fonte; servem de ponto de partida, sempre como `heurística`.
 
 **F104.** Agent Skills: Specification. https://agentskills.io/specification
 - Situação: conferida
@@ -697,8 +697,8 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 
 **F113.** O contrato atual do plano formato 2 e das ferramentas do app: `CampoDoFormato2` em `Sources/RemixCore/Planejamento/Validacao.swift`, `SchemaDoFormato2` e `registrar_plano` em `Sources/RemixCore/Qualidade/Ferramentas/Locais.swift`, e `buscar_sons` em `Sources/RemixCore/Qualidade/Ferramentas/SonsDoCatalogo.swift`.
 - Situação: conferida
-- Conferido: relido em 19/12/2026. O schema liga cada campo à flag que o honra e inclui `breque`, `groove`, `saturacao`, `master`, `grave`, `bateria_pecas`, `reverb`, `loops` e `timbres`; `F-PALETA-2` libera os valores adicionais; `F-COMP-ESTUDIO` não cria campo. Com `F-SONS-DO-CATALOGO` e retrato não vazio, `buscar_sons` pesquisa loops, instrumentos e kits por metadados e devolve IDs, esticamento, transposição e compatibilidade por seção, sem caminho ou áudio; `secoes[].loops` aceita até 3 itens `{id, volume?, papel?}`, com volume de 0,2 a 1,5; `timbres` escolhe instrumentos, baixos e kit ou `"sintese"`; `registrar_plano` devolve a Ficha de Sons. O app resolve omissões automaticamente e persiste a Trava de Sons sem o planejador escrevê-la. Também foram reconferidos os contratos anteriores: `breque`, `groove`, `saturacao`, `master`, `reverb`, `grave`, `bateria_pecas`, paleta 2 e as flags de estúdio.
-- Data: 2026-12-19
+- Conferido: relido em 24/12/2026. O remix só usa voz, chops, stems originais e loops; os padrões de bateria, `baixo`, `sintes`, `grave`, `groove`, `timbres` e os efeitos sintetizados saíram, e um plano com eles é recusado. O schema liga cada campo à flag que o honra e inclui `breque`, `saturacao`, `master`, `bateria_pecas`, `reverb` e `loops`; `F-PALETA-2` libera os valores adicionais; `F-COMP-ESTUDIO` não cria campo. Com `F-SONS-DO-CATALOGO` e retrato não vazio, `buscar_sons` pesquisa loops por metadados e devolve IDs, esticamento, transposição e compatibilidade por seção, sem caminho ou áudio; `secoes[].loops` aceita até 3 itens `{id, volume?, papel?}`, com volume de 0,2 a 1,5; `registrar_plano` devolve a Ficha de Sons. O app resolve omissões automaticamente e persiste a Trava de Sons sem o planejador escrevê-la. Também foram reconferidos os contratos anteriores: `breque`, `saturacao`, `master`, `reverb`, `bateria_pecas`, paleta 2 e as flags de estúdio.
+- Data: 2026-12-24
 - Usada em: camadas-e-loops, efeitos-e-transicoes, espaco-da-voz, fluxo-do-produtor, forma-e-fraseado, funk-de-baile, grave-808-e-kick, harmonia-e-afinacao, house-e-vertentes, loudness-e-dinamica, punk-rock, tempo-e-groove, tensao-e-drop, voz-esticada-e-artefatos, pop, synth-pop
 - Observações: descreve o formato e o comportamento observável do app, não o gosto; as regras de existência e valores são `manual`, e as recomendações musicais continuam heurísticas ou a validar.
 
@@ -763,7 +763,7 @@ Correções do material que a conferência achou (detalhe em cada entrada): o "F
 
 **F115.** O contrato do plano de set e das ferramentas DJ do app: `MixPlan`, `TransitionSpec` e `TrackEntry` em `Sources/RemixCore/AutoMix/Domain/MixPlan.swift`, a gramática dos estilos em `Sources/RemixCore/AutoMix/Planner/TransitionGrammar.swift`, o auditor em `Sources/RemixCore/AutoMix/Render/MixAuditor.swift` a compatibilidade de tons em `Sources/RemixCore/AutoMix/Domain/Harmony.swift` e as ferramentas em `Sources/RemixCore/AutoMix/Agent/AutoMixDJToolExecutor.swift`.
 - Situação: conferida
-- Conferido: lido em 20/12/2026. A compatibilidade Camelot vem de `harmonicCompatibility` (com pitch-shift de até 1 semitom); os estilos e a duração mínima de cada um vêm da gramática; o auditor emite `CUE_IN_NOT_BAR_ALIGNED`, `CUE_OUT_NOT_BAR_ALIGNED`, `CUT_NOT_BAR_ALIGNED`, `SOLO_TOO_SHORT` (menos de 12 batidas de solo numa faixa de 36 batidas ou mais), `PITCH_SHIFT_EXCESSIVE` (mais de 1 semitom), `SOLO_STOP_FX`, `HARMONIC_CLASH`, `BPM_GAP_LARGE`, `BASS_CLASH`, `VOCAL_CLASH` e `STYLE_REPETITION` (três estilos iguais seguidos); `vinyl_brake`, `backspin`, `echo_out` e `spiral_echo` são proibidos no trecho solo e só `noise_riser` e `sub_drop` entram como camada; `swap_beat` fica entre 1 e a duração menos 1; as ferramentas são `inspect_plan`, `audit_mix`, `list_tracks`, `update_transition`, `update_track_cues`, `add_track_fx`, `set_loop`, `read_track_analysis`, `pair_compatibility`, `reorder_tracks` e `propose_plan`.
+- Conferido: lido em 20/12/2026. A compatibilidade Camelot vem de `harmonicCompatibility` (com pitch-shift de até 1 semitom); os estilos e a duração mínima de cada um vêm da gramática; o auditor emite `CUE_IN_NOT_BAR_ALIGNED`, `CUE_OUT_NOT_BAR_ALIGNED`, `CUT_NOT_BAR_ALIGNED`, `SOLO_TOO_SHORT` (menos de 12 batidas de solo numa faixa de 36 batidas ou mais), `PITCH_SHIFT_EXCESSIVE` (mais de 1 semitom), `SOLO_STOP_FX`, `HARMONIC_CLASH`, `BPM_GAP_LARGE`, `BASS_CLASH`, `VOCAL_CLASH` e `STYLE_REPETITION` (três estilos iguais seguidos); `vinyl_brake`, `backspin`, `echo_out` e `spiral_echo` são proibidos no trecho solo (`noise_riser` e `sub_drop` saíram do app em 24/12/2026); `swap_beat` fica entre 1 e a duração menos 1; as ferramentas são `inspect_plan`, `audit_mix`, `list_tracks`, `update_transition`, `update_track_cues`, `add_track_fx`, `set_loop`, `read_track_analysis`, `pair_compatibility`, `reorder_tracks` e `propose_plan`.
 - Data: 2026-12-20
 - Usada em: mixagem-de-set-dj
 - Observações: descreve o app, não o gosto; as recomendações musicais citam também F10, que mede mixes reais.

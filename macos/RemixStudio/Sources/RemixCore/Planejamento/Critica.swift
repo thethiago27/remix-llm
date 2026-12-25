@@ -179,7 +179,7 @@ public func julgarCritica(_ metricas: MetricasDoRender, plano: Plano, analise: A
         }
         if exposto > 0.35 && !secao.fx.contains(.reverbNoVocal) {
             problemas.append("Seção \(idx) (\(secao.nome)): vocal fica exposto sem base em \(formatarPercentual(exposto)) do trecho; "
-                             + "adicione harmonia_original, sintes ou reverb_no_vocal.")
+                             + "adicione harmonia_original, um loop ou reverb_no_vocal.")
         }
         if let choque = checarChoqueHarmonico(secao, plano, analise) { problemas.append("Seção \(idx) (\(secao.nome)): \(choque)") }
     }
@@ -198,7 +198,7 @@ public func julgarCritica(_ metricas: MetricasDoRender, plano: Plano, analise: A
 
 private let escalas: [Modo: [Int]] = [.maior: [0, 2, 4, 5, 7, 9, 11], .menor: [0, 2, 3, 5, 7, 8, 10]]
 
-/// `render._ciclo`: quantos compassos da fonte se repetem; harmonia e baixo seguem o mesmo ciclo do vocal.
+/// `render._ciclo`: quantos compassos da fonte se repetem; a harmonia segue o mesmo ciclo do vocal.
 func cicloDaSecao(_ secao: SecaoDoPlano, compassosDaFonte: Int) -> Int {
     switch secao.vocal {
     case .loop: min(secao.loopCompassos, compassosDaFonte)
@@ -207,7 +207,7 @@ func cicloDaSecao(_ secao: SecaoDoPlano, compassosDaFonte: Int) -> Int {
     }
 }
 
-/// `_checar_choque_harmonico`: melodias ou chops que caem repetidamente meio tom acima de uma nota do acorde da fonte.
+/// `_checar_choque_harmonico`: chops que caem repetidamente meio tom acima de uma nota do acorde da fonte.
 private func checarChoqueHarmonico(_ secao: SecaoDoPlano, _ plano: Plano, _ analise: Analise) -> String? {
     guard !secao.fonte.isEmpty, !analise.acordes.isEmpty, let fonte = analise.secao(secao.fonte) else { return nil }
     let tom = plano.tom ?? analise.tonalidade
@@ -228,7 +228,6 @@ private func checarChoqueHarmonico(_ secao: SecaoDoPlano, _ plano: Plano, _ anal
 
     var graus: [Int] = []
     if let chops = secao.chops, !chops.padrao.isEmpty { graus += chops.graus }
-    for sinte in secao.sintes where sinte.papel == .melodia && !sinte.graus.isEmpty { graus += sinte.graus }
     if graus.isEmpty { return nil }
 
     func modulo(_ x: Int, _ n: Int) -> Int { ((x % n) + n) % n }
@@ -236,7 +235,7 @@ private func checarChoqueHarmonico(_ secao: SecaoDoPlano, _ plano: Plano, _ anal
     // nota fora do conjunto de notas dos acordes e a 1 semitom acima de alguma nota do acorde (b9)
     let choques = classes.filter { !notasDoAcorde.contains($0) && notasDoAcorde.contains(modulo($0 - 1, 12)) }
     if Double(choques.count) / Double(classes.count) >= 0.4 {
-        return "\(choques.count)/\(classes.count) notas de melodia/chops caem meio tom acima de notas dos acordes da fonte; ajuste o campo 'tom' ou use a pentatônica."
+        return "\(choques.count)/\(classes.count) notas dos chops caem meio tom acima de notas dos acordes da fonte; ajuste o campo 'tom' ou use a pentatônica."
     }
     return nil
 }

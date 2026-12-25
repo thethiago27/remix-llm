@@ -10,7 +10,6 @@ public enum RegrasDeSom {
     public static func criaTensao(_ fx: EffectSpec) -> Bool {
         let modo: String? = if case .string(let m)? = fx.params["mode"] { m } else { nil }
         switch fx.kind {
-        case .noiseRiser: return modo != "down"
         case .filterSweep: return modo == nil || modo!.hasPrefix("hp") || modo == "highpass"
         case .beatRepeat, .slipRoll: return true
         default: return false

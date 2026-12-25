@@ -6,7 +6,7 @@ import Testing
 // Tarefa 33.5 (Modelo 9, Requisitos 37.1 e 37.5), com o formato 2 como padrão (R9): o motor aceita "formato" só como o inteiro 2 e, para cada
 // flag do catálogo que não está ligada, avisa os campos do formato 2 que ela honraria e que o plano traz: "Campos do formato 2 ignorados sem a
 // flag <id>: secoes[<i>].<campo>, …." (um aviso por flag, na ordem do catálogo). O catálogo do motor nasce vazio; os campos de verdade entram
-// com as flags (`grave` na 34.1, `breque` na 34.12). Até lá, o aviso é testado num catálogo sintético pelo `rm_diagnostico("resolver_flags")`,
+// com as flags (`breque` na 34.12). Até lá, o aviso é testado num catálogo sintético pelo `rm_diagnostico("resolver_flags")`,
 // que roda a mesma função do render. Que o plano formato 2 sem flags dá o render de antes da Q2 é a Propriedade 27.
 
 /// F-A honra `grave`; F-B honra `breque` e `pausa`; F-C não declara campo.

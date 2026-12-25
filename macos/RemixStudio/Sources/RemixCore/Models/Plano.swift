@@ -7,39 +7,52 @@ public enum Kit: String, Sendable, Hashable, CaseIterable {
 }
 public enum ModoVocal: String, Sendable, Hashable, CaseIterable { case normal, loop, stutter, nenhum }
 public enum Efeito: String, Sendable, Hashable, CaseIterable {
-    case filtroAbrindo = "filtro_abrindo", filtroFechando = "filtro_fechando", riser, virada
-    case pausaAntesDoDrop = "pausa_antes_do_drop", reverbNoVocal = "reverb_no_vocal", sirene
-    case roloDeCaixa = "rolo_de_caixa", impacto
+    case filtroAbrindo = "filtro_abrindo", filtroFechando = "filtro_fechando"
+    case pausaAntesDoDrop = "pausa_antes_do_drop", reverbNoVocal = "reverb_no_vocal"
     // paleta 2 (F-PALETA-2, tarefa 46.8b), no fim
-    case downlifter, pratoReverso = "prato_reverso", paradaDeFita = "parada_de_fita", ecoNoVocal = "eco_no_vocal", gateRitmico = "gate_ritmico"
-    public static let paleta1: [Efeito] = [.filtroAbrindo, .filtroFechando, .riser, .virada, .pausaAntesDoDrop, .reverbNoVocal, .sirene,
-                                           .roloDeCaixa, .impacto]
+    case paradaDeFita = "parada_de_fita", ecoNoVocal = "eco_no_vocal", gateRitmico = "gate_ritmico"
+    public static let paleta1: [Efeito] = [.filtroAbrindo, .filtroFechando, .pausaAntesDoDrop, .reverbNoVocal]
     public var daPaleta2: Bool { !Self.paleta1.contains(self) }
 }
-/// Os valores da paleta 2 (`F-PALETA-2`, tarefa 46.8) ficam no fim, nunca no meio, como no motor, e só valem com a flag. Quem sorteia ou lista
-/// a paleta de sempre usa `paleta1`, nunca `allCases`.
-public enum TimbreDoBaixo: String, Sendable, Hashable, CaseIterable {
-    case sintetizado, b808 = "808", slap
-    case reese, baixoEletrico = "baixo_eletrico"
-    public static let paleta1: [TimbreDoBaixo] = [.sintetizado, .b808, .slap]
-    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
-}
-public enum Instrumento: String, Sendable, Hashable, CaseIterable {
-    case supersaw, pluck, piano, orgao
-    case pad, stab, lead, acid, sino, guitarra
-    public static let paleta1: [Instrumento] = [.supersaw, .pluck, .piano, .orgao]
-    public var daPaleta2: Bool { !Self.paleta1.contains(self) }
-}
-public enum Papel: String, Sendable, Hashable, CaseIterable { case acordes, arpejo, melodia }
-public enum Voicing: String, Sendable, Hashable, CaseIterable { case triade, cinco = "5", setima = "7" }
 
-public struct Baixo: Sendable, Hashable {
-    public var padrao = ""
-    public var graus = [1]
-    public var timbre = TimbreDoBaixo.sintetizado
-    public var seguirOriginal = false
-    public var volume = 1.0
-    public init() {}
+/// As partes que os planos de antes de 24/12/2026 podiam trazer e que o remix não toca mais: a bateria, o baixo e os sintetizadores
+/// programados, os efeitos sintetizados e a escolha de timbres. Um projeto com elas abre e é regravado como veio, e a validação e o motor o
+/// recusam, pedindo um plano novo.
+public enum PartesRemovidas {
+    /// Os campos de `secoes[]`.
+    public static let camposDaSecao = ["kick", "clap", "hat", "perc", "baixo", "sintes", "grave", "groove"]
+    /// Os campos da raiz do plano.
+    public static let camposDaRaiz = ["timbres"]
+    public static let efeitos = ["riser", "virada", "sirene", "rolo_de_caixa", "impacto", "downlifter", "prato_reverso"]
+
+    /// O campo pede som sintetizado. Um padrão vazio, um baixo sem `padrao` e uma lista sem camadas não pedem nada.
+    static func pedeSom(_ campo: String, _ valor: JSONValor) -> Bool {
+        guard valor.ehVerdadeiro else { return false }
+        if campo == "baixo", case .objeto(let baixo) = valor { return baixo["padrao"]?.ehVerdadeiro ?? false }
+        return true
+    }
+
+    /// O que o plano cita e não existe mais, na ordem em que aparece e sem repetir.
+    public static func citadas(em plano: JSONValor) -> [String] {
+        guard case .objeto(let raiz) = plano else { return [] }
+        var nomes: [String] = []
+        func anotar(_ nome: String) { if !nomes.contains(nome) { nomes.append(nome) } }
+        if case .lista(let secoes)? = raiz["secoes"] {
+            for case .objeto(let secao) in secoes {
+                for campo in camposDaSecao { if let valor = secao[campo], pedeSom(campo, valor) { anotar(campo) } }
+                if case .lista(let fx)? = secao["fx"] {
+                    for case .texto(let efeito) in fx where efeitos.contains(efeito) { anotar(efeito) }
+                }
+            }
+        }
+        for campo in camposDaRaiz { if let valor = raiz[campo], pedeSom(campo, valor) { anotar(campo) } }
+        return nomes
+    }
+
+    /// O erro da validação e o aviso da interface.
+    public static func mensagem(_ citadas: [String]) -> String {
+        "O plano usa sons sintetizados, que foram removidos (\(citadas.joined(separator: ", "))). Gere um plano novo, com loops em 'secoes[].loops'."
+    }
 }
 
 public struct Chops: Sendable, Hashable {
@@ -48,18 +61,6 @@ public struct Chops: Sendable, Hashable {
     public var fonte = ""
     public var volume = 1.0
     public init(padrao: String) { self.padrao = padrao }
-}
-
-public struct Sinte: Sendable, Hashable {
-    public var instrumento: Instrumento
-    public var papel = Papel.acordes
-    public var padrao = ""
-    public var graus: [Int] = []
-    public var oitava = 0
-    public var voicing = Voicing.triade
-    public var seguirOriginal = true
-    public var volume = 1.0
-    public init(instrumento: Instrumento) { self.instrumento = instrumento }
 }
 
 /// Um campo do formato 2 do plano (D23, Modelo 9, tarefa 33.5): o nome da chave em `secoes[]` (ou na raiz do plano, desde a 47.9), a flag do
@@ -82,11 +83,10 @@ public struct CampoDoFormato2: Sendable {
         self.validar = validar
     }
 
-    /// Os campos do formato 2, na ordem em que o escritor os grava. Nasce vazio, como o catálogo de flags do motor: um campo só entra junto da
-    /// flag que o usa (D23): `grave` com a F-GRAVE-DUCK (34.1), `breque` com a F-BREQUE-COM-CAUDA (34.12) e `groove` com a F-GROOVE-SIMBOLICO
-    /// (47.1), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos `camposDoPlano` e `camposDaRaiz` de
-    /// cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.grave, .breque, .groove, .saturacao, .master, .bateriaPecas, .reverb, .loops, .timbres]
+    /// Os campos do formato 2, na ordem em que o escritor os grava. Um campo só entra junto da flag que o usa (D23): `breque` com a
+    /// F-BREQUE-COM-CAUDA (34.12), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos
+    /// `camposDoPlano` e `camposDaRaiz` de cada flag (render/flags/catalogo.cpp).
+    public static let catalogo: [CampoDoFormato2] = [.breque, .saturacao, .master, .bateriaPecas, .reverb, .loops]
 }
 
 /// Um loop do Catálogo de Sons citado em `secoes[].loops` (Requisito 10.1, F-SONS-DO-CATALOGO).
@@ -102,19 +102,6 @@ public struct LoopDoPlano: Sendable, Hashable, Codable {
     }
 }
 
-/// Escolha explícita de timbres do sampler e kit de bateria na raiz do plano (Requisito 10.2, F-SONS-DO-CATALOGO).
-public struct TimbresDoPlano: Sendable, Hashable, Codable {
-    public var sintes: [String: String]?
-    public var baixo: [String: String]?
-    public var bateria: String?
-
-    public init(sintes: [String: String]? = nil, baixo: [String: String]? = nil, bateria: String? = nil) {
-        self.sintes = sintes
-        self.baixo = baixo
-        self.bateria = bateria
-    }
-}
-
 public struct SecaoDoPlano: Sendable, Hashable {
     public var nome: String
     public var compassos: Int
@@ -122,15 +109,9 @@ public struct SecaoDoPlano: Sendable, Hashable {
     public var vocal = ModoVocal.nenhum
     public var loopCompassos = 2
     public var bateriaOriginal = false
-    public var kick = ""
-    public var clap = ""
-    public var hat = ""
-    public var perc = ""
-    public var baixo = Baixo()
     public var fx: [Efeito] = []
     public var harmoniaOriginal = false
     public var chops: Chops?
-    public var sintes: [Sinte] = []
     /// Loops do Catálogo de Sons que tocam só nesta seção (`F-SONS-DO-CATALOGO`, Requisito 10.1).
     public var loops: [LoopDoPlano] = []
     /// Os campos do formato 2 da seção (`CampoDoFormato2.catalogo`), como vieram no JSON, para chegarem ao motor e voltarem ao disco.
@@ -138,6 +119,9 @@ public struct SecaoDoPlano: Sendable, Hashable {
     /// O condicionamento espacial da seção para o master Atmos (tarefa 48.2): sobrescreve, chave a chave, o da raiz. Só a exportação Atmos o lê;
     /// o JSON que vai ao motor não o leva.
     public var espacial: EspacialDoPlano?
+    /// As partes removidas (`PartesRemovidas`) que a seção trazia, como vieram no JSON: não tocam, e voltam ao disco para o plano antigo
+    /// continuar reconhecível. Em `fx` ficam só os efeitos removidos.
+    public var removidas = ObjetoJSON()
     public init(nome: String, compassos: Int) {
         self.nome = nome
         self.compassos = compassos
@@ -152,8 +136,8 @@ public struct Plano: Sendable, Hashable {
     public var kit = Kit.house
     public var tom: Tonalidade?
     public var swing = 0.0
-    /// Timbres explícitos do catálogo (`F-SONS-DO-CATALOGO`, Requisito 10.2).
-    public var timbres: TimbresDoPlano?
+    /// As partes removidas da raiz (`timbres`), como nas seções.
+    public var removidas = ObjetoJSON()
     /// Os campos do formato 2 da raiz do plano (`CampoDoFormato2.catalogo` com o nível raiz), como vieram no JSON (47.9).
     public var camposDaRaiz = ObjetoJSON()
     /// O condicionamento espacial do master Atmos (tarefa 48.2): sem ele, o do `kit`. Só a exportação Atmos o lê; o JSON que vai ao motor não o
@@ -166,14 +150,17 @@ public struct Plano: Sendable, Hashable {
     }
 
     public var totalCompassos: Int { secoes.reduce(0) { $0 + $1.compassos } }
+
+    /// O que o plano cita e o remix não toca mais; vazia num plano atual.
+    public var partesRemovidas: [String] { PartesRemovidas.citadas(em: paraDict()) }
 }
 
 // MARK: - Leitura (`Plano.de_dict`)
 
 extension Plano {
-    /// Lê um plano já aprovado por `validarPlano`, com a semântica de `x or padrao`: `fonte` nula vira `""`,
-    /// `baixo` nulo vira `{}`, `graus` vazio ou nulo do baixo e dos chops vira `[1]`, `graus` nulo dos sintes vira `[]` e `tom.tonica` passa por
-    /// `classeDaNota`. `bpm` pode ser inteiro ou real e chaves desconhecidas são ignoradas.
+    /// Lê um plano já aprovado por `validarPlano`, com a semântica de `x or padrao`: `fonte` nula vira `""`, `graus` vazio ou nulo dos chops
+    /// vira `[1]` e `tom.tonica` passa por `classeDaNota`. `bpm` pode ser inteiro ou real, chaves desconhecidas são ignoradas e as partes
+    /// removidas ficam em `removidas`.
     public init(json: JSONValor) throws { try self.init(json: json, camposDoFormato2: CampoDoFormato2.catalogo) }
 
     /// O mesmo, com os campos do formato 2 dados (os testes usam um catálogo sintético, porque o de verdade nasce vazio).
@@ -207,59 +194,13 @@ extension Plano {
             self.tom = Tonalidade(tonica: tonica, modo: modo)
         }
         swing = try Leitura.numero(dados["swing"], padrao: 0, "Plano: 'swing'")
-        if let t = dados["timbres"], t != .nulo {
-            self.timbres = try TimbresDoPlano(json: t, rotulo: "Plano: 'timbres'")
+        for campo in PartesRemovidas.camposDaRaiz {
+            if let valor = dados[campo], PartesRemovidas.pedeSom(campo, valor) { removidas[campo] = valor }
         }
         if let e = dados["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "Plano: 'espacial'") }
         for campo in campos where campo.nivel == .raiz {
             if let valor = dados[campo.nome], valor != .nulo { camposDaRaiz[campo.nome] = valor }
         }
-    }
-}
-
-extension TimbresDoPlano {
-    init(json: JSONValor, rotulo: String) throws {
-        guard case .objeto(let o) = json else { throw ErroDeModelo("\(rotulo) precisa ser um objeto.") }
-        var sintesMap: [String: String]?
-        if let s = o["sintes"], s != .nulo {
-            guard case .objeto(let so) = s else { throw ErroDeModelo("\(rotulo).sintes precisa ser um objeto.") }
-            var mapa: [String: String] = [:]
-            for par in so.pares {
-                guard case .texto(let id) = par.valor else { throw ErroDeModelo("\(rotulo).sintes.\(par.chave) precisa ser um texto.") }
-                mapa[par.chave] = id
-            }
-            sintesMap = mapa
-        }
-        var baixoMap: [String: String]?
-        if let b = o["baixo"], b != .nulo {
-            guard case .objeto(let bo) = b else { throw ErroDeModelo("\(rotulo).baixo precisa ser um objeto.") }
-            var mapa: [String: String] = [:]
-            for par in bo.pares {
-                guard case .texto(let id) = par.valor else { throw ErroDeModelo("\(rotulo).baixo.\(par.chave) precisa ser um texto.") }
-                mapa[par.chave] = id
-            }
-            baixoMap = mapa
-        }
-        var bateriaID: String?
-        if let bat = o["bateria"], bat != .nulo {
-            guard case .texto(let id) = bat else { throw ErroDeModelo("\(rotulo).bateria precisa ser um texto.") }
-            bateriaID = id
-        }
-        self.init(sintes: sintesMap, baixo: baixoMap, bateria: bateriaID)
-    }
-
-    func paraDict() -> JSONValor {
-        var pares: [(String, JSONValor)] = []
-        if let sintes {
-            pares.append(("sintes", .objeto(ObjetoJSON(sintes.sorted { $0.key < $1.key }.map { ($0.key, .texto($0.value)) }))))
-        }
-        if let baixo {
-            pares.append(("baixo", .objeto(ObjetoJSON(baixo.sorted { $0.key < $1.key }.map { ($0.key, .texto($0.value)) }))))
-        }
-        if let bateria {
-            pares.append(("bateria", .texto(bateria)))
-        }
-        return .objeto(ObjetoJSON(pares))
     }
 }
 
@@ -279,29 +220,19 @@ extension SecaoDoPlano {
             loopCompassos = (try? Leitura.inteiro(s["loop_compassos"], padrao: 2, "\(rotulo): 'loop_compassos'")) ?? 2
         }
         bateriaOriginal = s["bateria_original"]?.ehVerdadeiro ?? false
-        kick = Leitura.texto(s["kick"])
-        clap = Leitura.texto(s["clap"])
-        hat = Leitura.texto(s["hat"])
-        perc = Leitura.texto(s["perc"])
         harmoniaOriginal = s["harmonia_original"]?.ehVerdadeiro ?? false
 
-        if let b = s["baixo"], b.ehVerdadeiro {  // `s.get("baixo") or {}`
-            guard case .objeto(let o) = b else { throw ErroDeModelo("\(rotulo): 'baixo' precisa ser um objeto.") }
-            baixo.padrao = Leitura.texto(o["padrao"])
-            let graus = try Leitura.listaDeInteiros(o["graus"], "\(rotulo): baixo.graus")
-            baixo.graus = graus.isEmpty ? [1] : graus
-            if let t = o["timbre"] {
-                guard case .texto(let x) = t, let timbre = TimbreDoBaixo(rawValue: x) else { throw ErroDeModelo("\(rotulo): baixo.timbre \(t.textoDoValor) desconhecido.") }
-                baixo.timbre = timbre
-            }
-            baixo.seguirOriginal = o["seguir_original"]?.ehVerdadeiro ?? false
-            baixo.volume = try Leitura.numero(o["volume"], padrao: 1, "\(rotulo): baixo.volume")
+        for campo in PartesRemovidas.camposDaSecao {
+            if let valor = s[campo], PartesRemovidas.pedeSom(campo, valor) { removidas[campo] = valor }
         }
         if case .lista(let efeitos)? = s["fx"] {
+            var fxRemovidos: [JSONValor] = []
             for e in efeitos {
+                if case .texto(let t) = e, PartesRemovidas.efeitos.contains(t) { fxRemovidos.append(e); continue }
                 guard case .texto(let t) = e, let efeito = Efeito(rawValue: t) else { throw ErroDeModelo("\(rotulo): efeito \(e.textoDoValor) desconhecido.") }
                 fx.append(efeito)
             }
+            if !fxRemovidos.isEmpty { removidas["fx"] = .lista(fxRemovidos) }
         }
         if let c = s["chops"], c.ehVerdadeiro {  // `if s.get("chops")`
             guard case .objeto(let o) = c else { throw ErroDeModelo("\(rotulo): 'chops' precisa ser um objeto.") }
@@ -311,28 +242,6 @@ extension SecaoDoPlano {
             chops.fonte = Leitura.textoOuVazio(o["fonte"])
             chops.volume = try Leitura.numero(o["volume"], padrao: 1, "\(rotulo): chops.volume")
             self.chops = chops
-        }
-        if case .lista(let camadas)? = s["sintes"] {
-            for (j, c) in camadas.enumerated() {
-                guard case .objeto(let o) = c, case .texto(let nomeDoInstrumento)? = o["instrumento"], let instrumento = Instrumento(rawValue: nomeDoInstrumento) else {
-                    throw ErroDeModelo("\(rotulo): sintes[\(j)] precisa ter um instrumento válido.")
-                }
-                var sinte = Sinte(instrumento: instrumento)
-                if let p = o["papel"] {
-                    guard case .texto(let x) = p, let papel = Papel(rawValue: x) else { throw ErroDeModelo("\(rotulo): papel \(p.textoDoValor) desconhecido.") }
-                    sinte.papel = papel
-                }
-                sinte.padrao = Leitura.texto(o["padrao"])
-                sinte.graus = try Leitura.listaDeInteiros(o["graus"], "\(rotulo): sintes[\(j)].graus")
-                sinte.oitava = try Leitura.inteiro(o["oitava"], padrao: 0, "\(rotulo): sintes[\(j)].oitava")
-                if let v = o["voicing"] {
-                    guard case .texto(let x) = v, let voicing = Voicing(rawValue: x) else { throw ErroDeModelo("\(rotulo): voicing \(v.textoDoValor) desconhecido.") }
-                    sinte.voicing = voicing
-                }
-                sinte.seguirOriginal = o["seguir_original"]?.ehVerdadeiro ?? true
-                sinte.volume = try Leitura.numero(o["volume"], padrao: 1, "\(rotulo): sintes[\(j)].volume")
-                sintes.append(sinte)
-            }
         }
         if case .lista(let listaLoops)? = s["loops"] {
             for (j, item) in listaLoops.enumerated() {
@@ -410,26 +319,15 @@ extension Plano {
     private func paraDict(comEspacial: Bool) -> JSONValor {
         func inteiros(_ x: [Int]) -> JSONValor { .lista(x.map { .inteiro(Int64($0)) }) }
         let secoesJSON: [JSONValor] = secoes.map { s in
-            let baixoJSON = JSONValor.objeto(ObjetoJSON([
-                ("padrao", .texto(s.baixo.padrao)), ("graus", inteiros(s.baixo.graus)), ("timbre", .texto(s.baixo.timbre.rawValue)),
-                ("seguir_original", .booleano(s.baixo.seguirOriginal)), ("volume", .real(s.baixo.volume)),
-            ]))
             let chopsJSON: JSONValor = s.chops.map { c in
                 .objeto(ObjetoJSON([("padrao", .texto(c.padrao)), ("graus", inteiros(c.graus)), ("fonte", .texto(c.fonte)), ("volume", .real(c.volume))]))
             } ?? .nulo
-            let sintesJSON = JSONValor.lista(s.sintes.map { c in
-                .objeto(ObjetoJSON([
-                    ("instrumento", .texto(c.instrumento.rawValue)), ("papel", .texto(c.papel.rawValue)), ("padrao", .texto(c.padrao)),
-                    ("graus", inteiros(c.graus)), ("oitava", .inteiro(Int64(c.oitava))), ("voicing", .texto(c.voicing.rawValue)),
-                    ("seguir_original", .booleano(c.seguirOriginal)), ("volume", .real(c.volume)),
-                ]))
-            })
+            var fxJSON: [JSONValor] = s.fx.map { .texto($0.rawValue) }
+            if case .lista(let removidos)? = s.removidas["fx"] { fxJSON += removidos }
             var pares: [(String, JSONValor)] = [
                 ("nome", .texto(s.nome)), ("compassos", .inteiro(Int64(s.compassos))), ("fonte", .texto(s.fonte)), ("vocal", .texto(s.vocal.rawValue)),
                 ("loop_compassos", .inteiro(Int64(s.loopCompassos))), ("bateria_original", .booleano(s.bateriaOriginal)),
-                ("kick", .texto(s.kick)), ("clap", .texto(s.clap)), ("hat", .texto(s.hat)), ("baixo", baixoJSON),
-                ("fx", .lista(s.fx.map { .texto($0.rawValue) })), ("perc", .texto(s.perc)), ("harmonia_original", .booleano(s.harmoniaOriginal)),
-                ("chops", chopsJSON), ("sintes", sintesJSON),
+                ("fx", .lista(fxJSON)), ("harmonia_original", .booleano(s.harmoniaOriginal)), ("chops", chopsJSON),
             ]
             if comEspacial, let e = s.espacial { pares.append(("espacial", e.paraDict())) }
             if !s.loops.isEmpty {
@@ -441,11 +339,11 @@ extension Plano {
                 pares.append(("loops", loopsJSON))
             }
             for par in s.camposDoFormato2.pares where par.chave != "loops" { pares.append((par.chave, par.valor)) }
+            for par in s.removidas.pares where par.chave != "fx" { pares.append((par.chave, par.valor)) }
             return .objeto(ObjetoJSON(pares))
         }
         let tomJSON: JSONValor = tom.map { .objeto(ObjetoJSON([("tonica", .texto(Notas.nomes[$0.tonica])), ("modo", .texto($0.modo.rawValue))])) } ?? .nulo
-        let camposRaizSemTimbres = camposDaRaiz.pares.filter { $0.chave != "timbres" }
-        let comCampos = !camposRaizSemTimbres.isEmpty || timbres != nil
+        let comCampos = !camposDaRaiz.pares.isEmpty
             || secoes.contains { !$0.loops.isEmpty || $0.camposDoFormato2.pares.contains { $0.chave != "loops" } }
         var pares: [(String, JSONValor)] = comCampos ? [("formato", .inteiro(2))] : []
         pares += [
@@ -453,8 +351,8 @@ extension Plano {
             ("justificativa", .texto(justificativa)), ("kit", .texto(kit.rawValue)), ("tom", tomJSON), ("swing", .real(swing)),
         ]
         if comEspacial, let e = espacial { pares.append(("espacial", e.paraDict())) }
-        if let timbres { pares.append(("timbres", timbres.paraDict())) }
-        for par in camposRaizSemTimbres { pares.append((par.chave, par.valor)) }
+        for par in removidas.pares { pares.append((par.chave, par.valor)) }
+        for par in camposDaRaiz.pares { pares.append((par.chave, par.valor)) }
         return .objeto(ObjetoJSON(pares))
     }
 }

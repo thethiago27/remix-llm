@@ -9,7 +9,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     /// As opções com que o set foi montado: a `reorder_tracks` remonta o set com elas.
     public let opcoes: PlanOptions
     public internal(set) var toolCalls: [AutoMixToolCallRecord] = []
-    public private(set) var finalSummary: String?
+    public internal(set) var finalSummary: String?
     var analisesOriginais: [String: AutoMixTrackAnalysis]
     private let planejador = AutoMixPlannerV2()
     /// A biblioteca do set (as faixas fora do plano e os remixes) e quem cria remixes; vazios, só as ferramentas de sempre.
@@ -21,16 +21,33 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
     /// As ferramentas desta sessão: as de sempre e as dos recursos ligados.
     public let declaracoes: [DeclaracaoDeFerramenta]
     /// Quanto uma chamada espera por um trabalho longo antes de devolver "ainda rodando" (o Claude Code corta chamadas longas); `nil` espera o fim.
-    let esperaMaxima: Duration?
+    var esperaMaxima: Duration?
     let aoInformar: @Sendable (String) -> Void
     /// O remix aberto por `open_remix`.
     var bancada: BancadaDeRemix?
     /// O trabalho longo e a bancada só mudam na fila de chamadas da sessão.
     var trabalho: TrabalhoDoDJ?
+    /// O papel, quando quem usa as ferramentas é um ajudante; `nil` no principal.
+    let papel: PapelDoAjudante?
+    /// As transições que um ajudante de Transições pode editar.
+    let transicoesDaTarefa: Set<Int>
+    /// Os ajudantes do principal; `nil`, a sessão não os tem.
+    let equipe: EquipeDeAjudantes?
+    /// Quantas vezes a ordem ou as faixas mudaram: a crítica de um set anterior não vale para o atual.
+    private(set) var remontagens = 0
+    var remontagemCriticada: Int?
+    var cobrouCritico = false
+    var avisosDosAjudantes: [String] = []
+    var ajudantesNoHistorico = false
+    /// O que o Crítico entregou por `report_findings`.
+    var achadosDoCritico: [AchadoDoCritico]?
+    /// O remix que esta sessão terminou por último.
+    var ultimoRemix: RemixDoSet?
 
     /// Sem `opcoes`, as do master do plano (`OpcoesDoSet(master:)`).
     public init(plan: MixPlan, analyses: [String: AutoMixTrackAnalysis] = [:], opcoes: PlanOptions? = nil, recursos: RecursosDoDJ = RecursosDoDJ(),
-                esperaMaxima: Duration? = nil, aoInformar: @escaping @Sendable (String) -> Void = { _ in }) {
+                esperaMaxima: Duration? = nil, papel: PapelDoAjudante? = nil, transicoesDaTarefa: Set<Int> = [],
+                aoInformar: @escaping @Sendable (String) -> Void = { _ in }) {
         self.biblioteca = recursos.biblioteca
         self.remixador = recursos.remixador
         self.sons = recursos.sons
@@ -38,7 +55,20 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         self.achadosDoRender = recursos.achadosDoRender
         self.esperaMaxima = esperaMaxima
         self.aoInformar = aoInformar
-        self.declaracoes = Self.declarations + Self.declaracoesDosRecursos(recursos, comEspera: esperaMaxima != nil)
+        self.papel = papel
+        self.transicoesDaTarefa = transicoesDaTarefa
+        self.equipe = recursos.equipe
+        // o ajudante nasce antes de se saber quem o roda, então o Remixador sempre tem as ferramentas de espera
+        let todas = Self.declarations + Self.declaracoesDosRecursos(recursos, comEspera: esperaMaxima != nil || papel != nil)
+        if let papel {
+            self.declaracoes = (todas + (papel == .critico ? [Self.declaracaoDosAchados] : [])).filter { papel.permite($0.nome) }
+        } else if recursos.equipe != nil {
+            // o Remixador faz o papel do create_remix
+            let comRemixes = todas.contains { $0.nome == "create_remix" }
+            self.declaracoes = todas.filter { $0.nome != "create_remix" } + Self.declaracoesDosAjudantes(comRemixes: comRemixes)
+        } else {
+            self.declaracoes = todas
+        }
         self.initialPlan = plan
         self.workingPlan = plan
         self.opcoes = opcoes ?? OpcoesDoSet(master: plan.master).planOptions()
@@ -117,7 +147,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         DeclaracaoDeFerramenta(
             nome: "add_track_fx",
             descricao: "Adiciona um efeito DJ beat-synced na zona solo de uma faixa. at_beat é a batida da música (a mesma de cue_in e das seções de "
-                + "read_track_analysis), não a do set. Um efeito de tensão (noise_riser, filter_sweep…) precisa acabar no início de um drop.",
+                + "read_track_analysis), não a do set. Um efeito de tensão (filter_sweep, beat_repeat…) precisa acabar no início de um drop.",
             parametros: [
                 "type": "object",
                 "properties": [
@@ -296,6 +326,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
             } else if obj.count > 0 {
                 return #"{"error":"esta ferramenta não recebe argumentos"}"#
             }
+            if let recusa = foraDaTarefa(call.nome, obj) { return try json(["error": recusa]) }
             switch call.nome {
             case "inspect_plan":
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Inspecionou plano (\(workingPlan.tracks.count) faixas)"))
@@ -469,6 +500,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
 
             case "propose_plan":
                 if let pendencia = pendenciaDoRemix { return try json(["error": pendencia]) }
+                if let pendencia = await pendenciaDosAjudantes() { return try json(["error": pendencia]) }
                 let summary = stringArg("summary") ?? "Ajustes sugeridos pela IA."
                 finalSummary = summary
                 toolCalls.append(AutoMixToolCallRecord(name: call.nome, summary: "Propôs plano: \(summary)"))
@@ -489,6 +521,7 @@ public final class AutoMixDJToolExecutor: @unchecked Sendable {
         var novo = r.plan
         novo.master = workingPlan.master
         workingPlan = novo
+        remontagens += 1
         analyses = novo.analisesPorFaixa(analisesOriginais, baseDir: opcoes.baseDir)
         return (novo, r.fallbacks.map { ($0.index, $0.reason) })
     }

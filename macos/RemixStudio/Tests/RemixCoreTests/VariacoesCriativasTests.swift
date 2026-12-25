@@ -10,22 +10,44 @@ struct VariacoesCriativasTests {
         duracao: 8, notasBaixo: [0, 0, 0, 0], acordes: []
     )
 
-    @Test("Os presets variam subida e resposta sem trocar a base", arguments: EstiloDeRegras.allCases)
+    /// Dois loops de bateria e dois de percussão no andamento dos presets.
+    private let retrato = RetratoDoCatalogo(recursos: [("beat-a", PapelDoLoop.bateria), ("beat-b", .bateria), ("shaker-a", .percussao), ("shaker-b", .percussao)].map {
+        RecursoDeSom(id: "loop:apple/\($0.0)", tipo: .loop, fonte: .appleLoops, raiz: URL(fileURLWithPath: "/tmp"), caminhoRelativo: "\($0.0).caf", nome: $0.0,
+                     genero: "House", beatCount: 8, compassos: 2, bpmOriginal: 124, timeSignature: "4/4", papelPadrao: $0.1, papeisPermitidos: [$0.1])
+    })
+
+    @Test("Os presets só tocam loops do catálogo e stems, e o segundo drop e o segundo build trocam de loop", arguments: EstiloDeRegras.allCases)
     func presets(_ estilo: EstiloDeRegras) throws {
         let gerador = PlanejadorPorRegras(estilo: estilo)
-        let dados = gerador.planejar(analise, stems: nil)
-        #expect(dados == gerador.planejar(analise, stems: nil))
-        let achados = lintMusical(dados, analise: analise, detalhes: nil, stems: nil, flags: [], limiares: try Limiares.doBundle())
+        let flags: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDosSons]
+        let dados = gerador.planejar(analise, stems: nil, flags: flags, retrato: retrato)
+        #expect(dados == gerador.planejar(analise, stems: nil, flags: flags, retrato: retrato))
+        #expect(PartesRemovidas.citadas(em: dados).isEmpty)
+        let res = validarPlano(dados, analise: analise, stems: nil, flags: flags, sons: ContextoDeValidacaoDeSons(retrato: retrato))
+        #expect(res.ok, "\(res.erros)")
+        let achados = lintMusical(dados, analise: analise, detalhes: nil, stems: nil, flags: flags, limiares: try Limiares.doBundle(), retrato: retrato)
         #expect(achados.filter { ["L-EMPILHAMENTO", "L-BUILDS-IGUAIS"].contains($0.regra) }.isEmpty)
         let secoes = try Plano(json: dados).secoes
         let subidas = secoes.filter { ["build", "breque"].contains($0.nome) }
         let drops = secoes.filter { $0.nome == "drop" }
         try #require(subidas.count == 2 && drops.count >= 2)
-        #expect(Set(subidas[0].fx) != Set(subidas[1].fx))
         #expect(subidas.allSatisfy { $0.fx.contains(.pausaAntesDoDrop) })
-        #expect(drops[0].kick == drops[1].kick && drops[0].baixo == drops[1].baixo)
-        #expect(drops[1].hat.count == 32 && drops[1].hat.hasPrefix(drops[0].hat))
-        #expect(drops[1].hat.suffix(16) != drops[0].hat)
+        func loop(_ secao: SecaoDoPlano, _ papel: PapelDoLoop) -> String? { secao.loops.first { $0.papel == papel }?.id }
+        #expect(loop(drops[0], .bateria) != nil && loop(drops[drops.count - 1], .bateria) != nil)
+        #expect(loop(drops[0], .bateria) != loop(drops[drops.count - 1], .bateria))
+        #expect(subidas.allSatisfy { loop($0, .percussao) != nil })
+    }
+
+    @Test("Sem catálogo, os presets tocam os stems originais no lugar dos loops, e nenhuma seção fica muda", arguments: EstiloDeRegras.allCases)
+    func presetsSemCatalogo(_ estilo: EstiloDeRegras) throws {
+        for stems: Set<String> in [["vocals", "drums", "other"], ["vocals"]] {
+            let dados = PlanejadorPorRegras(estilo: estilo).planejar(analise, stems: stems)
+            #expect(validarPlano(dados, analise: analise, stems: stems).ok)
+            let secoes = try Plano(json: dados).secoes
+            #expect(secoes.allSatisfy { $0.loops.isEmpty })
+            #expect(secoes.contains { $0.bateriaOriginal } == stems.contains("drums") && secoes.contains { $0.harmoniaOriginal } == stems.contains("other"))
+            #expect(secoes.allSatisfy { $0.vocal != .nenhum || $0.chops != nil || $0.bateriaOriginal || $0.harmoniaOriginal })
+        }
     }
 
     /// Verso (S1) e refrão (S2) distintos, para conferir de onde sai cada seção.
@@ -36,110 +58,15 @@ struct VariacoesCriativasTests {
                 duracao: 32, notasBaixo: Array(repeating: 9, count: 16), acordes: [])
     }
 
-    @Test("Pop e synth-pop passam limpos no lint, com e sem harmonia", arguments: [EstiloDeRegras.pop, .synthPop], [Modo.maior, .menor])
+    @Test("Pop e synth-pop com os stems passam limpos no lint", arguments: [EstiloDeRegras.pop, .synthPop], [Modo.maior, .menor])
     func popSemAchados(_ estilo: EstiloDeRegras, _ modo: Modo) throws {
         let analise = cancao(modo)
-        for stems: Set<String>? in [nil, ["vocals", "drums", "bass", "other"]] {
+        for stems: Set<String> in [["vocals", "drums", "bass", "other"]] {
             let dados = PlanejadorPorRegras(bpmAlvo: 120, estilo: estilo).planejar(analise, stems: stems)
             #expect(validarPlano(dados, analise: analise, stems: stems) == ResultadoValidacao())
             let achados = lintMusical(dados, analise: analise, detalhes: nil, stems: stems, flags: [], limiares: try Limiares.doBundle())
             #expect(achados.isEmpty, "\(achados.map { "\($0.regra): \($0.explicacao)" })")
         }
-    }
-
-    @Test("No pop, o verso é mais vazio que o refrão, e cada refrão ganha uma camada")
-    func popCresce() throws {
-        let secoes = try Plano(json: PlanejadorPorRegras(estilo: .pop).planejar(cancao(.maior), stems: nil)).secoes
-        let verso = try #require(secoes.first { $0.nome == "verso" })
-        let refroes = secoes.filter { $0.nome == "drop" }
-        #expect(verso.fonte == "S1" && refroes.allSatisfy { $0.fonte == "S2" && $0.vocal == .normal })
-        #expect(verso.sintes.isEmpty && verso.hat.isEmpty && verso.kick.count { $0 == "x" } < refroes[0].kick.count { $0 == "x" })
-        #expect(refroes.map(\.sintes.count) == [1, 2, 3])
-    }
-
-    @Test("No synth-pop, a melodia só toca sem voz: na abertura e depois de cada refrão", arguments: [Modo.maior, .menor])
-    func ganchoDoSynthPop(_ modo: Modo) throws {
-        let secoes = try Plano(json: PlanejadorPorRegras(estilo: .synthPop).planejar(cancao(modo), stems: nil)).secoes
-        let comMelodia = secoes.filter { $0.sintes.contains { $0.papel == .melodia } }
-        #expect(comMelodia.count == 3 && comMelodia.allSatisfy { $0.vocal == .nenhum })
-        for (i, s) in secoes.enumerated() where s.nome == "drop" { #expect(secoes[i + 1].nome == "gancho") }
-    }
-
-    @Test("O motor toca a bateria, o baixo e os sintes dos presets de pop e synth-pop", arguments: [EstiloDeRegras.pop, .synthPop])
-    func popNoMotor(_ estilo: EstiloDeRegras) async throws {
-        let analise = cancao(.menor)
-        var secoes = try Plano(json: PlanejadorPorRegras(bpmAlvo: 120, estilo: estilo).planejar(analise, stems: nil)).secoes
-            .filter { ["drop", "gancho"].contains($0.nome) }
-        for i in secoes.indices { secoes[i].compassos = 2 }
-        let vocal = try AudioNativo.construir(canais: 2, amostras: 32 * 44100, taxa: 44100) { _, b in b.initialize(repeating: 0) }
-        let render = try await MotorNativo(threads: 1, cacheDeCompassosMB: 16).renderizar(
-            analise: analise, plano: Plano(bpm: 120, secoes: secoes), stems: StemsDoRender(vocal: vocal),
-            opcoes: OpcoesDeRender(buses: ["bateria", "baixo", "sintes"]))
-        for bus in ["bateria", "baixo", "sintes"] {
-            let amostras = try #require(render.buses[bus]).copiarCanal(0)
-            #expect(amostras.allSatisfy(\.isFinite) && (amostras.map(abs).max() ?? 0) > 0.01, "\(bus)")
-        }
-    }
-
-    @Test("A ferramenta de remix sugere campos aplicáveis, recusa entradas ruins e não registra")
-    func ferramentaRemix() async throws {
-        let ferramentas = FerramentasV2(skills: try CatalogoDeSkills.carregarDoBundle())
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: nil, stems: nil, flags: [], limiares: try Limiares.doBundle())
-        var estado = EstadoDaSessaoV2()
-        var consumo = ConsumoDoOrcamento(limites: .init())
-        let nome = "sugerir_variacoes"
-        #expect(ferramentas.declaracoes(flags: [], analise: analise).contains { $0.nome == nome })
-        let plano = PlanejadorPorRegras().planejar(analise, stems: nil)
-        var secoes = try #require(plano["secoes"]?.lista)
-        secoes[4] = secoes[1]
-        secoes[5] = secoes[2]
-        let repetido = plano.comChave("secoes", .lista(secoes))
-        func chamar(_ args: JSONValor) async throws -> ResultadoDeFerramenta {
-            try await ferramentas.executar(.init(id: "1", nome: nome, argumentos: args), contexto: contexto,
-                                           estado: &estado, orcamento: &consumo)
-        }
-        for args: JSONValor in [["plano_json": "{"], ["plano_json": "{}"], ["extra": 1]] {
-            let resultado = try await chamar(args)
-            #expect(!resultado.aceita)
-        }
-        let resultado = try await chamar(["plano_json": .texto(EscritorJSON.escrever(repetido))])
-        try #require(resultado.aceita)
-        let mudancas = try #require(LeitorJSON.ler(resultado.texto)["sugestoes"]?.lista)
-        #expect(mudancas.map { $0["secao"] } == [5, 6])
-        for item in mudancas {
-            let numero = try #require(item["secao"]?.comoNumero)
-            guard case .objeto(let campos) = item["campos"] else { Issue.record("Faltam os campos"); return }
-            for (chave, valor) in campos.pares {
-                #expect(["fx", "hat"].contains(chave))
-                secoes[Int(numero) - 1] = secoes[Int(numero) - 1].comChave(chave, valor)
-            }
-        }
-        let novo = plano.comChave("secoes", .lista(secoes))
-        #expect(validarPlano(novo, analise: analise, stems: nil).ok)
-        let segunda = try await chamar(["plano_json": .texto(EscritorJSON.escrever(novo))])
-        #expect(try LeitorJSON.ler(segunda.texto)["sugestoes"] == [])
-        #expect(estado.registros.isEmpty && estado.detectorDeLeitura.totalLeituras == 2)
-    }
-
-    @Test("Gemini clássico recebe a sugestão e mantém a decisão de registrar o original")
-    func geminiClassico() async throws {
-        let plano = PlanejadorPorRegras().planejar(analise, stems: nil)
-        var secoes = try #require(plano["secoes"]?.lista)
-        secoes[5] = secoes[2]
-        let repetido = plano.comChave("secoes", .lista(secoes))
-        let args: JSONValor = ["plano_json": .texto(EscritorJSON.escrever(repetido))]
-        let transporte = TransporteRoteirizado(turnos: [
-            Turnos.chamadas([("sugerir_variacoes", args)], numero: 1),
-            Turnos.chamadas([("registrar_plano", args)], numero: 2),
-            Turnos.texto("Pronto", numero: 3),
-        ])
-        let produtor = try PlanejadorGemini(transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "teste"))
-        let final = try await produtor.planejar(analise, pedido: "Repetir a bateria", stems: nil)
-        #expect(final == repetido)
-        let segunda = try #require(transporte.requisicoes.dropFirst().first)
-        #expect(segunda.instrucaoDeSistema.contains("sugerir_variacoes"))
-        let retorno = try #require(segunda.entradas.last)
-        #expect(retorno["type"] == "function_result" && EscritorJSON.escrever(retorno).contains("chimbal"))
     }
 
     @Test("O DJ pode aplicar cada alternativa na mesma janela sem reordenar")
@@ -256,44 +183,5 @@ extension VariacoesCriativasTests {
         #expect(try alternativas(.stemVocalBridge).isEmpty)
         #expect(try alternativas(.dropSwap, drop: 48) == [.riserDropSwap])
         #expect(try alternativas(.echoOut, bpm: 150) == [.vinylBrakeCut])
-    }
-
-    @Test("Sem chimbal, sem repetição ou com bateria original, preserva o drop")
-    func semVariacao() {
-        var drop = SecaoDoPlano(nome: "Drop 1", compassos: 8)
-        for padrao in ["", "................", "oooooooooooooooo"] {
-            drop.hat = padrao
-            #expect(VariacaoDeArranjo.sugerir(Plano(bpm: 120, secoes: [drop, drop])).isEmpty)
-        }
-        drop.hat = "..x...x...x...x."
-        #expect(VariacaoDeArranjo.sugerir(Plano(bpm: 120, secoes: [drop])).isEmpty)
-        drop.bateriaOriginal = true
-        #expect(VariacaoDeArranjo.sugerir(Plano(bpm: 120, secoes: [drop, drop])).isEmpty)
-    }
-
-    @Test("O motor toca a resposta apenas no segundo compasso e mantém a duração")
-    func renderDoDrop() async throws {
-        let dados = PlanejadorPorRegras(bpmAlvo: 120).planejar(analise, stems: nil)
-        let drops = try Plano(json: dados).secoes.filter { $0.nome == "drop" }
-        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 16)
-        let vocal = try AudioNativo.construir(canais: 2, amostras: 8 * 44100, taxa: 44100) { _, buffer in
-            buffer.initialize(repeating: 0)
-        }
-        func bateria(_ drop: SecaoDoPlano) async throws -> [Float] {
-            var curto = drop
-            curto.compassos = 2
-            let plano = Plano(bpm: 120, secoes: [curto])
-            let render = try await motor.renderizar(analise: analise, plano: plano, stems: StemsDoRender(vocal: vocal),
-                                                    opcoes: OpcoesDeRender(buses: ["bateria"]))
-            return try #require(render.buses["bateria"]).copiarCanal(0)
-        }
-        try #require(drops.count == 2)
-        let a = try await bateria(drops[0])
-        let b = try await bateria(drops[1])
-        let compasso = 2 * 44100
-        try #require(a.count == b.count && a.count >= 2 * compasso)
-        #expect(a.prefix(compasso).elementsEqual(b.prefix(compasso)))
-        let diferenca = zip(a.dropFirst(compasso), b.dropFirst(compasso)).map { abs($0 - $1) }.max() ?? 0
-        #expect(diferenca > 0.001)
     }
 }

@@ -77,8 +77,8 @@ public struct Pipeline: Sendable {
     public typealias FornecedorDoDivisorDeBateriaCoreML = @Sendable () async throws -> URL?
     /// O diretor espacial do master Atmos instalado (tarefa 48.7), ou nulo: aí o `MasterAtmos` usa o palco determinístico, com o aviso.
     public typealias FornecedorDoDiretorEspacial = @Sendable () async throws -> (any DiretorEspacial)?
-    /// Fábrica da Sessão de Sons do job (`F-SONS-DO-CATALOGO`, Retrato + Trava + sampler).
-    public typealias FornecedorDeSessaoDeSons = @Sendable (PreferenciaDeTimbres, RetratoDoCatalogo, TravaDeSons?, IndiceDoCatalogo?, Bool) -> SessaoDeSonsDoJob
+    /// Fábrica da Sessão de Sons do job (`F-SONS-DO-CATALOGO`, Retrato + Trava).
+    public typealias FornecedorDeSessaoDeSons = @Sendable (PreferenciaDeSons, RetratoDoCatalogo, TravaDeSons?, IndiceDoCatalogo?, Bool) -> SessaoDeSonsDoJob
 
     /// Os buses que o motor pode devolver; "Exportar stems" pede todos e o motor manda só os que tocaram.
     public static let buses = ["bateria", "baixo", "harmonia", "chops", "sintes", "vocal", "fx"]
@@ -88,7 +88,6 @@ public struct Pipeline: Sendable {
         let padrao = opcoes.exportarStems ? buses : []
         return padrao + (opcoes.exportarAtmos ? ContratoEspacial.slots.filter { !padrao.contains($0) } : [])
     }
-    static let samplesDoKit = ["kick", "clap", "hat", "perc"]
 
     public let motor: MotorNativo
     public let repositorio: RepositorioDeProjetosEmDisco
@@ -123,10 +122,8 @@ public struct Pipeline: Sendable {
     let divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML
     /// O diretor espacial em CoreML do master Atmos (tarefa 48.7), quando instalado na pasta dos modelos; os testes passam um sintético.
     let diretorEspacial: FornecedorDoDiretorEspacial
-    /// Fábrica da sessão de sons do job (Catálogo de Sons + Trava + sampler).
+    /// Fábrica da sessão de sons do job (Catálogo de Sons + Trava).
     let fabricaDeSons: FornecedorDeSessaoDeSons
-    /// Configuração de banco livre usada pelo catálogo e pela sessão (testes podem injetar pasta temporária).
-    let bancoLivre: BancoLivre
     /// O transcritor de voz da Etapa da Letra (feature da Letra, Componente 8); os testes passam um `TranscritorFalso`.
     let fabricaDoTranscritor: @Sendable () -> any TranscritorDeVoz
 
@@ -143,8 +140,7 @@ public struct Pipeline: Sendable {
                 refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML? = nil,
                 divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML? = nil,
                 diretorEspacial: FornecedorDoDiretorEspacial? = nil,
-                fabricaDeSons: FornecedorDeSessaoDeSons? = nil,
-                bancoLivre: BancoLivre = BancoLivre()) {
+                fabricaDeSons: FornecedorDeSessaoDeSons? = nil) {
         self.motor = motor
         self.repositorio = repositorio
         self.caches = caches
@@ -193,10 +189,8 @@ public struct Pipeline: Sendable {
         self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaDosModelos) }
         self.divisorDeBateriaCoreML = divisorDeBateriaCoreML ?? { try await ModelosOpcionais.drumSplitterInstalado(pasta: pastaDosModelos) }
         self.diretorEspacial = diretorEspacial ?? { try await ModelosOpcionais.diretorEspacialInstalado(pasta: pastaDosModelos) }
-        self.bancoLivre = bancoLivre
         self.fabricaDeSons = fabricaDeSons ?? { pref, retrato, trava, indice, flagAtiva in
-            SessaoDeSonsDoJob(retrato: retrato, trava: trava, preferencia: pref, indiceDeCatalogo: indice,
-                              flagAtiva: flagAtiva, bancoLivre: bancoLivre)
+            SessaoDeSonsDoJob(retrato: retrato, trava: trava, preferencia: pref, indiceDeCatalogo: indice, flagAtiva: flagAtiva)
         }
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
@@ -332,7 +326,7 @@ public struct Pipeline: Sendable {
         try await verificarComReparo(&estado, resultado: &resultado, planejado: planejado, contexto: contexto, analise: analise,
                                      stems: stems.disponiveis, filtro: filtro, renderizador: renderizador, sessaoDeSons: sessaoDeSons)
 
-        // Avisos da Trava de Sons (SHA alterado, fallback de timbre) e do motor vão para o log.
+        // Avisos da Trava de Sons (SHA alterado, loop ausente) e do motor vão para o log.
         for aviso in sessaoDeSons.avisos() { eventos.yield(.log("Aviso: \(aviso)")) }
         resultado.avisos += sessaoDeSons.avisos()
         // as flags que o motor desligou no render (Error Scenario 21) vão para o log e para os avisos do job
@@ -350,7 +344,6 @@ public struct Pipeline: Sendable {
         resultado.relatorio = estado.relatorio
         resultado.metricasV2 = estado.render.metricasV2
         resultado.masterEstudio = estado.render.masterEstudio
-        resultado.procedenciaDosTimbres = estado.render.procedenciaDosTimbres
         resultado.travaDeSons = estado.travaEfetiva
         resultado.relatorioDoVerificador = estado.relatorioDoVerificador
         resultado.render = gravado.registro
@@ -360,7 +353,7 @@ public struct Pipeline: Sendable {
     }
 
     /// Carrega o Retrato imutável do Catálogo de Sons para o job (indexando sob demanda se o índice ainda não existir — 3.9, 5.1, 5.4, 5.5).
-    func carregarSessaoDeSons(preferencia: PreferenciaDeTimbres, trava: TravaDeSons?, flagAtiva: Bool,
+    func carregarSessaoDeSons(preferencia: PreferenciaDeSons, trava: TravaDeSons?, flagAtiva: Bool,
                               exibirLog: Bool, eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> SessaoDeSonsDoJob {
         guard flagAtiva else {
             let sessao = fabricaDeSons(preferencia, .vazio, nil, nil, false)
@@ -375,13 +368,13 @@ public struct Pipeline: Sendable {
             if !aberto.estaInicializado() {
                 eventos.yield(.etapa("Indexando Catálogo de Sons...", faixa: .analise))
                 let resumo = try aberto.atualizar(
-                    fontes: preferencia.configuracaoDeFontes(bancoLivre: bancoLivre),
+                    fontes: preferencia.configuracaoDeFontes(),
                     progresso: { p in eventos.yield(.etapa(p.etapa, fracao: 0.25 + 0.10 * p.fracao)) },
                     cancelamento: { Task.isCancelled }
                 )
                 eventos.yield(.log("Catálogo indexado sob demanda: \(resumo.totalRecursos) recurso(s), \(resumo.arquivosIgnorados) ignorado(s)."))
             }
-            retrato = try CatalogoDeSons(indice: aberto).retrato(modo: preferencia.modo, fontesLigadas: preferencia.fontesLigadas)
+            retrato = try CatalogoDeSons(indice: aberto).retrato(fontesLigadas: preferencia.fontesLigadas)
         } catch is CancellationError {
             throw CancellationError()
         } catch ErroDoIndiceDeCatalogo.cancelado {

@@ -5,7 +5,6 @@ namespace remix::diagnostico {
 __attribute__((weak)) void registrar_dominio(Registro &) {}
 __attribute__((weak)) void registrar_efeitos(Registro &) {}
 __attribute__((weak)) void registrar_render(Registro &) {}
-__attribute__((weak)) void registrar_instrumentos(Registro &) {}
 __attribute__((weak)) void registrar_librosa(Registro &) {}
 __attribute__((weak)) void registrar_chops(Registro &) {}
 __attribute__((weak)) void registrar_analise(Registro &) {}
@@ -18,12 +17,10 @@ const Registro &registro() {
         registrar_vendor(r);
         registrar_dsp(r);
         registrar_lufs(r);
-        registrar_sintese(r);
         registrar_fft(r);
         registrar_dominio(r);
         registrar_efeitos(r);
         registrar_render(r);
-        registrar_instrumentos(r);
         registrar_librosa(r);
         registrar_chops(r);
         registrar_analise(r);

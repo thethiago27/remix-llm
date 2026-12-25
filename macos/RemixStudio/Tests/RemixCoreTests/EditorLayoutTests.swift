@@ -55,10 +55,10 @@ struct EditorLayoutTests {
     func temFiltroNosVizinhos() {
         let texto = #"""
         {"bpm": 120, "secoes": [
-          {"nome": "a", "compassos": 4, "fx": ["riser", "sirene"]},
+          {"nome": "a", "compassos": 4, "fx": ["parada_de_fita", "reverb_no_vocal"]},
           {"nome": "b", "compassos": 4, "fx": null},
           {"nome": "c", "compassos": 4},
-          {"nome": "d", "compassos": 4, "fx": ["riser", "filtro_fechando"]},
+          {"nome": "d", "compassos": 4, "fx": ["reverb_no_vocal", "filtro_fechando"]},
           {"nome": "e", "compassos": 4, "fx": "filtro_abrindo"}
         ]}
         """#

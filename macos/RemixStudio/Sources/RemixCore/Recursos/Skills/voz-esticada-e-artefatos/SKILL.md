@@ -3,8 +3,8 @@ name: voz-esticada-e-artefatos
 description: Protege a voz ao escolher BPM, transposição, cortes, stutter, loop vocal e chops. Distingue o esticamento da voz do esticamento dos loops do Catálogo de Sons. Use em L-ESTICAMENTO ou V-EMENDAS; grade e swing pertencem a tempo-e-groove.
 license: uso pessoal
 metadata:
-  versao: "0.4.0"
-  revisado_em: "2026-12-19"
+  versao: "0.4.1"
+  revisado_em: "2026-12-24"
   sintomas: "artefatos voz-fora-do-tempo"
   ferramentas: "inspecionar_analise ler_letra buscar_sons lint_musical previa_secoes verificar_plano"
 ---
@@ -36,7 +36,7 @@ metadata:
 - Use `vocal: "stutter"` ou `vocal: "loop"` em build ou breque, com `loop_compassos` de `1`, `2` ou `4`, alinhado às bordas da frase [heurística · a validar · F69]
 - Se `ler_letra` estiver declarado, leia o ID da fonte para respeitar inícios, finais, anacruses e linhas que terminam depois da seção; trate tempos e palavras incertos como aproximações [manual · direta · F114]
 - `secoes[].loops` não recorta a voz: ele cita recursos do Catálogo de Sons que o motor repete e corta no limite da seção [manual · direta · F113]
-- `gate_ritmico` recorta harmonia e sintes, não protege sílabas do stutter vocal [manual · direta · F113]
+- `gate_ritmico` recorta a harmonia original e os loops harmônicos, não protege sílabas do stutter vocal [manual · direta · F113]
 
 ### Onde a separação aparece
 

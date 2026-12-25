@@ -1,10 +1,10 @@
 ---
 name: tempo-e-groove
-description: Alinha fonte, voz, bateria programada e loops à grade sem apagar o caráter rítmico. Cobre swing, micro-timing, groove simbólico e esticamento rítmico de loops. Use em L-SWING-VOZ-RETA, L-FONTE-SEM-TRAVA ou V-ATRASO-DA-GRADE.
+description: Alinha fonte, voz, chops e loops à grade sem apagar o caráter rítmico. Cobre swing e esticamento rítmico de loops. Use em L-SWING-VOZ-RETA, L-FONTE-SEM-TRAVA ou V-ATRASO-DA-GRADE.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-19"
+  versao: "0.4.0"
+  revisado_em: "2026-12-24"
   sintomas: "voz-fora-do-tempo artefatos"
   ferramentas: "inspecionar_analise buscar_sons lint_musical previa_secoes verificar_plano"
 ---
@@ -13,7 +13,7 @@ metadata:
 
 ## Quando usar
 
-- Ao escolher fontes, BPM, `swing`, padrões e `groove`.
+- Ao escolher fontes, BPM, `swing` e loops rítmicos.
 - Ao colocar loops rítmicos no plano ou comparar o groove interno deles com a voz.
 - Quando o lint apontar `L-SWING-VOZ-RETA` ou `L-FONTE-SEM-TRAVA`, ou o verificador reprovar `V-ATRASO-DA-GRADE`.
 
@@ -25,13 +25,11 @@ metadata:
 
 ### Swing contra voz reta
 
-- Com `vocal: "normal"`, mantenha `swing` em até `0,1`; acima disso, a base nova balança enquanto a voz permanece reta [heurística · F101, F103 · calibrável: L-SWING-MAX]
+- Com `vocal: "normal"`, mantenha `swing` em até `0,1`; acima disso, os chops balançam enquanto a voz permanece reta [heurística · F101, F103 · calibrável: L-SWING-MAX]
 
-### Groove simbólico do formato dois
+### O que o swing move
 
-- Com `F-GROOVE-SIMBOLICO`, `groove` controla `variacao`, `fills`, `humanizar` e `transicoes_baixo`; sem o campo, o motor usa os padrões do schema [manual · direta · F113]
-- Use `variacao` para acentos e notas de aproximação, `fills` para viradas de frase e `humanizar` para micro-timing de hat e percussão [manual · direta · F113]
-- `groove` altera as partes programadas, não reescreve o áudio interno de `secoes[].loops`; escolha um loop cujo movimento já combine com a seção [manual · direta · F113]
+- `swing` atrasa os chops, e não os loops, que trazem o próprio balanço; escolha um loop cujo movimento já combine com a seção [manual · direta · F113]
 
 ### Groove sem complicar
 
@@ -40,7 +38,7 @@ metadata:
 
 ### O primeiro tempo
 
-- Comece seções e mudanças de padrão na cabeça do compasso e faça o drop cair no começo da frase [heurística · a validar · F40, F86]
+- Comece seções e trocas de loop na cabeça do compasso e faça o drop cair no começo da frase [heurística · a validar · F40, F86]
 - Compare os ataques da voz com a nova grade para não pôr tempo forte da base sobre sílaba fraca [heurística · a validar · F86]
 
 ### Loops na grade
@@ -51,7 +49,7 @@ metadata:
 
 ### Tamborzão e house sobre fraseado pop
 
-- Sob voz pop reta, deixe o kick do tamborzão na cabeça e concentre a síncope em `perc` [heurística · F101, F105]
+- Sob voz pop reta, prefira um loop de tamborzão com o kick na cabeça e a síncope nos tambores [heurística · F101, F105]
 - No house, kick nos quatro tempos e palmas no dois e no quatro sustentam a voz sem competir com o fraseado [heurística · F52, F103]
 
 ## O que evitar
@@ -63,8 +61,7 @@ metadata:
 ## Exemplos
 
 - `exemplos/ruim-swing-voz-reta.json`: swing excessivo sob voz reta.
-- `exemplos/bom-swing-leve.json`: swing reduzido e kick na cabeça.
-- `exemplos/bom-groove-simbolico.json`: variação e fill sem mudar o desenho principal.
+- `exemplos/bom-swing-leve.json`: swing reduzido e fonte com a grade travada.
 - `references/evidencias.md`: estudos de groove e desconforto temporal.
 
 ## Como conferir

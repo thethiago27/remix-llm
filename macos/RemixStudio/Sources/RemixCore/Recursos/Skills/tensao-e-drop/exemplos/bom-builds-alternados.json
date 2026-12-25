@@ -1,20 +1,17 @@
 {
   "tipo": "bom",
-  "origem": "corrigido a partir de \"Guess\", plano de 27/11 (F102)",
+  "origem": "exemplo construído para esta skill a partir da forma de \"Guess\" (F102); os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "o_que_mudou": [
-    "build_1: só filtro_fechando e o respiro; o kick sai e a caixa marca os tempos",
-    "build_2: o rolo_de_caixa domina, sem pausa_antes_do_drop junto do rolo de kick",
-    "breque_final: sirene e o respiro, sem riser; cada build tem um recurso dominante diferente"
+    "build_1: só filtro_fechando e o respiro, com um loop de percussão marcando o pulso",
+    "build_2: sem percussão, com a harmonia da original e a parada de fita (F-PALETA-2) no lugar da pausa",
+    "breque_final: só a voz em loop e o corte; cada build tem um recurso dominante diferente"
   ],
   "secoes": [
     {"nome": "build_1", "compassos": 8, "fonte": "S3", "vocal": "stutter", "harmonia_original": false,
-     "kick": "", "clap": "....x.......x.......x.......x...", "hat": "..x...x...x...x.",
-     "fx": ["filtro_fechando", "pausa_antes_do_drop"]},
-    {"nome": "build_2", "compassos": 8, "fonte": "S5", "vocal": "normal", "harmonia_original": false,
-     "kick": "", "clap": "....x.......x...", "hat": "..x...x...x...x.",
-     "fx": ["rolo_de_caixa", "riser"]},
+     "loops": [{"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"}], "fx": ["filtro_fechando", "pausa_antes_do_drop"]},
+    {"nome": "build_2", "compassos": 8, "fonte": "S5", "vocal": "normal", "harmonia_original": true,
+     "fx": ["parada_de_fita"]},
     {"nome": "breque_final", "compassos": 4, "fonte": "S5", "vocal": "loop", "loop_compassos": 2, "harmonia_original": false,
-     "kick": "x...............", "clap": "", "hat": "",
-     "fx": ["sirene", "pausa_antes_do_drop"]}
+     "loops": [{"id": "loop:apple/perc/congas-124", "volume": 0.7, "papel": "percussao"}], "fx": ["pausa_antes_do_drop"]}
   ]
 }

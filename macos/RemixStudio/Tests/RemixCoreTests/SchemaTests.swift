@@ -183,7 +183,7 @@ struct SchemaTests {
                 "bpm": .real(arredondarEmCasas(analise.bpm, casas: 1)),
                 "secoes": [[
                     "nome": "drop", "compassos": 8, "fonte": .texto(analise.secoes[0].id),
-                    "vocal": "normal", "bateria_original": true, "kick": "x...x...x...x...",
+                    "vocal": "normal", "bateria_original": true,
                 ]],
             ]
             let schemaAceitaBateria = ValidadorDeSchemaJSON.validar(planoComBateria, contra: schema).isEmpty
@@ -196,7 +196,7 @@ struct SchemaTests {
                 "bpm": .real(arredondarEmCasas(analise.bpm, casas: 1)),
                 "secoes": [[
                     "nome": "drop", "compassos": 8, "fonte": .texto(analise.secoes[0].id),
-                    "vocal": "normal", "harmonia_original": true, "kick": "x...x...x...x...",
+                    "vocal": "normal", "harmonia_original": true,
                 ]],
             ]
             let schemaAceitaHarmonia = ValidadorDeSchemaJSON.validar(planoComHarmonia, contra: schema).isEmpty

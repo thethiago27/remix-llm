@@ -25,7 +25,7 @@ void registrar_afinacao_referencia(Catalogo &catalogo) {
     flag.id = std::string(F_AFINACAO_REFERENCIA);
     flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
-    flag.buses = {"baixo", "sintes", "chops", "master"};
+    flag.buses = {"chops", "master"};
     flag.motivoParaIgnorar = motivo;
     catalogo.push_back(std::move(flag));
 }

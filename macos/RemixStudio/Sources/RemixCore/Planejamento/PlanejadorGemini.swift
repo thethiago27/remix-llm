@@ -109,7 +109,6 @@ public struct PlanejadorGemini: PlanejadorRevisor {
             descricao: Prompts.descricaoDeObterSchemaPlano,
             parametros: nil
         ),
-        FerramentasV2.declaracaoDeVariacoes,
         DeclaracaoDeFerramenta(
             nome: "registrar_plano",
             descricao: Prompts.descricaoDeRegistrarPlano,
@@ -354,11 +353,6 @@ public struct PlanejadorGemini: PlanejadorRevisor {
                 erros: [],
                 avisos: []
             )
-
-        case "sugerir_variacoes":
-            let resultado = FerramentasV2.sugerirVariacoes(chamada.argumentos, analise: analise, stems: stems)
-            return ResultadoDeFerramenta(texto: resultado.texto, aceita: resultado.aceita,
-                                         erros: resultado.aceita ? [] : [resultado.texto], avisos: [])
 
         case "registrar_plano":
             let valorBruto: JSONValor

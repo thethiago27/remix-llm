@@ -11,8 +11,8 @@ public enum PapelEspacial: Int, Sendable, Hashable, CaseIterable {
 
     public var nome: String { String(describing: self) }
 
-    /// Do `PapelDaSecao` do lint: a virada é um build, o breakdown é um breque, e uma seção sem papel no nome é um build quando sobe (riser,
-    /// filtro abrindo ou rolo de caixa) e um verso quando não.
+    /// Do `PapelDaSecao` do lint: a virada é um build, o breakdown é um breque, e uma seção sem papel no nome é um build quando sobe (filtro
+    /// abrindo) e um verso quando não.
     public static func da(_ secao: SecaoDoPlano) -> PapelEspacial {
         switch PapelDaSecao.de(secao.nome) {
         case .intro: .intro
@@ -20,7 +20,7 @@ public enum PapelEspacial: Int, Sendable, Hashable, CaseIterable {
         case .drop: .drop
         case .breakdown, .breque: .breque
         case .outro: .outro
-        case .outra: secao.fx.contains { [.riser, .filtroAbrindo, .roloDeCaixa].contains($0) } ? .build : .verso
+        case .outra: secao.fx.contains(.filtroAbrindo) ? .build : .verso
         }
     }
 }

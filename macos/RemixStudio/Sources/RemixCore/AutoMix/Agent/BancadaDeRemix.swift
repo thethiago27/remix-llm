@@ -35,8 +35,8 @@ actor BancadaDeRemix {
     }
 
     /// As instruções do planejador v2 e a análise da música, a resposta do `open_remix`.
-    func instrucoes() -> String {
-        let sistema = Prompts.sistemaV2(orcamento: opcoes.orcamentoV2.doSet, audio: false, catalogo: ferramentas.skills, comBuscaRAG: ferramentas.rag != nil,
+    func instrucoes(orcamento: OrcamentoV2? = nil) -> String {
+        let sistema = Prompts.sistemaV2(orcamento: orcamento ?? opcoes.orcamentoV2.doSet, audio: false, catalogo: ferramentas.skills, comBuscaRAG: ferramentas.rag != nil,
                                         comLetra: ferramentas.letra != nil, comSons: contexto.sonsAtivos)
         let sons = contexto.sonsAtivos ? contexto.retrato.map { ResumoDoCatalogo.texto(retrato: $0, analise: contexto.analise) } : nil
         let musica = Prompts.planejarV2(analise: contexto.analise, pedido: pedido.textoDoPedido, stems: contexto.stems, flags: contexto.flags,
@@ -81,7 +81,7 @@ extension Pipeline {
         let analise = try await analisar(contexto, stems: stems)
         let sons = try await carregarSessaoDeSons(preferencia: opcoes.timbres, trava: nil, flagAtiva: opcoes.flags.contains(LimitesDoPlano.flagDosSons),
                                                   exibirLog: false, eventos: eventos)
-        let preparo = try await prepararFerramentasV2(analise: analise, musica: contexto.musica, stems: stems, pastaDoProjeto: contexto.pastaDoProjeto,
+        let preparo = try await prepararFerramentasV2(analise: analise, musica: contexto.musica, stems: stems,
                                                       opcoes: opcoes, audioExperimental: false, projetoID: id,
                                                       idiomaDaLetra: projeto.opcoes.idiomaDaLetra, sessaoDeSons: sons, leitor: contexto.leitor, eventos)
         let sessao = ContextoDaSessaoV2(analise: analise, detalhes: preparo.detalhes, stems: stems.disponiveis, flags: opcoes.flags,

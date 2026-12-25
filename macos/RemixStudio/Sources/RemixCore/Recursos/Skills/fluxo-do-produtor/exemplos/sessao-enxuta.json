@@ -15,7 +15,7 @@
     {
       "ferramenta": "inspecionar_analise",
       "argumento": {"aspecto": "confianca"},
-      "por_que": "ver onde baixo e grade não são confiáveis"
+      "por_que": "ver onde o tom e a grade não são confiáveis"
     },
     {
       "condicao": "ler_letra está declarada e a escolha do refrão depende das palavras ou dos Ganchos",
@@ -43,7 +43,7 @@
     {
       "condicao": "a mesma condição anterior",
       "ferramenta": "buscar_sons",
-      "argumento": {"tipo": "loop", "papel": "percussao", "secoes": ["S2"], "limite": 3},
+      "argumento": {"papel": "baixo", "secoes": ["S2"], "limite": 3},
       "por_que": "obter IDs reais para o drop sem listar a biblioteca"
     },
     {

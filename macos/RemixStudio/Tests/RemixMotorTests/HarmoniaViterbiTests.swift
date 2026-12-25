@@ -28,7 +28,7 @@ private func custo(_ de: Int, _ para: Int, noMeio: Bool = false, tonica: Int = 0
     return (r["custo"] as? Double) ?? Double(r["custo"] as? Int ?? .min)
 }
 
-@Suite("F-HARMONIA-VITERBI: os acordes de meio compasso nos detalhes (tarefa 47.3)", .serialized)
+@Suite("Harmonia por Viterbi: os acordes de meio compasso nos detalhes (tarefa 47.3)", .serialized)
 struct HarmoniaViterbiTests {
     @Test("as transições: ficar é de graça; para o campo harmônico, -0,35; fora dele a até 2 quintas, -0,65; o resto, -1,4; no meio do compasso, -0,85 a mais; o silêncio é de graça")
     func transicoes() throws {
@@ -97,7 +97,7 @@ struct HarmoniaViterbiTests {
             let iguaisNasDuas = [primeira, segunda].allSatisfy { $0.tonica == acorde.tonica && $0.qualidade == acorde.qualidade.rawValue }
             if iguaisNasDuas { iguais += 1 }
         }
-        print("F-HARMONIA-VITERBI: \(iguais) de \(compassos) compassos com o acorde da análise v1 nas duas metades; tom \(harmonia["tom"] ?? .nulo)")
+        print("HARMONIA VITERBI: \(iguais) de \(compassos) compassos com o acorde da análise v1 nas duas metades; tom \(harmonia["tom"] ?? .nulo)")
         #expect(Double(iguais) >= 0.8 * Double(compassos), "\(iguais) de \(compassos)")
         let tom = try #require(harmonia["tom"]?.objeto)
         let confianca = try #require(tom["confianca"]?.comoNumero)

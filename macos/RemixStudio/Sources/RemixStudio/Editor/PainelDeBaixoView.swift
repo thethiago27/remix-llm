@@ -1,11 +1,11 @@
 import RemixCore
 import SwiftUI
 
-/// O painel de baixo, na largura toda (Requisito 1.3): Grade (task 4) e Mixer (vazio até a task 7), JSON (avançado) com o `EditorDoPlanoView`,
+/// O painel de baixo, na largura toda (Requisito 1.3): Loops (os da seção escolhida) e Mixer (vazio até a task 7), JSON (avançado) com o `EditorDoPlanoView`,
 /// Log com o `RegistroDoJob`, e depois Player (a onda do remix), Análise, Crítica e Diagnóstico, os painéis da casca unificada sem edição.
 struct PainelDeBaixoView: View {
     enum Aba: String, CaseIterable, Identifiable {
-        case grade = "Grade"
+        case loops = "Loops"
         case mixer = "Mixer"
         case json = "JSON (avançado)"
         case log = "Log"
@@ -42,7 +42,7 @@ struct PainelDeBaixoView: View {
 
     @ViewBuilder private var conteudo: some View {
         switch aba {
-        case .grade: GradeDePassosView(editor: editor)
+        case .loops: LoopsDaSecaoView(editor: editor)
         case .mixer: PainelVazio(texto: "O mixer de escuta dos buses ainda não está pronto.")
         case .json: EditorDoPlanoView()
         case .log: RegistroDoJob()

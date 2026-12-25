@@ -1,4 +1,4 @@
-// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): validação de `secoes[].loops` e `timbres`, e registro da flag no catálogo.
+// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): validação de `secoes[].loops` e registro da flag no catálogo.
 #include "render/flags/sons_do_catalogo.hpp"
 
 #include <cmath>
@@ -100,34 +100,6 @@ std::vector<LoopsDaSecao> lerLoopsDoPlano(const json &plano, const std::unordere
     return saida;
 }
 
-void validarTimbresDoPlano(const json &plano) {
-    if (!plano.is_object() || !plano.contains("timbres") || plano.at("timbres").is_null()) return;
-    const auto &t = plano.at("timbres");
-    if (!t.is_object()) {
-        throw ErroDeEntrada("timbres: deve ser um objeto com 'sintes', 'baixo' e/ou 'bateria'.");
-    }
-    for (const auto &[chave, valor] : t.items()) {
-        if (chave == "sintes" || chave == "baixo") {
-            if (valor.is_null()) continue;
-            if (!valor.is_object()) {
-                throw ErroDeEntrada("timbres." + chave + ": deve ser um objeto mapeando nomes para IDs ou \"sintese\".");
-            }
-            for (const auto &[k, v] : valor.items()) {
-                if (!v.is_string() || v.get<std::string>().empty()) {
-                    throw ErroDeEntrada("timbres." + chave + "." + k + ": deve ser um ID em texto ou \"sintese\".");
-                }
-            }
-        } else if (chave == "bateria") {
-            if (valor.is_null()) continue;
-            if (!valor.is_string() || valor.get<std::string>().empty()) {
-                throw ErroDeEntrada("timbres.bateria: deve ser um ID de kit em texto ou \"sintese\".");
-            }
-        } else {
-            throw ErroDeEntrada("timbres: chave desconhecida '" + chave + "' (aceita 'sintes', 'baixo', 'bateria').");
-        }
-    }
-}
-
 void registrar_sons_do_catalogo(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_SONS_DO_CATALOGO);
@@ -135,7 +107,6 @@ void registrar_sons_do_catalogo(Catalogo &catalogo) {
     flag.sintomas = {5};
     flag.buses = {"bateria", "baixo", "sintes", "master"};
     flag.camposDoPlano = {"loops"};
-    flag.camposDaRaiz = {"timbres"};
     catalogo.push_back(std::move(flag));
 }
 

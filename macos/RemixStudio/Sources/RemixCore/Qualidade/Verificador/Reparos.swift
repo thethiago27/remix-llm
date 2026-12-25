@@ -20,12 +20,8 @@ public enum ErroDoVerificador: Error, Equatable, Sendable, LocalizedError {
 extension Verificador {
     /// Um passo de volume dos reparos; o volume fica na faixa de `LimitesDoPlano.faixaDoVolume`.
     static let passoDoVolume = 0.1
-    /// A ordem em que o reparo do build mais alto que o drop tira os efeitos do build (Componente 12).
-    static let efeitosQueSaemDoBuild = ["sirene", "riser", "rolo_de_caixa"]
-
     /// O plano com um reparo para cada portão suave reprovado que tem reparo na tabela do Componente 12, na ordem do relatório, e as edições em
-    /// caminho JSON. Uma edição que deixaria o plano inválido não entra. `nil` quando nenhum portão reprovado tem reparo. `flags` são as do job:
-    /// com a F-GRAVE-DUCK, o reparo do grave somado usa o campo `grave` do formato 2 (tarefa 34.1).
+    /// caminho JSON. Uma edição que deixaria o plano inválido não entra. `nil` quando nenhum portão reprovado tem reparo. `flags` são as do job.
     public func reparar(_ plano: JSONValor, relatorio: RelatorioDoVerificador, analise: Analise, stems: Set<String>?,
                         flags: Set<FlagDoMotor.ID> = [], retrato: RetratoDoCatalogo? = nil,
                         indiceDeCatalogo: IndiceDoCatalogo? = nil, detalhes: DetalhesDaAnalise? = nil) -> (plano: JSONValor, reparos: [ReparoAplicado])? {
@@ -54,16 +50,13 @@ extension Verificador {
         guard let primeira = portao.secoes.first else { return nil }
         switch portao.id {
         case "V-GRAVE-SOMADO":
-            return flags.contains(CampoDoFormato2.grave.flag) ? kickDonoDoGrave(primeira - 1, &secoes) : baixarO808(primeira - 1, &secoes)
+            return baixarLoop([.baixo], primeira - 1, &secoes, retrato: retrato)
         case "V-CHOQUE":
-            // Requisitos 17.1–17.3: com loop tonal na seção, remove o de menor compatibilidade antes do reparo antigo.
-            if let remocao = tirarLoopTonalComChoque(primeira - 1, &secoes, raiz: raiz, analise: analise, flags: flags,
-                                                     retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes) {
-                return remocao
-            }
-            return baixoNaTonica(primeira - 1, &secoes)
-        case "V-SMR-DA-VOZ": return abrirEspacoParaAVoz(primeira - 1, &secoes)
-        case "V-BUILD-MAIS-ALTO": return tirarEfeitoDoBuild(primeira - 1, &secoes)
+            // Requisitos 17.1–17.3: remove o loop tonal de menor compatibilidade da seção.
+            return tirarLoopTonalComChoque(primeira - 1, &secoes, raiz: raiz, analise: analise, retrato: retrato,
+                                           indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes)
+        case "V-SMR-DA-VOZ": return abrirEspacoParaAVoz(primeira - 1, &secoes, retrato: retrato)
+        case "V-BUILD-MAIS-ALTO": return baixarLoop(Set(PapelDoLoop.allCases), primeira - 1, &secoes, retrato: retrato)
         case "V-IMPACTO-DO-DROP":
             return flags.contains(CampoDoFormato2.breque.flag) ? brequeComCauda(primeira - 2, &secoes) : pausaAntesDoDrop(primeira - 2, &secoes)
         default: return nil
@@ -72,7 +65,7 @@ extension Verificador {
 
     /// Requisitos 17.1 e 17.2: remove o loop tonal (`baixo`, `harmonico`, `textura`) de menor compatibilidade harmônica da seção.
     private static func tirarLoopTonalComChoque(_ i: Int, _ secoes: inout [JSONValor], raiz: ObjetoJSON,
-                                                analise: Analise, flags: Set<FlagDoMotor.ID>,
+                                                analise: Analise,
                                                 retrato: RetratoDoCatalogo?, indiceDeCatalogo: IndiceDoCatalogo?,
                                                 detalhes: DetalhesDaAnalise?) -> String? {
         guard var s = secao(i, secoes), case .lista(var loops)? = s["loops"], !loops.isEmpty else { return nil }
@@ -82,7 +75,7 @@ extension Verificador {
                   case .texto(let m)? = to["modo"], let modo = Modo(rawValue: m) else { return nil }
             return Tonalidade(tonica: ton, modo: modo)
         }()
-        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, flags: flags, transporSemitons: transpor)
+        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, transporSemitons: transpor)
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: tomBase, analise: analise, transporSemitons: transpor)
         let fonteID: String? = if case .texto(let f)? = s["fonte"], !f.isEmpty { f } else { nil }
         let acs = fonteID.flatMap { acordes[$0] } ?? []
@@ -115,77 +108,37 @@ extension Verificador {
         return "/secoes/\(i)/loops: -\(escolhido.id)"
     }
 
-    /// Kick e 808 somando sub, sem a F-GRAVE-DUCK no job: baixa o volume do 808 um passo, até o mínimo da faixa.
-    private static func baixarO808(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
-        guard var s = secao(i, secoes), case .objeto(var baixo)? = s["baixo"], baixo["timbre"] == .texto("808") else { return nil }
-        let volume = baixo["volume"]?.comoNumero ?? 1
-        guard let novo = umPassoAbaixo(volume) else { return nil }
-        baixo["volume"] = .real(novo)
-        s["baixo"] = .objeto(baixo)
+    /// Baixa um passo o volume do loop mais alto da seção entre os `papeis` (o papel citado, ou o do catálogo), até o mínimo da faixa. Serve ao
+    /// grave somado (o loop de baixo), à voz sem espaço (os harmônicos e as texturas) e ao build mais alto que o drop (qualquer loop).
+    private static func baixarLoop(_ papeis: Set<PapelDoLoop>, _ i: Int, _ secoes: inout [JSONValor], retrato: RetratoDoCatalogo?) -> String? {
+        guard var s = secao(i, secoes), case .lista(var loops)? = s["loops"] else { return nil }
+        let candidatos = loops.enumerated().compactMap { j, item -> (indice: Int, volume: Double)? in
+            guard case .objeto(let o) = item, case .texto(let id)? = o["id"] else { return nil }
+            let citado: PapelDoLoop? = if case .texto(let p)? = o["papel"] { PapelDoLoop(rawValue: p) } else { nil }
+            guard papeis.contains(citado ?? retrato?.porID[id]?.papelPadrao ?? .textura) else { return nil }
+            return (j, o["volume"]?.comoNumero ?? 1)
+        }
+        guard let alvo = candidatos.max(by: { $0.volume < $1.volume }), case .objeto(var loop) = loops[alvo.indice],
+              let novo = umPassoAbaixo(alvo.volume) else { return nil }
+        loop["volume"] = .real(novo)
+        loops[alvo.indice] = .objeto(loop)
+        s["loops"] = .lista(loops)
         secoes[i] = .objeto(s)
-        return "/secoes/\(i)/baixo/volume: \(reprDoValor(volume)) -> \(reprDoValor(novo))"
+        return "/secoes/\(i)/loops/\(alvo.indice)/volume: \(reprDoValor(alvo.volume)) -> \(reprDoValor(novo))"
     }
 
-    /// Kick e 808 somando sub, com a F-GRAVE-DUCK no job (tarefa 34.1): o kick vira o dono do grave da seção, com `ducking` 1, a exclusão mútua
-    /// do Componente 12 (o baixo some no ataque de cada kick e volta com a recuperação da flag); o volume do 808 não muda. `nil` quando a seção
-    /// já tem o kick como dono, com ducking 1.
-    private static func kickDonoDoGrave(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
-        guard var s = secao(i, secoes) else { return nil }
-        let antes = s["grave"].flatMap { $0 == .nulo ? nil : $0 }
-        if case .objeto(let grave)? = antes, grave["dono"] == .texto("kick"), grave["ducking"]?.comoNumero == 1 { return nil }
-        let novo = JSONValor.objeto(ObjetoJSON([("dono", .texto("kick")), ("ducking", .inteiro(1))]))
-        s["grave"] = novo
-        secoes[i] = .objeto(s)
-        let descricao = antes.map { EscritorJSON.escrever($0, indentacao: nil) } ?? "ausente"
-        return "/secoes/\(i)/grave: \(descricao) -> \(EscritorJSON.escrever(novo, indentacao: nil))"
-    }
-
-    /// Choque do baixo que segue a original: troca `seguir_original` por `graus` com a tônica. O plano não tem graus por compasso, então a troca
-    /// vale para a seção inteira.
-    private static func baixoNaTonica(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
-        guard var s = secao(i, secoes), case .objeto(var baixo)? = s["baixo"], baixo["seguir_original"]?.ehVerdadeiro == true else { return nil }
-        let graus = baixo["graus"] ?? .lista([.inteiro(1)])
-        baixo["seguir_original"] = .booleano(false)
-        baixo["graus"] = .lista([.inteiro(1)])
-        s["baixo"] = .objeto(baixo)
-        secoes[i] = .objeto(s)
-        return "/secoes/\(i)/baixo/seguir_original: true -> false; /secoes/\(i)/baixo/graus: \(EscritorJSON.escrever(graus, indentacao: nil)) -> [1]"
-    }
-
-    /// SMR da voz baixo: tira `harmonia_original` da seção, ou baixa um passo o volume da camada de sinte mais alta.
-    private static func abrirEspacoParaAVoz(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
+    /// SMR da voz baixo: tira `harmonia_original` da seção, ou baixa um passo o volume do loop harmônico ou de textura mais alto.
+    private static func abrirEspacoParaAVoz(_ i: Int, _ secoes: inout [JSONValor], retrato: RetratoDoCatalogo?) -> String? {
         guard var s = secao(i, secoes) else { return nil }
         if s["harmonia_original"]?.ehVerdadeiro == true {
             s["harmonia_original"] = .booleano(false)
             secoes[i] = .objeto(s)
             return "/secoes/\(i)/harmonia_original: true -> false"
         }
-        guard case .lista(var sintes)? = s["sintes"] else { return nil }
-        let volumes = sintes.map { camada -> Double in
-            guard case .objeto(let o) = camada else { return -.infinity }
-            return o["volume"]?.comoNumero ?? 1
-        }
-        guard let j = volumes.indices.max(by: { volumes[$0] < volumes[$1] }), case .objeto(var camada) = sintes[j],
-              let novo = umPassoAbaixo(volumes[j]) else { return nil }
-        camada["volume"] = .real(novo)
-        sintes[j] = .objeto(camada)
-        s["sintes"] = .lista(sintes)
-        secoes[i] = .objeto(s)
-        return "/secoes/\(i)/sintes/\(j)/volume: \(reprDoValor(volumes[j])) -> \(reprDoValor(novo))"
+        return baixarLoop([.harmonico, .textura], i, &secoes, retrato: retrato)
     }
 
-    /// Build mais alto que o drop: tira um efeito do build, na ordem sirene, riser e rolo de caixa.
-    private static func tirarEfeitoDoBuild(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
-        guard var s = secao(i, secoes), case .lista(var fx)? = s["fx"],
-              let efeito = efeitosQueSaemDoBuild.first(where: { fx.contains(.texto($0)) }) else { return nil }
-        fx.removeAll { $0 == .texto(efeito) }
-        s["fx"] = .lista(fx)
-        secoes[i] = .objeto(s)
-        return "/secoes/\(i)/fx: -\(efeito)"
-    }
-
-    /// Impacto do drop baixo: garante `pausa_antes_do_drop` no build anterior (no formato 2, a 34.12 passa a usar o `breque`). A tabela também
-    /// pede tirar o rolo de kick do último compasso, mas o plano não tem esse campo: o kick é um padrão da seção inteira.
+    /// Impacto do drop baixo: garante `pausa_antes_do_drop` no build anterior (no formato 2, a 34.12 passa a usar o `breque`).
     private static func pausaAntesDoDrop(_ i: Int, _ secoes: inout [JSONValor]) -> String? {
         guard var s = secao(i, secoes) else { return nil }
         var fx: [JSONValor] = []

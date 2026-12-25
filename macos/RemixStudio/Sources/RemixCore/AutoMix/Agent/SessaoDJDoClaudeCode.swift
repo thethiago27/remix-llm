@@ -16,6 +16,7 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
     private let aoParar: @Sendable (MotivoDaParadaV2) -> Void
     private let aoAtivar: @Sendable () -> Void
     private let aoInformar: @Sendable (String) -> Void
+    private let aoChamarModelo: @Sendable () -> Void
     private var mensagem: String?
     private var encerrada = false
     private var ferramenta: Task<String, Never>?
@@ -27,13 +28,15 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
     private let pulso: Duration
 
     init(executor: AutoMixDJToolExecutor, limites: OrcamentoV2, pulso: Duration = .seconds(15), aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
-         aoAtivar: @escaping @Sendable () -> Void, aoInformar: @escaping @Sendable (String) -> Void) {
+         aoAtivar: @escaping @Sendable () -> Void, aoInformar: @escaping @Sendable (String) -> Void,
+         aoChamarModelo: @escaping @Sendable () -> Void = {}) {
         self.executor = executor
         self.pulso = pulso
         self.consumo = ConsumoDoOrcamento(limites: limites)
         self.aoParar = aoParar
         self.aoAtivar = aoAtivar
         self.aoInformar = aoInformar
+        self.aoChamarModelo = aoChamarModelo
     }
 
     // MARK: o servidor MCP
@@ -81,6 +84,7 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
                 return false
             }
             _ = consumo.contarModelo()
+            aoChamarModelo()
             mensagem = b.idDaMensagem
             aoInformar("chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo)")
         }

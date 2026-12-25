@@ -34,7 +34,7 @@ public struct ContextoDaSessaoV2: Sendable {
         self.indiceDeCatalogo = indiceDeCatalogo
         self.travaDeSons = travaDeSons
         self.acordesTranspostos = acordesTranspostos ?? PerfilHarmonico.acordesPorSecao(
-            analise: analise, detalhes: detalhes, flags: flags, transporSemitons: 0
+            analise: analise, detalhes: detalhes, transporSemitons: 0
         )
     }
 
@@ -183,7 +183,7 @@ public struct VereditoDeAudio: Sendable, Equatable {
 }
 
 public struct FerramentasV2: Sendable {
-    public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "sugerir_variacoes", "lint_musical", "registrar_plano"]
+    public static let nomesLocais = ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "registrar_plano"]
     public static let buscarConhecimento = "buscar_conhecimento"
     /// A ferramenta da letra (feature da Letra, 7.1); só aparece quando há Letra Alinhada no job.
     public static let lerLetra = "ler_letra"
@@ -194,7 +194,7 @@ public struct FerramentasV2: Sendable {
     /// O motor das prévias e da verificação; sem ele, só as ferramentas locais.
     public let motor: (any MotorDasFerramentasV2)?
     /// Ajustes ▸ Qualidade: o áudio experimental (desligado por padrão, D26). Ligado, `ouvir_previa` entra nas declarações.
-    public let audioExperimental: Bool
+    public private(set) var audioExperimental: Bool
     /// Bloqueia chamadas de leitura repetidas com argumentos idênticos sem mutação intermediária (`ReadBackDetector`).
     public let bloquearLeituraDuplicada: Bool
     /// Serviço RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP); presente, expõe `buscar_conhecimento`.
@@ -214,6 +214,13 @@ public struct FerramentasV2: Sendable {
         self.rag = rag
         self.letra = letra
         self.retratoDeSons = retratoDeSons
+    }
+
+    /// As mesmas ferramentas sem o áudio experimental. É uma cópia inteira: o resto (letra, RAG, Catálogo de Sons) segue junto.
+    func semAudioExperimental() -> FerramentasV2 {
+        var copia = self
+        copia.audioExperimental = false
+        return copia
     }
 
     /// As declarações das ferramentas, com os enums do catálogo e da análise. `flags` muda a descrição do formato 2; `ouvir_previa` só aparece com
@@ -254,9 +261,6 @@ public struct FerramentasV2: Sendable {
         case "inspecionar_analise": inspecionarAnalise(chamada.argumentos, contexto)
         case Self.lerLetra: lerLetraDaFerramenta(chamada.argumentos, contexto)
         case Self.buscarSons: buscarSonsDaFerramenta(chamada.argumentos, contexto, estado: estado, orcamento: &orcamento)
-        case "sugerir_variacoes":
-            Self.sugerirVariacoes(chamada.argumentos, analise: contexto.analise, stems: contexto.stems,
-                                  flags: contexto.flags, sons: contexto.contextoDeValidacaoDeSons)
         case "lint_musical": lintMusicalDaFerramenta(chamada.argumentos, contexto)
         case "registrar_plano": registrarPlano(chamada.argumentos, contexto, estado: &estado)
         case "previa_secoes": try await previaSecoes(chamada.argumentos, contexto, estado: &estado, orcamento: &orcamento)

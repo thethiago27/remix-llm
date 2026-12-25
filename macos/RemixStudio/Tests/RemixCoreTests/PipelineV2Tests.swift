@@ -5,7 +5,7 @@ import Testing
 // Tarefa 40.5 (Componente 6, Requisitos 39.5, 40.2, 42.3 e 42.5): o pipeline com o planejador v2, offline: a música de teste, o motor nativo e um
 // roteiro de turnos no lugar do Gemini. O .geminiV2 calcula os detalhes da análise em cache antes de planejar, monta as ferramentas com o motor e os
 // stems do job, roda o verificador e, com o relatório reprovado e orçamento, a revisão pelo v2; o job traz o lint, o relatório e o registro da sessão.
-// O modo Automático continua no clássico.
+// O modo Automático usa o v2 desde 24/12/2026.
 
 /// Os turnos do roteiro, em ordem, para todas as sessões do job (a do plano e a da revisão); `definir` recomeça do primeiro.
 private final class Roteiro: @unchecked Sendable {
@@ -39,7 +39,7 @@ private final class LogDoJob: @unchecked Sendable {
     var linhas: [String] { trava.withLock { itens } }
 }
 
-/// O planejador clássico falso do modo Automático: devolve o plano dado e conta as chamadas.
+/// O planejador clássico falso: devolve o plano dado e conta as chamadas.
 private struct ClassicoFalso: PlanejadorRevisor {
     let plano: JSONValor
     let roteiro: Roteiro
@@ -104,19 +104,25 @@ private func preparar(_ bancada: BancadaV2, _ pipeline: Pipeline) async throws -
 
 @Suite("Pipeline com o planejador v2 (40.5)", .serialized)
 struct PipelineV2Tests {
-    @Test("o modo Automático continua no clássico com a chave: o v2 só roda quando escolhido")
-    func automaticoNoClassico() async throws {
+    @Test("o modo Automático usa o v2 com a chave, porque só ele escolhe loops; o clássico só roda quando escolhido")
+    func automaticoNoV2() async throws {
         let bancada = try BancadaV2()
         defer { bancada.apagar() }
         let semPipeline = bancada.pipeline()
         let (projeto, _, _, plano) = try await preparar(bancada, semPipeline)
         let pipeline = bancada.pipeline(classico: plano)
+        bancada.roteiro.definir([Turnos.chamadas([("registrar_plano", ["plano_json": .texto(EscritorJSON.escrever(plano))])], numero: 1),
+                                 Turnos.texto("Pronto", numero: 2)])
         var opcoes = OpcoesDoJob()
         opcoes.planejador = .automatico
-        let r = try await executar(pipeline, .planejar, projeto.id, opcoes)
-        #expect(r.plano == plano && r.sessaoV2 == nil && r.lint.isEmpty)
-        #expect(bancada.roteiro.chamadosClassico == 1 && bancada.roteiro.criadosV2 == 0)
+        let doV2 = try await executar(pipeline, .planejar, projeto.id, opcoes)
+        #expect(doV2.plano == plano && doV2.sessaoV2 != nil)
+        #expect(bancada.roteiro.chamadosClassico == 0 && bancada.roteiro.criadosV2 == 1)
+
+        opcoes.planejador = .gemini
+        let doClassico = try await executar(pipeline, .planejar, projeto.id, opcoes)
+        #expect(doClassico.plano == plano && doClassico.sessaoV2 == nil)
+        #expect(bancada.roteiro.chamadosClassico == 1 && bancada.roteiro.criadosV2 == 1)
         #expect(try await bancada.repositorio.carregar(projeto.id).versoesDoPlano.last?.origem == .gemini)
     }
 }
-

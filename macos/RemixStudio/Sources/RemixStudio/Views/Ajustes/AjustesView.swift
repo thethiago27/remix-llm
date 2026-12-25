@@ -13,7 +13,7 @@ struct AjustesView: View {
             AjustesMetaView().tabItem { Label("Meta", systemImage: "wand.and.stars") }
             AjustesSeparacaoView().tabItem { Label("Separação", systemImage: "waveform.path") }
             AjustesModelosView().tabItem { Label("Modelos", systemImage: "cpu") }
-            AjustesTimbresView().tabItem { Label("Timbres", systemImage: "pianokeys") }
+            AjustesSonsView().tabItem { Label("Sons", systemImage: "repeat") }
             AjustesArmazenamentoView().tabItem { Label("Armazenamento", systemImage: "internaldrive") }
             AjustesQualidadeView().tabItem { Label("Qualidade", systemImage: "slider.horizontal.3") }
         }
@@ -106,6 +106,15 @@ struct AjustesQualidadeView: View {
                         in: 1...OrcamentoV2.segundosPorTrechoMaximo, step: 1)
                 Stepper("Buscas de sons: \(orcamento.buscasDeSons)", value: $estudio.ajustesDaQualidade.orcamentoV2.buscasDeSons, in: 0...32)
                 Button("Restaurar o padrão") { estudio.ajustesDaQualidade.orcamentoV2 = .padrao }.disabled(orcamento == .padrao)
+            }
+            Section("Ajudantes do set, por montagem") {
+                let ajudantes = estudio.ajustesDaQualidade.ajudantes
+                Stepper("Ao mesmo tempo: \(ajudantes.simultaneos)", value: $estudio.ajustesDaQualidade.ajudantes.simultaneos, in: 1...6)
+                Stepper("Chamadas do modelo, somando todos: \(ajudantes.chamadas)", value: $estudio.ajustesDaQualidade.ajudantes.chamadas, in: 0...640,
+                        step: 20)
+                Text("Cada Remixador pode usar as chamadas do modelo do orçamento acima; Transições, 12; o Crítico, 8.")
+                    .font(Tema.legenda).foregroundStyle(.secondary)
+                Button("Restaurar o padrão") { estudio.ajustesDaQualidade.ajudantes = .padrao }.disabled(ajudantes == .padrao)
             }
             Section("Áudio experimental para o LLM") {
                 Toggle("Mandar trechos das prévias ao Gemini (ouvir_previa)", isOn: Binding(

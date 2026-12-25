@@ -6,10 +6,9 @@
 // a classe do mesmo grau no candidato rival (o melhor candidato que não é o tom em uso, com os intervalos dele a partir da tônica em uso, em
 // ordem), quando ela fica a um semitom, está entre as presentes e ainda não é de outro grau. A tônica nunca muda, e a escala continua em ordem.
 // Em "Guess", Dó menor vira Dó menor harmônica (o Si bemol vira o Si de Dó maior, forte na harmonia).
-// A escala vale para os graus do baixo, das camadas de sinte (acordes, arpejos e melodias) e dos chops, no render e no MIDI (as mesmas funções
-// de notas); com a margem acima do limiar, ela é a de sempre e a flag não muda nada. Buses `chops`, `sintes`, `baixo`, MIDI e master; os
-// ganhos dos outros buses saem da programação sem a flag (renderizador.cpp), então a Propriedade 28 vale. Sem os detalhes, ou sem o tom deles, a
-// flag é desligada com o aviso (Error Scenario 21).
+// A escala vale para os graus dos chops, no render e no MIDI (as mesmas funções de notas); com a margem acima do limiar, ela é a de sempre e a
+// flag não muda nada. Buses `chops`, MIDI e master; os ganhos dos outros buses saem da programação sem a flag (renderizador.cpp), então a
+// Propriedade 28 vale. Sem os detalhes, ou sem o tom deles, a flag é desligada com o aviso (Error Scenario 21).
 #pragma once
 
 #include <string_view>

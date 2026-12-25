@@ -3,8 +3,8 @@ name: forma-e-fraseado
 description: Organiza seções, frases e fontes vocais para o remix avançar em ondas. Use ao definir ordem e compassos ou nos lints L-FRASE-8, L-DROP-CURTO e L-FONTE-REPETIDA. Camadas e loops entram e saem seguindo essa forma, mas são escolhidos em camadas-e-loops.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-19"
+  versao: "0.3.1"
+  revisado_em: "2026-12-24"
   sintomas: "arranjo-sem-tensao arranjo-repetitivo"
   ferramentas: "inspecionar_analise ler_letra lint_musical previa_secoes"
 ---
@@ -32,7 +32,7 @@ metadata:
 ### Forma de pista
 
 - Construa ondas: intro contida, build, drop com refrão, break ou verso mais vazio, outro build e novo drop [heurística · F14, F103]
-- Faça o segundo clímax crescer por mudança de arranjo: outra camada, outro loop ou outra combinação de instrumentos, sem repetir o mesmo pacote de efeitos [heurística · F35]
+- Faça o segundo clímax crescer por mudança de arranjo: outra camada, outro loop ou outra combinação de loops, sem repetir o mesmo pacote de efeitos [heurística · F35]
 - Entre drops, retire elementos suficientes para que a próxima entrada tenha contraste [heurística · F14]
 
 ### Escolha e rodízio das fontes
@@ -52,7 +52,7 @@ metadata:
 - Seções de `12` compassos ou de `4` fora de breques, como nos planos de referência [heurística · F101, F102 · calibrável: L-FRASE-COMPASSOS]
 - Um drop menor que o build anterior [heurística · calibrável: L-DROP-MIN]
 - A mesma fonte em `4` seções, como `S4` em "Guess" [heurística · F102 · calibrável: L-FONTE-MAX]
-- Variar somente o volume enquanto fonte, loops, instrumentos e densidade permanecem iguais [heurística · F103]
+- Variar somente o volume enquanto fonte, loops e densidade permanecem iguais [heurística · F103]
 
 ## Exemplos
 

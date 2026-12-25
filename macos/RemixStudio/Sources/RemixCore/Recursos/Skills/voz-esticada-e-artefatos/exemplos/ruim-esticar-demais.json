@@ -7,5 +7,5 @@
   ],
   "bpm_da_original": 100,
   "plano": {"bpm": 128, "kit": "house",
-            "secoes": [{"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "kick": "", "harmonia_original": false}]}
+            "secoes": [{"nome": "drop_1", "compassos": 16, "fonte": "S3", "vocal": "normal", "bateria_original": false, "harmonia_original": false}]}
 }

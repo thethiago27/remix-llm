@@ -29,72 +29,25 @@ public struct LoopDoCatalogoDoRender: Sendable {
     }
 }
 
-/// Os stems e samples que o plano usa. `vocal` é obrigatório; todos a 44.100 Hz, estéreo e selados.
+/// Os stems e os loops que o plano usa. `vocal` é obrigatório; todos a 44.100 Hz, estéreo e selados.
 public struct StemsDoRender: Sendable {
     public var vocal: AudioNativo
     public var bateria: AudioNativo?
     public var harmonia: AudioNativo?
-    /// kick, clap, hat, perc (samples do usuário, já a 44.100 Hz).
-    public var samples: [AudioNativo?]
     /// kick, snare, toms, cymbals (sub-stems da bateria do DrumSep, 44.100 Hz estéreo, ABI 7).
     public var bateriaPecas: [AudioNativo?]
-    /// Sintetizador externo opcional (ABI 8, ex.: `AVAudioUnitSampler`); `nil` usa apenas síntese C++20.
-    public var sintetizadorExterno: (any SintetizadorExterno)?
     /// Tabela de loops do Catálogo de Sons (ABI 9, `F-SONS-DO-CATALOGO`).
     public var loops: [LoopDoCatalogoDoRender]
 
     public init(vocal: AudioNativo, bateria: AudioNativo? = nil, harmonia: AudioNativo? = nil,
-                samples: [AudioNativo?] = [nil, nil, nil, nil],
                 bateriaPecas: [AudioNativo?] = [nil, nil, nil, nil],
-                sintetizadorExterno: (any SintetizadorExterno)? = nil,
                 loops: [LoopDoCatalogoDoRender] = []) {
         self.vocal = vocal
         self.bateria = bateria
         self.harmonia = harmonia
-        self.samples = samples
         self.bateriaPecas = bateriaPecas
-        self.sintetizadorExterno = sintetizadorExterno
         self.loops = loops
     }
-}
-
-/// Ponte entre o callback C da ABI 8 e o `SintetizadorExterno` em Swift.
-/// Vive durante `rm_renderizar` (`withExtendedLifetime`).
-private final class CaixaDeSintetizador: Sendable {
-    let sintetizador: any SintetizadorExterno
-    init(_ sintetizador: any SintetizadorExterno) { self.sintetizador = sintetizador }
-}
-
-private let sintetizarNotaC: RMSintetizarNota = { contexto, instrumentoUTF8, notasPtr, numNotas, duracaoAmostras, taxa, desvioSemitons, acento, saida in
-    guard let contexto, let instrumentoUTF8, let notasPtr, let saida, numNotas > 0, duracaoAmostras > 0 else { return false }
-    let caixa = Unmanaged<CaixaDeSintetizador>.fromOpaque(contexto).takeUnretainedValue()
-    let instrumento = String(cString: instrumentoUTF8)
-    let notas = Array(UnsafeBufferPointer(start: notasPtr, count: Int(numNotas)))
-    guard let audio = caixa.sintetizador.sintetizar(
-        instrumento: instrumento,
-        notasMIDI: notas,
-        duracaoAmostras: Int(duracaoAmostras),
-        taxa: taxa,
-        desvioSemitons: desvioSemitons,
-        acento: acento
-    ) else { return false }
-    guard audio.canais > 0, audio.amostras > 0 else { return false }
-    // Aloca um novo RMAudio pertencente ao motor C++ (evita double-free com `AudioNativo.deinit`).
-    guard let novo = rm_audio_criar(Int32(audio.canais), Int64(audio.amostras), audio.taxa) else { return false }
-    for c in 0..<audio.canais {
-        guard let dst = rm_audio_canal_mutavel(novo, Int32(c)) else {
-            rm_audio_destruir(novo)
-            return false
-        }
-        audio.comCanal(c) { src in
-            if let base = src.baseAddress {
-                dst.update(from: base, count: src.count)
-            }
-        }
-    }
-    rm_audio_selar(novo)
-    saida.pointee = novo
-    return true
 }
 
 /// `opcoes_render.json` do Modelo 4.
@@ -214,9 +167,7 @@ public struct ResultadoDoRender: Sendable {
     /// As flags que o motor usou, e os avisos das que ele desligou ("Flag <id> ignorada: <motivo>.").
     public let flagsEfetivas: [String]
     public let avisos: [String]
-    /// Procedência em memória dos timbres resolvidos neste render (vazia quando não houve `SintetizadorExterno`).
-    public let procedenciaDosTimbres: [String: FonteDeTimbre]
-    /// Procedência textual dos sons (IDs de loops e timbres efetivamente enviados ao motor neste render).
+    /// Procedência textual dos sons (IDs dos loops efetivamente enviados ao motor neste render).
     public let procedenciaDosSons: [String: String]
 }
 
@@ -234,25 +185,16 @@ extension MotorNativo {
         if let pesos = opcoes.pesosDeSaturacao { opcoesObjeto["pesos_saturacao"] = .texto(pesos.path) }
         let opcoesJSON = EscritorJSON.escrever(.objeto(opcoesObjeto), indentacao: nil)
 
-        let caixaSintetizador = stems.sintetizadorExterno.map { CaixaDeSintetizador($0) }
         return try await noMotor(progresso: progresso) { job in
             var render: OpaquePointer?
             var erro: OpaquePointer?
-            let status = try withExtendedLifetime((stems, caixaSintetizador)) {
-                let s: (OpaquePointer?, OpaquePointer?, OpaquePointer?, OpaquePointer?) = (
-                    stems.samples.count > 0 ? stems.samples[0]?.handle : nil,
-                    stems.samples.count > 1 ? stems.samples[1]?.handle : nil,
-                    stems.samples.count > 2 ? stems.samples[2]?.handle : nil,
-                    stems.samples.count > 3 ? stems.samples[3]?.handle : nil
-                )
+            let status = try withExtendedLifetime(stems) {
                 let p: (OpaquePointer?, OpaquePointer?, OpaquePointer?, OpaquePointer?) = (
                     stems.bateriaPecas.count > 0 ? stems.bateriaPecas[0]?.handle : nil,
                     stems.bateriaPecas.count > 1 ? stems.bateriaPecas[1]?.handle : nil,
                     stems.bateriaPecas.count > 2 ? stems.bateriaPecas[2]?.handle : nil,
                     stems.bateriaPecas.count > 3 ? stems.bateriaPecas[3]?.handle : nil
                 )
-                let cb: RMSintetizarNota? = caixaSintetizador != nil ? sintetizarNotaC : nil
-                let ctx: UnsafeMutableRawPointer? = caixaSintetizador.map { Unmanaged.passUnretained($0).toOpaque() }
                 var stringsC: [UnsafeMutablePointer<CChar>] = []
                 stringsC.reserveCapacity(stems.loops.count * 2)
                 defer { for ptr in stringsC { free(ptr) } }
@@ -276,7 +218,7 @@ extension MotorNativo {
                 return loopsC.withUnsafeBufferPointer { buf in
                     var entrada = RMStemsDoRender(
                         vocal: stems.vocal.handle, bateria: stems.bateria?.handle, harmonia: stems.harmonia?.handle,
-                        samples: s, bateria_pecas: p, sintetizar_nota: cb, contexto_sintetizador: ctx,
+                        bateria_pecas: p,
                         loops: buf.baseAddress, num_loops: Int32(buf.count))
                     return rm_renderizar(motor.ponteiro, job, analiseJSON, planoJSON, &entrada, opcoesJSON, &render, &erro)
                 }
@@ -284,16 +226,14 @@ extension MotorNativo {
             try verificar(status, erro: erro)
             guard let render else { throw ErroDoMotor.interno("rm_renderizar não devolveu o render.") }
             defer { rm_render_destruir(render) }
-            let procedencia = stems.sintetizadorExterno?.procedenciaAtual() ?? [:]
             var procedenciaSons: [String: String] = [:]
-            for (k, v) in procedencia { procedenciaSons[k] = v.rotulo }
             for loop in stems.loops { procedenciaSons["loop:\(loop.id)"] = loop.papel.rawValue }
-            return try Self.lerRender(render, buses: opcoes.buses, procedencia: procedencia, procedenciaSons: procedenciaSons)
+            return try Self.lerRender(render, buses: opcoes.buses, procedenciaSons: procedenciaSons)
         }
     }
 
     /// Exporta o plano como arquivo MIDI (SMF formato 1). O motor grava num temporário e renomeia. Desde a ABI 6 (tarefa 36.11), com as
-    /// mesmas `flags` e os mesmos `detalhes` do render, para o MIDI tocar as notas dele; sem flags, o MIDI de sempre.
+    /// mesmas `flags` e os mesmos `detalhes` do render, para o MIDI trazer a estrutura e os chops dele; sem flags, o MIDI de sempre.
     public func exportarMIDI(analise: Analise, plano: Plano, destino: URL, flags: Set<FlagDoMotor.ID> = [],
                              detalhes: DetalhesDaAnalise? = nil) async throws {
         let analiseJSON = EscritorJSON.escrever(analise.paraDict(), indentacao: nil)
@@ -310,7 +250,6 @@ extension MotorNativo {
     }
 
     private static func lerRender(_ render: OpaquePointer, buses pedidos: [String],
-                                  procedencia: [String: FonteDeTimbre] = [:],
                                   procedenciaSons: [String: String] = [:]) throws -> ResultadoDoRender {
         let texto = String(cString: rm_render_json(render))
         let json: JSONValor
@@ -344,7 +283,7 @@ extension MotorNativo {
             metricasV2: textoV2.isEmpty ? nil : try MetricasV2(texto: textoV2),
             masterEstudio: masterEstudio,
             flagsEfetivas: textos(efetivas), avisos: textos(avisos),
-            procedenciaDosTimbres: procedencia, procedenciaDosSons: procedenciaSons)
+            procedenciaDosSons: procedenciaSons)
     }
 
     /// O áudio do `RMRender` morre com ele; o chamador recebe uma cópia que o Swift possui.

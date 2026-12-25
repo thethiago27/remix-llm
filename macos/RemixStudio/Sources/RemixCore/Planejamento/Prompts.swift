@@ -49,11 +49,11 @@ public enum Prompts {
         resumoDaLetra.map { "\n\nLetra da música (resumo; o detalhe vem de ler_letra):\n" + $0 } ?? ""
     }
 
-    /// A linha de `buscar_sons` e dos campos `loops`/`timbres` na instrução de sistema (`F-SONS-DO-CATALOGO`, Requisito 9.4).
+    /// A linha de `buscar_sons` e do campo `loops` na instrução de sistema (`F-SONS-DO-CATALOGO`, Requisito 9.4).
     /// Vazia sem flag + retrato cheio, para manter paridade de bytes (Property 19).
     static func linhaDeBuscarSons(_ comSons: Bool, buscasDeSons: Int) -> String {
         comSons
-            ? "\n- buscar_sons(tipo?, papel?, instrumento?, tags?, consulta?, secoes?, bpm_alvo?, ids?, limite?, formato?): busca loops, instrumentos e kits no Catálogo de Sons local (só metadados); tags e consulta só reordenam, nunca tiram resultados, e cada resposta traz tags_disponiveis para você navegar entre gêneros, descritores e pacotes; no máximo \(buscasDeSons) buscas. Cite os IDs em secoes[].loops ([{id, volume?, papel?}]) e timbres ({sintes?, baixo?, bateria?})."
+            ? "\n- buscar_sons(papel?, tags?, consulta?, secoes?, bpm_alvo?, ids?, limite?, formato?): busca loops no Catálogo de Sons local (só metadados); tags e consulta só reordenam, nunca tiram resultados, e cada resposta traz tags_disponiveis para você navegar entre gêneros, descritores e pacotes; no máximo \(buscasDeSons) buscas. Cite os IDs em secoes[].loops ([{id, volume?, papel?}])."
             : ""
     }
 

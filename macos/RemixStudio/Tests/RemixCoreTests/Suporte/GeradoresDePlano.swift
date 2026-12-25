@@ -23,8 +23,8 @@ enum GeradoresDePlano {
         .nulo, .booleano(true), .booleano(false), .inteiro(0), .inteiro(-1), .inteiro(1), .inteiro(3), .inteiro(4), .inteiro(7), .inteiro(8), .inteiro(16),
         .inteiro(160), .inteiro(161), .real(1e9), .real(0.5), .real(1.5), .real(2), .inteiro(124), .real(124), .texto(""), .texto(" "), .texto("x"),
         .texto("house"), .texto("x...x...x...x..."), .texto("x...x...x...x...."), .texto(String(repeating: "x", count: 32)), .texto("Dó#"), .texto("maior"),
-        .texto("loop"), .texto("S1"), .texto("S9"), .texto("riser"), .texto("808"), .lista([]), .lista([.inteiro(1)]), .lista([.inteiro(0)]),
-        .lista([.texto("x")]), .lista([.texto("riser"), .texto("inexistente")]), .objeto(ObjetoJSON()), .objeto(ObjetoJSON([("a", .inteiro(1))])),
+        .texto("loop"), .texto("S1"), .texto("S9"), .texto("filtro_abrindo"), .texto("percussao"), .lista([]), .lista([.inteiro(1)]), .lista([.inteiro(0)]),
+        .lista([.texto("x")]), .lista([.texto("riser"), .texto("filtro_abrindo")]), .objeto(ObjetoJSON()), .objeto(ObjetoJSON([("a", .inteiro(1))])),
         .real(.nan), .real(.infinity), .real(-.infinity), .real(0.19), .real(0.2), .real(1.51), .real(-0.01), .real(0.41),
         .inteiroGrande("9223372036854775808"), .inteiro(-(1 << 31)),
     ]
@@ -40,7 +40,7 @@ enum GeradoresDePlano {
         case 4: return .lista((0..<g.inteiro(4)).map { _ in jsonQualquer(&g, profundidade: profundidade + 1) })
         default:
             var o = ObjetoJSON()
-            let chaves = ["bpm", "secoes", "nome", "compassos", "vocal", "fonte", "kick", "baixo", "chops", "sintes", "fx", "tom", "swing", "kit", "graus", "padrao"]
+            let chaves = ["bpm", "secoes", "nome", "compassos", "vocal", "fonte", "kick", "baixo", "chops", "loops", "fx", "tom", "swing", "kit", "graus", "padrao"]
             for _ in 0..<g.inteiro(6) { o[g.escolher(chaves)] = jsonQualquer(&g, profundidade: profundidade + 1) }
             return .objeto(o)
         }

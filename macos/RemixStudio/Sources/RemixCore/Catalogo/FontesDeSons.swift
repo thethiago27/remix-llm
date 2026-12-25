@@ -24,32 +24,12 @@ public struct ErroDeLeituraDeSom: Error, Sendable {
     public init(_ motivo: String) { self.motivo = motivo }
 }
 
-/// Varredura somente-leitura das quatro Fontes de Sons e extração de metadados (Requisitos 2.1–2.4, 2.8, 4.1–4.7).
+/// Varredura somente-leitura das Fontes de Sons e extração de metadados (Requisitos 2.1–2.4, 2.8, 4.1–4.7).
 public enum FontesDeSons {
     public static let extensoesLoopUsuario: Set<String> = ["wav", "aif", "aiff", "caf"]
     public static let contagensDeTempos = [4, 8, 16, 32]
     public static let faixaBPMInferencia: ClosedRange<Double> = 70.0...180.0
     public static let bpmReferenciaInferencia = 120.0
-
-    /// Mapeamento canônico de programas GM do Banco Livre (`BancoLivre.programa(para:)`).
-    static let programasGM: [(chave: String, program: Int, nome: String, categoria: String, subcategoria: String, ganhoDB: Float)] = [
-        ("piano", 0, "GM Grand Piano", "Keyboards", "Piano", 2.0),
-        ("orgao", 16, "GM Drawbar Organ", "Keyboards", "Organ", 0.0),
-        ("guitarra", 27, "GM Clean Guitar", "Guitars", "Electric Guitar", 1.5),
-        ("pad", 89, "GM Warm Pad", "Synthesizer", "Pad", -1.5),
-        ("sino", 11, "GM Vibraphone", "Mallet", "Vibraphone", 1.0),
-        ("stab", 62, "GM Synth Brass", "Brass", "Synth Brass", -1.0),
-        ("lead", 81, "GM Saw Lead", "Synthesizer", "Lead", -2.0),
-        ("pluck", 46, "GM Harp", "Strings", "Harp", 2.0),
-        ("baixo_eletrico", 33, "GM Finger Bass", "Bass", "Electric Bass", 2.5),
-        ("slap", 36, "GM Slap Bass", "Bass", "Slap Bass", 2.0),
-    ]
-
-    static let kitsGMPercussao: [(kit: String, program: Int, nome: String, notas: [String: Int])] = [
-        ("house", 24, "Electronic", ["kick": 36, "clap": 39, "hat": 42, "perc": 56]),
-        ("funk", 25, "TR-808", ["kick": 36, "clap": 39, "hat": 42, "perc": 56]),
-        ("rock", 16, "Power", ["kick": 36, "clap": 38, "hat": 42, "perc": 47]),
-    ]
 
     // MARK: Cálculos puros de BPM e tom (Requisitos 4.2, 4.4, 4.5, 4.6, 4.7)
 
@@ -141,23 +121,17 @@ public enum FontesDeSons {
     public struct ConfiguracaoDeFontes: Sendable {
         public var logicCustomizado: URL?
         public var raizesAppleLoops: [URL]?
-        public var raizLogic: URL?
-        public var bancoLivre: BancoLivre
         public var pastasDoUsuario: [URL]
         public var fontesLigadas: Set<FonteDeSons>
 
         public init(
             logicCustomizado: URL? = nil,
             raizesAppleLoops: [URL]? = nil,
-            raizLogic: URL? = nil,
-            bancoLivre: BancoLivre = BancoLivre(),
             pastasDoUsuario: [URL] = [],
             fontesLigadas: Set<FonteDeSons> = Set(FonteDeSons.allCases)
         ) {
             self.logicCustomizado = logicCustomizado
             self.raizesAppleLoops = raizesAppleLoops
-            self.raizLogic = raizLogic
-            self.bancoLivre = bancoLivre
             self.pastasDoUsuario = pastasDoUsuario
             self.fontesLigadas = fontesLigadas
         }
@@ -180,51 +154,6 @@ public enum FontesDeSons {
             }
         }
 
-        if config.fontesLigadas.contains(.logic) {
-            let raiz = config.raizLogic ?? IndiceLogicPro.raizesPadrao(customizada: config.logicCustomizado)
-                .first { pastaExiste($0, fm: fm) }
-            if let raiz {
-                let baseEXS = raiz.appendingPathComponent("Plug-In Settings/Sampler", isDirectory: true)
-                let pastaEXS = pastaExiste(baseEXS, fm: fm) ? baseEXS : raiz
-                if pastaExiste(pastaEXS, fm: fm) {
-                    saida.append(contentsOf: enumerarArquivos(
-                        raiz: raiz, subpasta: pastaEXS, fonte: .logic, fonteID: "logic",
-                        extensoes: ["exs"], prioridadeRaiz: 0, fm: fm
-                    ))
-                }
-            }
-        }
-
-        if config.fontesLigadas.contains(.bancoLivre) {
-            var bancosVistos = Set<String>()
-            for pasta in [config.bancoLivre.pastaBase] + config.bancoLivre.pastasExtrasSoundFonts {
-                guard pastaExiste(pasta, fm: fm),
-                      let itens = try? fm.contentsOfDirectory(at: pasta, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else {
-                    continue
-                }
-                for url in itens.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                    guard ["sf2", "dls"].contains(url.pathExtension.lowercased()) else { continue }
-                    let pad = url.standardizedFileURL.path
-                    guard bancosVistos.insert(pad).inserted else { continue }
-                    let st = statArquivo(url, fm: fm)
-                    saida.append(ArquivoDescoberto(
-                        fonte: .bancoLivre, fonteID: "livre", raiz: pasta,
-                        caminhoRelativo: url.lastPathComponent, url: url,
-                        tamanho: st.tamanho, mtime: st.mtime, prioridadeRaiz: 0
-                    ))
-                }
-            }
-            if let fallback = config.bancoLivre.soundBankFallback, fm.fileExists(atPath: fallback.path) {
-                let st = statArquivo(fallback, fm: fm)
-                saida.append(ArquivoDescoberto(
-                    fonte: .bancoLivre, fonteID: "gm-macos",
-                    raiz: fallback.deletingLastPathComponent(),
-                    caminhoRelativo: fallback.lastPathComponent, url: fallback,
-                    tamanho: st.tamanho, mtime: st.mtime, prioridadeRaiz: 1
-                ))
-            }
-        }
-
         if config.fontesLigadas.contains(.pastaDoUsuario) {
             for pasta in config.pastasDoUsuario {
                 guard pastaExiste(pasta, fm: fm) else { continue }
@@ -239,7 +168,7 @@ public enum FontesDeSons {
         return saida
     }
 
-    /// Lê um arquivo descoberto em `[RecursoDeSomBruto]` (1 item para loops/`.exs`, N programas para SoundBank).
+    /// Lê um arquivo descoberto em `[RecursoDeSomBruto]` (um item por loop).
     /// Só lê metadados do cabeçalho, sem decodificar o áudio (Requisito 3.7).
     public static func lerRecursos(de arquivo: ArquivoDescoberto) throws -> [RecursoDeSomBruto] {
         switch arquivo.fonte {
@@ -247,115 +176,7 @@ public enum FontesDeSons {
             return [try lerAppleLoopBruto(arquivo)]
         case .pastaDoUsuario:
             return [try lerLoopUsuarioBruto(arquivo)]
-        case .logic:
-            return [lerEXSBruto(arquivo)]
-        case .bancoLivre:
-            return lerSoundBankBrutos(arquivo)
         }
-    }
-
-    /// Varre os kits de bateria (`.exs`/pastas de samples do Logic e pastas `kits/` do Banco Livre),
-    /// que são agregações de diretório em vez de um arquivo único.
-    public static func varrerKits(config: ConfiguracaoDeFontes) -> [RecursoDeSomBruto] {
-        var kits: [RecursoDeSomBruto] = []
-        let fm = FileManager.default
-
-        if config.fontesLigadas.contains(.logic) {
-            let raiz = config.raizLogic ?? IndiceLogicPro.raizesPadrao(customizada: config.logicCustomizado)
-                .first { pastaExiste($0, fm: fm) }
-            if let raiz, let indice = IndiceLogicPro.indexar(raiz: raiz) {
-                let prefixo = raiz.standardizedFileURL.path
-                for kit in indice.kitsBateria {
-                    var slots: [String: String] = [:]
-                    var tamanhoTotal: Int64 = 0
-                    var mtimeMax: Double = 0
-                    let pares: [(String, URL?)] = [("kick", kit.kick), ("clap", kit.clap), ("hat", kit.hat), ("perc", kit.perc)]
-                    var primeiroRel = ""
-                    for (nome, maybeURL) in pares {
-                        guard let u = maybeURL else { continue }
-                        let rel = caminhoRelativo(de: u, em: prefixo)
-                        slots[nome] = rel
-                        if primeiroRel.isEmpty { primeiroRel = rel }
-                        let st = statArquivo(u, fm: fm)
-                        tamanhoTotal += st.tamanho
-                        mtimeMax = max(mtimeMax, st.mtime)
-                    }
-                    guard !slots.isEmpty else { continue }
-                    let pastaRel = (primeiroRel as NSString).deletingLastPathComponent
-                    let camKit = pastaRel.isEmpty ? kit.nome : pastaRel
-                    kits.append(RecursoDeSomBruto(
-                        tipo: .kit, fonte: .logic, fonteID: "logic", raiz: raiz,
-                        caminhoRelativo: camKit, nome: kit.nome, pacote: "Logic Kits",
-                        categoria: "Drums", subcategoria: "Drum Kit",
-                        genero: inferirGeneroDoKit(kit.nome),
-                        slotsDeBateria: slots, ganhoCalibracaoDB: 0,
-                        tamanhoArquivo: tamanhoTotal, mtimeArquivo: mtimeMax, prioridadeRaiz: 0
-                    ))
-                }
-            }
-        }
-
-        if config.fontesLigadas.contains(.bancoLivre) {
-            let pastaKits = config.bancoLivre.pastaBase.appendingPathComponent("kits", isDirectory: true)
-            if pastaExiste(pastaKits, fm: fm),
-               let subpastas = try? fm.contentsOfDirectory(at: pastaKits, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
-                for pasta in subpastas.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                    var ehDir: ObjCBool = false
-                    guard fm.fileExists(atPath: pasta.path, isDirectory: &ehDir), ehDir.boolValue else { continue }
-                    let nomeKit = pasta.lastPathComponent
-                    var slots: [String: String] = [:]
-                    var tamanhoTotal: Int64 = 0
-                    var mtimeMax: Double = 0
-                    for slot in ResolvedorDeTimbres.slotsBateria {
-                        if let u = config.bancoLivre.sampleDeBateria(kit: nomeKit, slot: slot) {
-                            let rel = "kits/\(nomeKit)/\(u.lastPathComponent)"
-                            slots[slot] = rel
-                            let st = statArquivo(u, fm: fm)
-                            tamanhoTotal += st.tamanho
-                            mtimeMax = max(mtimeMax, st.mtime)
-                        }
-                    }
-                    guard !slots.isEmpty else { continue }
-                    kits.append(RecursoDeSomBruto(
-                        tipo: .kit, fonte: .bancoLivre, fonteID: "livre",
-                        raiz: config.bancoLivre.pastaBase,
-                        caminhoRelativo: "kits/\(nomeKit)", nome: "Kit \(nomeKit.capitalized)",
-                        pacote: "Banco Livre Kits", categoria: "Drums", subcategoria: "Drum Kit",
-                        genero: nomeKit, slotsDeBateria: slots, ganhoCalibracaoDB: 0,
-                        tamanhoArquivo: tamanhoTotal, mtimeArquivo: mtimeMax, prioridadeRaiz: 0
-                    ))
-                }
-            }
-
-            // Kits de percussão GM a partir do SoundBank ativo (livre ou gs_instruments.dls).
-            if let ativo = config.bancoLivre.soundBankAtivo() {
-                let ehMacOS = config.bancoLivre.soundBankFallback.map {
-                    $0.standardizedFileURL.path == ativo.url.standardizedFileURL.path
-                } ?? false
-                let fid = ehMacOS ? "gm-macos" : "livre"
-                let st = statArquivo(ativo.url, fm: fm)
-                for gm in kitsGMPercussao {
-                    var slots: [String: String] = [:]
-                    for (slot, nota) in gm.notas {
-                        slots[slot] = "gm:\(gm.program):\(nota)"
-                    }
-                    kits.append(RecursoDeSomBruto(
-                        tipo: .kit, fonte: .bancoLivre, fonteID: fid,
-                        raiz: ativo.url.deletingLastPathComponent(),
-                        caminhoRelativo: "\(ativo.url.lastPathComponent)/kit-\(gm.kit)",
-                        nome: "\(ativo.nome) · \(gm.nome)",
-                        pacote: ativo.nome, categoria: "Drums", subcategoria: gm.nome,
-                        genero: gm.kit, program: gm.program,
-                        bankMSB: 0x78, bankLSB: 0,
-                        slotsDeBateria: slots, ganhoCalibracaoDB: 0,
-                        tamanhoArquivo: st.tamanho, mtimeArquivo: st.mtime,
-                        prioridadeRaiz: ehMacOS ? 1 : 0
-                    ))
-                }
-            }
-        }
-
-        return kits
     }
 
     /// Função de conveniência que varre todas as fontes ligadas de uma vez (útil para testes e índice em memória).
@@ -369,7 +190,6 @@ public enum FontesDeSons {
                 ignorados += 1
             }
         }
-        brutos.append(contentsOf: varrerKits(config: config))
         return (brutos, ignorados)
     }
 
@@ -458,39 +278,6 @@ public enum FontesDeSons {
         )
     }
 
-    private static func lerEXSBruto(_ arquivo: ArquivoDescoberto) -> RecursoDeSomBruto {
-        let nome = arquivo.url.deletingPathExtension().lastPathComponent
-        let pacote = pacoteDe(arquivo.caminhoRelativo, fallback: "Logic Sampler")
-        let cat = inferirCategoriaEXS(nome: nome, caminho: arquivo.caminhoRelativo)
-        return RecursoDeSomBruto(
-            tipo: .inst, fonte: .logic, fonteID: "logic", raiz: arquivo.raiz,
-            caminhoRelativo: arquivo.caminhoRelativo, nome: nome,
-            pacote: pacote, categoria: cat, subcategoria: pacote,
-            genero: "", descritores: [], ganhoCalibracaoDB: 0,
-            tamanhoArquivo: arquivo.tamanho, mtimeArquivo: arquivo.mtime,
-            prioridadeRaiz: arquivo.prioridadeRaiz
-        )
-    }
-
-    private static func lerSoundBankBrutos(_ arquivo: ArquivoDescoberto) -> [RecursoDeSomBruto] {
-        let nomeBanco = arquivo.fonteID == "gm-macos"
-            ? "GM macOS"
-            : arquivo.url.deletingPathExtension().lastPathComponent
-        return programasGM.map { prog in
-            RecursoDeSomBruto(
-                tipo: .gm, fonte: .bancoLivre, fonteID: arquivo.fonteID, raiz: arquivo.raiz,
-                caminhoRelativo: "\(arquivo.caminhoRelativo)/\(prog.chave)",
-                nome: prog.nome, pacote: nomeBanco,
-                categoria: prog.categoria, subcategoria: prog.subcategoria,
-                genero: "General MIDI", descritores: [prog.chave],
-                program: prog.program, bankMSB: 0x79, bankLSB: 0,
-                ganhoCalibracaoDB: prog.ganhoDB,
-                tamanhoArquivo: arquivo.tamanho, mtimeArquivo: arquivo.mtime,
-                prioridadeRaiz: arquivo.prioridadeRaiz
-            )
-        }
-    }
-
     // MARK: Auxiliares
 
     private static func raizesAppleLoopsUnicas(customizada: URL?) -> [URL] {
@@ -557,28 +344,5 @@ public enum FontesDeSons {
         let tam = (attrs[.size] as? NSNumber)?.int64Value ?? 0
         let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         return (tam, mtime)
-    }
-
-    private static func inferirCategoriaEXS(nome: String, caminho: String) -> String {
-        let t = (nome + " " + caminho).lowercased()
-        if t.contains("drums & percussion") || t.contains("drum kit") { return "Drums" }
-        if t.contains("bass") && !t.contains("bassoon") { return "Bass" }
-        if t.contains("piano") || t.contains("rhodes") || t.contains("wurlitzer") || t.contains("organ") || t.contains("clav") || t.contains("keyboard") {
-            return "Keyboards"
-        }
-        if t.contains("guitar") { return "Guitars" }
-        if t.contains("bell") || t.contains("chime") || t.contains("vibraphone") || t.contains("mallet") || t.contains("marimba") { return "Mallet" }
-        if t.contains("brass") || t.contains("horn") || t.contains("trumpet") { return "Brass" }
-        if t.contains("string") || t.contains("cello") || t.contains("violin") || t.contains("harp") { return "Strings" }
-        if t.contains("pad") || t.contains("lead") || t.contains("synth") || t.contains("pluck") || t.contains("arp") { return "Synthesizer" }
-        return ""
-    }
-
-    private static func inferirGeneroDoKit(_ nome: String) -> String {
-        let t = nome.lowercased()
-        if t.contains("house") || t.contains("club") || t.contains("tech") || t.contains("lunar") { return "house" }
-        if t.contains("funk") || t.contains("linndrum") || t.contains("groove") { return "funk" }
-        if t.contains("rock") || t.contains("acoustic") || t.contains("studio") || t.contains("vintage") || t.contains("roots") { return "rock" }
-        return ""
     }
 }

@@ -7,26 +7,22 @@ import Testing
 
 @Suite("Partitura (46.1)")
 struct PartituraTests {
-    @Test("a orquestração lê o que toca: padrão sem batida não toca, arpejo é melodia, acordes e harmonia original são harmonia, chops é voz")
+    @Test("a orquestração lê o que toca: cada loop pelo papel, sem repetir, os stems originais, os chops como voz e os efeitos")
     func orquestracao() throws {
         let secao = try #require(Plano(json: [
             "bpm": 118, "secoes": [[
-                "nome": "drop", "compassos": 8, "fonte": "S3", "vocal": "nenhum", "kick": "................", "hat": "..x...x...x...x.",
-                "perc": "", "bateria_original": true, "harmonia_original": true, "chops": ["padrao": "x.x.x.x.x.x.x.x.", "graus": [1]],
-                "baixo": ["padrao": "................", "timbre": "slap"],
-                "sintes": [["instrumento": "pluck", "papel": "arpejo", "padrao": "x.x.x.x.x.x.x.x."],
-                           ["instrumento": "piano", "papel": "acordes", "padrao": "x...x...x...x..."],
-                           ["instrumento": "supersaw", "papel": "melodia", "padrao": "................", "graus": [1]],
-                           ["instrumento": "orgao", "papel": "melodia", "padrao": "..o...o...o...o.", "graus": [1]]],
-                "fx": ["riser", "impacto"],
+                "nome": "drop", "compassos": 8, "fonte": "S3", "vocal": "nenhum", "bateria_original": true, "harmonia_original": true,
+                "chops": ["padrao": "x.x.x.x.x.x.x.x.", "graus": [1]],
+                "loops": [["id": "loop:a/1", "volume": 0.7, "papel": "percussao"], ["id": "loop:a/2", "volume": 0.7, "papel": "percussao"],
+                          ["id": "loop:a/3", "volume": 0.7, "papel": "harmonico"]],
+                "fx": ["filtro_fechando", "pausa_antes_do_drop"],
             ]],
         ]).secoes.first)
         let naipes = Partitura.orquestracao(de: secao)
-        #expect(naipes[.bateria] == ["hat", "bateria_original"])
+        #expect(naipes[.bateria] == ["loop_percussao", "bateria_original"])
         #expect(naipes[.grave] == [])
-        #expect(naipes[.harmonia] == ["piano", "harmonia_original"])
-        #expect(naipes[.melodia] == ["pluck", "orgao"])
+        #expect(naipes[.harmonia] == ["loop_harmonico", "harmonia_original"])
         #expect(naipes[.voz] == ["chops"])
-        #expect(naipes[.transicao] == ["riser", "impacto"])
+        #expect(naipes[.transicao] == ["filtro_fechando", "pausa_antes_do_drop"])
     }
 }

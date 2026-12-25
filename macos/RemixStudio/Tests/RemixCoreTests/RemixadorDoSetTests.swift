@@ -191,6 +191,40 @@ struct RemixadorDoSetTests {
         #expect(try await b.sets.carregar(set.id).library.count == 2 && e.workingPlan == base)
     }
 
+    @Test("dois Remixadores planejam ao mesmo tempo, os remixes chegam à biblioteca, e um cancelado não deixa projeto")
+    func remixadores() async throws {
+        let b = try BancadaDoSet()
+        defer { b.apagar() }
+        let (set, analises, plano, base) = try await b.montar()
+        let registrado = JSONValor.texto(EscritorJSON.escrever(plano, indentacao: nil))
+        let transporte = TransporteRoteirizado { r, n in
+            let conversa = String(describing: r.entradas)
+            // o que recebe a tarefa "desista" nunca registra um plano
+            if conversa.contains("desista") { return Turnos.texto("Não deu.", numero: n) }
+            if !conversa.contains("function_result") { return Turnos.chamadas([("remix_registrar_plano", ["plano_json": registrado])], numero: n) }
+            return Turnos.chamadas([("finish_remix", [:])], numero: n)
+        }
+        let equipe = EquipeDeAjudantes(provedor: try .gemini(transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "k")), direcao: "")
+        var recursos = RecursosDoDJ(biblioteca: set.library, remixador: try b.remixador(set.id))
+        recursos.equipe = equipe
+        let e = AutoMixDJToolExecutor(plan: base, analyses: analises, opcoes: PlanOptions(baseDir: b.sets.pasta(de: set.id)), recursos: recursos)
+        #expect(!e.declaracoes.contains { $0.nome == "create_remix" } && e.declaracoes.contains { $0.nome == "open_remix" })
+
+        func pedir(_ tarefa: String) -> JSONValor { ["role": "remixer", "task": .texto(tarefa), "library_index": 0, "style": "house", "bpm": 124] }
+        for tarefa in ["Intro mixável.", "Drop forte.", "desista"] {
+            #expect(await chamar(e, "spawn_helper", pedir(tarefa)).contains("helper_id"))
+        }
+        let r = await chamar(e, "wait_helpers", ["mode": "all"])
+        #expect(e.biblioteca.count == 4, "\(r)")
+        #expect(r.contains("sem um plano válido"))
+        #expect(try await b.sets.carregar(set.id).library.count == 4)
+        #expect(e.workingPlan == base, "um remix pronto não mexe no plano")
+        #expect(b.criados.mudar { $0.count } == 3 && b.apagados.mudar { $0.count } == 1)
+        #expect(await chamar(e, "propose_plan", ["summary": "ok"]).contains("proposed"), "sem Direção, o Crítico não é cobrado")
+        await e.encerrarTrabalho()
+        #expect(e.toolCalls.filter { $0.name == "helper:remixer" }.count == 3)
+    }
+
     @Test("desistir ou encerrar a sessão limpa o projeto vazio e avisa o estúdio uma única vez")
     func descartarOuEncerrar() async throws {
         let b = try BancadaDoSet()

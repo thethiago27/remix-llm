@@ -37,8 +37,6 @@ struct SonsTagsFerramentaTests {
                  pacote: "Backlight Bounce", bpm: 128),
             loop("loop:apple/b", nome: "Dark Conga", genero: "Hip Hop", subcategoria: "Conga", descritores: ["Dark", "Dry"], pacote: "Step Sequencer"),
             loop("loop:apple/c", nome: "Bass House Top", genero: "Bass House", subcategoria: "Hi-hat", descritores: ["Intense"], pacote: "Chromium Fray"),
-            RecursoDeSom(id: "inst:logic/piano", tipo: .inst, fonte: .logic, raiz: raiz, caminhoRelativo: "piano.exs", nome: "Steinway Grand Piano",
-                         categoria: "Keyboards"),
         ])
     }
 
@@ -111,7 +109,7 @@ struct SonsTagsFerramentaTests {
         }
         #expect(try Self.buscar(["limite": 12]).aceita)
         #expect(try Self.buscar(["tags": []]).aceita)
-        #expect(try Self.buscar(["tipo": "instrumento", "tags": ["keyboards"]]).aceita)
+        #expect(try !Self.buscar(["tipo": "instrumento", "tags": ["keyboards"]]).aceita)
     }
 
     @Test("o orçamento padrão é de 12 buscas de sons e a instrução de sistema cita as tags")

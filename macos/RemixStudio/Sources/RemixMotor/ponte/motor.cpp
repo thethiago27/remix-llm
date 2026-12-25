@@ -19,7 +19,9 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
 // 9: RMStemsDoRender substituiu loop_ritmico/loop_harmonico pela tabela `loops` (`RMLoopDoCatalogo *`) + `num_loops` (F-SONS-DO-CATALOGO).
 // 10: funções AutoMix DSP nativas (`rm_automix_eq_3bandas`, `rm_automix_filtro_svf`, `rm_automix_efeito_dj`, `rm_automix_warp_rampa`, `rm_automix_alinhar_kick`, `rm_automix_waveform_rgb`).
 // 11: timeline, render do set e console DJ. 12: os renders do set ganharam a tabela de loops do Catálogo para as camadas sobre as transições.
-extern "C" int rm_versao_abi(void) noexcept { return 13; }
+// 13: auditoria do set renderizado. 14: o motor não sintetiza mais nada (24/12/2026): RMStemsDoRender perdeu `samples`, `sintetizar_nota` e
+// `contexto_sintetizador`, o plano com partes programadas é RM_ERRO_ENTRADA e o MIDI só traz a estrutura e os chops.
+extern "C" int rm_versao_abi(void) noexcept { return 14; }
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {

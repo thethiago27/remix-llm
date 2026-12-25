@@ -23,8 +23,6 @@
 #include "render/flags/flags.hpp"
 #include "render/flags/bateria_pecas.hpp"
 #include "render/flags/breque_com_cauda.hpp"
-#include "render/flags/groove_simbolico.hpp"
-#include "render/flags/grave_duck.hpp"
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
@@ -32,7 +30,6 @@
 #include "render/grade.hpp"
 #include "render/mix.hpp"
 #include "render/programacao.hpp"
-#include "sintese/sintese.hpp"
 
 namespace remix {
 
@@ -94,20 +91,14 @@ struct OpcoesDoRender {
     bool metricasV2 = false;                  // `"metricas": "v2"`: as métricas v1 de sempre e, à parte, o metricas-v2.json (tarefa 30.3)
     std::uint64_t limiteDeMemoriaBytes = 0;   // 0: 80% da memória física
     flags::FlagsDoRender flags;               // as flags efetivas (tarefa 33.1); o padrão é sem flags
-    std::vector<std::optional<flags::GraveDaSecao>> grave;  // `secoes[].grave`, lido só com a F-GRAVE-DUCK (tarefa 34.1)
     std::vector<std::optional<flags::BrequeDaSecao>> breque;  // `secoes[].breque`, lido só com a F-BREQUE-COM-CAUDA (tarefa 34.12)
-    std::optional<flags::GrooveDoPlano> groove;  // `secoes[].groove` e os padrões, só com a F-GROOVE-SIMBOLICO (tarefa 47.1); sem a flag, nenhum
     std::optional<flags::SaturacaoNeural> saturacaoNeural;  // F-SAT-NEURAL (tarefa 47.9): o campo e o modelo aberto; sem a flag, nenhum
     std::optional<flags::MasterDoPlano> masterEstudio;    // F-MASTER-ESTUDIO v2: config de `plano.master` quando a flag está ligada
     std::optional<flags::ReverbDoPlano> reverbEstudio;    // F-REVERB-ESTUDIO: config de `plano.reverb` quando a flag está ligada
-    // As notas do baixo por compasso da análise com a F-BAIXO-ROBUSTO (tarefa 36.11), tiradas dos detalhes; sem a flag, nenhuma
-    std::optional<std::vector<int>> notasDoBaixoComFlags;
     // A escala dos graus com a F-TOM-CONFIANCA (tarefa 36.13), tirada dos detalhes; sem a flag, nenhuma
     std::optional<Escala> escalaComFlags;
-    // O quanto a síntese sobe, em semitons, com a F-AFINACAO-REFERENCIA (tarefa 36.15); sem a flag, ou abaixo do limiar, nenhum
+    // O quanto os chops sobem, em semitons, com a F-AFINACAO-REFERENCIA (tarefa 36.15); sem a flag, ou abaixo do limiar, nenhum
     std::optional<double> desvioDaAfinacao;
-    // Os acordes de meio compasso da F-HARMONIA-VITERBI (tarefa 47.4), dois por compasso da análise, tirados dos detalhes; sem a flag, nenhum
-    std::optional<std::vector<Acorde>> acordesDeMeioCompasso;
     // O contorno de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), tirado de `detalhes.f0_vocal`; sem a flag, nenhum
     std::optional<F0VocalNeural> f0VocalNeural;
     // Peças da bateria original por seção (`secoes[].bateria_pecas`), lido só com F-BATERIA-PECAS (Frente 3)
@@ -116,21 +107,11 @@ struct OpcoesDoRender {
     std::vector<flags::LoopsDaSecao> loopsDoPlano;
 };
 
-using CallbackSintetizarNota = std::function<std::optional<Audio>(
-    std::string_view instrumento,
-    const std::vector<double> &notasMidi,
-    std::int64_t duracaoAmostras,
-    double taxa,
-    double desvioSemitons,
-    bool acento,
-    int canaisEsperados)>;
-
 struct ContextoDoRender {
     const Cancelamento *cancelamento = nullptr;
     Progresso *progresso = nullptr;
     PoolDeThreads *pool = nullptr;
     CacheDeCompassos *cache = nullptr;  // sem cache, o render usa um próprio, só dele
-    CallbackSintetizarNota sintetizarNota;  // opcional (ABI 8): síntese externa de notas/acordes
 };
 
 struct LoopDoCatalogo {
@@ -145,7 +126,6 @@ struct LoopDoCatalogo {
 struct EntradaDoRender {
     const Analise *analise = nullptr;
     StemsParaEsticar stems;
-    std::array<const Audio *, 4> samples{};  // kick, clap, hat, perc (já a 44.100 Hz)
     std::vector<LoopDoCatalogo> loops;       // opcional (ABI 9): tabela de loops do Catálogo de Sons
 };
 

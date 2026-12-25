@@ -8,6 +8,8 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     /// O `store` do Gemini no planejador v2. O clássico segue com `store=false`: é a linha de base do A/B e não guarda os ids para apagar.
     public var guardarNoServidor = false
     public var orcamentoV2 = OrcamentoV2.padrao
+    /// Os limites dos ajudantes da montagem do set.
+    public var ajudantes = LimitesDosAjudantes.padrao
     /// O usuário pediu o áudio experimental; só vale com `audioConfirmado`.
     public var audioExperimental = false
     /// O usuário confirmou o aviso de privacidade (Requisito 50.3). Fica guardado: o aviso é pedido na primeira vez que o áudio é ligado.
@@ -31,8 +33,8 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var esforcoMeta: EsforcoMeta? = .high
     public var modeloRevisaoMeta = CatalogoMeta.idPadraoRevisao
     public var esforcoRevisaoMeta: EsforcoMeta? = .high
-    /// Banco de Timbres Híbrido (preferência global: Automático = Logic local → Banco Livre → Síntese).
-    public var timbres = PreferenciaDeTimbres.automatico
+    /// As fontes de loops do Catálogo de Sons (a chave salva segue `timbres`).
+    public var timbres = PreferenciaDeSons.padrao
 
     public static let chaveNosPadroes = "qualidade.ajustes"
 
@@ -71,6 +73,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guardarNoServidor = try c.decodeIfPresent(Bool.self, forKey: .guardarNoServidor) ?? false
         orcamentoV2 = try c.decodeIfPresent(OrcamentoV2.self, forKey: .orcamentoV2) ?? .padrao
+        ajudantes = try c.decodeIfPresent(LimitesDosAjudantes.self, forKey: .ajudantes) ?? .padrao
         audioExperimental = try c.decodeIfPresent(Bool.self, forKey: .audioExperimental) ?? false
         audioConfirmado = try c.decodeIfPresent(Bool.self, forKey: .audioConfirmado) ?? false
         interacoesGuardadas = try c.decodeIfPresent([String].self, forKey: .interacoesGuardadas) ?? []
@@ -84,7 +87,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         esforcoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
         modeloRevisaoMeta = try c.decodeIfPresent(String.self, forKey: .modeloRevisaoMeta) ?? CatalogoMeta.idPadraoRevisao
         esforcoRevisaoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoRevisaoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
-        timbres = try c.decodeIfPresent(PreferenciaDeTimbres.self, forKey: .timbres) ?? .automatico
+        timbres = try c.decodeIfPresent(PreferenciaDeSons.self, forKey: .timbres) ?? .padrao
     }
 
     /// O áudio só vai a um job depois da confirmação.
@@ -176,6 +179,7 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case guardarNoServidor = "store"
         case orcamentoV2 = "orcamento_v2"
+        case ajudantes
         case audioExperimental = "audio_experimental"
         case audioConfirmado = "audio_confirmado"
         case interacoesGuardadas = "interacoes_guardadas"

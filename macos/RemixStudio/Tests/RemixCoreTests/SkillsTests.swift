@@ -15,26 +15,26 @@ struct SkillsTests {
                             "harmonia-e-afinacao", "house-e-vertentes", "loudness-e-dinamica", "mixagem-de-set-dj", "pop", "punk-rock", "synth-pop",
                             "tempo-e-groove", "tensao-e-drop", "voz-esticada-e-artefatos"]
 
-    /// Retrato do bundle 0.10.0: a 0.9.0 com os achados do áudio e do plano do set na skill de DJ.
-    static let retratoDoResumo = (versao: "0.10.0", sha256: "a4b7ae2179d2a7c99bbfd34ac15db6a8eea769fa37de2940ad4c212abef080d6")
+    /// Retrato do bundle 0.11.0: as 17 skills sem instrumentos programados, só com voz, stems e loops do Catálogo.
+    static let retratoDoResumo = (versao: "0.11.0", sha256: "45f5a7afc34a5c4d4c14aa1804f2ec73134b62a6aea8b5b63f2838ae982f1f19")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
-        "camadas-e-loops": ("0.2.0", "afb9d0caf8fb1fd7242f60adf411a4cc44b0020c4b0cd9a749cea0e5e2882162"),
-        "efeitos-e-transicoes": ("0.3.0", "77ae37c670a6c0565eec4134b1898b2e164189644097af28cc01bfab17676d73"),
-        "espaco-da-voz": ("0.3.0", "be403aba24a03c0762635ba3fa6bbd069eb985d87a685864b00752d82d273d6d"),
-        "fluxo-do-produtor": ("0.4.0", "27c80817baab16d7687a8b4fcc641687a453737c7b54413bb9fffed71e0f17e5"),
-        "forma-e-fraseado": ("0.3.0", "197869c13d6c6c33973b962844608096a0b6622d3782353129decd4e7943ffad"),
-        "funk-de-baile": ("0.3.0", "73172a4c0b087f0b9f073d4c69243cb08d9b1dfa20fe926abd8b855b1cdee9cd"),
-        "grave-808-e-kick": ("0.3.0", "0053b65ef499a8bfd536590704fd3f6d551bf5d91654d5b6d86cf750163f40bc"),
-        "harmonia-e-afinacao": ("0.3.0", "fffb6b82101ac52704c85aa196351bbc42acb5f765e990dd2124c982fa277b0e"),
-        "house-e-vertentes": ("0.3.0", "1b55c0c081c7ba0fa7ed780c18dce3826e1c16d9f9894a366d3dfdfd6b161dea"),
-        "loudness-e-dinamica": ("0.5.0", "54f8a9096f96b838823caf92632a47a27100e7816b799b2d8d278d6a4c5ef020"),
-        "mixagem-de-set-dj": ("0.3.0", "d1e00ac46681728896894204d0dc23bc746acd77d71a7839c5776d9255124856"),
-        "pop": ("0.1.0", "c47dfc493ea5fa1709f8eadf772ccc0cd084d6722f2c3330cdbd97ecbb38bb43"),
-        "punk-rock": ("0.2.0", "e52f871c1c3ef046d62aefa437aec36886192c8a2b7d8a3331c0c2151c09b611"),
-        "synth-pop": ("0.1.0", "2478d25e543a817a1a285a3e20d40c60af182208a5b77b9f361521e1561e14df"),
-        "tempo-e-groove": ("0.3.0", "e4343dbb6685ec98d4b104113ad31558c8d4164a6c846bc9babdc26815a38695"),
-        "tensao-e-drop": ("0.3.0", "ecef6ded3d916f0f5c22c121dadc54a47f7080c322ce31614b163c41ec67231f"),
-        "voz-esticada-e-artefatos": ("0.4.0", "cfdaab60b463a406b58948ef1e3b2bdffe83fc768d80b6d1fb03c0ed486a64f5"),
+        "camadas-e-loops": ("0.3.0", "328ca197bb847e5ece36b6ef7c68d3daecf67171ade2c546af654f8a660bc3a6"),
+        "efeitos-e-transicoes": ("0.4.0", "0f029085c207ca4e04b51b7bb61c319962029e728ded88bbe33b2cfd2a73659a"),
+        "espaco-da-voz": ("0.4.0", "1c0d30c6974c883a598a2276fe194ecd00643aa6e6329c0c72c51f7b610b1bcb"),
+        "fluxo-do-produtor": ("0.5.0", "7ee087d463b3a208c2bea3ae958a95cf74999d6a02a6bb4c7b42873efaf88ec6"),
+        "forma-e-fraseado": ("0.3.1", "be8a0c0b93003f9608673b29ddc10bbfbfbfc03e72822547a55d1ee09ac43df5"),
+        "funk-de-baile": ("0.4.0", "fe608e51cb0d4847093f4a331fc3c982cd7a3494dd0ea80c7f877d2fc6d03d5e"),
+        "grave-808-e-kick": ("0.4.0", "4484d912371f83595b14f1c855e9445d79e52b8e6398c927f4420cd438179e17"),
+        "harmonia-e-afinacao": ("0.4.0", "2e35557c733124a1607093e2448594741b6bb28df1833ec69c0d54f733462fcf"),
+        "house-e-vertentes": ("0.4.0", "b619ed23601e5677ba230bd22fbd05f444fe1e3c067af5013616da32c6124798"),
+        "loudness-e-dinamica": ("0.6.0", "fd3a704bb4937b19ce2938bb0af027a069d55782ab7a45a17eccef028a0b76e4"),
+        "mixagem-de-set-dj": ("0.4.0", "6c43043d7dcd8cd8a05f4bdb16b42a0c7292ae0fb44d299360d487f6f60042bd"),
+        "pop": ("0.2.0", "5b78b669148b7453387087e787db0770e2444f8afd5c4c4d8cab09035bc31cc6"),
+        "punk-rock": ("0.3.0", "c58cfc08b6458b670733b70b29ee166188a0f90eb72106fae8cdb28918b35715"),
+        "synth-pop": ("0.2.0", "13386169558e6181286db5ee64992b52830cbd991a9ddb50b52589b95a6256f9"),
+        "tempo-e-groove": ("0.4.0", "48257c67d10b650886b6550b5acd186cf45fa946bc4e2af40fba7c1fb3ffdb3c"),
+        "tensao-e-drop": ("0.4.0", "8220eb8823fe9555494a5754fa3623b48db202d23b054365e656df0400372f0c"),
+        "voz-esticada-e-artefatos": ("0.4.1", "67009778254ca6ad80b70b892fe58c68e53155992a1725d245752b51b6e81e61"),
     ]
 
     // MARK: o bundle real

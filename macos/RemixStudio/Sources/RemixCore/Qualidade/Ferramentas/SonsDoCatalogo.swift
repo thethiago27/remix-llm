@@ -4,7 +4,6 @@ import Foundation
 // declaração, validação de argumentos, execução e resposta de `buscar_sons`, mais a Ficha de Sons determinística.
 
 extension FerramentasV2 {
-    static let tiposDeBuscaDeSons = ["loop", "instrumento", "kit"]
     static let formatosDeBuscaDeSons = ["conciso", "detalhado"]
     /// Máximo de resultados por busca (Requisito 8.3 emendado pelo 21).
     static let limiteDeResultadosDeSons = 12
@@ -18,14 +17,12 @@ extension FerramentasV2 {
         let idsSecoes = analise.secoes.map(\.id)
         return DeclaracaoDeFerramenta(
             nome: Self.buscarSons,
-            descricao: "Busca sons no Catálogo de Sons local (loops, instrumentos e kits) com esticamento, transposição e compatibilidade harmônica por seção. "
-                + "Só tipo, papel, instrumento e o esticamento de 0,8 a 1,25 filtram; tags e consulta só reordenam e nunca tiram resultados. "
+            descricao: "Busca sons no Catálogo de Sons local (loops) com esticamento, transposição e compatibilidade harmônica por seção. "
+                + "Só papel e o esticamento de 0,8 a 1,25 filtram; tags e consulta só reordenam e nunca tiram resultados. "
                 + "Cada resultado traz as tags dele e o que casou; a resposta traz candidatos, tags_disponiveis (as tags mais comuns entre os candidatos, "
                 + "com a contagem) e nao_encontradas. Devolve só metadados (nunca caminhos ou áudio).",
             parametros: Self.parametros([
-                ("tipo", ["type": "string", "enum": .textos(Self.tiposDeBuscaDeSons), "description": "Opcional: loop, instrumento ou kit (padrão loop)."]),
-                ("papel", ["type": "string", "enum": .textos(papeis), "description": "Opcional (para loops): percussao, bateria, baixo, harmonico ou textura."]),
-                ("instrumento", ["type": "string", "description": "Opcional (para instrumento): piano, orgao, guitarra, pad, sino, stab, lead, pluck, baixo_eletrico, slap, etc."]),
+                ("papel", ["type": "string", "enum": .textos(papeis), "description": "Opcional: percussao, bateria, baixo, harmonico ou textura."]),
                 ("tags", ["type": "array", "items": ["type": "string"],
                           "description": .texto("Opcional: até \(Self.limiteDeTagsDeSons) tags para priorizar, combinadas à vontade. São os metadados da Apple: "
                               + "gênero (House, Funk, Hip Hop…), categoria (Drums, Percussion, Bass, Keyboards…), subcategoria (Shaker, Hi-hat, Synthesizer…), "
@@ -53,27 +50,14 @@ extension FerramentasV2 {
             return .recusa(Self.mensagemDeFerramentaDesconhecida(Self.buscarSons, disponiveis: nomesDisponiveis(estado)))
         }
 
-        let formatoUso = "buscar_sons(tipo?: loop|instrumento|kit, papel?: percussao|bateria|baixo|harmonico|textura, instrumento?: texto, "
+        let formatoUso = "buscar_sons(papel?: percussao|bateria|baixo|harmonico|textura, "
             + "tags?: [<=\(Self.limiteDeTagsDeSons) textos<=\(Self.tamanhoMaximoDaTag)], consulta?: texto<=120, secoes?: [ids], bpm_alvo?: numero>0, "
             + "ids?: [<=8 ids], limite?: 1..\(Self.limiteDeResultadosDeSons), formato?: conciso|detalhado)"
-        let chaves = ["tipo", "papel", "instrumento", "tags", "consulta", "secoes", "bpm_alvo", "ids", "limite", "formato"]
+        let chaves = ["papel", "tags", "consulta", "secoes", "bpm_alvo", "ids", "limite", "formato"]
         let args: Argumentos
         switch Argumentos.ler(argumentos, ferramenta: Self.buscarSons, chaves: chaves, formato: formatoUso) {
         case .failure(let m): return .recusa(m.texto)
         case .success(let a): args = a
-        }
-
-        // Valida `tipo` (padrão: loop).
-        let tipoConsulta: String
-        switch args.objeto["tipo"] {
-        case nil, .nulo?: tipoConsulta = "loop"
-        case .texto(let t)? where Self.tiposDeBuscaDeSons.contains(t): tipoConsulta = t
-        default: return .recusa(args.recusa("'tipo' é um de \(Self.tiposDeBuscaDeSons.joined(separator: ", ")).").texto)
-        }
-        let tiposFiltro: Set<TipoDeRecurso> = switch tipoConsulta {
-        case "instrumento": [.inst, .gm]
-        case "kit": [.kit]
-        default: [.loop]
         }
 
         // Valida `papel`.
@@ -87,19 +71,6 @@ extension FerramentasV2 {
             }
             papel = p
         default: return .recusa(args.recusa("'papel' deve ser um texto.").texto)
-        }
-
-        // Valida `instrumento`.
-        let instrumento: String?
-        switch args.objeto["instrumento"] {
-        case nil, .nulo?: instrumento = nil
-        case .texto(let t)?:
-            let limpo = t.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !limpo.isEmpty, limpo.count <= 60 else {
-                return .recusa(args.recusa("'instrumento' deve ser um texto não vazio (até 60 caracteres).").texto)
-            }
-            instrumento = limpo
-        default: return .recusa(args.recusa("'instrumento' deve ser um texto.").texto)
         }
 
         // Valida `tags` (Requisito 21.1): até 8 textos de 1 a 40 caracteres; lista vazia é o mesmo que nenhuma.
@@ -219,7 +190,7 @@ extension FerramentasV2 {
         } ?? .house
         let acordes = transporPlano == 0
             ? contexto.acordesTranspostos
-            : PerfilHarmonico.acordesPorSecao(analise: contexto.analise, detalhes: contexto.detalhes, flags: contexto.flags, transporSemitons: transporPlano)
+            : PerfilHarmonico.acordesPorSecao(analise: contexto.analise, detalhes: contexto.detalhes, transporSemitons: transporPlano)
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: tomBase, analise: contexto.analise, transporSemitons: transporPlano)
 
         // Modo `ids` (8.9, 8.10): devolve na ordem pedida em formato detalhado, sem outros filtros.
@@ -228,11 +199,11 @@ extension FerramentasV2 {
             var naoEncontrados: [JSONValor] = []
             for id in idsPedidos {
                 if let r = retrato.porID[id] {
-                    let est = r.tipo == .loop ? r.bpmOriginal.map { bpmAlvo / $0 } : nil
+                    let est = r.bpmOriginal.map { bpmAlvo / $0 }
                     var compat: [String: Double] = [:]
                     var shift = 0
                     var indisp = false
-                    if r.tipo == .loop && !secoesPedidas.isEmpty && (r.papelPadrao?.ehTonal ?? false) {
+                    if !secoesPedidas.isEmpty && (r.papelPadrao?.ehTonal ?? false) {
                         if let perfil = PerfilHarmonico.obterOuCalcular(recurso: r, indice: contexto.indiceDeCatalogo), !perfil.isEmpty {
                             let listas = secoesPedidas.map { acordes[$0.id] ?? [] }
                             let m = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: listas, tomEfetivo: tomEfetivo, papel: r.papelPadrao ?? .harmonico)
@@ -249,8 +220,7 @@ extension FerramentasV2 {
                                               compatibilidadeMedia: nil, compatibilidadeIndisponivel: indisp, pontuacao: 0)
                     encontrados.append(Self.resultadoDeSomJSON(item, detalhado: true, secoes: secoesPedidas))
                 } else {
-                    let tipoSug = Self.inferirTipoDoID(id)
-                    let parecidos = CatalogoDeSons.sugerirSimilares(para: id, tipo: tipoSug, em: retrato, limite: 3)
+                    let parecidos = CatalogoDeSons.sugerirSimilares(para: id, em: retrato, limite: 3)
                     naoEncontrados.append(.objeto(ObjetoJSON([
                         ("id", .texto(id)),
                         ("erro", .texto("ID não encontrado no catálogo.")),
@@ -273,7 +243,7 @@ extension FerramentasV2 {
         // Busca filtrada e ranqueada (8.7, 8.8). O pool inteiro é pontuado uma vez (como antes do corte pelo limite), para as facetas e as
         // pedidas sem casamento do Requisito 21.
         let consulta = ConsultaDeSons(
-            tipo: nil, tipos: tiposFiltro, papel: papel, instrumento: instrumento, termos: termosConsulta, tags: tagsPedidas,
+            papel: papel, termos: termosConsulta, tags: tagsPedidas,
             secoes: secoesPedidas, bpmAlvo: bpmAlvo, acordesPorSecao: acordes,
             tomEfetivo: tomEfetivo, kit: kitAtual, transpor: transporPlano, limite: 0
         )
@@ -327,27 +297,24 @@ extension FerramentasV2 {
         var pares: [(String, JSONValor)] = [
             ("id", .texto(r.id)),
             ("nome", .texto(r.nome)),
-            ("tipo", .texto(r.tipo.rawValue)),
         ]
-        if r.tipo == .loop {
-            pares.append(("papel", r.papelPadrao.map { .texto($0.rawValue) } ?? .nulo))
-            pares.append(("bpm_original", r.bpmOriginal.map { .real($0) } ?? .nulo))
-            pares.append(("esticamento", item.esticamento.map { .real($0) } ?? .nulo))
-            pares.append(("compassos", .inteiro(Int64(r.compassos))))
-            pares.append(("transposicao", .inteiro(Int64(item.transposicao))))
-            if !secoes.isEmpty {
-                var compatObj = ObjetoJSON()
-                for s in secoes {
-                    if item.compatibilidadeIndisponivel {
-                        compatObj[s.id] = .nulo
-                    } else if let c = item.compatibilidadePorSecao[s.id] {
-                        compatObj[s.id] = .real(c)
-                    }
+        pares.append(("papel", r.papelPadrao.map { .texto($0.rawValue) } ?? .nulo))
+        pares.append(("bpm_original", r.bpmOriginal.map { .real($0) } ?? .nulo))
+        pares.append(("esticamento", item.esticamento.map { .real($0) } ?? .nulo))
+        pares.append(("compassos", .inteiro(Int64(r.compassos))))
+        pares.append(("transposicao", .inteiro(Int64(item.transposicao))))
+        if !secoes.isEmpty {
+            var compatObj = ObjetoJSON()
+            for s in secoes {
+                if item.compatibilidadeIndisponivel {
+                    compatObj[s.id] = .nulo
+                } else if let c = item.compatibilidadePorSecao[s.id] {
+                    compatObj[s.id] = .real(c)
                 }
-                pares.append(("compatibilidade", .objeto(compatObj)))
-            } else {
-                pares.append(("compatibilidade", .objeto(ObjetoJSON())))
             }
+            pares.append(("compatibilidade", .objeto(compatObj)))
+        } else {
+            pares.append(("compatibilidade", .objeto(ObjetoJSON())))
         }
         pares.append(("tags", .textos(TagsDeSom.doRecurso(r))))
         if comCasou {
@@ -378,26 +345,10 @@ extension FerramentasV2 {
             var c = consulta; c.papel = nil; c.limite = 0
             candidatos.append(("papel", RanqueadorDeSons.buscar(c, no: retrato, indice: indice).count))
         }
-        if consulta.instrumento != nil {
-            var c = consulta; c.instrumento = nil; c.limite = 0
-            candidatos.append(("instrumento", RanqueadorDeSons.buscar(c, no: retrato, indice: indice).count))
-        }
-        if let tipos = consulta.tipos, tipos != Set(TipoDeRecurso.allCases) {
-            var c = consulta; c.tipos = Set(TipoDeRecurso.allCases); c.limite = 0
-            candidatos.append(("tipo", RanqueadorDeSons.buscar(c, no: retrato, indice: indice).count))
-        }
         return candidatos
             .filter { $0.1 > 0 }
             .sorted { a, b in a.1 != b.1 ? a.1 > b.1 : a.0 < b.0 }
             .first
-    }
-
-    private static func inferirTipoDoID(_ id: String) -> TipoDeRecurso? {
-        if id.hasPrefix("loop:") { return .loop }
-        if id.hasPrefix("inst:") { return .inst }
-        if id.hasPrefix("gm:") { return .gm }
-        if id.hasPrefix("kit:") { return .kit }
-        return nil
     }
 
     // MARK: Ficha de Sons (Requisitos 11.1–11.5, Property 17)
@@ -405,20 +356,16 @@ extension FerramentasV2 {
     /// Monta a Ficha de Sons determinística de um plano sobre o Retrato do Catálogo (sem caminhos nem áudio).
     public static func fichaDeSons(plano: Plano, contexto: ContextoDaSessaoV2) -> JSONValor {
         guard let retrato = contexto.retrato else {
-            return .objeto(ObjetoJSON([("secoes", .lista([])), ("timbres", .lista([]))]))
+            return .objeto(ObjetoJSON([("secoes", .lista([]))]))
         }
         let acordes = PerfilHarmonico.acordesPorSecao(
-            analise: contexto.analise, detalhes: contexto.detalhes, flags: contexto.flags, transporSemitons: plano.transporSemitons
+            analise: contexto.analise, detalhes: contexto.detalhes, transporSemitons: plano.transporSemitons
         )
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: plano.tom, analise: contexto.analise, transporSemitons: plano.transporSemitons)
 
         var secoesJSON: [JSONValor] = []
-        var instrumentosUsados = Set<String>()
-        var baixosUsados = Set<String>()
 
         for secao in plano.secoes {
-            for s in secao.sintes { instrumentosUsados.insert(s.instrumento.rawValue) }
-            if !secao.baixo.padrao.isEmpty { baixosUsados.insert(secao.baixo.timbre.rawValue) }
             guard !secao.loops.isEmpty else { continue }
             var loopsJSON: [JSONValor] = []
             for loop in secao.loops {
@@ -459,45 +406,8 @@ extension FerramentasV2 {
             ])))
         }
 
-        var timbresJSON: [JSONValor] = []
-        for inst in instrumentosUsados.sorted() {
-            if let escolhido = plano.timbres?.sintes?[inst] {
-                timbresJSON.append(.objeto(ObjetoJSON([
-                    ("chave", .texto("sintes.\(inst)")), ("id", .texto(escolhido)), ("origem", "plano"),
-                ])))
-            } else {
-                let auto = RanqueadorDeSons.candidatosDeTimbre(instrumento: inst, kit: plano.kit, no: retrato).first?.id ?? "sintese"
-                timbresJSON.append(.objeto(ObjetoJSON([
-                    ("chave", .texto("sintes.\(inst)")), ("id", .texto(auto)), ("origem", "automatico"),
-                ])))
-            }
-        }
-        for bx in baixosUsados.sorted() {
-            if let escolhido = plano.timbres?.baixo?[bx] {
-                timbresJSON.append(.objeto(ObjetoJSON([
-                    ("chave", .texto("baixo.\(bx)")), ("id", .texto(escolhido)), ("origem", "plano"),
-                ])))
-            } else {
-                let auto = RanqueadorDeSons.candidatosDeTimbre(instrumento: bx, kit: plano.kit, no: retrato).first?.id ?? "sintese"
-                timbresJSON.append(.objeto(ObjetoJSON([
-                    ("chave", .texto("baixo.\(bx)")), ("id", .texto(auto)), ("origem", "automatico"),
-                ])))
-            }
-        }
-        if let bat = plano.timbres?.bateria {
-            timbresJSON.append(.objeto(ObjetoJSON([
-                ("chave", "bateria"), ("id", .texto(bat)), ("origem", "plano"),
-            ])))
-        } else {
-            let auto = RanqueadorDeSons.candidatosDeKit(kit: plano.kit, no: retrato).first?.id ?? "sintese"
-            timbresJSON.append(.objeto(ObjetoJSON([
-                ("chave", "bateria"), ("id", .texto(auto)), ("origem", "automatico"),
-            ])))
-        }
-
         return .objeto(ObjetoJSON([
             ("secoes", .lista(secoesJSON)),
-            ("timbres", .lista(timbresJSON)),
         ]))
     }
 

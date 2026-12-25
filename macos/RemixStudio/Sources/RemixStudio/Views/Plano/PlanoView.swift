@@ -34,6 +34,7 @@ struct EditorDoPlanoView: View {
 
     @ViewBuilder private var editor: some View {
         @Bindable var estudio = estudio
+        AvisoDePlanoAntigo()
         TextEditor(text: $estudio.textoDoPlano, selection: $selecao)
             .font(Tema.codigo)
             .frame(minHeight: 220, maxHeight: .infinity)
@@ -182,6 +183,19 @@ struct ArranjoDoRemixView: View {
                       ? "Clique nas seções para ouvir só elas no próximo render (preview parcial)."
                       : "Preview parcial: seções \(escolhidas.sorted().map(String.init).joined(separator: ", ")). Clique de novo para tirar.")
             }
+        }
+    }
+}
+
+/// O plano aberto usa instrumentos que saíram do app: o áudio já renderizado continua tocando, e um render novo pede outro plano.
+struct AvisoDePlanoAntigo: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        let partes = estudio.partesRemovidasDoPlano
+        if !partes.isEmpty {
+            Aviso(texto: "Este plano usa instrumentos que saíram do app (\(partes.joined(separator: ", "))). O áudio já renderizado continua valendo; "
+                  + "para renderizar de novo, gere outro plano.")
         }
     }
 }

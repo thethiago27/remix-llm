@@ -12,7 +12,8 @@ Instruções para agentes de código no RemixStudio. Este arquivo reúne o steer
 - **Teste A/B e ABX às cegas**: ferramenta interna para aprovar flags, separadores e planejadores pelo ouvido.
 
 ### Princípios
-- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem sintetiza e mixa é o motor C++ determinístico.
+- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico.
+- **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops). Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
 - **Offline-first.** Sem chave de API, o planejador por regras monta o plano localmente. A rede serve só para as dependências do SwiftPM, para baixar modelos (sempre com confirmação e conferência de SHA-256) e para o LLM escolhido. O áudio não sai da máquina; a única exceção é a `ouvir_previa`, experimental e opt-in.
 - **Degradar sem falhar.** Sem modelo opcional, sem letra ou sem chave, o job segue com um aviso no log e no `render.json`.
 - **Aprovação objetiva.** Som novo entra atrás de uma flag `experimental` e só vira padrão depois do A/B cego. Validação, lint e métricas do verificador decidem a aprovação; o veredito de um LLM é só informativo.
@@ -79,8 +80,8 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 
 ### Regras do motor e da ABI
 - Nenhuma exceção atravessa a fronteira C: toda função da ABI é `RM_NOEXCEPT` e roda dentro de `proteger` (`ponte/protecao.hpp`). Todo handle tem `*_destruir`, e destruir nulo é seguro. Dados estruturados trafegam como JSON UTF-8.
-- Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 13) e os testes que conferem a versão.
-- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP, análise ou síntese entra numa `FlagDoMotor` nova, `experimental`, no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
+- Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 14) e os testes que conferem a versão.
+- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental`, no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
 - Campo novo do Formato 2 entra junto da flag que o honra, nos dois lados: em Swift, o `CampoDoFormato2` (lista em `Models/Plano.swift`, validação em `Planejamento/Validacao.swift`) e o `SchemaDoFormato2` (`Qualidade/Ferramentas/Locais.swift`); em C++, `camposDoPlano` ou `camposDaRaiz` da flag. Flag fora do catálogo é erro de entrada; campo sem a flag ligada é ignorado com aviso.
 - Aleatoriedade no motor e no A/B só pelo `PCG64` com semente (compatível com o NumPy).
 - Limiar da análise só muda com entrada em `docs/decisoes-limiares.md` e aprovação do usuário por audição. Os limiares do lint e do verificador ficam em `Recursos/Skills/limiares.json`.
@@ -123,7 +124,7 @@ macos/RemixStudio/
       comum/                   erros, PCG64, pool de threads, cancelamento, constantes calibráveis
       analise/  librosa/       grade, BPM, tom, seções, acordes; portas do librosa
       render/  render/flags/   render, mix, master, esticamento; uma flag por arquivo + catalogo.cpp
-      dsp/ efeitos/ sintese/ chops/ midi/ metricas/ separacao/ automix/ diagnostico/ teste/
+      dsp/ efeitos/ chops/ midi/ metricas/ separacao/ automix/ diagnostico/ teste/
       terceiros/nlohmann/      json.hpp
     RemixCore/                 núcleo Swift (biblioteca)
       Motor/                   MotorNativo e extensões por módulo da ABI
@@ -134,7 +135,7 @@ macos/RemixStudio/
       Qualidade/               AB, Ferramentas (FerramentasV2, ServidorMCPLocal), Lint, RAG, Skills, Verificador, Limiares
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
-      Catalogo/  Timbres/      Catálogo de Sons, Apple Loops, Logic Pro, sampler offline
+      Catalogo/  Timbres/      Catálogo de Sons, Apple Loops e decodificação dos loops
       Espacial/                master Dolby Atmos (ADM BWF)
       Letra/                   transcrição (Whisper, Apple) e alinhamento da letra
       Models/                  Plano (Formato 2), Analise, Projeto, Partitura, JSONValor

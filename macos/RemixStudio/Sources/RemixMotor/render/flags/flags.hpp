@@ -38,7 +38,7 @@ std::string semOsDetalhes(const ContextoDasFlags &contexto);
 const nlohmann::json *detalhesDasOpcoes(const nlohmann::json &opcoes, std::string_view arquivo);
 
 struct DefinicaoDeFlag {
-    std::string id;                  // "F-GRAVE-DUCK"
+    std::string id;                  // "F-FX-SEM-SUB"
     std::vector<int> sintomas;       // de 1 a 6, na ordem da triagem
     std::vector<std::string> buses;  // os que a flag pode mudar, com "master" (todo bus soma no master)
     bool alteraAnalise = false;
@@ -46,7 +46,7 @@ struct DefinicaoDeFlag {
     // O motivo para desligar a flag neste render, sem ponto final ("a análise não tem os detalhes"), ou vazio quando ela vale.
     // Sem a função, a flag não tem pré-requisito.
     std::function<std::string(const ContextoDasFlags &)> motivoParaIgnorar;
-    // Os campos de seção do formato 2 que só esta flag honra ("grave" na F-GRAVE-DUCK, 34.1), os mesmos do CampoDoFormato2.catalogo do Swift
+    // Os campos de seção do formato 2 que só esta flag honra ("breque" na F-BREQUE-COM-CAUDA, 34.12), os mesmos do CampoDoFormato2.catalogo do Swift
     std::vector<std::string> camposDoPlano;
     // Os campos da raiz do plano que só esta flag honra ("saturacao" na F-SAT-NEURAL, 47.9), também no CampoDoFormato2.catalogo, com o nível raiz
     std::vector<std::string> camposDaRaiz;

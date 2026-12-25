@@ -10,15 +10,10 @@ private let comAPaleta: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDaPaleta2]
 struct Paleta2NucleoTests {
     @Test("as listas: a paleta 2 no fim de cada enum do Swift, nas mesmas ordens das listas da validação; as listas de sempre não mudam")
     func listas() {
-        #expect(Instrumento.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.instrumentosDaPaleta2)
         #expect(Kit.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.kitsDaPaleta2)
-        #expect(TimbreDoBaixo.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.timbresDoBaixoDaPaleta2)
         #expect(Efeito.allCases.filter(\.daPaleta2).map(\.rawValue) == LimitesDoPlano.efeitosDaPaleta2)
-        #expect(LimitesDoPlano.instrumentos == ["supersaw", "pluck", "piano", "orgao"] && LimitesDoPlano.timbresDoBaixo == ["sintetizado", "808", "slap"])
         #expect(LimitesDoPlano.kits == ["house", "funk"] && LimitesDoPlano.kitsDisponiveis(flags: []) == LimitesDoPlano.kits
                && LimitesDoPlano.kitsDisponiveis(flags: comAPaleta) == ["house", "funk", "rock"])
-        #expect(LimitesDoPlano.efeitos.count == 9 && !LimitesDoPlano.efeitos.contains("downlifter"))
-        #expect(LimitesDoPlano.instrumentos(flags: []) == LimitesDoPlano.instrumentos)
-        #expect(LimitesDoPlano.instrumentos(flags: comAPaleta) == LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2)
+        #expect(LimitesDoPlano.efeitos == ["filtro_abrindo", "filtro_fechando", "pausa_antes_do_drop", "reverb_no_vocal"])
     }
 }

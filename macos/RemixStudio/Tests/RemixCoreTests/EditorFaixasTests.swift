@@ -98,11 +98,11 @@ struct EditorFaixasTests {
 
     // MARK: FaixasDosBuses.peloPlano
 
-    @Test("peloPlano com plano_funk.json: bateria, baixo, harmonia, vocal e fx soam; chops e sintes não aparecem; fx só nos breques; vocal mudo no outro")
+    @Test("peloPlano com plano_funk.json: bateria, baixo, harmonia e vocal soam; chops, sintes e fx não aparecem; vocal mudo no outro")
     func peloPlanoDoFunk() throws {
         let faixas = FaixasDosBuses.peloPlano(try documentoDoFunk())
 
-        #expect(faixas.map(\.bus) == ["bateria", "baixo", "harmonia", "vocal", "fx"])
+        #expect(faixas.map(\.bus) == ["bateria", "baixo", "harmonia", "vocal"])
         #expect(faixas.allSatisfy { !$0.medida })
         let porBus = Dictionary(uniqueKeysWithValues: faixas.map { ($0.bus, $0.secoes) })
         let (s, n) = (PresencaNaSecao.peloPlano(true), PresencaNaSecao.peloPlano(false))
@@ -110,28 +110,26 @@ struct EditorFaixasTests {
         #expect(porBus["baixo"] == [n, s, n, s, s, n, s, s])
         #expect(porBus["harmonia"] == [s, s, n, s, s, n, s, s])
         #expect(porBus["vocal"] == [s, s, s, s, s, s, s, n])
-        #expect(porBus["fx"] == [n, n, s, n, n, s, n, n])
     }
 
-    @Test("peloPlano segue o motor: x ou o nos padrões, bateria_original, virada, rolo_de_caixa, baixo, chops, sintes, harmonia, vocal e riser, sirene ou impacto")
+    @Test("peloPlano segue o motor: os loops pelo papel, bateria_original, bateria_pecas, chops com batida, harmonia e vocal; fx nunca")
     func peloPlanoRegras() {
         let texto = #"""
         {"bpm": 120, "secoes": [
-          {"nome": "a", "compassos": 4, "kick": "x...............", "vocal": "nenhum"},
-          {"nome": "b", "compassos": 4, "kick": "................", "hat": "", "bateria_original": true, "vocal": "loop"},
-          {"nome": "c", "compassos": 4, "fx": ["virada", "impacto"], "baixo": {"padrao": "o..............."}},
-          {"nome": "d", "compassos": 4, "fx": ["rolo_de_caixa", "filtro_abrindo", "reverb_no_vocal"], "baixo": {"padrao": "................"},
+          {"nome": "a", "compassos": 4, "loops": [{"id": "loop:a/1", "papel": "percussao"}], "vocal": "nenhum"},
+          {"nome": "b", "compassos": 4, "loops": [], "bateria_original": true, "vocal": "loop"},
+          {"nome": "c", "compassos": 4, "fx": ["parada_de_fita"], "bateria_pecas": ["snare"], "loops": [{"id": "loop:a/2", "papel": "baixo"}]},
+          {"nome": "d", "compassos": 4, "fx": ["filtro_abrindo", "reverb_no_vocal"], "loops": [{"id": "loop:a/3", "papel": "bateria"}],
            "chops": {"padrao": "x..............."}, "vocal": "stutter"},
-          {"nome": "e", "compassos": 4, "baixo": null, "chops": {"padrao": ""}, "sintes": [{"instrumento": "piano", "padrao": "x..............."}],
-           "harmonia_original": true},
-          {"nome": "f", "compassos": 4, "sintes": [{"instrumento": "pluck", "padrao": ""}], "harmonia_original": false, "fx": "riser"}
+          {"nome": "e", "compassos": 4, "loops": [{"id": "loop:a/4"}], "chops": {"padrao": ""}, "harmonia_original": true},
+          {"nome": "f", "compassos": 4, "loops": null, "kick": "x...x...x...x...", "harmonia_original": false}
         ]}
         """#
         let documento = DocumentoDoPlano(texto: texto)
         #expect(documento.erro == nil && documento.secoes.count == 6)
         let faixas = FaixasDosBuses.peloPlano(documento)
 
-        #expect(faixas.map(\.bus) == FaixasDosBuses.ordem)
+        #expect(faixas.map(\.bus) == FaixasDosBuses.ordem.filter { $0 != "fx" })
         let porBus = Dictionary(uniqueKeysWithValues: faixas.map { ($0.bus, $0.secoes) })
         let (s, n) = (PresencaNaSecao.peloPlano(true), PresencaNaSecao.peloPlano(false))
         #expect(porBus["bateria"] == [s, s, s, s, n, n])
@@ -140,14 +138,13 @@ struct EditorFaixasTests {
         #expect(porBus["chops"] == [n, n, n, s, n, n])
         #expect(porBus["sintes"] == [n, n, n, n, s, n])
         #expect(porBus["vocal"] == [n, s, n, s, n, n])
-        #expect(porBus["fx"] == [n, n, s, n, n, n])
     }
 
     @Test("peloPlano sem seções não tem faixa")
     func peloPlanoSemSecoes() {
         #expect(FaixasDosBuses.peloPlano(DocumentoDoPlano(texto: #"{"bpm": 120, "secoes": []}"#)).isEmpty)
         #expect(FaixasDosBuses.peloPlano(DocumentoDoPlano(texto: "{")).isEmpty)
-        let soBateria = FaixasDosBuses.peloPlano(DocumentoDoPlano(texto: #"{"secoes": [{"nome": "a", "compassos": 4, "hat": "x.x."}]}"#))
+        let soBateria = FaixasDosBuses.peloPlano(DocumentoDoPlano(texto: #"{"secoes": [{"nome": "a", "compassos": 4, "bateria_original": true}]}"#))
         #expect(soBateria == [FaixaDeBus(bus: "bateria", secoes: [.peloPlano(true)], medida: false)])
     }
 

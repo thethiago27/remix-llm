@@ -56,7 +56,7 @@ void registrar_tom_confianca(Catalogo &catalogo) {
     flag.id = std::string(F_TOM_CONFIANCA);
     flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {2};
-    flag.buses = {"chops", "sintes", "baixo", "midi", "master"};
+    flag.buses = {"chops", "midi", "master"};
     flag.motivoParaIgnorar = motivo;
     catalogo.push_back(std::move(flag));
 }

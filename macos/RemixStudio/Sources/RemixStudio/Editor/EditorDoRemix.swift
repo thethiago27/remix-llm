@@ -57,7 +57,7 @@ final class EditorDoRemix {
     /// O render que o estúdio abriu, que o `PlayerDoEstudio` toca na faixa Remix (corte 1 do transporte, R1-M18).
     private(set) var tocado: RenderLido?
     private(set) var faixas: [FaixaDeBus] = []
-    /// O `indice` no JSON da seção escolhida; a timeline, a grade e o inspector mostram essa seção.
+    /// O `indice` no JSON da seção escolhida; a timeline, os loops e o inspector mostram essa seção.
     var secaoEscolhida: Int?
     /// Pontos por compasso; a `LayoutDaTimeline` limita a `4...80`.
     var zoom = 10.0
@@ -80,7 +80,7 @@ final class EditorDoRemix {
     private(set) var formaDaVersaoAtual: String?
     /// O texto do projeto aberto já assentou e a guarda leu o rascunho do disco (`projetoAbriu`): antes disso, nada se edita.
     private(set) var pronto = false
-    /// Uma mudança de fora espera o texto e a versão assentarem (`assentar`); enquanto isso, a grade não edita.
+    /// Uma mudança de fora espera o texto e a versão assentarem (`assentar`); enquanto isso, nada se edita.
     private(set) var assentando = false
     private(set) var salvando = false
     /// O erro do último "Salvar versão", de um clique ou do rascunho, para a barra de status.
@@ -196,9 +196,9 @@ extension EditorDoRemix {
         GuardaDasEdicoes.temEdicoesNaoSalvas(texto: documento.texto, formaDoTexto: documento.formaCanonica, formaDaVersaoAtual: formaDaVersaoAtual)
     }
 
-    /// Por que a grade (e o inspector) não editam agora; `nil` quando editam (Requisitos 6.5 e 17.5).
+    /// Por que o painel de loops (e o inspector) não editam agora; `nil` quando editam (Requisitos 6.5 e 17.5).
     var motivoDeSoLeitura: String? {
-        if estudio?.ocupado == true { return "O estúdio está rodando um job: a grade fica só para leitura até ele terminar." }
+        if estudio?.ocupado == true { return "O estúdio está rodando um job: o plano fica só para leitura até ele terminar." }
         if guarda.oferecendo { return "Há edições guardadas: escolha Restaurar edições ou Descartar antes de editar." }
         if let erro = documento.erro, documento.json == nil { return erro }
         if !pronto || assentando { return "Lendo o plano…" }
@@ -240,36 +240,43 @@ extension EditorDoRemix {
         if pronto { agendarAssentamento() }
     }
 
-    // MARK: Grade
+    // MARK: Loops
 
-    /// O padrão de uma linha da seção: a chave que falta é a linha desligada; um valor que não é texto fica `nil` (só no JSON avançado).
-    func padrao(_ linha: LinhaDaBateria, em secao: DocumentoDoPlano.Secao) -> String? {
-        switch secao.objeto[linha.rawValue] {
-        case nil: ""
-        case .texto(let texto)?: texto
-        default: nil
+    /// Os loops da seção, como estão no JSON; `nil` quando o valor não é uma lista de objetos (só no JSON avançado).
+    func loops(em secao: DocumentoDoPlano.Secao) -> [ObjetoJSON]? {
+        switch secao.objeto["loops"] {
+        case nil: return []
+        case .lista(let itens)?:
+            let objetos = itens.compactMap { item -> ObjetoJSON? in if case .objeto(let o) = item { o } else { nil } }
+            return objetos.count == itens.count ? objetos : nil
+        default: return nil
         }
     }
 
-    /// Um clique num passo (Requisitos 4.2, 4.4, 4.7 e 4.9): só edita o texto, sem job e sem disco, além do rascunho.
-    func clicar(_ linha: LinhaDaBateria, passo: Int) {
-        guard let secao, let antes = padrao(linha, em: secao) else { return }
-        trocarPadrao(linha, secao: secao, de: antes, por: GradeDePassos.clicar(antes, passo: passo), nome: "passo \(passo + 1) do \(linha.rawValue)")
+    /// O volume de um loop da seção escolhida, em passos de 0,05 dentro dos limites do plano: só edita o texto, sem job e sem disco, além do
+    /// rascunho.
+    func mudarVolume(doLoop posicao: Int, para volume: Double) {
+        let novo = min(1.5, max(0.2, (volume * 20).rounded() / 20))
+        trocarLoops(nome: "volume do loop") { loops in
+            guard loops.indices.contains(posicao) else { return }
+            loops[posicao]["volume"] = .real(novo)
+        }
     }
 
-    /// O botão 16/32 da linha (Requisito 4.5).
-    func alternarTamanho(_ linha: LinhaDaBateria) {
-        guard let secao, let antes = padrao(linha, em: secao) else { return }
-        trocarPadrao(linha, secao: secao, de: antes, por: GradeDePassos.alternarTamanho(antes), nome: "16/32 do \(linha.rawValue)")
+    func removerLoop(_ posicao: Int) {
+        trocarLoops(nome: "remover loop") { loops in
+            if loops.indices.contains(posicao) { loops.remove(at: posicao) }
+        }
     }
 
-    private func trocarPadrao(_ linha: LinhaDaBateria, secao: DocumentoDoPlano.Secao, de antes: String, por novo: String, nome: String) {
-        guard motivoDeSoLeitura == nil, novo != antes, let estudio else { return }
+    private func trocarLoops(nome: String, _ mudar: (inout [ObjetoJSON]) -> Void) {
+        guard motivoDeSoLeitura == nil, let estudio, let secao, var loops = loops(em: secao) else { return }
+        mudar(&loops)
         do {
-            let texto = try EdicaoDoPlano.trocar(.padrao(linha), daSecao: secao.indice, por: .texto(novo), em: estudio.textoDoPlano)
+            let texto = try EdicaoDoPlano.trocar(.loops, daSecao: secao.indice, por: .lista(loops.map { .objeto($0) }), em: estudio.textoDoPlano)
             aplicar(texto, nome: nome)
         } catch {
-            mensagem = "A grade não editou o plano: \(error)"
+            mensagem = "O painel de loops não editou o plano: \(error)"
         }
     }
 

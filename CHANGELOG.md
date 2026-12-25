@@ -8,6 +8,21 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ## [Não publicado]
 
+### Removido
+
+- **Instrumentos e efeitos sintetizados** (`Models/Plano.swift`, `ponte/dominio.cpp`, `Recursos/Skills/`, `Recursos/Prompts/`): o remix
+  toca só a voz, os stems originais e Apple Loops. Saíram a bateria, o baixo e os sintetizadores programados, a síntese em C++, o sampler
+  do Logic, o Banco Livre e os efeitos `riser`, `virada`, `sirene`, `rolo_de_caixa`, `impacto`, `downlifter` e `prato_reverso`. Ficam os
+  efeitos que processam áudio: filtros, reverb, eco, gate, parada de fita e pausa.
+  - Um projeto antigo abre com o áudio já renderizado intacto. Para renderizar de novo, o app avisa que o plano usa sons removidos e pede
+    outro plano; o motor recusa o antigo com a mesma mensagem.
+  - Os presets de regras escolhem loops do Catálogo e, onde nenhum serve, tocam os stems originais. O planejador **Automático** passa a
+    usar o Gemini v2, que busca loops; o Gemini clássico só trabalha com voz, chops e stems.
+  - No editor, a grade de passos dá lugar à aba **Loops**, com volume e remoção. Ajustes ▸ Timbres virou **Sons**.
+  - O MIDI exportado tem a estrutura do remix e a melodia dos chops. No set, saíram os efeitos `noise_riser` e `sub_drop`.
+  - Saíram as flags `F-GRAVE-DUCK`, `F-GROOVE-SIMBOLICO`, `F-BAIXO-ROBUSTO` e `F-HARMONIA-VITERBI`, e a ferramenta `sugerir_variacoes`.
+  - Motor na ABI 14; as 17 skills, os exemplos e os prompts foram reescritos para loops.
+
 ### Alterado
 
 - **Tags livres no `buscar_sons`** (`Catalogo/TagsDeSom.swift`, `Catalogo/RanqueadorDeSons.swift`, `Qualidade/Ferramentas/SonsDoCatalogo.swift`;
@@ -24,6 +39,15 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Ajudantes na montagem do set** (`Agent/AjudantesDoSet.swift`, `Agent/EquipeDeAjudantes.swift`, `Agent/AutoMixDJToolExecutor+Ajudantes.swift`;
+  design em `docs/superpowers/specs/2026-12-24-ajudantes-do-set-design.md`): o modelo que monta o set chama outras sessões dele com
+  `spawn_helper` e continua trabalhando.
+  - Três papéis: `remixer` faz um remix, `transitions` devolve uma proposta para as passagens da tarefa e `critic` compara o set com a Direção.
+    Só o principal muda o plano, com `apply_proposal`, que recusa uma passagem que mudou.
+  - Com ajudantes, `create_remix` dá lugar ao Remixador, e os remixes passam a dividir o limite comum: até 3 ajudantes ao mesmo tempo e 160
+    chamadas por montagem, em Ajustes ▸ Qualidade.
+  - Com a Direção preenchida, `propose_plan` cobra o Crítico uma vez. Se ele falhar ou não couber no limite, o set sai com um aviso.
+  - Set ▸ Faixas ▸ Ajudantes liga, mostra e cancela. Desligados, as ferramentas e a instrução são as de antes.
 - **Remover faixas do set** (`Storage/RemocaoDeFaixas.swift`, `Views/AutoMix/Library/AutoMixLibraryView.swift`): em Set ▸ Faixas, o botão
   **Remover**, a tecla ⌫ e o menu de contexto tiram uma ou várias faixas da biblioteca e do set montado. As outras faixas ficam com os cues,
   efeitos e transições delas; só a emenda entre as novas vizinhas é refeita. O áudio copiado e a análise vão para o Lixo, e ⌘Z traz de volta.
@@ -62,6 +86,10 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 - `tools/git-hooks/pre-push` compila tudo e roda as suítes de referência antes do push. Liga com `git config core.hooksPath tools/git-hooks`.
 
 ### Corrigido
+
+- **Remix do Claude sem Apple Loops** (`Planejamento/PlanejadorClaudeCode.swift`, `Qualidade/Ferramentas/FerramentasV2.swift`): o
+  planejador do Claude Code perdia o Catálogo de Sons ao desligar o áudio experimental, então `buscar_sons` nunca chegava ao modelo e o
+  remix saía só com voz e stems. O Gemini v2 e a Meta não tinham o problema.
 
 - **Voz e harmonia fora da grade no remix** (`render/time_stretch.cpp`, flag nova `F-ESTICAR-NA-GRADE`, **experimental, ainda desligada no
   app**): ao mudar o andamento ou o tom, o esticamento se afastava da grade até 2,4 ms por segundo. No fim de um drop de 16 compassos, a

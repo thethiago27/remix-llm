@@ -66,7 +66,6 @@ extension FerramentasV2 {
             lista.append(Self.declaracaoDeBuscarSons(analise: analise))
         }
         lista += [
-            Self.declaracaoDeVariacoes,
             DeclaracaoDeFerramenta(
                 nome: "lint_musical",
                 descricao: "Confere o plano com as regras de produção das skills e devolve os achados (forte, aviso ou sugestão), cada um com a skill e o título que explicam a regra. Não registra nem bloqueia.",
@@ -222,37 +221,14 @@ extension FerramentasV2 {
         switch aspecto {
         case "secoes": saida = InspecaoDaAnalise.secoes(escolhidas, analise)
         case "frases_vocais": saida = InspecaoDaAnalise.frasesVocais(escolhidas, analise, contexto.detalhes)
-        case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes, viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
+        case "harmonia": saida = InspecaoDaAnalise.harmonia(escolhidas, analise, contexto.detalhes)
         case "confianca":
-            saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares,
-                                                viterbi: contexto.flags.contains("F-HARMONIA-VITERBI"))
+            saida = InspecaoDaAnalise.confianca(analise, contexto.detalhes, contexto.limiares)
         default:
             guard let bpm, bpm > 0 else { return .recusa(args.recusa("o aspecto esticamento pede 'bpm_alvo', o bpm do remix.").texto) }
             saida = InspecaoDaAnalise.esticamento(escolhidas, analise, bpmAlvo: bpm)
         }
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
-    }
-
-    static let declaracaoDeVariacoes = DeclaracaoDeFerramenta(
-        nome: "sugerir_variacoes",
-        descricao: "Propõe substituições de fx nas subidas e de hat nos drops repetidos do rascunho válido. Seções a partir de 1. Não registra.",
-        parametros: Self.parametros([("plano_json", Self.planoJSON)], requeridos: ["plano_json"]))
-
-    static func sugerirVariacoes(_ argumentos: JSONValor, analise: Analise, stems: Set<String>?,
-                                 flags: Set<FlagDoMotor.ID> = [], sons: ContextoDeValidacaoDeSons? = nil) -> ResultadoDeFerramenta {
-        let dados: JSONValor
-        switch Argumentos.ler(argumentos, ferramenta: "sugerir_variacoes", chaves: ["plano_json"],
-                              formato: "sugerir_variacoes(plano_json: o plano como string JSON)").flatMap({ $0.plano() }) {
-        case .failure(let m): return .recusa(m.texto)
-        case .success(let p): dados = p
-        }
-        let validacao = validarPlano(dados, analise: analise, stems: stems, flags: flags, sons: sons)
-        guard validacao.ok else { return .recusa(validacao.erros.joined(separator: "\n")) }
-        guard let plano = try? Plano(json: dados) else { return .recusa("Não consegui ler o plano.") }
-        let sugestoes: [JSONValor] = VariacaoDeArranjo.sugerir(plano).map { v in
-            ["secao": .inteiro(Int64(v.indice + 1)), "campos": .objeto(ObjetoJSON([(v.campo, v.valor)])), "motivo": .texto(v.motivo)]
-        }
-        return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(["sugestoes": .lista(sugestoes)]), aceita: true)
     }
 
     // MARK: lint_musical e registrar_plano
@@ -314,26 +290,10 @@ extension FerramentasV2 {
 /// O schema do plano formato 2 (Modelo 9): o da música, mais `formato` e os campos do formato 2 das flags ligadas (D23: um campo só entra junto
 /// da flag que o usa).
 public enum SchemaDoFormato2 {
-    static let grave: JSONValor = [
-        "type": "object", "additionalProperties": false,
-        "properties": ["dono": ["type": "string", "enum": ["kick", "808", "baixo", "compartilhado"]], "ducking": ["type": "number", "minimum": 0, "maximum": 1]],
-        "description": "Só com a flag F-GRAVE-DUCK: o dono do grave na seção; ducking (0 a 1) só com dono kick, 808 ou baixo.",
-    ]
     static let breque: JSONValor = [
         "type": "object", "additionalProperties": false,
         "properties": ["tempos": ["type": "integer", "enum": [1, 2, 4]], "cauda": ["type": "boolean"]],
         "description": "Só com a flag F-BREQUE-COM-CAUDA: o breque antes do drop; não use junto de pausa_antes_do_drop na mesma seção.",
-    ]
-
-    static let groove: JSONValor = [
-        "type": "object", "additionalProperties": false,
-        "properties": [
-            "variacao": ["type": "number", "minimum": 0, "maximum": 1],
-            "fills": ["type": "string", "enum": ["nenhum", "sutil", "frase"]],
-            "humanizar": ["type": "number", "minimum": 0, "maximum": 1],
-            "transicoes_baixo": ["type": "boolean"],
-        ],
-        "description": "Só com a flag F-GROOVE-SIMBOLICO: o groove da seção. Sem o campo, o motor já usa variacao 0.5, fills frase, humanizar 0.35 e transicoes_baixo true. variacao: hats fantasmas na segunda metade e a nota de aproximação nova do baixo; fills: as viradas no fim das frases de 4 e 8 compassos; humanizar: acentos e até 6 ms de micro-timing no hat e no perc; transicoes_baixo: nota de aproximação antes de cada troca de nota do baixo.",
     ]
 
     static let saturacao: JSONValor = [
@@ -357,7 +317,7 @@ public enum SchemaDoFormato2 {
             "pre_delay_ms": ["type": "number", "minimum": 0, "maximum": 80],
             "mono_maker_hz": ["type": "number", "minimum": 0, "maximum": 250],
         ],
-        "description": "Só com a flag F-REVERB-ESTUDIO: ajusta o reverb FDN de estúdio (8 caminhos modulados) do plano inteiro em vocal, chops, sintes e breque. sala: vocal_hall (padrão vocal), chamber (chops), room, dense_room (sintes) ou airy (cauda longa); pre_delay_ms (0 a 80): distância antes da cauda para separar a voz; mono_maker_hz (0 ou 40 a 250): mono no canal Side do reverb abaixo da frequência para manter o grave centrado.",
+        "description": "Só com a flag F-REVERB-ESTUDIO: ajusta o reverb FDN de estúdio (8 caminhos modulados) do plano inteiro em vocal, chops, loops harmônicos e breque. sala: vocal_hall (padrão vocal), chamber (chops), room, dense_room (loops harmônicos) ou airy (cauda longa); pre_delay_ms (0 a 80): distância antes da cauda para separar a voz; mono_maker_hz (0 ou 40 a 250): mono no canal Side do reverb abaixo da frequência para manter o grave centrado.",
     ]
 
     static let master: JSONValor = [
@@ -405,32 +365,6 @@ public enum SchemaDoFormato2 {
         ]
     }
 
-    static func timbresSchema(retrato: RetratoDoCatalogo?) -> JSONValor {
-        var sintesProps: [(String, JSONValor)] = []
-        for inst in Instrumento.allCases {
-            let candidatos = retrato.map { RanqueadorDeSons.candidatosDeTimbre(instrumento: inst.rawValue, no: $0).prefix(5).map(\.id) } ?? []
-            let dica = candidatos.isEmpty ? "ID inst:/gm: ou \"sintese\"." : "ID inst:/gm: ou \"sintese\". Candidatos: \(candidatos.joined(separator: ", "))."
-            sintesProps.append((inst.rawValue, ["type": "string", "description": .texto(dica)]))
-        }
-        var baixoProps: [(String, JSONValor)] = []
-        for bx in TimbreDoBaixo.allCases {
-            let candidatos = retrato.map { RanqueadorDeSons.candidatosDeTimbre(instrumento: bx.rawValue, no: $0).prefix(5).map(\.id) } ?? []
-            let dica = candidatos.isEmpty ? "ID inst:/gm: ou \"sintese\"." : "ID inst:/gm: ou \"sintese\". Candidatos: \(candidatos.joined(separator: ", "))."
-            baixoProps.append((bx.rawValue, ["type": "string", "description": .texto(dica)]))
-        }
-        let kits = retrato.map { RanqueadorDeSons.candidatosDeKit(kit: .house, no: $0).prefix(5).map(\.id) } ?? []
-        let dicaKit = kits.isEmpty ? "ID kit: ou \"sintese\"." : "ID kit: ou \"sintese\". Candidatos: \(kits.joined(separator: ", "))."
-        return [
-            "type": "object", "additionalProperties": false,
-            "properties": [
-                "sintes": ["type": "object", "additionalProperties": false, "properties": .objeto(ObjetoJSON(sintesProps))],
-                "baixo": ["type": "object", "additionalProperties": false, "properties": .objeto(ObjetoJSON(baixoProps))],
-                "bateria": ["type": "string", "description": .texto(dicaKit)],
-            ],
-            "description": "Só com a flag F-SONS-DO-CATALOGO: timbres do sampler por instrumento, timbre do baixo e kit de bateria (ou \"sintese\" para a síntese C++20).",
-        ]
-    }
-
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo? = nil) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -440,9 +374,7 @@ public enum SchemaDoFormato2 {
         let secao = ["properties", "secoes", "items", "properties"]
         schema = schema.atualizando(["properties"]) { $0.comChave("espacial", espacial(naSecao: false)) }
         schema = schema.atualizando(secao) { $0.comChave("espacial", espacial(naSecao: true)) }
-        if ligados.contains("grave") { schema = schema.atualizando(secao) { $0.comChave("grave", grave) } }
         if ligados.contains("breque") { schema = schema.atualizando(secao) { $0.comChave("breque", breque) } }
-        if ligados.contains("groove") { schema = schema.atualizando(secao) { $0.comChave("groove", groove) } }
         if ligados.contains("saturacao") { schema = schema.atualizando(["properties"]) { $0.comChave("saturacao", saturacao) } }
         if ligados.contains("master") { schema = schema.atualizando(["properties"]) { $0.comChave("master", master) } }
         if ligados.contains("reverb") { schema = schema.atualizando(["properties"]) { $0.comChave("reverb", reverb) } }
@@ -451,32 +383,22 @@ public enum SchemaDoFormato2 {
         }
         if flags.contains(LimitesDoPlano.flagDosSons) {
             schema = schema.atualizando(secao) { $0.comChave("loops", loopsSchema()) }
-            schema = schema.atualizando(["properties"]) { $0.comChave("timbres", timbresSchema(retrato: retrato)) }
         }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema
     }
 
-    /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos nos enums do instrumento, do timbre do baixo e dos efeitos, com o que cada um é.
+    /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos nos enums do kit e dos efeitos, com o que cada um é.
     /// Sem a flag, o schema não os lista (D23).
     static func comAPaleta2(_ schema: JSONValor, secao: [String]) -> JSONValor {
         var schema = schema
         schema = schema.atualizando(["properties", "kit"]) {
             $0.comChave("enum", .textos(LimitesDoPlano.kits + LimitesDoPlano.kitsDaPaleta2))
-                .comChave("description", "Só com F-PALETA-2: rock (kick, caixa, chimbal e prato sintéticos de rock).")
-        }
-        schema = schema.atualizando(secao + ["sintes", "items", "properties", "instrumento"]) {
-            $0.comChave("enum", .textos(LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2))
-                .comChave("description", "Só com a flag F-PALETA-2: pad (cama de serras lenta, house e garage), stab (acorde curto de house e rave), lead (serra monofônica com glide, big room e brazilian bass), acid (linha 303 monofônica; o 'x' é o acento), sino (FM de sino ou marimba, melodias de brazilian bass), guitarra (serras saturadas com ataque curto, power chords sintéticos).")
-        }
-        schema = schema.atualizando(secao + ["baixo", "properties", "timbre"]) {
-            let antes: String = if case .objeto(let o) = $0, case .texto(let t)? = o["description"] { t + " " } else { "" }
-            return $0.comChave("enum", .textos(LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2))
-                .comChave("description", .texto(antes + "Só com a flag F-PALETA-2: reese (duas serras desafinadas, UK garage), baixo_eletrico (baixo de palheta sintético para punk/rock)."))
+                .comChave("description", "O perfil de mixagem, não de sons: house; funk (mix seca, com a bateria saturada); ou, só com F-PALETA-2, rock (mix seca).")
         }
         schema = schema.atualizando(secao + ["fx"]) {
             $0.comChave("items", ["type": "string", "enum": .textos(LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2)])
-                .comChave("description", "Só com a flag F-PALETA-2: downlifter (ruído descendo, na saída do drop), prato_reverso (antes do drop), parada_de_fita (tape stop no último tempo; não junto de pausa_antes_do_drop), eco_no_vocal (o último tempo da voz em eco pontuado), gate_ritmico (corta a harmonia e os sintes em semicolcheias).")
+                .comChave("description", "Só com a flag F-PALETA-2: parada_de_fita (tape stop no último tempo; não junto de pausa_antes_do_drop), eco_no_vocal (o último tempo da voz em eco pontuado), gate_ritmico (corta a harmonia e os loops harmônicos em semicolcheias).")
         }
         return schema
     }
@@ -549,11 +471,11 @@ enum InspecaoDaAnalise {
         .objeto(ObjetoJSON([("tom", .texto(h.tom.nome)), ("confianca", .real(h.confianca))]))
     }
 
-    /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, cada compasso ganha os dois acordes de meio compasso, e
-    /// a saída, o tom de Viterbi: os acordes que o render toca nas camadas com `seguir_original`. Sem a flag, a saída de sempre.
-    static func harmonia(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?, viterbi: Bool = false) -> JSONValor {
+    /// Com a harmonia de Viterbi nos detalhes (tarefa 47.4), cada compasso ganha os dois acordes de meio compasso, e a saída, o tom de Viterbi:
+    /// os acordes com que a compatibilidade dos loops é medida.
+    static func harmonia(_ escolhidas: [Secao], _ analise: Analise, _ detalhes: DetalhesDaAnalise?) -> JSONValor {
         let baixo = Dictionary((detalhes?.baixo ?? []).map { ($0.compasso, $0) }, uniquingKeysWith: { a, _ in a })
-        let harmoniaViterbi = viterbi ? detalhes?.harmoniaViterbi : nil
+        let harmoniaViterbi = detalhes?.harmoniaViterbi
         var compassos: [JSONValor] = []
         for s in escolhidas {
             for k in s.compassoInicio..<(s.compassoInicio + s.compassos) {
@@ -580,9 +502,9 @@ enum InspecaoDaAnalise {
         return .objeto(saida)
     }
 
-    /// Com `viterbi` (a F-HARMONIA-VITERBI no job, tarefa 47.4) e a harmonia nos detalhes, o tom ganha o de Viterbi, com a confiança.
+    /// Com a harmonia de Viterbi nos detalhes (tarefa 47.4), o tom ganha o dela, com a confiança.
     /// Com o `keyAccumulator` nos detalhes, expõe também a estabilidade tonal e a grafia enarmônica.
-    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares, viterbi: Bool = false) -> JSONValor {
+    static func confianca(_ analise: Analise, _ detalhes: DetalhesDaAnalise?, _ limiares: Limiares) -> JSONValor {
         var tom = ObjetoJSON([("analise", .texto(analise.tonalidade.nome))])
         guard let detalhes else {
             return .objeto(ObjetoJSON([("tom", .objeto(tom)), ("detalhes", indisponiveis)]))
@@ -595,7 +517,7 @@ enum InspecaoDaAnalise {
             })
         }
         tom["margem"] = .real(detalhes.margemDoTom)
-        if viterbi, let h = detalhes.harmoniaViterbi { tom["viterbi"] = tomViterbi(h) }
+        if let h = detalhes.harmoniaViterbi { tom["viterbi"] = tomViterbi(h) }
         if let ka = detalhes.keyAccumulator {
             tom["enarmonico"] = .objeto(ObjetoJSON([
                 ("tom", .texto(ka.tomEnarmonico)),

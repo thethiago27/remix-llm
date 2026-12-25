@@ -59,6 +59,7 @@ struct PreparoDoSetView: View {
             } footer: {
                 Ajuda("Não há limite de quantidade: cada remix leva minutos e gasta a chave ou a assinatura do modelo. A faixa original fica na biblioteca, e cada remix vira um projeto que você pode abrir. Só vale com um modelo montando o set.")
             }
+            SecaoDosAjudantes()
             Section {
                 Toggle(isOn: $autoMix.separarStems) {
                     Text("Separar stems na análise")
@@ -77,6 +78,58 @@ struct PreparoDoSetView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Os ajudantes da montagem: a chave e, durante e depois dela, quem trabalhou, em quê e quanto gastou.
+struct SecaoDosAjudantes: View {
+    @Environment(AutoMixStore.self) private var autoMix
+
+    var body: some View {
+        @Bindable var autoMix = autoMix
+        Section {
+            Toggle(isOn: $autoMix.opcoesDoSet.allowHelpers) {
+                Text("Deixar o modelo chamar ajudantes")
+                Text("Outras sessões do mesmo modelo planejam remixes, comparam transições e conferem a Direção")
+            }
+            .disabled(autoMix.isBusy)
+            ForEach(autoMix.ajudantes?.ajudantes ?? []) { linha($0) }
+        } header: {
+            HStack {
+                Text("Ajudantes")
+                Spacer()
+                if let e = autoMix.ajudantes, !e.ajudantes.isEmpty {
+                    Text("\(e.chamadas) de \(e.limite) chamadas").font(Tema.legenda).foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            Ajuda("Gastam mais chamadas da chave ou da assinatura; o limite fica em Ajustes ▸ Qualidade. Só valem em Montar set, com um modelo escolhido.")
+        }
+    }
+
+    private func linha(_ a: RetratoDoAjudante) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(a.papel.rotulo)
+                Text(a.tarefa).font(Tema.legenda).foregroundStyle(.secondary).lineLimit(2)
+                Text(situacao(a)).font(Tema.legenda).foregroundStyle(a.estado == .falhou ? .red : .secondary).lineLimit(2).help(a.etapa)
+            }
+            Spacer()
+            if a.estado == .rodando {
+                Button("Cancelar este ajudante", systemImage: "xmark.circle") { autoMix.cancelarAjudante(a.id) }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Cancelar este ajudante")
+            }
+        }
+    }
+
+    private func situacao(_ a: RetratoDoAjudante) -> String {
+        switch a.estado {
+        case .rodando: a.etapa.isEmpty ? "Trabalhando…" : a.etapa
+        case .pronto: "Pronto"
+        case .aplicado: "Pronto, aplicado no set"
+        case .falhou: "Falhou: \(a.etapa)"
+        case .cancelado: "Cancelado"
+        }
     }
 }
 

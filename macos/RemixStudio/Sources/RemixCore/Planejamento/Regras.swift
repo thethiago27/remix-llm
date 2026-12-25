@@ -36,75 +36,32 @@ public struct PlanejadorPorRegras: Planejador {
         planejar(analise, stems: stems)
     }
 
-    /// O plano do estilo para a análise. `stems` diz se há harmonia (`harmonia_original` só entra com `other`, `harmonia` ou `instrumental`).
-    /// Com `F-SONS-DO-CATALOGO` e `retrato` (Requisitos 16.4–16.6), cita loops escolhidos pelo mesmo `RanqueadorDeSons`.
+    /// O plano do estilo para a análise: a voz e os chops sobre loops do Catálogo de Sons, escolhidos pelo mesmo `RanqueadorDeSons` do agente
+    /// (com `F-SONS-DO-CATALOGO` e `retrato`). Onde não há loop que sirva, tocam os stems originais: `bateria_original` com o stem `drums` e
+    /// `harmonia_original` com `other`, `harmonia` ou `instrumental`. Nada é sintetizado.
     public func planejar(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = [],
                          retrato: RetratoDoCatalogo? = nil, indiceDeCatalogo: IndiceDoCatalogo? = nil,
                          detalhes: DetalhesDaAnalise? = nil) -> JSONValor {
         let refrao = Self.escolherRefrao(analise)
         let verso = Self.escolherVerso(analise, refrao)
-        let temBaixoOriginal = analise.notasBaixo.contains { $0 >= 0 }
-        let temHarmonia = stems.map { !LimitesDoPlano.stemsDeHarmonia.isDisjoint(with: $0) } ?? false
         let bpm = bpmAjustado(analise.bpm)
-        let g = Contexto(analise: analise, refrao: refrao, verso: verso, bpm: bpm)
-        let base: JSONValor
-        switch estilo {
-        case .house: base = g.house(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .brazilianBass: base = g.brazilianBass(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .pianoHouse: base = g.pianoHouse(seguir: temBaixoOriginal)
-        case .bigRoom: base = g.bigRoom(seguir: temBaixoOriginal)
-        case .funk: base = g.funk(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .garage: base = g.garage(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .pop: base = g.pop(seguir: temBaixoOriginal, harmonia: temHarmonia)
-        case .synthPop: base = g.synthPop(seguir: temBaixoOriginal, harmonia: temHarmonia)
+        var paleta = PaletaDeLoops()
+        if flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty {
+            paleta = PaletaDeLoops(analise: analise, secoes: refrao.id == verso.id ? [refrao] : [refrao, verso], bpm: bpm, kit: estilo == .funk ? .funk : .house,
+                                   retrato: retrato, indice: indiceDeCatalogo, detalhes: detalhes)
         }
-        let variado = VariacaoDeArranjo.aplicarAosPresets(base)
-        guard flags.contains(LimitesDoPlano.flagDosSons), let retrato, !retrato.recursos.isEmpty else {
-            return variado
+        let c = Contexto(refrao: refrao, verso: verso, bpm: bpm, paleta: paleta, temBateria: stems?.contains("drums") ?? false,
+                         temHarmonia: stems.map { !LimitesDoPlano.stemsDeHarmonia.isDisjoint(with: $0) } ?? false)
+        return switch estilo {
+        case .house: c.house()
+        case .brazilianBass: c.brazilianBass()
+        case .pianoHouse: c.pianoHouse()
+        case .bigRoom: c.bigRoom()
+        case .funk: c.funk()
+        case .garage: c.garage()
+        case .pop: c.pop()
+        case .synthPop: c.synthPop()
         }
-        return Self.anexarLoops(ao: variado, analise: analise, bpm: bpm, kit: estilo == .funk ? .funk : .house,
-                                flags: flags, retrato: retrato, indiceDeCatalogo: indiceDeCatalogo, detalhes: detalhes)
-    }
-
-    /// Requisitos 16.4 e 16.5: cita o primeiro loop `percussao` nas seções com `kick` e o primeiro `harmonico` só onde compatibilidade >= 0,7.
-    private static func anexarLoops(
-        ao plano: JSONValor, analise: Analise, bpm: Double, kit: Kit,
-        flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo, indiceDeCatalogo: IndiceDoCatalogo?,
-        detalhes: DetalhesDaAnalise?
-    ) -> JSONValor {
-        guard case .objeto(var raiz) = plano, case .lista(var secoes)? = raiz["secoes"] else { return plano }
-        let perc = RanqueadorDeSons.buscar(
-            ConsultaDeSons(tipo: .loop, papel: .percussao, bpmAlvo: bpm, kit: kit, limite: 1),
-            no: retrato, indice: indiceDeCatalogo
-        ).first?.recurso
-        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, flags: flags, transporSemitons: 0)
-        let harmonicoCand = RanqueadorDeSons.buscar(
-            ConsultaDeSons(tipo: .loop, papel: .harmonico, secoes: analise.secoes, bpmAlvo: bpm,
-                           acordesPorSecao: acordes, tomEfetivo: analise.tonalidade, kit: kit, limite: 1),
-            no: retrato, indice: indiceDeCatalogo
-        ).first
-
-        var alterou = false
-        for i in secoes.indices {
-            guard case .objeto(var s) = secoes[i] else { continue }
-            var loops: [JSONValor] = []
-            if case .texto(let kick)? = s["kick"], !kick.isEmpty, let perc {
-                loops.append(.objeto(ObjetoJSON([("id", .texto(perc.id)), ("volume", .real(0.8)), ("papel", .texto(PapelDoLoop.percussao.rawValue))])))
-            }
-            if let harmonicoCand, !harmonicoCand.compatibilidadeIndisponivel,
-               case .texto(let fonteID)? = s["fonte"], !fonteID.isEmpty,
-               let compat = harmonicoCand.compatibilidadePorSecao[fonteID], compat >= 0.7 {
-                loops.append(.objeto(ObjetoJSON([("id", .texto(harmonicoCand.recurso.id)), ("volume", .real(0.6)), ("papel", .texto(PapelDoLoop.harmonico.rawValue))])))
-            }
-            if !loops.isEmpty {
-                s["loops"] = .lista(loops)
-                secoes[i] = .objeto(s)
-                alterou = true
-            }
-        }
-        guard alterou else { return plano }
-        raiz["secoes"] = .lista(secoes)
-        return .objeto(raiz)
     }
 
     /// O BPM do plano: o alvo limitado à faixa confortável (0,9× a 1,12× o original) e arredondado para inteiro sem sair dela.
@@ -137,310 +94,217 @@ public struct PlanejadorPorRegras: Planejador {
     }
 }
 
-// MARK: - Padrões
+// MARK: - Loops
 
-private let kickReto = "x...x...x...x..."
-private let clap2e4 = "....x.......x..."
-private let hatContratempo = "..x...x...x...x."
-private let hatSemicolcheias = "x.x.x.x.x.x.x.x."
-private let hatDisco = "o.x.o.x.o.x.o.x."
-private let baixoContratempo = "..x...x...x...x."
-private let semBaixo: JSONValor = ["padrao": "", "graus": [1]]
+/// Os loops que o plano pode citar: os dois melhores de bateria e de percussão, para os drops e os builds não se repetirem, e o melhor de
+/// baixo e de harmonia, que só tocam nas seções em que combinam com os acordes.
+private struct PaletaDeLoops {
+    /// A compatibilidade harmônica mínima de um loop tonal na seção.
+    static let compatibilidadeMinima = 0.7
+
+    var bateria: [String] = []
+    var percussao: [String] = []
+    var baixo: ResultadoDeSom?
+    var harmonico: ResultadoDeSom?
+
+    init() {}
+
+    init(analise: Analise, secoes: [Secao], bpm: Double, kit: Kit, retrato: RetratoDoCatalogo, indice: IndiceDoCatalogo?, detalhes: DetalhesDaAnalise?) {
+        let acordes = PerfilHarmonico.acordesPorSecao(analise: analise, detalhes: detalhes, transporSemitons: 0)
+        func buscar(_ papel: PapelDoLoop, _ limite: Int) -> [ResultadoDeSom] {
+            let consulta = papel.ehTonal
+                ? ConsultaDeSons(papel: papel, secoes: secoes, bpmAlvo: bpm, acordesPorSecao: acordes, tomEfetivo: analise.tonalidade, kit: kit, limite: limite)
+                : ConsultaDeSons(papel: papel, bpmAlvo: bpm, kit: kit, limite: limite)
+            return RanqueadorDeSons.buscar(consulta, no: retrato, indice: indice)
+        }
+        bateria = buscar(.bateria, 2).map(\.recurso.id)
+        percussao = buscar(.percussao, 2).map(\.recurso.id)
+        baixo = buscar(.baixo, 1).first
+        harmonico = buscar(.harmonico, 1).first
+    }
+
+    static func combina(_ som: ResultadoDeSom?, com fonte: String) -> String? {
+        guard let som, !som.compatibilidadeIndisponivel, (som.compatibilidadePorSecao[fonte] ?? 0) >= compatibilidadeMinima else { return nil }
+        return som.recurso.id
+    }
+}
+
+/// O que uma seção pede; `bateriaB` e `percussaoB` são o segundo loop do papel, ou o primeiro quando só há um.
+private enum Parte {
+    case bateria, bateriaB, percussao, percussaoB, baixo, harmonia
+}
+
+// MARK: - Presets
+
+private let chopsLongos = "x..x..x...x.x...x..x..x.x.x....."
 
 /// Os dados que todos os presets usam.
 private struct Contexto {
-    let analise: Analise
     let refrao: Secao
     let verso: Secao
     let bpm: Double
-
-    var graus: JSONValor { analise.tonalidade.modo == .menor ? [1, 6, 4, 5] : [1, 5, 6, 4] }
-
-    /// `_baixo`: `timbre` só aparece fora do padrão e `seguir_original` só quando verdadeiro.
-    func baixo(_ padrao: String, _ graus: JSONValor, timbre: String = "sintetizado", seguir: Bool = false) -> JSONValor {
-        var b: JSONValor = ["padrao": .texto(padrao), "graus": graus]
-        if timbre != "sintetizado" { b = b.comChave("timbre", .texto(timbre)) }
-        if seguir { b = b.comChave("seguir_original", true) }
-        return b
-    }
+    let paleta: PaletaDeLoops
+    let temBateria: Bool
+    let temHarmonia: Bool
 
     func plano(_ justificativa: String, _ cabecalho: [(String, JSONValor)], _ secoes: [JSONValor]) -> JSONValor {
         .objeto(ObjetoJSON([("justificativa", .texto(justificativa)), ("bpm", .real(bpm))] + cabecalho + [("secoes", .lista(secoes))]))
     }
 
-    // MARK: house
+    func chops(_ padrao: String, _ graus: JSONValor) -> JSONValor {
+        ["padrao": .texto(padrao), "graus": graus, "fonte": .texto(refrao.id)]
+    }
 
-    func house(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g = graus
-        let baixoDoDrop = baixo(baixoContratempo, g, seguir: seguir)
-        func build() -> JSONValor {
-            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatSemicolcheias),
-             "baixo": semBaixo, "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]]
+    /// Uma seção com as `partes` que existem: o loop do papel, ou o stem original no lugar dele. Uma seção que ficaria muda toca a voz com reverb.
+    func secao(_ nome: String, _ compassos: Int, _ fonte: Secao, _ vocal: String, _ partes: [Parte], chops: JSONValor? = nil,
+               fx: [String] = []) -> JSONValor {
+        var loops: [JSONValor] = []
+        var citados: Set<String> = []
+        var bateriaOriginal = false, harmoniaOriginal = false
+        func citar(_ id: String, _ papel: PapelDoLoop, _ volume: Double) {
+            // um loop que serve de bateria e de percussão toca uma vez só na seção
+            guard citados.insert(id).inserted else { return }
+            loops.append(["id": .texto(id), "volume": .real(volume), "papel": .texto(papel.rawValue)])
         }
-        func drop() -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-                                "hat": .texto(hatContratempo), "baixo": baixoDoDrop, "fx": []]
-            if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
+        for parte in partes {
+            switch parte {
+            case .bateria, .bateriaB:
+                if let id = parte == .bateria ? paleta.bateria.first : paleta.bateria.last { citar(id, .bateria, 1.0) } else { bateriaOriginal = temBateria }
+            case .percussao, .percussaoB:
+                if let id = parte == .percussao ? paleta.percussao.first : paleta.percussao.last { citar(id, .percussao, 0.7) }
+            case .baixo:
+                if let id = PaletaDeLoops.combina(paleta.baixo, com: fonte.id) { citar(id, .baixo, 0.9) }
+            case .harmonia:
+                if let id = PaletaDeLoops.combina(paleta.harmonico, com: fonte.id) { citar(id, .harmonico, 0.6) } else { harmoniaOriginal = temHarmonia }
+            }
         }
-        return plano("Template house: o refrão (\(refrao.id)) vira os drops, o verso (\(verso.id)) aparece no break com reverb e os builds picotam o refrão.",
-                     [("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 16, "fonte": "", "vocal": "nenhum", "kick": .texto(kickReto), "clap": "", "hat": .texto(hatContratempo), "baixo": semBaixo,
-             "fx": ["filtro_abrindo"]],
-            build(), drop(),
-            ["nome": "break", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": "", "hat": "..o...o...o...o.",
-             "baixo": baixo("o...............", g, seguir: seguir), "fx": ["reverb_no_vocal"]],
-            build(), drop(),
-            ["nome": "outro", "compassos": 8, "fonte": "", "vocal": "nenhum", "kick": .texto(kickReto), "clap": "", "hat": .texto(hatContratempo), "baixo": semBaixo, "fx": []],
+        let muda = vocal == "nenhum" && chops == nil && loops.isEmpty && !bateriaOriginal && !harmoniaOriginal
+        let modoDaVoz = muda ? "normal" : vocal
+        let efeitos = muda && !fx.contains("reverb_no_vocal") ? fx + ["reverb_no_vocal"] : fx
+        var s = ObjetoJSON([("nome", .texto(nome)), ("compassos", .inteiro(Int64(compassos))), ("fonte", .texto(fonte.id)), ("vocal", .texto(modoDaVoz))])
+        if modoDaVoz == "loop" { s["loop_compassos"] = .inteiro(Int64(min(2, fonte.compassos))) }
+        if bateriaOriginal { s["bateria_original"] = true }
+        s["fx"] = .textos(efeitos)
+        if harmoniaOriginal { s["harmonia_original"] = true }
+        if let chops { s["chops"] = chops }
+        if !loops.isEmpty { s["loops"] = .lista(loops) }
+        return .objeto(s)
+    }
+
+    /// O build: a voz picotada sobre a percussão, sem bateria nem baixo, com o filtro fechando e a pausa antes do drop.
+    func build(_ compassos: Int = 8, segundo: Bool = false) -> JSONValor {
+        secao("build", compassos, refrao, "stutter", [segundo ? .percussaoB : .percussao, .harmonia], fx: ["filtro_fechando", "pausa_antes_do_drop"])
+    }
+
+    func house() -> JSONValor {
+        plano("Template house: o refrão (\(refrao.id)) vira os drops sobre loops de bateria, baixo e harmonia, o verso (\(verso.id)) aparece no break com "
+                + "reverb e os builds picotam o refrão.",
+              [("transpor_semitons", 0)], [
+            secao("intro", 16, refrao, "nenhum", [.bateria, .percussao], fx: ["filtro_abrindo"]),
+            build(), secao("drop", 16, refrao, "normal", [.bateria, .baixo, .harmonia]),
+            secao("break", 8, verso, "normal", [.harmonia], fx: ["reverb_no_vocal"]),
+            build(segundo: true), secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria, .percussao]),
         ])
     }
 
-    // MARK: brazilian bass
-
-    func brazilianBass(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g = graus
-        let slap = baixo("..x...x...x.x.x...x...x...x..x.x", g, timbre: "slap", seguir: seguir)
-        let pluck: JSONValor = ["instrumento": "pluck", "papel": "arpejo", "padrao": .texto(hatSemicolcheias), "voicing": "5", "graus": g]
-        let pad: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "voicing": "5", "oitava": -1, "graus": g]
-        let chops: JSONValor = ["padrao": "x..x..x...x.x...x..x..x.x.x.....", "graus": [5, 4, 5, 7, 5, 4, 3, 1, 3, 5], "fonte": .texto(refrao.id)]
-        func build() -> JSONValor {
-            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": "", "hat": .texto(hatSemicolcheias),
-             "sintes": [pluck], "baixo": semBaixo, "fx": ["filtro_fechando", "riser", "rolo_de_caixa", "pausa_antes_do_drop"]]
-        }
-        func drop(comVocal: Bool) -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": comVocal ? "normal" : "nenhum", "kick": .texto(kickReto),
-                                "clap": .texto(clap2e4), "hat": .texto(hatContratempo), "sintes": [pluck, pad], "baixo": slap, "fx": ["impacto"]]
-            if !comVocal { s = s.comChave("chops", chops) } else if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
-        }
-        var versoSecao: JSONValor = ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-                                     "hat": .texto(hatContratempo), "baixo": slap, "fx": []]
-        if harmonia { versoSecao = versoSecao.comChave("harmonia_original", true) }
-        return plano("Preset Brazilian bass: baixo slap sincopado, arpejo de pluck, supersaw grave e chops do refrão (\(refrao.id)).",
+    func brazilianBass() -> JSONValor {
+        let gancho = chops(chopsLongos, [5, 4, 5, 7, 5, 4, 3, 1, 3, 5])
+        return plano("Preset Brazilian bass: loops de bateria e de baixo na frente e chops do refrão (\(refrao.id)) no primeiro drop.",
                      [("kit", "house"), ("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": .texto(hatContratempo), "sintes": [pluck],
-             "baixo": semBaixo, "fx": ["filtro_abrindo"]],
-            versoSecao, build(), drop(comVocal: false),
-            ["nome": "break", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": "", "hat": "..o...o...o...o.", "sintes": [pad],
-             "baixo": semBaixo, "fx": ["reverb_no_vocal"]],
-            build(), drop(comVocal: true),
-            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": "", "hat": .texto(hatContratempo),
-             "sintes": [pluck], "baixo": semBaixo, "fx": ["filtro_fechando"]],
+            secao("intro", 8, refrao, "nenhum", [.percussao, .harmonia], fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria, .baixo]),
+            build(), secao("drop", 16, refrao, "nenhum", [.bateria, .percussao, .baixo], chops: gancho),
+            secao("break", 8, verso, "normal", [.harmonia], fx: ["reverb_no_vocal"]),
+            build(segundo: true), secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria, .percussao], fx: ["filtro_fechando"]),
         ])
     }
 
-    // MARK: piano house
-
-    func pianoHouse(seguir: Bool) -> JSONValor {
-        let g = graus
-        let piano: JSONValor = ["instrumento": "piano", "papel": "acordes", "padrao": "x..x..x...x.x...x..x..x...x..x..", "graus": g]
-        let orgao: JSONValor = ["instrumento": "orgao", "papel": "acordes", "padrao": .texto(baixoContratempo), "oitava": 1, "graus": g]
-        let baixoDoDrop = baixo(baixoContratempo, g, seguir: seguir)
-        func build() -> JSONValor {
-            ["nome": "build", "compassos": 4, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatSemicolcheias),
-             "sintes": [piano], "baixo": semBaixo, "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]]
-        }
-        func drop() -> JSONValor {
-            ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatDisco),
-             "sintes": [piano, orgao], "baixo": baixoDoDrop, "fx": []]
-        }
-        return plano("Preset piano house: stabs de piano 3+3+2, órgão no contratempo, chimbal disco e swing leve sobre \(refrao.id).",
-                     [("kit", "house"), ("swing", 0.08), ("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 8, "fonte": .texto(verso.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": .texto(hatContratempo), "sintes": [piano],
-             "baixo": semBaixo, "fx": ["filtro_abrindo"]],
-            ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatDisco),
-             "sintes": [piano], "baixo": baixoDoDrop, "fx": []],
-            build(), drop(),
-            ["nome": "break", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": "", "hat": "",
-             "sintes": [["instrumento": "piano", "papel": "acordes", "padrao": "x.......x.......", "graus": g]],
-             "baixo": baixo("x...............", g, seguir: seguir), "fx": ["reverb_no_vocal"]],
-            build(), drop(),
-            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatDisco),
-             "sintes": [orgao], "baixo": semBaixo, "fx": ["filtro_fechando"]],
+    func pianoHouse() -> JSONValor {
+        plano("Preset piano house: o loop harmônico abre a música e volta em todas as partes, sobre bateria de house e \(refrao.id).",
+              [("kit", "house"), ("transpor_semitons", 0)], [
+            secao("intro", 8, verso, "nenhum", [.harmonia], fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria, .harmonia]),
+            build(4), secao("drop", 16, refrao, "normal", [.bateria, .baixo, .harmonia]),
+            secao("break", 8, verso, "normal", [.harmonia], fx: ["reverb_no_vocal"]),
+            build(4, segundo: true), secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria, .harmonia], fx: ["filtro_fechando"]),
         ])
     }
 
-    // MARK: big room
-
-    func bigRoom(seguir: Bool) -> JSONValor {
-        let g = graus
-        let piano: JSONValor = ["instrumento": "piano", "papel": "acordes", "padrao": "x.......x.......", "graus": g]
-        let sawAcordes: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x..x..x...x..x..", "voicing": "5", "graus": g]
-        let sawLead: JSONValor = ["instrumento": "supersaw", "papel": "melodia", "padrao": "x..x..x.x...x...x..x..x.x.x.x...", "graus": [8, 7, 5, 7, 8, 10, 8, 7, 5, 4, 5, 3]]
-        let baixoDoDrop = baixo("x..x..x...x..x..", g, timbre: "808", seguir: seguir)
-        func build() -> JSONValor {
-            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": "", "hat": "", "sintes": [piano], "baixo": semBaixo,
-             "fx": ["filtro_fechando", "riser", "rolo_de_caixa", "pausa_antes_do_drop"]]
-        }
-        return plano("Preset big room: piano na intro/break, rolo de caixa no build e drops com impacto e supersaws sobre \(refrao.id).",
-                     [("kit", "house"), ("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [piano], "baixo": semBaixo,
-             "fx": ["filtro_abrindo"]],
-            ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [piano], "baixo": baixo("x...............", g, timbre: "808", seguir: seguir), "fx": []],
-            build(),
-            ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [sawAcordes], "baixo": baixoDoDrop, "fx": ["impacto"]],
-            ["nome": "break", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": "", "hat": "", "sintes": [piano], "baixo": semBaixo,
-             "fx": ["reverb_no_vocal"]],
-            build(),
-            ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [sawAcordes, sawLead], "baixo": baixoDoDrop, "fx": ["impacto"]],
-            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": "", "hat": .texto(hatContratempo),
-             "sintes": [piano], "baixo": semBaixo, "fx": ["filtro_fechando"]],
+    func bigRoom() -> JSONValor {
+        plano("Preset big room: harmonia sozinha na intro e no break, builds longos com pausa e drops cheios sobre \(refrao.id), o último sem a voz.",
+              [("kit", "house"), ("transpor_semitons", 0)], [
+            secao("intro", 8, refrao, "nenhum", [.harmonia], fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria, .harmonia]),
+            build(), secao("drop", 16, refrao, "normal", [.bateria, .baixo, .harmonia]),
+            secao("break", 8, verso, "normal", [.harmonia], fx: ["reverb_no_vocal"]),
+            build(segundo: true), secao("drop", 16, refrao, "nenhum", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria], fx: ["filtro_fechando"]),
         ])
     }
 
-    // MARK: funk
-
-    func funk(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g: JSONValor = [1]
-        let kickFunk = "x..x..x...x..x..x..x..x...x.x.x.", clapFunk = "....x.......x.......x.......x..x", percFunk = "..x..x.x..x..xx...x..x.x..x.x.xx"
-        let baixo808 = baixo(kickFunk, g, timbre: "808", seguir: seguir)
-        func breque() -> JSONValor {
-            ["nome": "breque", "compassos": 4, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": "xxxxxxxxxxxxxxxx",
-             "perc": "x..x..x.x..x..x.", "baixo": semBaixo, "fx": ["filtro_fechando", "riser", "sirene", "virada", "pausa_antes_do_drop"]]
+    func funk() -> JSONValor {
+        func breque(_ percussao: Parte) -> JSONValor {
+            secao("breque", 4, refrao, "stutter", [percussao], fx: ["filtro_fechando", "pausa_antes_do_drop"])
         }
-        func drop() -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickFunk), "clap": .texto(clapFunk),
-                                "hat": .texto(hatSemicolcheias), "perc": .texto(percFunk), "baixo": baixo808, "fx": []]
-            if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
-        }
-        var versoSecao: JSONValor = ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": "x..x..x...x..x..", "clap": .texto(clap2e4), "hat": "",
-                                     "perc": "..x..x.x..x..x..", "baixo": baixo("x..x..x...x..x..", g, timbre: "808", seguir: seguir), "fx": []]
-        var respiro: JSONValor = ["nome": "respiro", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": "", "hat": "", "perc": "..x..x.x..x..x..",
-                                  "baixo": baixo("x.......x.......", g, timbre: "808", seguir: seguir), "fx": ["reverb_no_vocal"]]
-        var intro: JSONValor = ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "loop", "loop_compassos": .inteiro(Int64(min(2, refrao.compassos))),
-                                "kick": "", "clap": "", "hat": .texto(hatSemicolcheias), "perc": .texto(percFunk), "baixo": semBaixo, "fx": ["filtro_abrindo"]]
-        var outro: JSONValor = ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "x..x..x...x..x..", "clap": .texto(clap2e4), "hat": "",
-                                "perc": "..x..x.x..x..x..", "baixo": baixo("x..x..x...x..x..", g, timbre: "808", seguir: seguir), "fx": ["filtro_fechando"]]
-        if harmonia {
-            intro = intro.comChave("harmonia_original", true)
-            versoSecao = versoSecao.comChave("harmonia_original", true)
-            respiro = respiro.comChave("harmonia_original", true)
-            outro = outro.comChave("harmonia_original", true)
-        }
-        return plano("Preset funk de baile: kit seco saturado, tamborzão em 2 compassos, 808 seguindo o baixo e breques com sirene sobre \(refrao.id).",
-                     [("kit", "funk"), ("transpor_semitons", 0)], [intro, versoSecao, breque(), drop(), respiro, breque(), drop(), outro])
+        return plano("Preset funk de baile: mix seca e saturada, loops de bateria e percussão na frente, a voz em loop na intro e breques picotados sobre "
+                        + "\(refrao.id).",
+                     [("kit", "funk"), ("transpor_semitons", 0)], [
+            secao("intro", 8, refrao, "loop", [.percussao], fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria, .percussao]),
+            breque(.percussao), secao("drop", 16, refrao, "normal", [.bateria, .percussao, .baixo]),
+            secao("respiro", 8, verso, "normal", [.harmonia], fx: ["reverb_no_vocal"]),
+            breque(.percussaoB), secao("drop", 16, refrao, "normal", [.bateriaB, .percussaoB, .baixo]),
+            secao("outro", 8, refrao, "nenhum", [.bateria, .percussao], fx: ["filtro_fechando"]),
+        ])
     }
 
-    // MARK: garage
-
-    func garage(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g = graus
-        let kick2step = "x.........x.....x.......x.x.....", clap2step = "....x.......x.......x.......x..o"
-        let sub808 = baixo("x.....x...x.....", g, timbre: "808", seguir: seguir)
-        let chops: JSONValor = ["padrao": "x..x..x...x.x...x..x..x.x.x.....", "graus": [5, 4, 5, 8, 7, 5, 4, 3, 1, 3], "fonte": .texto(refrao.id)]
-        func build() -> JSONValor {
-            ["nome": "build", "compassos": 4, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": "xxxxxxxxxxxxxxxx", "baixo": semBaixo,
-             "fx": ["filtro_fechando", "riser", "virada", "pausa_antes_do_drop"]]
-        }
-        func drop(comVocal: Bool) -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": comVocal ? "normal" : "nenhum", "kick": .texto(kick2step),
-                                "clap": .texto(clap2step), "hat": .texto(hatDisco), "perc": "......x.......x.", "baixo": sub808, "fx": []]
-            if !comVocal { s = s.comChave("chops", chops) }
-            if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
-        }
-        var intro: JSONValor = ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": .texto(hatDisco), "chops": chops,
-                                "baixo": semBaixo, "fx": ["filtro_abrindo"]]
-        var versoSecao: JSONValor = ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kick2step), "clap": .texto(clap2e4),
-                                     "hat": .texto(hatDisco), "baixo": sub808, "fx": []]
-        var outro: JSONValor = ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "x.........x.....", "clap": .texto(clap2e4),
-                                "hat": .texto(hatDisco), "chops": chops, "baixo": semBaixo, "fx": ["filtro_fechando"]]
-        if harmonia {
-            intro = intro.comChave("harmonia_original", true)
-            versoSecao = versoSecao.comChave("harmonia_original", true)
-            outro = outro.comChave("harmonia_original", true)
-        }
-        return plano("Preset UK garage 2-step: swing de 60%, kick sincopado, sub 808 e gancho de vocal chops de \(refrao.id).",
-                     [("kit", "house"), ("swing", 0.2), ("transpor_semitons", 0)],
-                     [intro, versoSecao, build(), drop(comVocal: false), build(), drop(comVocal: true), outro])
+    func garage() -> JSONValor {
+        let gancho = chops(chopsLongos, [5, 4, 5, 8, 7, 5, 4, 3, 1, 3])
+        return plano("Preset UK garage: chops com swing de 60% sobre loops de bateria e de baixo, com o gancho de vocal chops de \(refrao.id).",
+                     [("kit", "house"), ("swing", 0.2), ("transpor_semitons", 0)], [
+            secao("intro", 8, refrao, "nenhum", [.percussao, .harmonia], chops: gancho, fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria, .baixo]),
+            build(4), secao("drop", 16, refrao, "nenhum", [.bateria, .percussao, .baixo], chops: gancho),
+            build(4, segundo: true), secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria], chops: gancho, fx: ["filtro_fechando"]),
+        ])
     }
-
-    // MARK: pop
 
     /// Forma de canção: verso contido, refrão que abre e uma camada guardada para o último refrão (skill `pop`).
-    /// A subida e o refrão se chamam `build` e `drop` para o lint e as variações reconhecerem os papéis.
-    func pop(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g = graus
-        let kickDoVerso = "x.........x....."
-        let baixoDoVerso = baixo(kickDoVerso, g, seguir: seguir)
-        let baixoDoRefrao = baixo("x..x..x...x..xx.", g, seguir: seguir)
-        // O segundo acorde do compasso entra uma colcheia antes do tempo três.
-        let piano: JSONValor = ["instrumento": "piano", "papel": "acordes", "padrao": "x.....x.........", "graus": g]
-        let pluck: JSONValor = ["instrumento": "pluck", "papel": "arpejo", "padrao": .texto(hatContratempo), "volume": 0.6, "graus": g]
-        let serra: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "voicing": "5", "volume": 0.5, "graus": g]
-        let chops: JSONValor = ["padrao": "x.....x...x.....x.....x.........", "graus": [5, 3, 1, 5, 4], "fonte": .texto(refrao.id)]
-        func refraoCheio(_ sintes: JSONValor) -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-                                "hat": .texto(hatSemicolcheias), "sintes": sintes, "baixo": baixoDoRefrao, "fx": []]
-            if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
-        }
-        return plano("Preset pop: verso contido (\(verso.id)), refrão \(refrao.id) com baixo sincopado e piano, uma novidade por vez e uma camada só no último refrão.",
+    /// A subida e o refrão se chamam `build` e `drop` para o lint reconhecer os papéis.
+    func pop() -> JSONValor {
+        let gancho = chops("x.....x...x.....x.....x.........", [5, 3, 1, 5, 4])
+        return plano("Preset pop: verso contido (\(verso.id)), refrão \(refrao.id) com a base inteira, uma novidade por vez e outro loop de bateria só no "
+                        + "último refrão.",
                      [("kit", "house"), ("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [piano], "baixo": semBaixo,
-             "fx": ["filtro_abrindo"]],
-            ["nome": "verso", "compassos": 16, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4), "hat": "",
-             "baixo": baixoDoVerso, "fx": []],
-            ["nome": "build", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [piano], "baixo": semBaixo, "fx": ["riser", "pausa_antes_do_drop"]],
-            refraoCheio([piano]),
-            ["nome": "verso", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4),
-             "hat": .texto(hatContratempo), "sintes": [pluck], "baixo": baixoDoVerso, "fx": []],
-            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [piano], "chops": chops, "baixo": semBaixo, "fx": ["filtro_fechando", "pausa_antes_do_drop"]],
-            refraoCheio([piano, pluck]),
-            ["nome": "ponte", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [piano], "chops": chops,
-             "baixo": baixo("x...............", g, seguir: seguir), "fx": []],
-            refraoCheio([piano, pluck, serra]),
-            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickDoVerso), "clap": .texto(clap2e4), "hat": "",
-             "sintes": [piano], "baixo": semBaixo, "fx": ["filtro_fechando"]],
+            secao("intro", 8, refrao, "nenhum", [.harmonia], fx: ["filtro_abrindo"]),
+            secao("verso", 16, verso, "normal", [.bateria]),
+            secao("build", 8, verso, "normal", [.percussao, .harmonia], fx: ["pausa_antes_do_drop"]),
+            secao("drop", 16, refrao, "normal", [.bateria, .harmonia]),
+            secao("verso", 8, verso, "normal", [.bateria, .percussao]),
+            secao("build", 8, refrao, "nenhum", [.percussao, .harmonia], chops: gancho, fx: ["filtro_fechando", "pausa_antes_do_drop"]),
+            secao("drop", 16, refrao, "normal", [.bateria, .baixo, .harmonia]),
+            secao("ponte", 8, refrao, "nenhum", [.harmonia], chops: gancho),
+            secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]),
+            secao("outro", 8, refrao, "nenhum", [.bateria], fx: ["filtro_fechando"]),
         ])
     }
 
-    // MARK: synth-pop
-
-    /// Baixo em colcheias, arpejo e pad, com o gancho de sintetizador em seções próprias, sem a voz (skill `synth-pop`).
-    func synthPop(seguir: Bool, harmonia: Bool) -> JSONValor {
-        let g = graus
-        let colcheias = hatSemicolcheias
-        let pulso = baixo(colcheias, g, seguir: seguir)
-        // Melodia própria, na pentatônica do modo.
-        let grausDoGancho: JSONValor = analise.tonalidade.modo == .menor ? [5, 8, 7, 5, 4, 3, 4] : [5, 8, 6, 5, 3, 2, 3]
-        let arpejo: JSONValor = ["instrumento": "pluck", "papel": "arpejo", "padrao": .texto(colcheias), "volume": 0.6, "graus": g]
-        let pad: JSONValor = ["instrumento": "supersaw", "papel": "acordes", "padrao": "x...............", "volume": 0.4, "graus": g]
-        let lead: JSONValor = ["instrumento": "supersaw", "papel": "melodia", "padrao": "x.....x...x.....x...x.....x.x...", "graus": grausDoGancho]
-        let orgao: JSONValor = ["instrumento": "orgao", "papel": "acordes", "padrao": .texto(hatContratempo), "volume": 0.4, "graus": g]
-        func gancho() -> JSONValor {
-            ["nome": "gancho", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-             "hat": .texto(colcheias), "sintes": [lead, pad], "baixo": pulso, "fx": []]
-        }
-        func versoSecao(_ compassos: Int64, sintes: JSONValor) -> JSONValor {
-            ["nome": "verso", "compassos": .inteiro(compassos), "fonte": .texto(verso.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-             "hat": "", "sintes": sintes, "baixo": pulso, "fx": []]
-        }
-        func refraoCheio(_ sintes: JSONValor) -> JSONValor {
-            var s: JSONValor = ["nome": "drop", "compassos": 16, "fonte": .texto(refrao.id), "vocal": "normal", "kick": .texto(kickReto), "clap": .texto(clap2e4),
-                                "hat": .texto(colcheias), "sintes": sintes, "baixo": pulso, "fx": []]
-            if harmonia { s = s.comChave("harmonia_original", true) }
-            return s
-        }
-        return plano("Preset synth-pop: baixo em colcheias, arpejo e pad, com um gancho de sintetizador sem voz depois de cada refrão (\(refrao.id)).",
+    /// O gancho instrumental em seções próprias, sem a voz (skill `synth-pop`).
+    func synthPop() -> JSONValor {
+        func gancho(_ bateria: Parte) -> JSONValor { secao("gancho", 8, refrao, "nenhum", [bateria, .baixo, .harmonia]) }
+        return plano("Preset synth-pop: loops de baixo e de harmonia pulsando, com um gancho instrumental sem voz depois de cada refrão (\(refrao.id)).",
                      [("kit", "house"), ("transpor_semitons", 0)], [
-            ["nome": "intro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [arpejo, pad],
-             "baixo": semBaixo, "fx": ["filtro_abrindo"]],
-            gancho(), versoSecao(16, sintes: [arpejo]),
-            ["nome": "build", "compassos": 8, "fonte": .texto(verso.id), "vocal": "normal", "kick": "", "clap": .texto(clap2e4), "hat": "", "sintes": [arpejo, pad],
-             "baixo": semBaixo, "fx": ["riser", "pausa_antes_do_drop"]],
-            refraoCheio([arpejo, pad]), gancho(), versoSecao(8, sintes: [arpejo, pad]),
-            ["nome": "build", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "stutter", "kick": "", "clap": .texto(clap2e4), "hat": .texto(hatContratempo),
-             "sintes": [arpejo, pad], "baixo": semBaixo, "fx": ["filtro_fechando", "pausa_antes_do_drop"]],
-            refraoCheio([arpejo, pad, orgao]), gancho(),
-            ["nome": "outro", "compassos": 8, "fonte": .texto(refrao.id), "vocal": "nenhum", "kick": "", "clap": "", "hat": "", "sintes": [arpejo, pad],
-             "baixo": semBaixo, "fx": ["filtro_fechando"]],
+            secao("intro", 8, refrao, "nenhum", [.harmonia], fx: ["filtro_abrindo"]),
+            gancho(.bateria), secao("verso", 16, verso, "normal", [.bateria, .baixo]),
+            secao("build", 8, verso, "normal", [.percussao, .harmonia], fx: ["pausa_antes_do_drop"]),
+            secao("drop", 16, refrao, "normal", [.bateria, .baixo, .harmonia]), gancho(.bateria),
+            secao("verso", 8, verso, "normal", [.bateria, .percussao, .baixo]),
+            build(segundo: true), secao("drop", 16, refrao, "normal", [.bateriaB, .baixo, .harmonia]), gancho(.bateriaB),
+            secao("outro", 8, refrao, "nenhum", [.harmonia], fx: ["filtro_fechando"]),
         ])
     }
 }

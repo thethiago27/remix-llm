@@ -1,10 +1,10 @@
 ---
 name: loudness-e-dinamica
-description: Interpreta loudness, true peak, limiter e contraste entre seções. Orienta volume de stems, sintes e loops, além de master, saturação, reverb e palco Atmos. Use nos portões V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO e V-TRUE-PEAK.
+description: Interpreta loudness, true peak, limiter e contraste entre seções. Orienta volume de stems, chops e loops, além de master, saturação, reverb e palco Atmos. Use nos portões V-BUILD-MAIS-ALTO, V-IMPACTO-DO-DROP, V-PICO e V-TRUE-PEAK.
 license: uso pessoal
 metadata:
-  versao: "0.5.0"
-  revisado_em: "2026-12-19"
+  versao: "0.6.0"
+  revisado_em: "2026-12-24"
   sintomas: "arranjo-sem-tensao voz-escondida grave-embolado"
   ferramentas: "previa_secoes registrar_plano verificar_plano"
 ---
@@ -33,7 +33,7 @@ metadata:
 
 - Para ganhar impacto, retire camadas do build antes de aumentar o drop; o limiter devolve o excesso em redução de ganho [heurística · F101 · calibrável: L-DROP-IMPACTO-MIN-LU]
 - Ajuste `secoes[].loops[].volume` depois de confirmar papel, esticamento e compatibilidade; volume não corrige choque harmônico, duplicação de bateria ou grave somado [manual · direta · F113]
-- Julgue timbres sampleados pelo áudio resolvido na prévia e na Ficha de Sons; não compense preventivamente uma procedência que o app já calibra ou pode substituir por fallback [manual · direta · F113]
+- Julgue os loops pelo áudio da prévia e pela Ficha de Sons: o app já calibra o nível de cada um [manual · direta · F113]
 
 ### LRA
 
@@ -57,7 +57,7 @@ metadata:
 
 - Build de `1,0` a `1,4` LU acima do drop, como em duas das três transições medidas nos planos de referência [heurística · F101 · calibrável: L-BUILD-MAIOR-QUE-DROP-LU]
 - Julgar um respiro de um tempo pelo Short-term, que mistura o entorno [formalizado · direta · F81]
-- Subir todos os loops e instrumentos porque um timbre parece discreto antes de ouvir o render resolvido [manual · direta · F113]
+- Subir todos os loops porque um deles parece discreto antes de ouvir o render resolvido [manual · direta · F113]
 - Usar `espacial`, `master` ou `saturacao` como substituto de entrada e retirada de elementos [manual · direta · F112, F113]
 
 ## Exemplos
@@ -70,7 +70,7 @@ metadata:
 ## Como conferir
 
 - `previa_secoes`: compare `lufs_integrado`, `lufs_short_term`, `limiter_reducao_db` e o `delta_momentary_lu` do impacto.
-- `registrar_plano`: com sons ativos, confira volumes, timbres e fallbacks na Ficha de Sons.
+- `registrar_plano`: com sons ativos, confira volumes e loops na Ficha de Sons.
 - `verificar_plano`: passam `V-BUILD-MAIS-ALTO`, `V-IMPACTO-DO-DROP`, `V-PICO` e `V-TRUE-PEAK`.
 - No Atmos, leia `atmos.json` para desmascaramento vocal, desequilíbrio lateral, resumo por seção e limitador.
 

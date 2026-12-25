@@ -1,7 +1,7 @@
-// F-FX-SEM-SUB (tarefa 34.10, Componente 12): os efeitos sem o sub-grave. A sirene e o riser e o molhado (eco e reverb) dos chops e dos sintes
-// perdem o que fica abaixo de `L-FX-SEM-SUB-CROSSOVER-HZ`; o seco dos chops e dos sintes não muda. Buses `fx`, `sintes`, `chops` e master: os
-// ganhos dos chops e dos sintes saem da versão sem a flag, e a voz e os efeitos seguem os ganhos da música sem a flag (renderizador.cpp), para a
-// flag só mudar o que declara (Propriedade 28). O impacto fica de fora: o sub dele é o golpe do drop, de propósito.
+// F-FX-SEM-SUB (tarefa 34.10, Componente 12): os efeitos sem o sub-grave. O molhado (eco e reverb) dos chops e dos loops harmônicos (bus
+// `sintes`) perde o que fica abaixo de `L-FX-SEM-SUB-CROSSOVER-HZ`; o seco deles não muda. Buses `fx`, `sintes`, `chops` e master: os ganhos
+// dos chops e dos loops saem da versão sem a flag, e a voz e os efeitos seguem os ganhos da música sem a flag (renderizador.cpp), para a flag só
+// mudar o que declara (Propriedade 28).
 #pragma once
 
 #include <string_view>

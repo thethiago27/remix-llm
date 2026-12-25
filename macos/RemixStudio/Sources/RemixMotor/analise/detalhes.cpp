@@ -359,7 +359,7 @@ json detalhar(const EntradaDosDetalhes &entrada, const Analise &analise, const C
     verificar(ctx);
     saida["baixo"] = entrada.base ? baixo(base22, analise) : json::array();
     verificar(ctx);
-    // F-HARMONIA-VITERBI (tarefa 47.3): os acordes de meio compasso e o tom com o relativo desempatado; a análise v1 não muda
+    // Tarefa 47.3: os acordes de meio compasso e o tom com o relativo desempatado; a análise v1 não muda
     saida["harmonia_viterbi"] = para_json(harmonia_viterbi(cromaDoTom, analise));
     verificar(ctx);
     // KeyAccumulator multi-janela (35 classes enarmônicas): reutiliza o croma já calculado

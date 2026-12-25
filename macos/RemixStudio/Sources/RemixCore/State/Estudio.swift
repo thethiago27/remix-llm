@@ -30,23 +30,23 @@ public struct ChipDeDirecao: Sendable, Equatable, Identifiable {
 
     public static let todos: [ChipDeDirecao] = [
         ChipDeDirecao(rotulo: "Brazilian Bass", estilo: "brazilian_bass", bpm: 124,
-                      pedido: "Brazilian bass / slap house na linha do Alok a 124 BPM, baixo slap sincopado, arpejo de pluck, vocal chops no 1º drop e refrão cheio no 2º drop"),
+                      pedido: "Brazilian bass / slap house na linha do Alok a 124 BPM, loops de bateria e de baixo na frente, vocal chops no 1º drop e refrão cheio no 2º drop"),
         ChipDeDirecao(rotulo: "Piano House", estilo: "piano_house", bpm: 124,
-                      pedido: "Piano / disco house na linha do Calvin Harris a 124 BPM, stabs de piano em 3+3+2 com tétrades 7, órgão no contratempo e chimbal disco"),
+                      pedido: "Piano / disco house na linha do Calvin Harris a 124 BPM, loop de piano em todas as partes, bateria disco e baixo redondo"),
         ChipDeDirecao(rotulo: "Big Room", estilo: "big_room", bpm: 128,
-                      pedido: "Big room / future rave a 128 BPM, piano atmosférico na intro e break, rolo de caixa no build e drops com impacto e supersaw"),
+                      pedido: "Big room / future rave a 128 BPM, loop harmônico sozinho na intro e no break, builds longos com pausa e drops cheios"),
         ChipDeDirecao(rotulo: "Funk de Baile", estilo: "funk", bpm: 120,
-                      pedido: "Funk de baile a 120 BPM com kit funk seco e saturado, tamborzão em padrões de 2 compassos, 808 seguindo o baixo original e breques com sirene"),
+                      pedido: "Funk de baile a 120 BPM com mix seca e saturada, loops de bateria e percussão na frente, grave pesado e breques picotados"),
         ChipDeDirecao(rotulo: "UK Garage", estilo: "garage", bpm: 130,
-                      pedido: "UK garage 2-step a 130 BPM com swing 0.2, sub 808 seguindo o baixo da original e gancho novo de vocal chops na pentatônica"),
+                      pedido: "UK garage 2-step a 130 BPM com loops de bateria quebrada, grave de sub e gancho novo de vocal chops na pentatônica"),
         ChipDeDirecao(rotulo: "Deep House", estilo: "house", bpm: 122,
-                      pedido: "Deep house melódico a 122 BPM com acordes em voicing 7, break longo com reverb no vocal e apenas um drop bem construído"),
+                      pedido: "Deep house melódico a 122 BPM com loop de acordes quentes, break longo com reverb no vocal e apenas um drop bem construído"),
         ChipDeDirecao(rotulo: "Pop", estilo: "pop", bpm: 124,
-                      pedido: "Pop dançante a 124 BPM com forma de canção: verso contido com a voz quase seca, baixo sincopado como gancho, piano adiantado no refrão, uma novidade por vez e uma camada guardada para o último refrão"),
+                      pedido: "Pop dançante a 124 BPM com forma de canção: verso contido com a voz quase seca, loop de baixo como gancho, piano no refrão, uma novidade por vez e uma camada guardada para o último refrão"),
         ChipDeDirecao(rotulo: "Synth-pop", estilo: "synth_pop", bpm: 120,
-                      pedido: "Synth-pop de inspiração anos 80 a 120 BPM, baixo em colcheias, arpejo e pad discretos, bateria reta de máquina e um gancho original de sintetizador, sem voz, depois de cada refrão"),
+                      pedido: "Synth-pop de inspiração anos 80 a 120 BPM, loops de baixo pulsante, sintetizador e bateria reta de máquina, e um gancho instrumental, sem voz, depois de cada refrão"),
         ChipDeDirecao(rotulo: "Punk Rock", estilo: "house", bpm: 160,
-                      pedido: "Punk rock / pop-punk a 160 BPM com power chords, caixa nos tempos 2 e 4, refrão energético e dinâmica crescente até o último refrão"),
+                      pedido: "Punk rock / pop-punk a 160 BPM com loops de guitarra e bateria de rock, refrão energético e dinâmica crescente até o último refrão"),
     ]
 }
 

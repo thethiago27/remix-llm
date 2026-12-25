@@ -164,11 +164,11 @@ public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: Detalhes
 }
 
 public enum RegrasDoLint {
-    /// As 13 regras iniciais do Algoritmo 9 + as 6 regras do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por identificador.
+    /// As 10 regras do Algoritmo 9 + as 5 regras do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por identificador.
     public static let todas: [RegraDoLint] = [
-        fonteSemTrava, oitoZeroOitoConfianca, buildsIguais, dropCurto, empilhamento, esticamento, fonteRepetida, frase8, harmoniaEmTudo,
-        kick808, roloEBreque, swingVozReta, tomSemMargem,
-        loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido, timbreIncoerente,
+        fonteSemTrava, buildsIguais, dropCurto, empilhamento, esticamento, fonteRepetida, frase8, harmoniaEmTudo,
+        swingVozReta, tomSemMargem,
+        loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido,
     ].sorted { $0.id < $1.id }
 
     // MARK: Regras dos sons (Requisitos 12.1–12.7)
@@ -180,7 +180,7 @@ public enum RegrasDoLint {
         guard c.flags.contains(LimitesDoPlano.flagDosSons), let retrato = c.retrato,
               let minimo = c.valor("L-LOOP-COMPAT-MIN") else { return [] }
         let acordes = PerfilHarmonico.acordesPorSecao(
-            analise: c.analise, detalhes: c.detalhes, flags: c.flags, transporSemitons: c.plano.transporSemitons
+            analise: c.analise, detalhes: c.detalhes, transporSemitons: c.plano.transporSemitons
         )
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: c.plano.tom, analise: c.analise, transporSemitons: c.plano.transporSemitons)
         var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
@@ -245,11 +245,11 @@ public enum RegrasDoLint {
     ) { c in
         guard c.flags.contains(LimitesDoPlano.flagDosSons), c.valor("L-LOOP-DUPLO") != nil else { return [] }
         var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
-        for item in c.secoes where !item.secao.kick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        for item in c.secoes where item.secao.bateriaOriginal {
             for loop in item.secao.loops {
                 let papel = loop.papel ?? c.retrato?.porID[loop.id]?.papelPadrao
                 if papel == .bateria {
-                    achados.append(([item.numero], "A seção \(item.secao.nome) combina loop de papel 'bateria' ('\(loop.id)') com kick programado; prefira 'percussao'.", "L-LOOP-DUPLO"))
+                    achados.append(([item.numero], "A seção \(item.secao.nome) usa loop de papel 'bateria' ('\(loop.id)') junto com bateria_original: true; prefira 'percussao'.", "L-LOOP-DUPLO"))
                 }
             }
         }
@@ -280,29 +280,8 @@ public enum RegrasDoLint {
         return achados
     }
 
-    static let timbreIncoerente = RegraDoLint(
-        id: "L-TIMBRE-INCOERENTE", severidade: .sugestao, skill: "camadas-e-loops", ancora: "timbres-por-genero",
-        evidencia: "heurística", limiares: ["L-TIMBRE-INCOERENTE"], usaDetalhes: false
-    ) { c in
-        guard c.flags.contains(LimitesDoPlano.flagDosSons), let retrato = c.retrato,
-              c.valor("L-TIMBRE-INCOERENTE") != nil, let timbres = c.plano.timbres else { return [] }
-        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
-        func conferir(_ mapa: [String: String]?, prefixo: String) {
-            guard let mapa else { return }
-            for chave in mapa.keys.sorted() {
-                guard let id = mapa[chave], id != "sintese", let r = retrato.porID[id] else { continue }
-                if !RanqueadorDeSons.categoriaCombina(recurso: r, instrumento: chave) {
-                    achados.append(([], "O timbre '\(id)' (categoria '\(r.categoria)') em timbres.\(prefixo).\(chave) pode não corresponder ao instrumento '\(chave)'.", "L-TIMBRE-INCOERENTE"))
-                }
-            }
-        }
-        conferir(timbres.sintes, prefixo: "sintes")
-        conferir(timbres.baixo, prefixo: "baixo")
-        return achados
-    }
-
     /// Os efeitos de tensão de um build ou breque (os da skill `tensao-e-drop`); o campo `breque` do formato 2 conta como a pausa.
-    static let efeitosDeTensao: [Efeito] = [.filtroFechando, .riser, .sirene, .roloDeCaixa, .pausaAntesDoDrop]
+    static let efeitosDeTensao: [Efeito] = [.filtroFechando, .gateRitmico, .paradaDeFita, .pausaAntesDoDrop]
 
     static func recursosDeTensao(_ s: SecaoDoPlano) -> [String] {
         var recursos = efeitosDeTensao.filter(s.fx.contains).map(\.rawValue)
@@ -354,22 +333,11 @@ public enum RegrasDoLint {
         let builds = c.secoes.filter { $0.papel == .build }
         guard Double(builds.count) >= minimo, let primeiro = builds.first else { return [] }
         let conjunto = Set(recursosDeTensao(primeiro.secao))
-        guard !conjunto.isEmpty, builds.allSatisfy({ Set(recursosDeTensao($0.secao)) == conjunto }) else { return [] }
+        // builds com loops diferentes já soam diferentes, mesmo com os mesmos efeitos
+        let loops = Set(primeiro.secao.loops.map(\.id))
+        guard !conjunto.isEmpty, builds.allSatisfy({ Set(recursosDeTensao($0.secao)) == conjunto && Set($0.secao.loops.map(\.id)) == loops }) else { return [] }
         return [(builds.map(\.numero), "Os \(builds.count) builds usam o mesmo conjunto: \(TextoDoLint.lista(recursosDeTensao(primeiro.secao))). "
-                    + "Dê a cada build um recurso dominante diferente.", "L-BUILDS-IGUAIS-MIN")]
-    }
-
-    static let roloEBreque = RegraDoLint(id: "L-ROLO-E-BREQUE", severidade: .aviso, skill: "tensao-e-drop", ancora: "o-que-nao-combinar",
-                                         evidencia: "heurística", limiares: ["L-ROLO-SEMICOLCHEIAS"], usaDetalhes: false) { c in
-        guard let minimo = c.valor("L-ROLO-SEMICOLCHEIAS") else { return [] }
-        let com = c.secoes.filter { item in
-            let pausa = item.secao.fx.contains(.pausaAntesDoDrop) || item.secao.camposDoFormato2["breque"] != nil
-            return pausa && Double(TextoDoLint.maiorSequencia(TextoDoLint.passos(item.secao.kick, compasso: item.secao.compassos - 1))) >= minimo
-        }
-        guard !com.isEmpty else { return [] }
-        return [(com.map(\.numero), "Rolo de kick em semicolcheias no último compasso junto com a pausa antes do drop em "
-                    + "\(TextoDoLint.lista(com.map(\.secao.nome))): o rolo prepara um ataque que a pausa corta. Escolha um dos dois.",
-                 "L-ROLO-SEMICOLCHEIAS")]
+                    + "Dê a cada build um recurso dominante ou loops diferentes.", "L-BUILDS-IGUAIS-MIN")]
     }
 
     static let fonteRepetida = RegraDoLint(id: "L-FONTE-REPETIDA", severidade: .aviso, skill: "forma-e-fraseado", ancora: "escolha-e-rodizio-das-fontes",
@@ -385,41 +353,6 @@ public enum RegrasDoLint {
                 + "(\(TextoDoLint.lista(grupo.itens.map(\.secao.nome)))). Use a mesma fonte vocal em no máximo \(TextoDoLint.numero(maximo)) "
                 + "e alterne refrão e verso.", "L-FONTE-MAX")
         }
-    }
-
-    static let kick808 = RegraDoLint(id: "L-KICK-808", severidade: .forte, skill: "grave-808-e-kick", ancora: "padroes-do-kick-e-do-808",
-                                     evidencia: "heurística", limiares: ["L-KICK-808-COINCIDENCIA"], usaDetalhes: false) { c in
-        guard let minimo = c.valor("L-KICK-808-COINCIDENCIA"), !c.flags.contains("F-GRAVE-DUCK") else { return [] }
-        let juntos = c.secoes.filter { item in
-            let s = item.secao
-            guard s.baixo.timbre == .b808, !TextoDoLint.temDonoDoGrave(s) else { return false }
-            let baixo = TextoDoLint.batidas(s.baixo.padrao), kick = TextoDoLint.batidas(s.kick)
-            let notas = baixo.indices.filter { baixo[$0] }
-            guard !notas.isEmpty, kick.count == baixo.count else { return false }
-            return Double(notas.filter { kick[$0] }.count) / Double(notas.count) >= minimo
-        }
-        guard !juntos.isEmpty else { return [] }
-        return [(juntos.map(\.numero), "O 808 toca junto com o kick em toda nota em \(TextoDoLint.lista(juntos.map(\.secao.nome))), sem dono do "
-                    + "grave. Ponha o 808 entre os kicks, ou diga grave.dono com a flag F-GRAVE-DUCK e baixe o que não é dono.",
-                 "L-KICK-808-COINCIDENCIA")]
-    }
-
-    static let oitoZeroOitoConfianca = RegraDoLint(id: "L-808-CONFIANCA", severidade: .forte, skill: "grave-808-e-kick", ancora: "volume-do-808",
-                                                   evidencia: "heurística", limiares: ["L-808-VOL", "L-BAIXO-CONFIANCA-MIN"], usaDetalhes: true) { c in
-        guard let detalhes = c.detalhes, let volumeMaximo = c.valor("L-808-VOL"), let confiancaMinima = c.valor("L-BAIXO-CONFIANCA-MIN") else { return [] }
-        let confianca = Dictionary(detalhes.baixo.map { ($0.compasso, $0.confianca) }, uniquingKeysWith: { a, _ in a })
-        var achados: [(secoes: [Int], explicacao: String, limiar: String)] = []
-        for item in c.secoes {
-            let s = item.secao
-            guard s.baixo.timbre == .b808, s.baixo.seguirOriginal, !s.baixo.padrao.isEmpty, s.baixo.volume > volumeMaximo,
-                  let fonte = c.analise.secao(s.fonte) else { continue }
-            let fracos = TextoDoLint.compassosDaFonte(s, fonte).filter { k in (confianca[k] ?? nil).map { $0 < confiancaMinima } ?? false }
-            guard !fracos.isEmpty else { continue }
-            achados.append(([item.numero], "O 808 do \(s.nome) está a \(TextoDoLint.numero(s.baixo.volume)) (acima de \(TextoDoLint.numero(volumeMaximo))) "
-                            + "e segue o baixo original em \(fracos.count) compassos de \(fonte.id) com confiança abaixo de "
-                            + "\(TextoDoLint.numero(confiancaMinima)). Baixe o volume, ou use graus na tônica e na quinta.", "L-808-VOL"))
-        }
-        return achados
     }
 
     static let harmoniaEmTudo = RegraDoLint(id: "L-HARMONIA-EM-TUDO", severidade: .aviso, skill: "espaco-da-voz", ancora: "harmonia_original-como-cama",
@@ -438,8 +371,8 @@ public enum RegrasDoLint {
         guard let detalhes = c.detalhes, let minimo = c.valor("L-TOM-MARGEM"), let tom = c.plano.tom, tom != c.analise.tonalidade,
               detalhes.margemDoTom < minimo else { return [] }
         return [([], "O plano troca o tom para \(tom.nome), mas a margem do tom da análise é \(TextoDoLint.numero(detalhes.margemDoTom, casas: 3)) "
-                    + "(abaixo de \(TextoDoLint.numero(minimo))): o modo não é confiável. Deixe o tom da análise (\(c.analise.tonalidade.nome)) e use "
-                    + "voicing \"5\" nos acordes.", "L-TOM-MARGEM")]
+                    + "(abaixo de \(TextoDoLint.numero(minimo))): o modo não é confiável. Deixe o tom da análise (\(c.analise.tonalidade.nome)) e "
+                    + "escolha loops pela compatibilidade.", "L-TOM-MARGEM")]
     }
 
     static let swingVozReta = RegraDoLint(id: "L-SWING-VOZ-RETA", severidade: .sugestao, skill: "tempo-e-groove", ancora: "swing-contra-voz-reta",
@@ -448,7 +381,7 @@ public enum RegrasDoLint {
         let retas = c.secoes.filter { $0.secao.vocal == .normal }
         guard !retas.isEmpty else { return [] }
         return [(retas.map(\.numero), "swing \(TextoDoLint.numero(c.plano.swing)) (acima de \(TextoDoLint.numero(maximo))) com a voz reta em "
-                    + "\(TextoDoLint.lista(retas.map(\.secao.nome))): as partes novas balançam e a voz não.", "L-SWING-MAX")]
+                    + "\(TextoDoLint.lista(retas.map(\.secao.nome))): os chops balançam e a voz não.", "L-SWING-MAX")]
     }
 
     static let fonteSemTrava = RegraDoLint(id: "L-FONTE-SEM-TRAVA", severidade: .aviso, skill: "tempo-e-groove", ancora: "trava-da-grade",
@@ -517,43 +450,6 @@ enum TextoDoLint {
     static func lista(_ itens: [String]) -> String {
         guard itens.count > 1, let ultimo = itens.last else { return itens.first ?? "" }
         return itens.dropLast().joined(separator: ", ") + " e " + ultimo
-    }
-
-    /// O padrão sem o "\n" final que o validador aceita (o `$` do regex).
-    static func limpo(_ padrao: String) -> [Character] {
-        var p = Array(padrao)
-        if p.last == "\n" { p.removeLast() }
-        return p
-    }
-
-    /// Os 16 passos que um compasso toca: o padrão de 16, ou a metade de um de 32 (a primeira nos compassos pares, contando de 0).
-    static func passos(_ padrao: String, compasso: Int) -> [Character] {
-        let p = limpo(padrao)
-        guard p.count == 32 else { return p }
-        return compasso % 2 == 0 ? Array(p[0..<16]) : Array(p[16..<32])
-    }
-
-    /// As batidas ("x" ou "o") de um padrão em 32 passos: um de 16 repete nos dois compassos; vazio dá nenhum passo.
-    static func batidas(_ padrao: String) -> [Bool] {
-        let p = limpo(padrao)
-        guard !p.isEmpty else { return [] }
-        return (p.count == 16 ? p + p : p).map { $0 == "x" || $0 == "o" }
-    }
-
-    /// A maior sequência de passos seguidos com batida.
-    static func maiorSequencia(_ passos: [Character]) -> Int {
-        var maior = 0, atual = 0
-        for passo in passos {
-            atual = passo == "x" || passo == "o" ? atual + 1 : 0
-            maior = max(maior, atual)
-        }
-        return maior
-    }
-
-    /// A seção tem `grave.dono` definido (kick, 808 ou baixo), o "dono definido" do Modelo 9.
-    static func temDonoDoGrave(_ s: SecaoDoPlano) -> Bool {
-        guard case .objeto(let grave)? = s.camposDoFormato2["grave"], case .texto(let dono)? = grave["dono"] else { return false }
-        return ["kick", "808", "baixo"].contains(dono)
     }
 
     /// Os compassos da original que a seção toca: o ciclo do motor (`cicloDaSecao`), loop e stutter repetem o começo da fonte.

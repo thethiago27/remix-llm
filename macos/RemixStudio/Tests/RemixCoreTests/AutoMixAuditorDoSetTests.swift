@@ -22,7 +22,7 @@ struct AutoMixAuditorDoSetTests {
 
     @Test("o plano limpo não ganha nenhum dos avisos novos")
     func limpo() throws {
-        let certo = try EffectSpec(kind: .noiseRiser, atBeat: 56, durationBeats: 8)
+        let certo = try EffectSpec(kind: .filterSweep, atBeat: 56, durationBeats: 8)
         let loop = try LoopSpec(atBeat: 204, lengthBeats: 8, repeats: 2, mode: .repeat, role: .loopOut)
         #expect(try codigos(plano(fx: [certo], loopA: loop)).isEmpty)
         #expect(try codigos(plano(stems: .vocalMashupA, curvas: .stemMashupTemplate(points: 33))).isEmpty)

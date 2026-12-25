@@ -16,9 +16,6 @@ private func criarAnaliseEPlanoLoop(harmoniaOriginal: Bool = false) throws -> (A
     ])
     var secao = SecaoDoPlano(nome: "drop", compassos: n)
     secao.fonte = "S1"
-    secao.kick = "x...x...x...x..."
-    secao.baixo.padrao = "x.......x......."
-    secao.baixo.seguirOriginal = true
     secao.harmoniaOriginal = harmoniaOriginal
     return (analise, Plano(bpm: 120, secoes: [secao]))
 }
@@ -42,10 +39,10 @@ private func silencioEstereo(segundos: Double = 8.0) throws -> AudioNativo {
 
 @Suite("Loops do Catálogo no Motor (ABI 9)", .serialized)
 struct AppleLoopsMotorTests {
-    @Test("rm_versao_abi está na versão 13")
+    @Test("rm_versao_abi está na versão 14")
     func versaoABI() {
-        #expect(rm_versao_abi() == 13)
-        #expect(VersaoDoMotor.abi == 13)
+        #expect(rm_versao_abi() == 14)
+        #expect(VersaoDoMotor.abi == 14)
     }
 
     @Test("loop com papel percussao altera bus bateria sem NaN nem clipping quando citado na seção")
@@ -69,9 +66,9 @@ struct AppleLoopsMotorTests {
             ),
             opcoes: opcoes
         )
-        let batBase = try #require(base.buses["bateria"]).copiarCanal(0)
+        #expect(base.buses["bateria"] == nil, "sem loop nem bateria original, o bus não existe")
         let batLoop = try #require(comLoop.buses["bateria"]).copiarCanal(0)
-        #expect(batLoop != batBase)
+        #expect((batLoop.map(abs).max() ?? 0) > 0.01)
         #expect(comLoop.master.copiarCanal(0).allSatisfy { $0.isFinite && abs($0) <= 1.05 })
     }
 

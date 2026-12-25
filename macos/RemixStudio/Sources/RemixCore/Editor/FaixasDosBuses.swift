@@ -46,26 +46,26 @@ public enum FaixasDosBuses {
         return .lufs(lufs)
     }
 
-    /// Se o bus soa na seção, pelo que o motor põe nele: a bateria (renderizador.cpp:475-477, programacao_render.cpp:55-73), o baixo, os chops e
-    /// os sintes com batida no padrão (programacao_render.cpp:93-160), a harmonia original, o vocal que não é `nenhum` e o fx com riser, sirene
-    /// ou impacto (mix.cpp:244-251).
+    /// Se o bus soa na seção, pelo que o motor põe nele: os loops pelo papel (sem papel citado, `sintes`, o bus dos loops harmônicos e das
+    /// texturas), a bateria e a harmonia originais, os chops com batida no padrão e o vocal que não é `nenhum`.
     private static func soaPeloPlano(_ bus: String, _ secao: ObjetoJSON) -> Bool {
-        let efeitos: [JSONValor] = if case .lista(let lista)? = secao["fx"] { lista } else { [] }
-        func temEfeito(_ nomes: String...) -> Bool { nomes.contains { efeitos.contains(.texto($0)) } }
+        func temLoop(_ papeis: PapelDoLoop...) -> Bool {
+            guard case .lista(let loops)? = secao["loops"] else { return false }
+            return loops.contains { loop in
+                guard case .texto(let papel)? = campo("papel", de: loop) else { return papeis.contains(.textura) }
+                return papeis.contains { $0.rawValue == papel }
+            }
+        }
         switch bus {
         case "bateria":
-            return ["kick", "clap", "hat", "perc"].contains { temBatida(secao[$0]) } || (secao["bateria_original"]?.ehVerdadeiro ?? false)
-                || temEfeito("virada", "rolo_de_caixa")
-        case "baixo": return temBatida(campo("padrao", de: secao["baixo"]))
+            return temLoop(.bateria, .percussao) || (secao["bateria_original"]?.ehVerdadeiro ?? false) || (secao["bateria_pecas"]?.ehVerdadeiro ?? false)
+        case "baixo": return temLoop(.baixo)
         case "harmonia": return secao["harmonia_original"]?.ehVerdadeiro ?? false
         case "chops": return temBatida(campo("padrao", de: secao["chops"]))
-        case "sintes":
-            guard case .lista(let camadas)? = secao["sintes"] else { return false }
-            return camadas.contains { temBatida(campo("padrao", de: $0)) }
+        case "sintes": return temLoop(.harmonico, .textura)
         case "vocal":
             guard case .texto(let modo)? = secao["vocal"] else { return false }
             return modo != "nenhum"
-        case "fx": return temEfeito("riser", "sirene", "impacto")
         default: return false
         }
     }

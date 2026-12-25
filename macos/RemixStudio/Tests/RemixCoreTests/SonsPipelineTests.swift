@@ -72,8 +72,8 @@ struct SonsPipelineTests {
 
         let comFlag = planejador.planejar(analise, stems: nil, flags: [LimitesDoPlano.flagDosSons], retrato: retrato)
         let plano = try Plano(json: comFlag)
-        let secaoComKick = try #require(plano.secoes.first { !$0.kick.isEmpty })
-        #expect(secaoComKick.loops.contains { $0.id == "loop:u/perc" })
+        let build = try #require(plano.secoes.first { $0.nome == "build" })
+        #expect(build.loops.contains { $0.id == "loop:u/perc" })
     }
 
     @Test("SessaoDeSonsDoJob: falha com loop ausente da Trava, avisa em SHA alterado e recusa A/B inconsistente (13.6, 13.7, 13.10)")
@@ -94,7 +94,7 @@ struct SonsPipelineTests {
         sec.loops = [LoopDoPlano(id: rec.id, volume: 0.6, papel: .percussao)]
         let plano = Plano(bpm: 120, secoes: [sec])
         let vocal = try AudioNativo.construir(canais: 2, amostras: 1024, taxa: 44100) { _, buf in buf.initialize(repeating: 0) }
-        let pref = PreferenciaDeTimbres(modo: .sintese, pastasDoUsuario: [pasta.path])
+        let pref = PreferenciaDeSons(pastasDoUsuario: [pasta.path])
 
         // 1. Resolve e grava Trava
         let sessao1 = SessaoDeSonsDoJob(retrato: retrato, preferencia: pref, flagAtiva: true)
@@ -173,8 +173,6 @@ struct SonsPipelineTests {
             "kit": "house",
             "secoes": [[
                 "nome": "drop", "fonte": "S1", "compassos": 4, "vocal": "normal",
-                "kick": "x...x...x...x...",
-                "baixo": ["padrao": "..x...x...x...x.", "graus": [1, 6, 4, 5], "seguir_original": true],
                 "loops": [
                     ["id": "loop:u/bom", "volume": 0.6, "papel": "harmonico"],
                     ["id": "loop:u/ruim", "volume": 0.6, "papel": "harmonico"],
@@ -193,10 +191,9 @@ struct SonsPipelineTests {
         #expect(reparado.reparos[0].edicao.contains("/secoes/0/loops: -loop:u/ruim"))
         let planoPos = try Plano(json: reparado.plano)
         #expect(planoPos.secoes[0].loops.map { $0.id } == ["loop:u/bom"])
-        #expect(planoPos.secoes[0].baixo.seguirOriginal == true)
     }
 
-    @Test("Pipeline ponta a ponta sem F-SONS-DO-CATALOGO não usa loops nem sampler e com flag grava Trava (5.1, 13.3, 16.1, 16.2)")
+    @Test("Pipeline ponta a ponta sem F-SONS-DO-CATALOGO não usa loops e com flag grava Trava (5.1, 13.3, 16.1, 16.2)")
     func pipelineComESemFlag() async throws {
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("pipe-cat-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: raiz) }
@@ -224,10 +221,9 @@ struct SonsPipelineTests {
         opSem.planejador = .regras
         opSem.estilo = "house"
         opSem.bpmAlvo = 124
-        opSem.timbres = .automatico
+        opSem.timbres = .padrao
         opSem.flags = []
         let rSem = try await rodar(.completo, opSem)
-        #expect(rSem.procedenciaDosTimbres.isEmpty)
         #expect(rSem.travaDeSons == nil)
 
         // Com flag + pasta do usuário sintética
@@ -239,7 +235,7 @@ struct SonsPipelineTests {
         opCom.estilo = "house"
         opCom.bpmAlvo = 124
         opCom.flags = [LimitesDoPlano.flagDosSons]
-        opCom.timbres = PreferenciaDeTimbres(modo: .automatico, fontesLigadas: [.pastaDoUsuario], pastasDoUsuario: [pastaSons.path])
+        opCom.timbres = PreferenciaDeSons(fontesLigadas: [.pastaDoUsuario], pastasDoUsuario: [pastaSons.path])
         let rCom = try await rodar(.completo, opCom)
         let trava = try #require(rCom.travaDeSons)
         #expect(!trava.assinaturaCatalogo.isEmpty)

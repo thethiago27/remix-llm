@@ -3,8 +3,8 @@ name: fluxo-do-produtor
 description: Conduz uma sessão do planejador v2 da leitura do job ao plano verificado. Usa skills, RAG, letra, sons e áudio somente quando estão declarados e ajudam uma decisão. Esta skill já vai inteira na instrução de sistema.
 license: uso pessoal
 metadata:
-  versao: "0.4.0"
-  revisado_em: "2026-12-19"
+  versao: "0.5.0"
+  revisado_em: "2026-12-24"
   sintomas: "todos"
   ferramentas: "obter_schema_plano carregar_skill buscar_conhecimento inspecionar_analise ler_letra buscar_sons lint_musical previa_secoes ouvir_previa registrar_plano verificar_plano"
 ---
@@ -27,8 +27,9 @@ metadata:
 
 ### Sons, quando disponíveis
 
-- Se houver Resumo do Catálogo e o schema expuser `loops` ou `timbres`, carregue `camadas-e-loops`; sem esses sinais, siga sem a busca de sons [manual · direta · F113]
+- Se houver Resumo do Catálogo e o schema expuser `loops`, carregue `camadas-e-loops` e busque os loops de bateria, baixo e harmonia antes do esboço: eles são a base do remix [manual · direta · F113]
 - Para loop tonal, passe em `secoes` os IDs da original usados como `fonte`; cite somente IDs devolvidos pela busca ou pelo schema [manual · direta · F113]
+- Sem busca de sons, monte a base com `bateria_original`, `harmonia_original` e chops [manual · direta · F113]
 
 ### Propor, ouvir e registrar
 
@@ -41,7 +42,7 @@ metadata:
 
 ## O que evitar
 
-- Não invente ID, caminho, enum, instrumento, campo ou ferramenta ausente da declaração [manual · direta · F113]
+- Não invente ID, caminho, enum, campo ou ferramenta ausente da declaração [manual · direta · F113]
 - Não liste a biblioteca inteira nem repita uma leitura idêntica; refine a consulta ou use o resultado já presente [manual · direta · F113, F114]
 - Não peça prévia de todas as seções; forma e contrato passam primeiro pelo lint [heurística · F23]
 - Não altere BPM, fonte ou duração total só para esconder um problema localizado [heurística · F101]

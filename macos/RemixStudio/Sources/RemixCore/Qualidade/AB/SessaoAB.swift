@@ -18,7 +18,7 @@ public struct OrigemAB: Codable, Hashable, Sendable {
         self.plano = plano
     }
 
-    /// "sem flags", "F-GRAVE-DUCK" ou "v2 + F-GRAVE-DUCK", com ", plano <rótulo>" quando há, para o resumo (nunca para a
+    /// "sem flags", "F-MASTER-ESTUDIO" ou "v2 + F-MASTER-ESTUDIO", com ", plano <rótulo>" quando há, para o resumo (nunca para a
     /// tela dos ensaios). As sessões de antes da R9 dizem o perfil ("v1" ou "v2"); as novas dizem só as flags, porque o perfil v1 saiu.
     public var descricao: String {
         var partes = perfil.map { [$0] } ?? []

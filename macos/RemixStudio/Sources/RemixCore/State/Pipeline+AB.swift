@@ -59,9 +59,9 @@ extension Pipeline {
         // Requisito 13.10: recusa preparo A/B quando uma versão travada tem arquivo ausente ou SHA-256 diferente.
         let projetoCarregado = try await repositorio.carregar(id)
         if let versaoObj = projetoCarregado.versoesDoPlano.first(where: { $0.numero == versao }), let trava = versaoObj.trava {
-            let pref = PreferenciaDeTimbres.automatico
+            let pref = PreferenciaDeSons.padrao
             let retrato = (try? IndiceDoCatalogo(url: caches.arquivoIndiceCatalogo))
-                .flatMap { try? CatalogoDeSons(indice: $0).retrato(modo: pref.modo, fontesLigadas: pref.fontesLigadas) } ?? .vazio
+                .flatMap { try? CatalogoDeSons(indice: $0).retrato(fontesLigadas: pref.fontesLigadas) } ?? .vazio
             let sessao = fabricaDeSons(pref, retrato, trava, nil, true)
             try sessao.validarConsistenciaParaAB(trava)
         }

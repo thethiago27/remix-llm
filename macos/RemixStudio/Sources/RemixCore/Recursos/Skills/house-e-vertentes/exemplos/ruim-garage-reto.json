@@ -1,10 +1,10 @@
 {
   "tipo": "ruim",
-  "origem": "exemplo construído para esta skill a partir do guia de UK garage (F108); não é de um job",
+  "origem": "exemplo construído para esta skill a partir do guia de UK garage (F108); não é de um job; os IDs dos loops são ilustrativos: no job, use os que buscar_sons devolver",
   "problemas": [
-    "o kick nos quatro tempos e o swing zero: a seção soa como house, não como garage"
+    "um loop de bateria com kick nos quatro tempos e swing zero nos chops: a seção soa como house, não como garage"
   ],
   "cabecalho": {"bpm": 127, "kit": "house", "swing": 0},
   "secao": {"nome": "drop_1", "compassos": 16, "fonte": "S4", "vocal": "normal",
-            "kick": "x...x...x...x...", "clap": "....x.......x...", "hat": "..x...x...x...x."}
+            "loops": [{"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"}]}
 }

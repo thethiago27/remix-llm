@@ -46,7 +46,7 @@ struct LintTests {
     func regrasReferenciadas() throws {
         let titulos = try titulosDoBundle()
         let limiares = try Limiares.doBundle()
-        #expect(RegrasDoLint.todas.count == 19)
+        #expect(RegrasDoLint.todas.count == 15)
         #expect(RegrasDoLint.todas.map(\.id) == RegrasDoLint.todas.map(\.id).sorted())
         for regra in RegrasDoLint.todas {
             let niveis = titulos[regra.skill]?[regra.ancora]
@@ -54,6 +54,6 @@ struct LintTests {
             #expect(niveis?.contains(regra.evidencia) == true, "\(regra.id): \(regra.referencia) sem regra \(regra.evidencia)")
             for id in regra.limiares { #expect(limiares.entrada(id) != nil, "\(regra.id): \(id)") }
         }
-        #expect(Set(RegrasDoLint.todas.filter(\.usaDetalhes).map(\.id)) == ["L-808-CONFIANCA", "L-TOM-SEM-MARGEM", "L-FONTE-SEM-TRAVA"])
+        #expect(Set(RegrasDoLint.todas.filter(\.usaDetalhes).map(\.id)) == ["L-TOM-SEM-MARGEM", "L-FONTE-SEM-TRAVA"])
     }
 }

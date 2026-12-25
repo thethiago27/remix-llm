@@ -13,12 +13,6 @@ public protocol MotorDasFerramentasV2: Sendable {
     func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?)
     /// O trecho da prévia `id` de `inicioS` a `fimS`, em mono.
     func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM
-    /// Trocas de timbre ocorridas desde a última consulta (Requisito 11.4).
-    func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)]
-}
-
-public extension MotorDasFerramentasV2 {
-    func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)] { [] }
 }
 
 /// Um trecho de áudio para o LLM (WAV PCM de 16 bits).
@@ -117,7 +111,7 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
 
     private func stemsComSons(_ plano: Plano) throws -> StemsDoRender {
         guard let sessaoDeSons else { return stems }
-        return try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes, flags: opcoes.flags).stems
+        return try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes).stems
     }
 
     public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
@@ -133,13 +127,6 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
         let render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("O render da verificação não trouxe as métricas v2.") }
         return (metricas, SinalDoMaster(render.master), render.masterEstudio)
-    }
-
-    public func consumirTrocasDeTimbre() async -> [(instrumento: String, falhou: String, usado: String)] {
-        guard let sessaoDeSons else { return [] }
-        let trocas = sessaoDeSons.trocasDeTimbre()
-        sessaoDeSons.limparTrocasDeTimbre()
-        return trocas
     }
 
     public func trecho(daPrevia id: String, inicioS: Double, fimS: Double) async throws -> TrechoParaLLM {
@@ -242,12 +229,6 @@ extension FerramentasV2 {
             ("metricas", .objeto(ObjetoJSON([("global", .objeto(metricas.global)), ("secoes", .lista(metricas.secoes.map { .objeto($0) }))]))),
         ]
         if let master = retorno.masterEstudio { paresSaida.append(("master_estudio", master.paraJSON())) }
-        let trocas = await motor.consumirTrocasDeTimbre()
-        if !trocas.isEmpty {
-            paresSaida.append(("trocas_de_timbre", .lista(trocas.map {
-                .objeto(ObjetoJSON([("instrumento", .texto($0.instrumento)), ("falhou", .texto($0.falhou)), ("usado", .texto($0.usado))]))
-            })))
-        }
         let saida: JSONValor = .objeto(ObjetoJSON(paresSaida))
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(saida), aceita: true)
     }
@@ -283,12 +264,6 @@ extension FerramentasV2 {
         }
         saida["reparos_sugeridos"] = .lista(sugeridos.map { ["portao": .texto($0.portao), "edicao": .texto($0.edicao)] })
         if let masterEstudio { saida["master_estudio"] = masterEstudio.paraJSON() }
-        let trocas = await motor.consumirTrocasDeTimbre()
-        if !trocas.isEmpty {
-            saida["trocas_de_timbre"] = .lista(trocas.map {
-                .objeto(ObjetoJSON([("instrumento", .texto($0.instrumento)), ("falhou", .texto($0.falhou)), ("usado", .texto($0.usado))]))
-            })
-        }
         return ResultadoDeFerramenta(texto: SaidaDaFerramenta.texto(.objeto(saida)), aceita: true)
     }
 

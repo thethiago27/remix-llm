@@ -238,15 +238,11 @@ public enum TransitionGrammar {
             ],
             swapLanes: ["eq_a_low", "eq_b_low"],
             fxOut: FxRule(
-                kind: .noiseRiser, anchor: .swap, offsetBeats: 0, durationBeats: 8,
-                params: ["mode": .string("up"), "start_hz": .double(260), "end_hz": .double(7800), "q": .double(2.4), "level": .double(0.24)],
+                kind: .filterSweep, anchor: .swap, offsetBeats: 0, durationBeats: 8,
+                params: ["mode": .string("hp"), "start_hz": .double(65), "end_hz": .double(2100), "q": .double(1.45)],
                 endAtAnchor: true, requireAddFX: false
             ),
-            fxIn: FxRule(
-                kind: .subDrop, anchor: .swap, offsetBeats: 0, durationBeats: 2,
-                params: ["start_hz": .double(90), "end_hz": .double(36), "level": .double(0.35), "decay_beats": .double(2.0)],
-                endAtAnchor: false, requireAddFX: false
-            ),
+            fxIn: nil,
             loops: LoopRule(), stems: StemRule(), rampCurve: .sCurve,
             needs: []
         ),

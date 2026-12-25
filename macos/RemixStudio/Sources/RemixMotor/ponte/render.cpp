@@ -10,16 +10,12 @@
 #include "comum/erros.hpp"
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
-#include "render/flags/harmonia_viterbi.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/afinacao_referencia.hpp"
-#include "render/flags/baixo_robusto.hpp"
 #include "render/flags/bateria_pecas.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/chops_pitch_neural.hpp"
 #include "render/flags/grade_neural.hpp"
-#include "render/flags/grave_duck.hpp"
-#include "render/flags/groove_simbolico.hpp"
 #include "render/flags/master_estudio.hpp"
 #include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
@@ -140,10 +136,6 @@ void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, c
             throw ErroDeEntrada("render: a fonte dos chops da seção '" + secao.nome + "' não existe na análise.");
         }
         if (secao.chops && secao.chops->graus.empty()) throw ErroDeEntrada("render: os chops da seção '" + secao.nome + "' não têm graus.");
-        if (secao.baixo.graus.empty()) throw ErroDeEntrada("render: o baixo da seção '" + secao.nome + "' não tem graus.");
-        for (const auto &s : secao.sintes) {
-            if (s.papel == remix::Papel::melodia && s.graus.empty()) throw ErroDeEntrada("render: uma melodia da seção '" + secao.nome + "' não tem graus.");
-        }
     }
 }
 
@@ -187,7 +179,6 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         entrada.stems.vocal = {stems->vocal->id, &stems->vocal->audio};
         if (stems->bateria) entrada.stems.bateria = {stems->bateria->id, &stems->bateria->audio};
         if (stems->harmonia) entrada.stems.harmonia = {stems->harmonia->id, &stems->harmonia->audio};
-        for (int i = 0; i < 4; ++i) entrada.samples[static_cast<std::size_t>(i)] = stems->samples[i] ? &stems->samples[i]->audio : nullptr;
         for (int i = 0; i < 4; ++i) {
             if (stems->bateria_pecas[i]) {
                 entrada.stems.bateriaPecas[static_cast<std::size_t>(i)] = {stems->bateria_pecas[i]->id, &stems->bateria_pecas[i]->audio};
@@ -214,12 +205,7 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
             opcoes.render.flags.avisos.push_back(std::move(aviso));
         }
         // cada flag lê do JSON os campos do formato 2 dela, só quando está ligada (tarefa 34.1): sem a flag, o campo fica ignorado, com o aviso
-        if (opcoes.render.flags.ligada(remix::flags::F_GRAVE_DUCK)) opcoes.render.grave = remix::flags::lerGrave(planoJSON);
         if (opcoes.render.flags.ligada(remix::flags::F_BREQUE_COM_CAUDA)) opcoes.render.breque = remix::flags::lerBreque(planoJSON);
-        if (opcoes.render.flags.ligada(remix::flags::F_GROOVE_SIMBOLICO)) {  // tarefa 47.1
-            opcoes.render.groove = remix::flags::lerGroove(planoJSON);
-            for (const auto &breque : opcoes.render.breque) opcoes.render.groove->comBreque.push_back(breque.has_value());
-        }
         if (opcoes.render.flags.ligada(remix::flags::F_MASTER_ESTUDIO)) {
             opcoes.render.masterEstudio = remix::flags::lerMaster(planoJSON, plano.kit == remix::Kit::funk);
         }
@@ -227,21 +213,14 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
             opcoes.render.reverbEstudio = remix::flags::lerReverb(planoJSON);
         }
         if (opcoes.render.flags.ligada(remix::flags::F_SONS_DO_CATALOGO)) {
-            remix::flags::validarTimbresDoPlano(planoJSON);
             opcoes.render.loopsDoPlano = remix::flags::lerLoopsDoPlano(planoJSON, tabelaPapeisLoops);
         }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);
-        if (opcoes.render.flags.ligada(remix::flags::F_BAIXO_ROBUSTO)) {
-            opcoes.render.notasDoBaixoComFlags = remix::flags::notasDoBaixoRobustas(analise, tom, *detalhes);
-        }
         if (opcoes.render.flags.ligada(remix::flags::F_TOM_CONFIANCA)) opcoes.render.escalaComFlags = remix::flags::escalaComConfianca(tom, *detalhes);
         if (opcoes.render.flags.ligada(remix::flags::F_AFINACAO_REFERENCIA)) {
-            // abaixo do limiar, a flag vale e a síntese fica em A440: sem desvio, sem a segunda programação
+            // abaixo do limiar, a flag vale e os chops ficam em A440: sem desvio, sem a segunda programação
             if (const double desvio = remix::flags::desvioDaAfinacao(*detalhes); desvio != 0.0) opcoes.render.desvioDaAfinacao = desvio;
-        }
-        if (opcoes.render.flags.ligada(remix::flags::F_HARMONIA_VITERBI)) {  // tarefa 47.4
-            opcoes.render.acordesDeMeioCompasso = remix::flags::acordesDeMeioCompasso(analise, *detalhes);
         }
         if (opcoes.render.flags.ligada(remix::flags::F_CHOPS_PITCH_NEURAL)) {  // Frente 2
             opcoes.render.f0VocalNeural = remix::flags::lerF0VocalNeural(*detalhes);
@@ -276,28 +255,6 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         contexto.progresso = job ? &job->progresso : nullptr;
         contexto.pool = &motor->pool;
         contexto.cache = neural ? nullptr : &motor->cache_compassos;
-        if (stems->sintetizar_nota) {
-            const RMSintetizarNota cb = stems->sintetizar_nota;
-            void *ctx = stems->contexto_sintetizador;
-            contexto.sintetizarNota = [cb, ctx](std::string_view instrumento, const std::vector<double> &notas,
-                                                std::int64_t duracao, double taxa, double desvio, bool acento,
-                                                int canaisEsperados) -> std::optional<remix::Audio> {
-                if (duracao <= 0 || notas.empty()) return std::nullopt;
-                const std::string nomeInst(instrumento);
-                RMAudio *bruto = nullptr;
-                const bool ok = cb(ctx, nomeInst.c_str(), notas.data(), static_cast<int32_t>(notas.size()), duracao, taxa, desvio, acento, &bruto);
-                std::unique_ptr<RMAudio, decltype(&rm_audio_destruir)> guarda(bruto, &rm_audio_destruir);
-                if (!ok || !guarda || !guarda->selado) return std::nullopt;
-                if (guarda->audio.taxa != taxa || guarda->audio.canais != canaisEsperados) return std::nullopt;
-                if (guarda->audio.amostras == duracao) return std::move(guarda->audio);
-                remix::Audio ajustado(canaisEsperados, duracao, taxa);
-                const std::int64_t copiar = std::min(guarda->audio.amostras, duracao);
-                for (int32_t c = 0; c < canaisEsperados; ++c) {
-                    if (copiar > 0) std::copy_n(guarda->audio.canal(c), static_cast<std::size_t>(copiar), ajustado.canal(c));
-                }
-                return ajustado;
-            };
-        }
 
         auto resultado = remix::renderizar(plano, entrada, opcoes.render, contexto);
         if (job) job->cancelamento.verificar();

@@ -87,7 +87,7 @@ private func gerarProjetoAleatorio(semente: UInt64) -> Projeto {
     let renders: [RenderDoProjeto] = (0..<qtdRenders).map { idx in
         let job = "\(gerarTexto(&g, alfabeto: alfaId, minimo: 4, maximo: 10))\(idx)"
         let arquivos = (0..<g.inteiro(5)).map { _ in nomeSeguro() }
-        let flags = (0..<g.inteiro(3)).map { _ in g.escolher(["F-GRAVE-DUCK", "F-MASTER-DINAMICO", "F-BREQUE"]) }
+        let flags = (0..<g.inteiro(3)).map { _ in g.escolher(["F-MASTER-ESTUDIO", "F-MASTER-DINAMICO", "F-BREQUE"]) }
         return RenderDoProjeto(
             job: job,
             pasta: "renders/\(job)",

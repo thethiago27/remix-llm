@@ -8,7 +8,7 @@ import Testing
 // - `buscar_sons` (bpm_alvo, ids, sugestões, diagnostico_filtro_vazio, orçamento)
 // - `obter_schema_plano` candidatos
 // - Paridade MCP (`ProcessadorMCP`)
-// - Regras de lint `L-LOOP-*` e `L-TIMBRE-INCOERENTE` + âncoras da skill `camadas-e-loops`
+// - Regras de lint `L-LOOP-*` + âncoras da skill `camadas-e-loops`
 
 @Suite("Ferramentas, Ficha, Resumo, Lint e MCP do Catálogo de Sons", .serialized)
 struct SonsFerramentasTests {
@@ -77,16 +77,6 @@ struct SonsFerramentasTests {
                 beatCount: 4, compassos: 1, bpmOriginal: 100.0, tonica: 6, modo: .maior,
                 papelPadrao: .harmonico, papeisPermitidos: [.harmonico], tamanhoArquivo: 201
             ),
-            RecursoDeSom(
-                id: "inst:logic/piano-warm", tipo: .inst, fonte: .logic, fonteID: "logic",
-                raiz: pasta, caminhoRelativo: "piano.exs", nome: "Warm Piano",
-                categoria: "Keyboards", subcategoria: "Piano", genero: "house", tamanhoArquivo: 300
-            ),
-            RecursoDeSom(
-                id: "kit:logic/house-kit", tipo: .kit, fonte: .logic, fonteID: "logic",
-                raiz: pasta, caminhoRelativo: "kits/house", nome: "House Kit",
-                categoria: "Drums", genero: "house", slotsDeBateria: ["kick": "kick.wav"], tamanhoArquivo: 400
-            ),
         ]
         return (pasta, RetratoDoCatalogo(recursos: recursos))
     }
@@ -110,6 +100,27 @@ struct SonsFerramentasTests {
             let esperado = (flagInt == 1 && estadoRetrato == 2)
             #expect(nomes.contains(FerramentasV2.buscarSons) == esperado)
         }
+    }
+
+    /// Até 24/12/2026 o planejador do Claude perdia o catálogo ao tirar o áudio, e nenhum remix dele usava Apple Loops.
+    @Test("O planejador do Claude só perde o áudio: buscar_sons e as outras ferramentas continuam")
+    func planejadorDoClaudeMantemOCatalogo() throws {
+        let analise = try criarAnalise()
+        let (pasta, retrato) = try criarPastaERetrato()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let letra = LetraAlinhada(origem: .transcrita, transcritor: "", idioma: "", comoEscolhido: .unico, semTempos: true,
+                                  alinhamentoFraco: false, numeroDePalavras: 0, linhas: [], ganchos: [])
+        let originais = FerramentasV2(skills: try CatalogoDeSkills.carregarDoBundle(), audioExperimental: true, bloquearLeituraDuplicada: true,
+                                      rag: try ServicoRAGLocal(bancoURL: nil), letra: letra, retratoDeSons: retrato)
+        let planejador = PlanejadorClaudeCode(ferramentas: originais, executavel: URL(fileURLWithPath: "/usr/bin/false"))
+
+        #expect(!planejador.ferramentas.audioExperimental)
+        #expect(planejador.ferramentas.bloquearLeituraDuplicada)
+        #expect(planejador.ferramentas.retratoDeSons == retrato)
+        let flags: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDosSons]
+        let nomes = planejador.ferramentas.declaracoes(flags: flags, analise: analise).map(\.nome)
+        #expect(nomes.contains(FerramentasV2.buscarSons))
+        #expect(nomes == originais.declaracoes(flags: flags, analise: analise).map(\.nome))
     }
 
     @Test("Propriedade 15: argumentos inválidos de buscar_sons sempre geram recusa legível")
@@ -157,13 +168,12 @@ struct SonsFerramentasTests {
         let ferramentas = FerramentasV2(skills: skills, retratoDeSons: retrato)
         let ctx = ContextoDaSessaoV2(analise: analise, detalhes: nil, stems: nil, flags: [LimitesDoPlano.flagDosSons], limiares: limiares, retrato: retrato)
 
-        await propertyCheck(count: 20, input: Gen.int(in: 0...2), Gen.int(in: 0...1)) { tipoIdx, detInt in
-            let tipo = ["loop", "instrumento", "kit"][tipoIdx]
+        await propertyCheck(count: 20, input: Gen.int(in: 0...1)) { detInt in
             let fmt = detInt == 1 ? "detalhado" : "conciso"
             let estado = EstadoDaSessaoV2()
             var orc = ConsumoDoOrcamento(limites: OrcamentoV2())
             let r = ferramentas.buscarSonsDaFerramenta(
-                ["tipo": .texto(tipo), "formato": .texto(fmt), "secoes": ["S1"]],
+                ["formato": .texto(fmt), "secoes": ["S1"]],
                 ctx, estado: estado, orcamento: &orc
             )
             #expect(r.aceita)
@@ -194,7 +204,7 @@ struct SonsFerramentasTests {
         var orc = ConsumoDoOrcamento(limites: orcLim)
 
         // 1. bpm_alvo padrão da original
-        let r1 = ferramentas.buscarSonsDaFerramenta(["tipo": "loop"], ctx, estado: estado, orcamento: &orc)
+        let r1 = ferramentas.buscarSonsDaFerramenta([:], ctx, estado: estado, orcamento: &orc)
         #expect(r1.aceita)
         let j1 = try LeitorJSON.ler(r1.texto)
         #expect(j1.campo("bpm_alvo")?.comoNumero == 120.0)
@@ -202,7 +212,7 @@ struct SonsFerramentasTests {
 
         // 2. bpm_alvo do plano registrado
         _ = estado.registrar(["bpm": 124.0, "secoes": [["nome": "drop", "compassos": 4]]], lint: [])
-        let r2 = ferramentas.buscarSonsDaFerramenta(["tipo": "loop", "bpm_alvo": .nulo], ctx, estado: estado, orcamento: &orc)
+        let r2 = ferramentas.buscarSonsDaFerramenta(["bpm_alvo": .nulo], ctx, estado: estado, orcamento: &orc)
         #expect(r2.aceita)
         let j2 = try LeitorJSON.ler(r2.texto)
         #expect(j2.campo("bpm_alvo")?.comoNumero == 124.0)
@@ -227,7 +237,7 @@ struct SonsFerramentasTests {
 
         // 4. diagnostico_filtro_vazio
         let r4 = ferramentas.buscarSonsDaFerramenta(
-            ["tipo": "loop", "papel": "baixo"],
+            ["papel": "baixo"],
             ctx, estado: estado, orcamento: &orc
         )
         #expect(r4.aceita)
@@ -236,7 +246,7 @@ struct SonsFerramentasTests {
         #expect(j4.campo("diagnostico_filtro_vazio")?.campo("filtro") == .texto("papel"))
 
         // 5. 5ª busca estoura o orçamento (4)
-        let r5 = ferramentas.buscarSonsDaFerramenta(["tipo": "loop"], ctx, estado: estado, orcamento: &orc)
+        let r5 = ferramentas.buscarSonsDaFerramenta([:], ctx, estado: estado, orcamento: &orc)
         #expect(!r5.aceita)
         #expect(r5.texto.contains("buscar_sons") || r5.texto.contains("buscas") || r5.texto.contains("limite") || r5.texto.contains("esgot"))
     }
@@ -274,7 +284,7 @@ struct SonsFerramentasTests {
                     compassos: 4, bpmOriginal: 120, papelPadrao: i % 2 == 0 ? .percussao : .harmonico
                 )
             }
-            let txt = ResumoDoCatalogo.texto(retrato: RetratoDoCatalogo(recursos: recursos), analise: analise, kit: .house)
+            let txt = ResumoDoCatalogo.texto(retrato: RetratoDoCatalogo(recursos: recursos), analise: analise)
             #expect(txt.count <= 1200)
         }
     }
@@ -307,7 +317,7 @@ struct SonsFerramentasTests {
         #expect(Array(i1.textoFinal.utf8) == Array(i2.textoFinal.utf8))
     }
 
-    @Test("obter_schema_plano inclui loops/timbres com candidatos e MCP tem paridade para buscar_sons")
+    @Test("obter_schema_plano inclui loops com candidatos e MCP tem paridade para buscar_sons")
     func schemaEMCPParidade() async throws {
         let analise = try criarAnalise()
         let skills = try CatalogoDeSkills.carregarDoBundle()
@@ -327,8 +337,7 @@ struct SonsFerramentasTests {
         )
         #expect(schemaRes.aceita)
         #expect(schemaRes.texto.contains("loops"))
-        #expect(schemaRes.texto.contains("timbres"))
-        #expect(schemaRes.texto.contains("inst:logic/piano-warm"))
+        #expect(!schemaRes.texto.contains("timbres"))
 
         // Paridade MCP via SessaoDoClaudeCode + ProcessadorMCP
         let sessaoMCP = SessaoDoClaudeCode(
@@ -342,7 +351,7 @@ struct SonsFerramentasTests {
         #expect(listaCorpo.contains("buscar_sons"))
 
         let callResp = await processador.processar(
-            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_sons","arguments":{"tipo":"loop","limite":2}}}"#
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_sons","arguments":{"limite":2}}}"#
         )
         #expect(callResp.status == 200)
         let callJSON = try LeitorJSON.ler(try #require(callResp.corpo))
@@ -356,7 +365,7 @@ struct SonsFerramentasTests {
         #expect(!textoMCP.contains(pasta.path))
     }
 
-    @Test("regras de lint L-LOOP-* e L-TIMBRE-INCOERENTE disparam e apontam para âncoras válidas de camadas-e-loops")
+    @Test("regras de lint L-LOOP-* disparam e apontam para âncoras válidas de camadas-e-loops")
     func lintERegraSkill() throws {
         let analise = try criarAnalise()
         let limiares = try Limiares.doBundle()
@@ -368,11 +377,10 @@ struct SonsFerramentasTests {
         let planoJSON: JSONValor = [
             "bpm": 120.0,
             "kit": "house",
-            "timbres": ["sintes": ["piano": "inst:logic/piano-warm"]],
             "secoes": [
                 [
                     "nome": "s1", "fonte": "S1", "compassos": 4, "vocal": "normal",
-                    "kick": "x...x...x...x...", "harmonia_original": true,
+                    "harmonia_original": true,
                     "loops": [
                         ["id": "loop:apple-loops/perc-house", "volume": 0.7, "papel": "percussao"],
                         ["id": "loop:apple-loops/pad-fs", "volume": 0.7, "papel": "harmonico"],
@@ -380,7 +388,6 @@ struct SonsFerramentasTests {
                 ],
                 [
                     "nome": "s2", "fonte": "S2", "compassos": 4, "vocal": "normal",
-                    "kick": "x...x...x...x...",
                     "loops": [
                         ["id": "loop:apple-loops/perc-house", "volume": 0.7, "papel": "percussao"],
                     ],
@@ -394,9 +401,9 @@ struct SonsFerramentasTests {
         #expect(ids.contains("L-LOOP-HARMONIA-DUPLA"), "harmonia_original + loop harmonico deveria avisar: \(ids)")
         #expect(ids.contains("L-LOOP-REPETIDO"), "perc-house em 100% das seções deveria sugerir: \(ids)")
 
-        // Todas as âncoras das regras L-LOOP-* e L-TIMBRE-INCOERENTE devem existir no SKILL.md de camadas-e-loops
-        let regrasDosSons = RegrasDoLint.todas.filter { $0.id.hasPrefix("L-LOOP-") || $0.id == "L-TIMBRE-INCOERENTE" }
-        #expect(regrasDosSons.count == 6)
+        // Todas as âncoras das regras L-LOOP-* devem existir no SKILL.md de camadas-e-loops
+        let regrasDosSons = RegrasDoLint.todas.filter { $0.id.hasPrefix("L-LOOP-") }
+        #expect(regrasDosSons.count == 5)
         let ancoraSlugs = Set(
             skill.corpo.split(separator: "\n")
                 .filter { $0.hasPrefix("#") }

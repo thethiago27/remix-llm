@@ -123,6 +123,8 @@ public enum ModoDaSessaoDJ: Sendable, Equatable {
     case montar(direcao: String)
     case revisar(pedido: String)
     case compor(direcao: String)
+    /// Um ajudante da montagem, com o pedido já escrito.
+    case ajudante(PapelDoAjudante, pedido: String)
 
     /// A origem no histórico das revisões.
     public var origem: String {
@@ -130,12 +132,16 @@ public enum ModoDaSessaoDJ: Sendable, Equatable {
         case .montar: "planejador"
         case .revisar: "reviewer"
         case .compor: "composer"
+        case .ajudante(let papel, _): papel.rawValue
         }
     }
 
     var prompt: String {
-        if case .montar = self { return "planejador_dj" }
-        return "revisor_dj"
+        switch self {
+        case .montar: "planejador_dj"
+        case .revisar, .compor: "revisor_dj"
+        case .ajudante(let papel, _): papel.prompt
+        }
     }
 
     /// O pedido do usuário para o modelo: o que fazer, o set e as opções (na montagem) e a nota inicial do auditor.
@@ -144,6 +150,8 @@ public enum ModoDaSessaoDJ: Sendable, Equatable {
         switch self {
         case .revisar(let pedido):
             return "\(pedido)\n\(nota)"
+        case .ajudante(let papel, let pedido):
+            return papel == .remixador ? pedido : "\(pedido)\n\(nota)"
         case .compor(let direcao):
             return "Atue como Compositor DJ e reestruture o set seguindo a direção criativa: \(direcao)\n\(nota)"
         case .montar(let direcao):
@@ -174,6 +182,9 @@ struct SessaoDJ: Sendable {
     let orcamento: OrcamentoV2
     /// A biblioteca do set e quem cria remixes; vazio, a sessão só tem as ferramentas de DJ.
     var recursos = RecursosDoDJ()
+    /// O executor de um ajudante, que quem o criou lê no fim; `nil`, a sessão faz o dela.
+    var executorPronto: AutoMixDJToolExecutor?
+    var aoChamarModelo: @Sendable () -> Void = {}
     let aoInformar: @Sendable (String) -> Void
 
     /// Quanto uma ferramenta espera um remix no Claude Code antes de devolver "ainda rodando": abaixo dos limites do cliente MCP.
@@ -189,14 +200,17 @@ struct SessaoDJ: Sendable {
     }
 
     private func preparar(esperaMaxima: Duration? = nil) async -> Preparo {
-        let executor = AutoMixDJToolExecutor(plan: plano, analyses: analises, opcoes: opcoes, recursos: recursos, esperaMaxima: esperaMaxima,
-                                             aoInformar: aoInformar)
+        let executor = executorPronto ?? AutoMixDJToolExecutor(plan: plano, analyses: analises, opcoes: opcoes, recursos: recursos,
+                                                               esperaMaxima: esperaMaxima, aoInformar: aoInformar)
+        executor.esperaMaxima = esperaMaxima
         let auditBefore = MixAuditor.audit(plan: plano, analyses: executor.analyses)
         let consulta = modo.pedido(plano: plano, auditoria: auditBefore, opcoes: executor.opcoes)
         let conhecimento = await ConhecimentoDJ.contexto(para: consulta + " " + auditBefore.issues.map(\.code).joined(separator: " "))
         var modelo = Prompts.texto(modo.prompt)
         // as instruções dos recursos só entram com as ferramentas deles
-        let extras = [(recursos.remixador != nil && !recursos.biblioteca.isEmpty, "remixes_dj"), (recursos.sons != nil, "loops_dj")]
+        let comAjudantes = recursos.equipe != nil
+        let extras = [(recursos.remixador != nil && !recursos.biblioteca.isEmpty, comAjudantes ? "remixes_com_ajudantes_dj" : "remixes_dj"),
+                      (recursos.sons != nil, "loops_dj"), (comAjudantes, "ajudantes_dj")]
         for (ligado, nome) in extras where ligado {
             modelo = modelo.replacingOccurrences(of: "\n\nConhecimento de DJ", with: "\n\n" + Prompts.texto(nome) + "\n\nConhecimento de DJ")
         }
@@ -212,13 +226,14 @@ struct SessaoDJ: Sendable {
             throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
         }
         let token = ServidorMCPLocal.novoToken()
-        let informar = aoInformar
+        let (informar, aoChamarModelo) = (aoInformar, self.aoChamarModelo)
         let log: @Sendable (String) -> Void = { informar($0.replacingOccurrences(of: token, with: "[token]")) }
         let (orcamento, executor) = (self.orcamento, p.executor)
         let (sessao, fim) = try await rodada.rodar(sistema: p.instrucao + "\n\n" + SessaoDJDoClaudeCode.linhaDoPrefixo, prompt: p.consulta,
                                                    modelo: modelo, esforco: esforco, maxTurnos: orcamento.chamadasDeModelo, token: token,
                                                    rotulo: rotulo, log: log) { aoParar, aoAtivar in
-            SessaoDJDoClaudeCode(executor: executor, limites: orcamento, aoParar: aoParar, aoAtivar: aoAtivar, aoInformar: informar)
+            SessaoDJDoClaudeCode(executor: executor, limites: orcamento, aoParar: aoParar, aoAtivar: aoAtivar, aoInformar: informar,
+                                 aoChamarModelo: aoChamarModelo)
         }
         _ = try RodadaDoClaudeCode.motivo(de: fim, log: log)
         return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: PlanejadorClaudeCode.provedor, modo: modo,
@@ -234,7 +249,7 @@ struct SessaoDJ: Sendable {
         do {
             resultado = try await SessaoAgenticaV2.conduzirFerramentas(
                 inicial, chave: chave, instrucao: p.instrucao, pedido: p.consulta, ferramentas: executor.declaracoes,
-                orcamento: orcamento, aoRegistrarLog: informar, terminou: { executor.finalSummary != nil },
+                orcamento: orcamento, aoRegistrarLog: informar, aoChamarModelo: aoChamarModelo, terminou: { executor.finalSummary != nil },
                 executarFerramenta: { chamada in
                     informar(chamada.nome)
                     return await executor.execute(chamada)
@@ -253,7 +268,7 @@ struct SessaoDJ: Sendable {
                           textoFinal: String) -> ReviewReport {
         let auditAfter = MixAuditor.audit(plan: executor.workingPlan, analyses: executor.analyses)
         let padrao = if case .montar = modo { "Set montado." } else { "Revisão concluída." }
-        let resumo = executor.finalSummary ?? (textoFinal.isEmpty ? padrao : textoFinal)
+        let resumo = ([executor.finalSummary ?? (textoFinal.isEmpty ? padrao : textoFinal)] + executor.avisosDosAjudantes).joined(separator: " ")
         let pendente = PendingReview(
             baseRevision: baseRev, proposedPlan: executor.workingPlan, summary: resumo,
             auditBefore: auditBefore, auditAfter: auditAfter, toolCalls: executor.toolCalls,

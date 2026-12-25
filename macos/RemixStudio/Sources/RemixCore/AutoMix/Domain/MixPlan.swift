@@ -51,7 +51,7 @@ public enum TransitionStyle: String, Codable, Hashable, Sendable, CaseIterable {
     case crossfade
 }
 
-/// Os 15 efeitos DJ sincronizados ao BPM.
+/// Os 13 efeitos DJ sincronizados ao BPM: todos tratam o áudio das faixas, nenhum sintetiza som.
 public enum EffectKind: String, Codable, Hashable, Sendable, CaseIterable {
     case filterSweep = "filter_sweep"
     case echoOut = "echo_out"
@@ -63,11 +63,9 @@ public enum EffectKind: String, Codable, Hashable, Sendable, CaseIterable {
     case backspin
     case transGate = "trans_gate"
     case phaser
-    case noiseRiser = "noise_riser"
     case spiralEcho = "spiral_echo"
     case bitcrush
     case slipRoll = "slip_roll"
-    case subDrop = "sub_drop"
 
     public var isPostFader: Bool {
         self == .echoOut || self == .spiralEcho || self == .reverbWash
@@ -75,6 +73,23 @@ public enum EffectKind: String, Codable, Hashable, Sendable, CaseIterable {
 
     public var isStopDeck: Bool {
         self == .vinylBrake || self == .backspin
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Um efeito, ou `nil` se falta ou se é um dos que sintetizavam som (`noise_riser`, `sub_drop`), que saíram em 24/12/2026: um set salvo antes
+    /// abre sem eles. Outro efeito desconhecido ainda é erro.
+    fileprivate func efeito(_ chave: Key) throws -> EffectSpec? { try decodeIfPresent(EfeitoSalvo.self, forKey: chave)?.efeito }
+    fileprivate func efeitos(_ chave: Key) throws -> [EffectSpec] { try decodeIfPresent([EfeitoSalvo].self, forKey: chave)?.compactMap(\.efeito) ?? [] }
+}
+
+private struct EfeitoSalvo: Decodable {
+    static let removidos: Set<String> = ["noise_riser", "sub_drop"]
+    let efeito: EffectSpec?
+
+    init(from decoder: any Decoder) throws {
+        let tipo = try decoder.container(keyedBy: EffectSpec.CodingKeys.self).decode(String.self, forKey: .kind)
+        efeito = Self.removidos.contains(tipo) ? nil : try EffectSpec(from: decoder)
     }
 }
 
@@ -549,7 +564,7 @@ public struct TrackEntry: Codable, Equatable, Hashable, Sendable {
             analysis: c.decodeIfPresent(String.self, forKey: .analysis),
             pitchShiftSemitones: c.decodeIfPresent(Int.self, forKey: .pitchShiftSemitones) ?? 0,
             gainDB: c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0.0,
-            fx: c.decodeIfPresent([EffectSpec].self, forKey: .fx) ?? [],
+            fx: c.efeitos(.fx),
             loops: c.decodeIfPresent([LoopSpec].self, forKey: .loops) ?? [],
             cuts: c.decodeIfPresent([BeatCut].self, forKey: .cuts) ?? []
         )
@@ -637,8 +652,8 @@ public struct TransitionSpec: Codable, Equatable, Hashable, Sendable {
             tempoRamp: c.decodeIfPresent(RampCurve.self, forKey: .tempoRamp) ?? .sCurve,
             useStems: c.decodeIfPresent(Bool.self, forKey: .useStems) ?? false,
             stemMode: c.decodeIfPresent(StemMode.self, forKey: .stemMode) ?? .none,
-            fxOut: c.decodeIfPresent(EffectSpec.self, forKey: .fxOut),
-            fxIn: c.decodeIfPresent(EffectSpec.self, forKey: .fxIn),
+            fxOut: c.efeito(.fxOut),
+            fxIn: c.efeito(.fxIn),
             loopA: c.decodeIfPresent(LoopSpec.self, forKey: .loopA),
             loopB: c.decodeIfPresent(LoopSpec.self, forKey: .loopB),
             curves: c.decodeIfPresent(AutomationCurves.self, forKey: .curves),

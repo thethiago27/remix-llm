@@ -118,8 +118,8 @@ struct SetReal {
         let caches = semStems ? GerenciadorDeCaches(raiz: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)) : GerenciadorDeCaches()
         let renderizador = RenderizadorDoSet(motor: motor, caches: caches, pasta: pasta, separador: .demucsNativo) {
             let indice = try IndiceDoCatalogo(url: URL(fileURLWithPath: try #require(ambiente["REMIX_SET_CATALOGO"])))
-            let preferencia = PreferenciaDeTimbres()
-            let retrato = try CatalogoDeSons(indice: indice).retrato(modo: preferencia.modo, fontesLigadas: preferencia.fontesLigadas)
+            let preferencia = PreferenciaDeSons()
+            let retrato = try CatalogoDeSons(indice: indice).retrato(fontesLigadas: preferencia.fontesLigadas)
             return SonsDoSet(retrato: retrato, indice: indice)
         }
         return try await renderizador.renderizar(plano, analyses: analises)

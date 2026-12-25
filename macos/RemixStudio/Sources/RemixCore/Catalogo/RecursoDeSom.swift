@@ -1,11 +1,8 @@
 import Foundation
 
-/// Tipos de Recurso de Som indexados no Catálogo de Sons.
+/// Tipos de Recurso de Som indexados no Catálogo de Sons. Desde 24/12/2026 só há loops: o remix não toca mais instrumentos.
 public enum TipoDeRecurso: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
     case loop
-    case inst
-    case gm
-    case kit
 }
 
 /// Papel musical de um loop no remix (usado em `secoes[].loops[].papel`, no ranqueador, no lint e no bus do motor).
@@ -25,11 +22,9 @@ public enum PapelDoLoop: String, Sendable, Codable, CaseIterable, Equatable, Has
     }
 }
 
-/// As quatro Fontes de Sons somente-leitura do Catálogo de Sons.
+/// As Fontes de Sons somente-leitura do Catálogo de Sons.
 public enum FonteDeSons: String, Sendable, Codable, CaseIterable, Equatable, Hashable, Identifiable {
     case appleLoops
-    case logic
-    case bancoLivre
     case pastaDoUsuario
 
     public var id: String { rawValue }
@@ -37,41 +32,34 @@ public enum FonteDeSons: String, Sendable, Codable, CaseIterable, Equatable, Has
     public var rotulo: String {
         switch self {
         case .appleLoops: "Apple Loops"
-        case .logic: "Instrumentos do Logic"
-        case .bancoLivre: "Banco Livre"
         case .pastaDoUsuario: "Pastas do Usuário"
         }
     }
 }
 
-/// Um item do Catálogo de Sons: loop de áudio, instrumento `.exs`, programa SoundBank/GM ou kit de bateria.
+/// Um item do Catálogo de Sons: um loop de áudio.
 /// `raiz` nunca é enviada ao LLM (Requisito 19.1).
 public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
     public let id: String                  // <tipo>:<fonte>/<caminho>
     public let tipo: TipoDeRecurso
     public let fonte: FonteDeSons
-    public let fonteID: String             // "apple", "logic", "livre", "gm-macos", "usuario-<slug>-<4hex>"
+    public let fonteID: String             // "apple", "usuario-<slug>-<4hex>"
     public let raiz: URL                   // raiz da fonte (não vai ao LLM)
     public let caminhoRelativo: String
     public let nome: String
-    public let pacote: String              // pasta imediata ("Cory Wong", "GM macOS")
+    public let pacote: String              // pasta imediata ("Cory Wong")
     public let categoria: String
     public let subcategoria: String
     public let genero: String
     public let descritores: [String]
     public let beatCount: Int
-    public let compassos: Int              // 1, 2, 4, 8 (0 para inst/gm/kit)
+    public let compassos: Int              // 1, 2, 4, 8
     public let bpmOriginal: Double?
     public let tonica: Int?                // 0..11
     public let modo: Modo?
-    public let timeSignature: String       // "4/4" para loops compatíveis; "" para inst/gm/kit
-    public let papelPadrao: PapelDoLoop?   // nil para inst/gm/kit
+    public let timeSignature: String       // "4/4" para loops compatíveis
+    public let papelPadrao: PapelDoLoop?
     public let papeisPermitidos: [PapelDoLoop]
-    // Sampler (inst/gm) e kit
-    public let program: Int?
-    public let bankMSB: Int?
-    public let bankLSB: Int?
-    public let slotsDeBateria: [String: String]?  // "kick": "caminho.wav" ou "gm:<program>:<nota>" (kit)
     public let ganhoCalibracaoDB: Float
     // Metadados de arquivo (usados na assinatura do Retrato, no cache de Perfil Harmônico e na Trava)
     public let tamanhoArquivo: Int64
@@ -100,10 +88,6 @@ public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
         timeSignature: String = "",
         papelPadrao: PapelDoLoop? = nil,
         papeisPermitidos: [PapelDoLoop] = [],
-        program: Int? = nil,
-        bankMSB: Int? = nil,
-        bankLSB: Int? = nil,
-        slotsDeBateria: [String: String]? = nil,
         ganhoCalibracaoDB: Float = 0,
         tamanhoArquivo: Int64 = 0,
         mtimeArquivo: Double = 0,
@@ -129,10 +113,6 @@ public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
         self.timeSignature = timeSignature
         self.papelPadrao = papelPadrao
         self.papeisPermitidos = papeisPermitidos
-        self.program = program
-        self.bankMSB = bankMSB
-        self.bankLSB = bankLSB
-        self.slotsDeBateria = slotsDeBateria
         self.ganhoCalibracaoDB = ganhoCalibracaoDB
         self.tamanhoArquivo = tamanhoArquivo
         self.mtimeArquivo = mtimeArquivo
@@ -149,12 +129,10 @@ public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
         "\(id)|\(tamanhoArquivo)|\(Int64((mtimeArquivo * 1000.0).rounded()))"
     }
 
-    /// Prefixo canônico da fonte para `FormadorDeID` quando não é uma pasta do usuário nem o `gs_instruments.dls`.
+    /// Prefixo canônico da fonte para `FormadorDeID` quando não é uma pasta do usuário.
     public static func fonteIDPadrao(para fonte: FonteDeSons) -> String {
         switch fonte {
         case .appleLoops: "apple"
-        case .logic: "logic"
-        case .bancoLivre: "livre"
         case .pastaDoUsuario: "usuario"
         }
     }
@@ -181,10 +159,6 @@ public struct RecursoDeSomBruto: Sendable, Equatable {
     public let timeSignature: String
     public let papelPadrao: PapelDoLoop?
     public let papeisPermitidos: [PapelDoLoop]
-    public let program: Int?
-    public let bankMSB: Int?
-    public let bankLSB: Int?
-    public let slotsDeBateria: [String: String]?
     public let ganhoCalibracaoDB: Float
     public let tamanhoArquivo: Int64
     public let mtimeArquivo: Double
@@ -210,10 +184,6 @@ public struct RecursoDeSomBruto: Sendable, Equatable {
         timeSignature: String = "",
         papelPadrao: PapelDoLoop? = nil,
         papeisPermitidos: [PapelDoLoop] = [],
-        program: Int? = nil,
-        bankMSB: Int? = nil,
-        bankLSB: Int? = nil,
-        slotsDeBateria: [String: String]? = nil,
         ganhoCalibracaoDB: Float = 0,
         tamanhoArquivo: Int64 = 0,
         mtimeArquivo: Double = 0,
@@ -238,10 +208,6 @@ public struct RecursoDeSomBruto: Sendable, Equatable {
         self.timeSignature = timeSignature
         self.papelPadrao = papelPadrao
         self.papeisPermitidos = papeisPermitidos
-        self.program = program
-        self.bankMSB = bankMSB
-        self.bankLSB = bankLSB
-        self.slotsDeBateria = slotsDeBateria
         self.ganhoCalibracaoDB = ganhoCalibracaoDB
         self.tamanhoArquivo = tamanhoArquivo
         self.mtimeArquivo = mtimeArquivo
@@ -270,10 +236,6 @@ public struct RecursoDeSomBruto: Sendable, Equatable {
             timeSignature: timeSignature,
             papelPadrao: papelPadrao,
             papeisPermitidos: papeisPermitidos,
-            program: program,
-            bankMSB: bankMSB,
-            bankLSB: bankLSB,
-            slotsDeBateria: slotsDeBateria,
             ganhoCalibracaoDB: ganhoCalibracaoDB,
             tamanhoArquivo: tamanhoArquivo,
             mtimeArquivo: mtimeArquivo,

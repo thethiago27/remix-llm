@@ -22,7 +22,7 @@ macos/RemixStudio/
       comum/                   erros, PCG64, pool de threads, cancelamento, constantes calibráveis
       analise/  librosa/       grade, BPM, tom, seções, acordes; portas do librosa
       render/  render/flags/   render, mix, master, esticamento; uma flag por arquivo + catalogo.cpp
-      dsp/ efeitos/ sintese/ chops/ midi/ metricas/ separacao/ automix/ diagnostico/ teste/
+      dsp/ efeitos/ chops/ midi/ metricas/ separacao/ automix/ diagnostico/ teste/
       terceiros/nlohmann/      json.hpp
     RemixCore/                 núcleo Swift (biblioteca)
       Motor/                   MotorNativo e extensões por módulo da ABI
@@ -33,7 +33,7 @@ macos/RemixStudio/
       Qualidade/               AB, Ferramentas (FerramentasV2, ServidorMCPLocal), Lint, RAG, Skills, Verificador, Limiares
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
-      Catalogo/  Timbres/      Catálogo de Sons, Apple Loops, Logic Pro, sampler offline
+      Catalogo/  Timbres/      Catálogo de Sons, Apple Loops e decodificação dos loops
       Espacial/                master Dolby Atmos (ADM BWF)
       Letra/                   transcrição (Whisper, Apple) e alinhamento da letra
       Models/                  Plano (Formato 2), Analise, Projeto, Partitura, JSONValor

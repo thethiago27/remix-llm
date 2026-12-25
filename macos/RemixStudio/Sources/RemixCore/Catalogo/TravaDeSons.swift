@@ -64,19 +64,14 @@ public struct TravaDeSons: Sendable, Equatable, Hashable, Codable {
     public let itens: [ItemDaTravaDeSons]
     /// Mapa opcional `nomeDaSecao -> [idDeLoop]` (para o Diagnóstico, Requisito 18.6).
     public let loopsPorSecao: [String: [String]]?
-    /// Mapa opcional `instrumento|timbreBaixo|"bateria" -> id ou "sintese"` (para o Diagnóstico, Requisito 18.6).
-    public let timbresResolvidos: [String: String]?
-
     public init(
         assinaturaCatalogo: String,
         itens: [ItemDaTravaDeSons],
-        loopsPorSecao: [String: [String]]? = nil,
-        timbresResolvidos: [String: String]? = nil
+        loopsPorSecao: [String: [String]]? = nil
     ) {
         self.assinaturaCatalogo = assinaturaCatalogo
         self.itens = itens.sorted { ($0.id, $0.papel?.rawValue ?? "") < ($1.id, $1.papel?.rawValue ?? "") }
         self.loopsPorSecao = loopsPorSecao
-        self.timbresResolvidos = timbresResolvidos
     }
 
     public var ids: Set<String> { Set(itens.map(\.id)) }
@@ -89,7 +84,22 @@ public struct TravaDeSons: Sendable, Equatable, Hashable, Codable {
         case assinaturaCatalogo = "assinatura_catalogo"
         case itens
         case loopsPorSecao = "loops_por_secao"
-        case timbresResolvidos = "timbres_resolvidos"
+    }
+
+    /// As travas de antes de 24/12/2026 também guardavam instrumentos e kits: esses itens ficam de fora, e os loops são lidos.
+    public init(from decoder: Decoder) throws {
+        struct Item: Decodable {
+            let valor: ItemDaTravaDeSons?
+            init(from decoder: Decoder) throws {
+                enum Chave: String, CodingKey { case tipo }
+                let tipo = try decoder.container(keyedBy: Chave.self).decode(String.self, forKey: .tipo)
+                valor = ["inst", "gm", "kit"].contains(tipo) ? nil : try ItemDaTravaDeSons(from: decoder)
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(assinaturaCatalogo: try c.decode(String.self, forKey: .assinaturaCatalogo),
+                  itens: try c.decode([Item].self, forKey: .itens).compactMap(\.valor),
+                  loopsPorSecao: try c.decodeIfPresent([String: [String]].self, forKey: .loopsPorSecao))
     }
 
     /// Calcula o SHA-256 hexadecimal completo do conteúdo de um arquivo local (somente leitura).
@@ -128,7 +138,7 @@ public struct TravaDeSons: Sendable, Equatable, Hashable, Codable {
         sha256: String? = nil
     ) -> ItemDaTravaDeSons {
         let est: Double?
-        if recurso.tipo == .loop, let bpmOrig = recurso.bpmOriginal, bpmOrig > 0, let bpmPlano, bpmPlano > 0 {
+        if let bpmOrig = recurso.bpmOriginal, bpmOrig > 0, let bpmPlano, bpmPlano > 0 {
             est = bpmPlano / bpmOrig
         } else {
             est = nil

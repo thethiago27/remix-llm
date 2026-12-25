@@ -156,7 +156,6 @@ struct DivisorDeBateriaCoreMLTests {
                 "fonte": .texto(fonteSecao),
                 "bateria_original": false,
                 "bateria_pecas": ["snare", "cymbals"],
-                "kick": "x...x...x...x...",
             ]],
         ]
         let regRender = RegistroDeEventos()

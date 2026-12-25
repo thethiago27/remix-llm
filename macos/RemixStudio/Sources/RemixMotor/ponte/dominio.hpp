@@ -70,42 +70,17 @@ enum class ModoVocal { normal, loop, stutter, nenhum };
 enum class Efeito {
     filtroAbrindo,
     filtroFechando,
-    riser,
-    virada,
     pausaAntesDoDrop,
     reverbNoVocal,
-    sirene,
-    roloDeCaixa,
-    impacto,
     // paleta 2 (F-PALETA-2, tarefa 46.8b), no fim
-    downlifter,
-    pratoReverso,
     paradaDeFita,
     ecoNoVocal,
     gateRitmico,
 };
-// Os valores da paleta 2 (F-PALETA-2, tarefa 46.8 e extensões) ficam no fim dos enums, nunca no meio: o cache de notas usa o índice do instrumento. O
-// plano os lê sempre; quem os recusa sem a flag é flags::conferirPaleta2, depois de resolver as flags (render/flags/paleta_2.hpp).
-enum class TimbreDoBaixo { sintetizado, b808, slap, reese, baixoEletrico };
-enum class Instrumento { supersaw, pluck, piano, orgao, pad, stab, lead, acid, sino, guitarra };
-inline bool daPaleta2(Instrumento i) noexcept { return static_cast<int>(i) >= static_cast<int>(Instrumento::pad); }
-inline bool daPaleta2(TimbreDoBaixo t) noexcept { return static_cast<int>(t) >= static_cast<int>(TimbreDoBaixo::reese); }
+// Os valores da paleta 2 ficam no fim. O plano os lê sempre; quem os recusa sem a flag é flags::conferirPaleta2, depois de resolver as flags
+// (render/flags/paleta_2.hpp).
 inline bool daPaleta2(Kit k) noexcept { return k == Kit::rock; }
-inline bool daPaleta2(Efeito e) noexcept { return static_cast<int>(e) >= static_cast<int>(Efeito::downlifter); }
-// O lead e o acid tocam uma nota por vez: de um acorde, a mais aguda (no render e no MIDI).
-inline bool ehMonofonico(Instrumento i) noexcept { return i == Instrumento::lead || i == Instrumento::acid; }
-enum class Papel { acordes, arpejo, melodia };
-enum class Voicing { triade, cinco, setima };
-
-struct Baixo {
-    std::string padrao;
-    std::vector<int> graus = {1};
-    TimbreDoBaixo timbre = TimbreDoBaixo::sintetizado;
-    bool seguirOriginal = false;
-    double volume = 1.0;
-
-    bool operator==(const Baixo &) const = default;
-};
+inline bool daPaleta2(Efeito e) noexcept { return static_cast<int>(e) >= static_cast<int>(Efeito::paradaDeFita); }
 
 struct Chops {
     std::string padrao;
@@ -116,19 +91,6 @@ struct Chops {
     bool operator==(const Chops &) const = default;
 };
 
-struct Sinte {
-    Instrumento instrumento = Instrumento::supersaw;
-    Papel papel = Papel::acordes;
-    std::string padrao;
-    std::vector<int> graus;
-    int oitava = 0;
-    Voicing voicing = Voicing::triade;
-    bool seguirOriginal = true;
-    double volume = 1.0;
-
-    bool operator==(const Sinte &) const = default;
-};
-
 struct SecaoDoPlano {
     std::string nome;
     int compassos = 0;
@@ -136,15 +98,9 @@ struct SecaoDoPlano {
     ModoVocal vocal = ModoVocal::nenhum;
     int loopCompassos = 2;
     bool bateriaOriginal = false;
-    std::string kick;
-    std::string clap;
-    std::string hat;
-    std::string perc;
-    Baixo baixo;
     std::vector<Efeito> fx;
     bool harmoniaOriginal = false;
     std::optional<Chops> chops;
-    std::vector<Sinte> sintes;
 
     bool operator==(const SecaoDoPlano &) const = default;
 };
@@ -168,10 +124,6 @@ std::string_view nome(QualidadeDoAcorde);
 std::string_view nome(Kit);
 std::string_view nome(ModoVocal);
 std::string_view nome(Efeito);
-std::string_view nome(TimbreDoBaixo);
-std::string_view nome(Instrumento);
-std::string_view nome(Papel);
-std::string_view nome(Voicing);
 
 Analise lerAnalise(const nlohmann::json &dados);
 Analise lerAnaliseJSON(std::string_view texto);

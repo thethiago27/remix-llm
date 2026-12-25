@@ -1,258 +1,77 @@
 {
-  "justificativa": "Brazilian bass / slap house a 124 (original a 122): kick reto, baixo slap estalado no contratempo seguindo o baixo da original, pluck em arpejo e um pad de supersaw grave nos drops. O gancho dos drops é o vocal chop feito de sílabas do refrão, na pentatônica. Acordes em voicing 5 porque a terça da original é ambígua. O gancho evita Fá nos compassos em que a original pode ser Dó#m.",
+  "justificativa": "Brazilian bass / slap house a 124 (original a 122): loops de bateria reta e de baixo na frente e um loop de textura grave nos drops. O gancho dos drops é o vocal chop feito de sílabas do refrão, na pentatônica. O gancho evita Fá nos compassos em que a original pode ser Dó#m.",
+  "formato": 2,
   "bpm": 124,
   "kit": "house",
   "transpor_semitons": 0,
   "secoes": [
     {
-      "nome": "intro",
-      "compassos": 8,
-      "fonte": "S3",
-      "vocal": "nenhum",
-      "kick": "",
-      "clap": "",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        }
+      "nome": "intro", "compassos": 8, "fonte": "S3", "vocal": "nenhum",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_abrindo"
-      ]
+      "fx": ["filtro_abrindo"]
     },
     {
-      "nome": "verso",
-      "compassos": 16,
-      "fonte": "S2",
-      "vocal": "normal",
-      "harmonia_original": true,
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "..x...x...x...x.",
-      "baixo": {
-        "padrao": "..x...x...x.x.x...x...x...x..x.x",
-        "graus": [
-          1
-        ],
-        "timbre": "slap",
-        "seguir_original": true
-      },
+      "nome": "verso", "compassos": 16, "fonte": "S2", "vocal": "normal", "harmonia_original": true,
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/slap-bass-124", "volume": 0.9, "papel": "baixo"}
+      ],
       "fx": []
     },
     {
-      "nome": "build",
-      "compassos": 8,
-      "fonte": "S3",
-      "vocal": "stutter",
-      "kick": "",
-      "clap": "",
-      "hat": "x.x.x.x.x.x.x.x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        }
+      "nome": "build", "compassos": 8, "fonte": "S3", "vocal": "stutter",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando",
-        "riser",
-        "rolo_de_caixa",
-        "pausa_antes_do_drop"
-      ]
+      "fx": ["filtro_fechando", "pausa_antes_do_drop"]
     },
     {
-      "nome": "drop",
-      "compassos": 16,
-      "fonte": "S3",
-      "vocal": "nenhum",
-      "chops": {
-        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
-        "graus": [
-          5,
-          4,
-          5,
-          7,
-          5,
-          5,
-          4,
-          3,
-          1,
-          3
-        ],
-        "fonte": "S3"
-      },
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        },
-        {
-          "instrumento": "supersaw",
-          "papel": "acordes",
-          "padrao": "x...............",
-          "voicing": "5",
-          "oitava": -1
-        }
+      "nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "nenhum",
+      "chops": {"padrao": "x..x..x...x.x...x..x..x.x.x.....", "graus": [5, 4, 5, 7, 5, 5, 4, 3, 1, 3], "fonte": "S3"},
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/slap-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "..x...x...x.x.x...x...x...x..x.x",
-        "graus": [
-          1
-        ],
-        "timbre": "slap",
-        "seguir_original": true
-      },
-      "fx": [
-        "impacto"
-      ]
-    },
-    {
-      "nome": "refrao",
-      "compassos": 16,
-      "fonte": "S3",
-      "vocal": "normal",
-      "harmonia_original": true,
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        }
-      ],
-      "baixo": {
-        "padrao": "..x...x...x.x.x...x...x...x..x.x",
-        "graus": [
-          1
-        ],
-        "timbre": "slap",
-        "seguir_original": true
-      },
       "fx": []
     },
     {
-      "nome": "build",
-      "compassos": 4,
-      "fonte": "S5",
-      "vocal": "stutter",
-      "kick": "",
-      "clap": "",
-      "hat": "x.x.x.x.x.x.x.x.",
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando",
-        "riser",
-        "rolo_de_caixa",
-        "pausa_antes_do_drop"
-      ]
+      "nome": "refrao", "compassos": 16, "fonte": "S3", "vocal": "normal", "harmonia_original": true,
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/slap-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
+      ],
+      "fx": []
     },
     {
-      "nome": "drop",
-      "compassos": 16,
-      "fonte": "S3",
-      "vocal": "nenhum",
-      "chops": {
-        "padrao": "x..x..x...x.x...x..x..x.x.x.....",
-        "graus": [
-          7,
-          5,
-          7,
-          10,
-          7,
-          8,
-          7,
-          5,
-          4,
-          5
-        ],
-        "fonte": "S3"
-      },
-      "kick": "x...x...x...x...",
-      "clap": "....x.......x...",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        },
-        {
-          "instrumento": "supersaw",
-          "papel": "acordes",
-          "padrao": "x...............",
-          "voicing": "5",
-          "oitava": -1
-        }
+      "nome": "build", "compassos": 4, "fonte": "S5", "vocal": "stutter",
+      "loops": [
+        {"id": "loop:apple/perc/shaker-124", "volume": 0.7, "papel": "percussao"}
       ],
-      "baixo": {
-        "padrao": "..x...x...x.x.x...x...x...x..x.x",
-        "graus": [
-          1
-        ],
-        "timbre": "slap",
-        "seguir_original": true
-      },
-      "fx": [
-        "impacto"
-      ]
+      "fx": ["filtro_fechando", "pausa_antes_do_drop"]
     },
     {
-      "nome": "outro",
-      "compassos": 8,
-      "fonte": "S3",
-      "vocal": "nenhum",
-      "kick": "x...x...x...x...",
-      "clap": "",
-      "hat": "..x...x...x...x.",
-      "sintes": [
-        {
-          "instrumento": "pluck",
-          "papel": "arpejo",
-          "padrao": "x.x.x.x.x.x.x.x.",
-          "voicing": "5"
-        }
+      "nome": "drop", "compassos": 16, "fonte": "S3", "vocal": "nenhum",
+      "chops": {"padrao": "x..x..x...x.x...x..x..x.x.x.....", "graus": [7, 5, 7, 10, 7, 8, 7, 5, 4, 5], "fonte": "S3"},
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/bass/slap-bass-124", "volume": 0.9, "papel": "baixo"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
       ],
-      "baixo": {
-        "padrao": "",
-        "graus": [
-          1
-        ]
-      },
-      "fx": [
-        "filtro_fechando"
-      ]
+      "fx": []
+    },
+    {
+      "nome": "outro", "compassos": 8, "fonte": "S3", "vocal": "nenhum",
+      "loops": [
+        {"id": "loop:apple/beats/house-beat-124", "volume": 1.0, "papel": "bateria"},
+        {"id": "loop:apple/synth/low-pad-124", "volume": 0.6, "papel": "harmonico"}
+      ],
+      "fx": ["filtro_fechando"]
     }
   ]
 }

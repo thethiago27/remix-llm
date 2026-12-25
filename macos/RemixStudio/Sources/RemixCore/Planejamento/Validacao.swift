@@ -17,11 +17,7 @@ public struct ResultadoValidacao: Sendable, Equatable {
 /// Os limites e as listas da validação.
 public enum LimitesDoPlano {
     public static let modosDeVocal = ["normal", "loop", "stutter", "nenhum"]
-    public static let efeitos = ["filtro_abrindo", "filtro_fechando", "riser", "virada", "pausa_antes_do_drop", "reverb_no_vocal", "sirene", "rolo_de_caixa", "impacto"]
-    public static let timbresDoBaixo = ["sintetizado", "808", "slap"]
-    public static let instrumentos = ["supersaw", "pluck", "piano", "orgao"]
-    public static let papeis = ["acordes", "arpejo", "melodia"]
-    public static let voicings = ["triade", "5", "7"]
+    public static let efeitos = ["filtro_abrindo", "filtro_fechando", "pausa_antes_do_drop", "reverb_no_vocal"]
     public static let kits = ["house", "funk"]
     public static let kitsDaPaleta2 = ["rock"]
     public static let faixaDoVolume = (minimo: 0.2, maximo: 1.5)
@@ -36,18 +32,10 @@ public enum LimitesDoPlano {
     /// e as mensagens de sempre também; com a flag, a validação, o schema e a partitura somam estas a elas.
     public static let flagDaPaleta2: FlagDoMotor.ID = "F-PALETA-2"
     public static let flagDosSons: FlagDoMotor.ID = "F-SONS-DO-CATALOGO"
-    public static let instrumentosDaPaleta2 = ["pad", "stab", "lead", "acid", "sino", "guitarra"]
-    public static let timbresDoBaixoDaPaleta2 = ["reese", "baixo_eletrico"]
-    public static let efeitosDaPaleta2 = ["downlifter", "prato_reverso", "parada_de_fita", "eco_no_vocal", "gate_ritmico"]
+    public static let efeitosDaPaleta2 = ["parada_de_fita", "eco_no_vocal", "gate_ritmico"]
 
     public static func kitsDisponiveis(flags: Set<FlagDoMotor.ID>) -> [String] {
         flags.contains(flagDaPaleta2) ? kits + kitsDaPaleta2 : kits
-    }
-    public static func instrumentos(flags: Set<FlagDoMotor.ID>) -> [String] {
-        flags.contains(flagDaPaleta2) ? instrumentos + instrumentosDaPaleta2 : instrumentos
-    }
-    public static func timbresDoBaixo(flags: Set<FlagDoMotor.ID>) -> [String] {
-        flags.contains(flagDaPaleta2) ? timbresDoBaixo + timbresDoBaixoDaPaleta2 : timbresDoBaixo
     }
     public static func efeitos(flags: Set<FlagDoMotor.ID>) -> [String] { flags.contains(flagDaPaleta2) ? efeitos + efeitosDaPaleta2 : efeitos }
 }
@@ -120,6 +108,9 @@ private struct Validador {
             erro("formato deve ser o inteiro 2 (recebi \(reprDoValor(formato))); sem 'formato', o plano já é do formato 2.")
         }
         validarBPM(plano["bpm"])
+        // um erro só para o plano inteiro: quem o lê precisa de um plano novo, não de um conserto por seção
+        let removidas = PartesRemovidas.citadas(em: dados)
+        if !removidas.isEmpty { erro(PartesRemovidas.mensagem(removidas)) }
 
         let kit = plano["kit"] ?? .texto("house")
         if let valor = semAFlag(kit, LimitesDoPlano.kitsDaPaleta2) {
@@ -155,7 +146,7 @@ private struct Validador {
         var total = 0
         for (i, secao) in secoes.enumerated() { total += validarSecao(i + 1, secao) }
         if sonsAtivo, let sons {
-            validarSonsComRetrato(plano: plano, secoes: secoes, sons: sons)
+            validarLoopsComRetrato(plano: plano, secoes: secoes, sons: sons)
         }
         if total > LimitesDoPlano.maximoDeCompassos { erro("O remix tem \(total) compassos; o máximo é \(LimitesDoPlano.maximoDeCompassos).") }
         let algumaUsaVocal = secoes.contains { s in
@@ -242,32 +233,6 @@ private struct Validador {
             if !cabe { erro("\(prefixo): loop_compassos deve ser 1, 2 ou 4 e caber na fonte.") }
         }
 
-        for nome in ["kick", "clap", "hat", "perc"] { validarPadrao(prefixo, nome, s[nome] ?? .texto("")) }
-
-        // baixo
-        var temBaixo = false
-        let baixoBruto = s["baixo"] ?? .nulo
-        let baixo: ObjetoJSON? = if case .objeto(let o) = baixoBruto { o } else if baixoBruto == .nulo { ObjetoJSON() } else { nil }
-        if let baixo {
-            validarPadrao(prefixo, "baixo.padrao", baixo["padrao"] ?? .texto(""))
-            if baixo["seguir_original"]?.ehVerdadeiro == true && fonte == nil {
-                erro("\(prefixo): baixo.seguir_original precisa de uma 'fonte' para saber quais compassos seguir.")
-            }
-            let timbres = paleta2 ? LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2 : LimitesDoPlano.timbresDoBaixo
-            if let valor = semAFlag(baixo["timbre"], LimitesDoPlano.timbresDoBaixoDaPaleta2) {
-                erro("\(prefixo): baixo.timbre '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).")
-            } else if !Self.pertence(baixo["timbre"] ?? .texto("sintetizado"), timbres) {
-                erro("\(prefixo): baixo.timbre deve ser um de \(timbres.joined(separator: ", ")).")
-            }
-            validarVolume(prefixo, "baixo.volume", baixo["volume"] ?? .real(1))
-            if !Self.listaDeInteiros(baixo["graus"] ?? .lista([.inteiro(1)]), tamanho: 1...8, valores: 1...7) {
-                erro("\(prefixo): baixo.graus deve ser uma lista de 1 a 8 inteiros entre 1 e 7.")
-            }
-            temBaixo = baixo["padrao"]?.ehVerdadeiro ?? false
-        } else {
-            erro("\(prefixo): 'baixo' deve ser um objeto com 'padrao' e 'graus'.")
-        }
-
         // chops
         var temChops = false
         if let chopsBruto = s["chops"], chopsBruto != .nulo {
@@ -296,20 +261,17 @@ private struct Validador {
             }
         }
 
-        // sintes
-        var sintes: [JSONValor] = []
-        if case .lista(let l) = s["sintes"] ?? .lista([]) { sintes = l } else { erro("\(prefixo): 'sintes' deve ser uma lista de camadas.") }
-        for (j, camada) in sintes.enumerated() { validarSinte("\(prefixo), sinte \(j + 1)", camada, fonte: fonte) }
-
         // fx
         var fxValido: [JSONValor] = []
         let efeitos = paleta2 ? LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2 : LimitesDoPlano.efeitos
-        if case .lista(let l) = s["fx"] ?? .lista([]), l.allSatisfy({ Self.pertence($0, efeitos) }) {
+        // os efeitos removidos já estão no erro do plano inteiro
+        let fxBruto: JSONValor = if case .lista(let l)? = s["fx"] { .lista(l.filter { !Self.pertence($0, PartesRemovidas.efeitos) }) } else { s["fx"] ?? .lista([]) }
+        if case .lista(let l) = fxBruto, l.allSatisfy({ Self.pertence($0, efeitos) }) {
             fxValido = l
             if paleta2, l.contains(.texto("parada_de_fita")), l.contains(.texto("pausa_antes_do_drop")) {
                 erro("\(prefixo): parada_de_fita e pausa_antes_do_drop na mesma seção; use um só.")
             }
-        } else if case .lista(let l) = s["fx"] ?? .lista([]),
+        } else if case .lista(let l) = fxBruto,
                   l.allSatisfy({ Self.pertence($0, efeitos) || semAFlag($0, LimitesDoPlano.efeitosDaPaleta2) != nil }) {
             for item in l {
                 if let valor = semAFlag(item, LimitesDoPlano.efeitosDaPaleta2) { erro("\(prefixo): fx '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).") }
@@ -334,44 +296,12 @@ private struct Validador {
             }
         }
 
-        let algumPadrao = ["kick", "clap", "hat", "perc"].contains { s[$0]?.ehVerdadeiro ?? false }
-        let temBase = algumPadrao || usaBateriaOriginal || temBateriaPecas || temChops || !sintes.isEmpty || usaHarmoniaOriginal || temBaixo
+        let temLoops = s["loops"]?.ehVerdadeiro ?? false
+        let temBase = temLoops || usaBateriaOriginal || temBateriaPecas || temChops || usaHarmoniaOriginal
         if vocalPresente && !temBase && !fxValido.contains(.texto("reverb_no_vocal")) {
             aviso("\(prefixo): vocal separado sem nada por baixo deixa os artefatos da separação expostos.")
         }
         return compassos
-    }
-
-    mutating func validarSinte(_ prefixo: String, _ item: JSONValor, fonte: Secao?) {
-        guard case .objeto(let camada) = item else {
-            erro("\(prefixo): cada camada de sinte é um objeto.")
-            return
-        }
-        let instrumentos = paleta2 ? LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2 : LimitesDoPlano.instrumentos
-        if let valor = semAFlag(camada["instrumento"], LimitesDoPlano.instrumentosDaPaleta2) {
-            erro("\(prefixo): instrumento '\(valor)' só vale com a flag \(LimitesDoPlano.flagDaPaleta2).")
-        } else if !Self.pertence(camada["instrumento"], instrumentos) {
-            erro("\(prefixo): instrumento deve ser um de \(instrumentos.joined(separator: ", ")).")
-        }
-        let papel = camada["papel"] ?? .texto("acordes")
-        if !Self.pertence(papel, LimitesDoPlano.papeis) { erro("\(prefixo): papel deve ser um de \(LimitesDoPlano.papeis.joined(separator: ", ")).") }
-        validarPadrao(prefixo, "padrao", camada["padrao"] ?? .texto(""))
-        if !(camada["padrao"]?.ehVerdadeiro ?? false) { erro("\(prefixo): precisa de um 'padrao' dizendo quando tocar.") }
-        if !Self.pertence(camada["voicing"] ?? .texto("triade"), LimitesDoPlano.voicings) {
-            erro("\(prefixo): voicing deve ser um de \(LimitesDoPlano.voicings.joined(separator: ", ")).")
-        }
-        validarVolume(prefixo, "volume", camada["volume"] ?? .real(1))
-        if !Self.inteiroEntre(camada["oitava"] ?? .inteiro(0), -2, 2) { erro("\(prefixo): oitava deve ser um inteiro entre -2 e 2.") }
-        let graus = camada["graus"] ?? .lista([])
-        var grausValidos = false
-        if case .lista(let l) = graus, l.count <= 32, l.allSatisfy({ Self.inteiroEntre($0, 1, 14) }) { grausValidos = true }
-        if !grausValidos { erro("\(prefixo): graus deve ser uma lista de até 32 inteiros entre 1 e 14.") }
-        let segue = (camada["seguir_original"] ?? .booleano(true)).ehVerdadeiro && fonte != nil
-        let semGraus = !graus.ehVerdadeiro
-        if papel == .texto("melodia") && semGraus { erro("\(prefixo): uma melodia precisa de 'graus' (a nota de cada batida).") }
-        if (papel == .texto("acordes") || papel == .texto("arpejo")) && !segue && semGraus {
-            erro("\(prefixo): sem fonte para seguir os acordes da original, diga os acordes em 'graus' (um por compasso).")
-        }
     }
 
     mutating func validarPadrao(_ prefixo: String, _ nome: String, _ padrao: JSONValor) {
@@ -442,8 +372,7 @@ private struct Validador {
 
 extension CampoDoFormato2 {
     /// `secoes[].breque` (Modelo 9, Requisito 37.3, tarefa 34.12), que só a F-BREQUE-COM-CAUDA honra.
-    /// `tempos` é 1, 2 ou 4 e `cauda` é booleano, os dois opcionais (sem eles, 1 tempo e com cauda). Uma chave fora dessas duas é erro, como no
-    /// `grave`, e `breque` com `pausa_antes_do_drop` na mesma seção também: o equivalente da pausa é `{"tempos": 1, "cauda": false}`.
+    /// `tempos` é 1, 2 ou 4 e `cauda` é booleano, os dois opcionais (sem eles, 1 tempo e com cauda). Uma chave fora dessas duas é erro, e `breque` com `pausa_antes_do_drop` na mesma seção também: o equivalente da pausa é `{"tempos": 1, "cauda": false}`.
     public static let breque = CampoDoFormato2(nome: "breque", flag: "F-BREQUE-COM-CAUDA") { valor, secao, prefixo in
         guard case .objeto(let breque) = valor else { return ["\(prefixo): breque deve ser um objeto com 'tempos' e 'cauda'."] }
         var erros: [String] = []
@@ -463,33 +392,6 @@ extension CampoDoFormato2 {
         // a parada de fita da paleta 2 (F-PALETA-2, tarefa 46.8) também age no último tempo da seção
         if case .lista(let fx)? = secao["fx"], fx.contains(.texto("parada_de_fita")) {
             erros.append("\(prefixo): breque e parada_de_fita na mesma seção; use um só.")
-        }
-        return erros
-    }
-
-    /// `secoes[].groove` (tarefa 47.1, design de 09/12/2026, Frente B), que só a F-GROOVE-SIMBOLICO honra: `variacao` e `humanizar` de 0 a 1,
-    /// `fills` nenhum, sutil ou frase, e `transicoes_baixo` true ou false; cada chave ausente ou nula fica no padrão do motor (0,5, frase, 0,35
-    /// e true). Como os outros campos do formato 2, vale sem a flag, e o motor o ignora com o aviso.
-    public static let groove = CampoDoFormato2(nome: "groove", flag: "F-GROOVE-SIMBOLICO") { valor, _, prefixo in
-        guard case .objeto(let groove) = valor else {
-            return ["\(prefixo): groove deve ser um objeto com 'variacao', 'fills', 'humanizar' e 'transicoes_baixo'."]
-        }
-        var erros: [String] = []
-        let chaves = ["variacao", "fills", "humanizar", "transicoes_baixo"]
-        let desconhecidas = groove.chaves.filter { !chaves.contains($0) }
-        if !desconhecidas.isEmpty {
-            erros.append("\(prefixo): groove só aceita 'variacao', 'fills', 'humanizar' e 'transicoes_baixo' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
-        }
-        for chave in ["variacao", "humanizar"] {
-            if let numero = groove[chave], numero != .nulo, !(numero.ehNumeroFinito && Validador.dentro(numero, 0, 1)) {
-                erros.append("\(prefixo): groove.\(chave) deve ser um número entre 0 e 1.")
-            }
-        }
-        if let fills = groove["fills"], fills != .nulo, !Validador.pertence(fills, ["nenhum", "sutil", "frase"]) {
-            erros.append("\(prefixo): groove.fills deve ser um de nenhum, sutil, frase.")
-        }
-        if let transicoes = groove["transicoes_baixo"], transicoes != .nulo {
-            if case .booleano = transicoes {} else { erros.append("\(prefixo): groove.transicoes_baixo deve ser true ou false.") }
         }
         return erros
     }
@@ -582,29 +484,6 @@ extension CampoDoFormato2 {
         return erros
     }
 
-    /// `secoes[].grave` (Modelo 9, Requisito 37.3, tarefa 34.1), que só a F-GRAVE-DUCK honra: `dono` é kick, 808, baixo ou compartilhado (o
-    /// padrão, que é o render sem a flag naquela seção), e `ducking`, de 0 a 1, só vale com um dono definido. O campo é novo, então uma chave fora
-    /// dessas duas é erro, e não fica ignorada. Nulo, dentro do objeto, é como ausente.
-    public static let grave = CampoDoFormato2(nome: "grave", flag: "F-GRAVE-DUCK") { valor, _, prefixo in
-        guard case .objeto(let grave) = valor else { return ["\(prefixo): grave deve ser um objeto com 'dono' e, se quiser, 'ducking'."] }
-        var erros: [String] = []
-        let desconhecidas = grave.chaves.filter { $0 != "dono" && $0 != "ducking" }
-        if !desconhecidas.isEmpty {
-            erros.append("\(prefixo): grave só aceita 'dono' e 'ducking' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
-        }
-        let donos = ["kick", "808", "baixo", "compartilhado"]
-        let dono = grave["dono"].flatMap { $0 == .nulo ? nil : $0 }
-        if let dono, !Validador.pertence(dono, donos) { erros.append("\(prefixo): grave.dono deve ser um de \(donos.joined(separator: ", ")).") }
-        if let ducking = grave["ducking"], ducking != .nulo {
-            if !(ducking.ehNumeroFinito && Validador.dentro(ducking, 0, 1)) {
-                erros.append("\(prefixo): grave.ducking deve ser um número entre 0 e 1.")
-            } else if !Validador.pertence(dono, ["kick", "808", "baixo"]) {
-                erros.append("\(prefixo): grave.ducking só vale com grave.dono kick, 808 ou baixo.")
-            }
-        }
-        return erros
-    }
-
     /// As 4 peças isoladas de bateria aceitas em `secoes[].bateria_pecas` (ordem da ABI 7).
     public static let pecasDeBateria = ["kick", "snare", "toms", "cymbals"]
 
@@ -665,65 +544,14 @@ extension CampoDoFormato2 {
         return erros
     }
 
-    /// `timbres` na raiz do plano (Requisito 10.2): `{sintes?, baixo?, bateria?}`.
-    public static let timbres = CampoDoFormato2(nome: "timbres", flag: "F-SONS-DO-CATALOGO", nivel: .raiz) { valor, _, _ in
-        guard case .objeto(let obj) = valor else {
-            return ["timbres deve ser um objeto com 'sintes', 'baixo' e/ou 'bateria'."]
-        }
-        var erros: [String] = []
-        let desconhecidas = obj.chaves.filter { !["sintes", "baixo", "bateria"].contains($0) }
-        if !desconhecidas.isEmpty {
-            erros.append("timbres só aceita 'sintes', 'baixo' e 'bateria' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
-        }
-        if let sintes = obj["sintes"], sintes != .nulo {
-            guard case .objeto(let so) = sintes else {
-                erros.append("timbres.sintes deve ser um objeto mapeando instrumento para ID ou \"sintese\".")
-                return erros
-            }
-            let validos = Set(Instrumento.allCases.map(\.rawValue))
-            for par in so.pares {
-                if !validos.contains(par.chave) {
-                    erros.append("timbres.sintes.\(par.chave): instrumento desconhecido.")
-                }
-                guard case .texto(let id) = par.valor, !id.isEmpty else {
-                    erros.append("timbres.sintes.\(par.chave): deve ser um ID de som ou \"sintese\".")
-                    continue
-                }
-            }
-        }
-        if let baixo = obj["baixo"], baixo != .nulo {
-            guard case .objeto(let bo) = baixo else {
-                erros.append("timbres.baixo deve ser um objeto mapeando timbre do baixo para ID ou \"sintese\".")
-                return erros
-            }
-            let validos = Set(TimbreDoBaixo.allCases.map(\.rawValue))
-            for par in bo.pares {
-                if !validos.contains(par.chave) {
-                    erros.append("timbres.baixo.\(par.chave): timbre do baixo desconhecido.")
-                }
-                guard case .texto(let id) = par.valor, !id.isEmpty else {
-                    erros.append("timbres.baixo.\(par.chave): deve ser um ID de som ou \"sintese\".")
-                    continue
-                }
-            }
-        }
-        if let bateria = obj["bateria"], bateria != .nulo {
-            guard case .texto(let id) = bateria, !id.isEmpty else {
-                erros.append("timbres.bateria: deve ser um ID de kit ou \"sintese\".")
-                return erros
-            }
-        }
-        return erros
-    }
 }
 
 private extension Validador {
     /// Requisitos 10.4–10.8 e 13.5: valida IDs, tipos, esticamento e papéis contra o Retrato (ou Trava).
-    mutating func validarSonsComRetrato(plano: ObjetoJSON, secoes: [JSONValor], sons: ContextoDeValidacaoDeSons) {
+    mutating func validarLoopsComRetrato(plano: ObjetoJSON, secoes: [JSONValor], sons: ContextoDeValidacaoDeSons) {
         let bpmPlano = plano["bpm"]?.comoNumero
         let idsTrava = sons.trava?.ids ?? []
 
-        // 1. `secoes[].loops`
         for (i, itemSecao) in secoes.enumerated() {
             guard case .objeto(let secObj) = itemSecao, case .lista(let loops)? = secObj["loops"] else { continue }
             for (j, itemLoop) in loops.enumerated() {
@@ -754,39 +582,6 @@ private extension Validador {
                     erro("\(caminho): ID '\(id)' não existe no catálogo.\(dica)")
                 }
             }
-        }
-
-        // 2. `timbres`
-        guard case .objeto(let timbres)? = plano["timbres"] else { return }
-        func validarTimbre(chave: String, id: String, aceitos: Set<TipoDeRecurso>) {
-            guard id != "sintese" else { return }
-            if let recurso = sons.retrato.porID[id] {
-                if !aceitos.contains(recurso.tipo) {
-                    let lista = aceitos.map(\.rawValue).sorted().joined(separator: ", ")
-                    erro("\(chave): '\(id)' é do tipo '\(recurso.tipo.rawValue)', mas o campo aceita \(lista) ou \"sintese\".")
-                }
-            } else if !idsTrava.contains(id) {
-                let parecidos = CatalogoDeSons.sugerirSimilares(para: id, tipos: aceitos, em: sons.retrato, limite: 3)
-                let dica = parecidos.isEmpty ? "" : " Parecidos: \(parecidos.joined(separator: ", "))."
-                erro("\(chave): ID '\(id)' não existe no catálogo.\(dica)")
-            }
-        }
-        if case .objeto(let sintes)? = timbres["sintes"] {
-            for par in sintes.pares {
-                if case .texto(let id) = par.valor, !id.isEmpty {
-                    validarTimbre(chave: "timbres.sintes.\(par.chave)", id: id, aceitos: [.inst, .gm])
-                }
-            }
-        }
-        if case .objeto(let baixo)? = timbres["baixo"] {
-            for par in baixo.pares {
-                if case .texto(let id) = par.valor, !id.isEmpty {
-                    validarTimbre(chave: "timbres.baixo.\(par.chave)", id: id, aceitos: [.inst, .gm])
-                }
-            }
-        }
-        if case .texto(let bat)? = timbres["bateria"], !bat.isEmpty {
-            validarTimbre(chave: "timbres.bateria", id: bat, aceitos: [.kit])
         }
     }
 }

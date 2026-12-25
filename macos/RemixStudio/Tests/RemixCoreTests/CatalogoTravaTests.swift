@@ -41,8 +41,7 @@ struct CatalogoTravaTests {
             let trava = TravaDeSons(
                 assinaturaCatalogo: String(repeating: "b", count: 64),
                 itens: itens,
-                loopsPorSecao: ["drop": itens.map(\.id)],
-                timbresResolvidos: ["bateria": "sintese"]
+                loopsPorSecao: ["drop": itens.map(\.id)]
             )
             do {
                 let data = try JSONEncoder().encode(trava)

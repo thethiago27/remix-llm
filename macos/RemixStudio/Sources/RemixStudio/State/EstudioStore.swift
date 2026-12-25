@@ -38,8 +38,6 @@ final class EstudioStore {
     private(set) var diagnostico: DiagnosticoDoRender?
     /// O relatório do verificador do render aberto (`verificador.json`, tarefa 33.7); `nil` quando o job não pediu a verificação.
     private(set) var relatorioDoVerificador: RelatorioDoVerificador?
-    /// Procedência em memória dos timbres usados no último render deste projeto.
-    private(set) var procedenciaDosTimbres: [String: FonteDeTimbre] = [:]
     /// Estado do Índice do Catálogo de Sons (Ajustes ▸ Timbres e indexação em 2º plano, Tarefas 18.1 e 18.2).
     private(set) var contagemPorFonteCatalogo: [FonteDeSons: Int] = [:]
     private(set) var ultimaIndexacaoCatalogo: [FonteDeSons: Date] = [:]
@@ -74,6 +72,15 @@ final class EstudioStore {
         secoesLidas = (textoDoPlano, nomes)
         return nomes
     }
+    /// O que o plano aberto cita e o remix não toca mais (planos de antes de 24/12/2026); vazio num plano atual. O projeto abre e o áudio já
+    /// renderizado fica; só um render novo pede outro plano.
+    var partesRemovidasDoPlano: [String] {
+        if let lidas = partesLidas, lidas.texto == textoDoPlano { return lidas.partes }
+        let partes = (try? LeitorJSON.ler(textoDoPlano)).map { PartesRemovidas.citadas(em: $0) } ?? []
+        partesLidas = (textoDoPlano, partes)
+        return partes
+    }
+    @ObservationIgnored private var partesLidas: (texto: String, partes: [String])?
     private(set) var verificacao: EditorDoPlano.Verificacao?
     private(set) var avisos: [String] = []
     private(set) var jobAtual: Job.ID?
@@ -163,7 +170,6 @@ final class EstudioStore {
         relatorio = nil
         diagnostico = nil
         relatorioDoVerificador = nil
-        procedenciaDosTimbres = [:]
         lint = []
         sessoesV2 = []
         skillsForaDoCatalogo = []
@@ -309,27 +315,6 @@ final class EstudioStore {
             projeto = atualizado
             opcoes.separador = .demucsNativo
             analise = nil
-        } catch { mostrar(error) }
-    }
-
-    /// Kit de bateria: `kick`, `clap`, `hat` e `perc` em WAV, copiados para `samples/`.
-    func definirSamples(_ urls: [URL]) async {
-        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
-        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
-        do {
-            let lista = try await foraDaTela { try arquivos.importarSamples(urls) }
-            let atualizado = try await repositorio.atualizar(atual.id) { $0.samples = lista }
-            if projeto?.id == atual.id { projeto = atualizado }
-        } catch { mostrar(error) }
-    }
-
-    func limparSamples() async {
-        guard let atual = projeto, !recusarDuranteOJob(atual.id) else { return }
-        let arquivos = ArquivosDoProjeto(pasta: repositorio.pasta(de: atual.id))
-        do {
-            try await foraDaTela { try arquivos.apagarSamples() }
-            let atualizado = try await repositorio.atualizar(atual.id) { $0.samples = [] }
-            if projeto?.id == atual.id { projeto = atualizado }
         } catch { mostrar(error) }
     }
 
@@ -615,7 +600,6 @@ final class EstudioStore {
             if let metricas = r.metricasV2 { diagnostico = DiagnosticoDoRender(metricas: metricas, masterEstudio: r.masterEstudio) }
             if r.render != nil {
                 relatorioDoVerificador = r.relatorioDoVerificador
-                procedenciaDosTimbres = r.procedenciaDosTimbres
             }
             if r.sessaoV2 != nil || r.render != nil {
                 // num render, carregarRender lê o mesmo de lint.json e de sessao-llm.jsonl; um render sem o v2 limpa a área

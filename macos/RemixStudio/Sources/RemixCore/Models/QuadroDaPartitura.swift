@@ -58,7 +58,6 @@ public struct QuadroDaPartitura: Sendable, Equatable {
         case .bateria: "Bateria"
         case .grave: "Grave"
         case .harmonia: "Harmonia"
-        case .melodia: "Melodia"
         case .voz: "Voz"
         case .transicao: "Transição"
         }

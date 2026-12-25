@@ -190,7 +190,7 @@ struct EspacialAtmosTests {
         }
     }
 
-    @Test("o plano dá as seções, os papéis e o espacial resolvido: o nome manda, a virada é build, o break é breque, uma seção sem papel com riser sobe")
+    @Test("o plano dá as seções, os papéis e o espacial resolvido: o nome manda, a virada é build, o break é breque, uma seção sem papel com filtro_abrindo sobe")
     func secoesDoPlano() throws {
         func secao(_ nome: String, fx: [Efeito] = [], espacial: EspacialDoPlano? = nil) -> SecaoDoPlano {
             var s = SecaoDoPlano(nome: nome, compassos: 1)
@@ -199,7 +199,7 @@ struct EspacialAtmosTests {
             return s
         }
         var plano = Plano(bpm: 128, secoes: [secao("intro"), secao("verso 1"), secao("virada"), secao("drop", espacial: EspacialDoPlano(abertura: 0.95)),
-                                             secao("break"), secao("respiro", fx: [.riser]), secao("respiro"), secao("outro")])
+                                             secao("break"), secao("respiro", fx: [.filtroAbrindo]), secao("respiro"), secao("outro")])
         plano.kit = .funk
         plano.espacial = EspacialDoPlano(altura: 0.2)
         let e = try ExtratorDeFeaturesEspaciais.extrair(buses: [:], plano: plano)

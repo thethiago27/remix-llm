@@ -85,13 +85,13 @@ struct PreparoABComFlagsTests {
         #expect(depois.filter { $0.flagsEfetivas == ["F-BREQUE-COM-CAUDA"] }.count == 2, "a candidata com flags devia ser renderizada de novo")
     }
 
-    @Test("uma flag que não muda o trecho (a F-GRAVE-DUCK num plano house sem `grave`) recusa a sessão e diz em que músicas os trechos saem iguais")
+    @Test("uma flag que não muda o trecho (a F-CHOPS-LIMITE num plano house sem chops) recusa a sessão e diz em que músicas os trechos saem iguais")
     func trechoIgualRecusa() async throws {
         let ambiente = Ambiente()
         defer { ambiente.limpar() }
         let projeto = try await ambiente.projetoComPlanoHouse()
         await #expect(throws: ErroDePreparoAB.trechosIguais(musicas: ["Música de teste"])) {
-            try await ambiente.rodar(.prepararAB, projeto, ambiente.pedido(projeto, candidata: ["F-GRAVE-DUCK"]))
+            try await ambiente.rodar(.prepararAB, projeto, ambiente.pedido(projeto, candidata: ["F-CHOPS-LIMITE"]))
         }
         #expect(await ambiente.armazem.listar().isEmpty)
     }
@@ -110,13 +110,13 @@ struct PreparoABComFlagsTests {
         #expect(try await ambiente.repositorio.carregar(projeto).renders.isEmpty)
     }
 
-    @Test("com flags, o render do job recebe os detalhes da análise: as quatro flags que os leem ficam efetivas, sem o aviso de que foram ignoradas")
+    @Test("com flags, o render do job recebe os detalhes da análise: as duas flags que os leem ficam efetivas, sem o aviso de que foram ignoradas")
     func flagsQueLeemOsDetalhes() async throws {
         let ambiente = Ambiente()
         defer { ambiente.limpar() }
         let projeto = try await ambiente.projetoComPlanoHouse()
         var opcoes = OpcoesDoJob()
-        opcoes.flags = ["F-HARMONIA-VITERBI", "F-BAIXO-ROBUSTO", "F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA"]
+        opcoes.flags = ["F-TOM-CONFIANCA", "F-AFINACAO-REFERENCIA"]
         let resultado = try await ambiente.rodar(.renderizar, projeto, opcoes)
         let render = try #require(resultado.render)
         #expect(Set(render.flagsEfetivas) == opcoes.flags, "efetivas: \(render.flagsEfetivas); avisos: \(resultado.avisos)")

@@ -118,15 +118,6 @@ Audio effect_phaser(const Audio &audio,
                     bool isolate_low = true,
                     double low_hz = 220.0);
 
-Audio effect_noise_riser(const Audio &audio,
-                         const std::string &mode = "up",
-                         double start_hz = 280.0,
-                         double end_hz = 8200.0,
-                         double q = 2.6,
-                         double level = 0.28,
-                         double mix_dry = 1.0,
-                         uint64_t seed = 42);
-
 Audio effect_spiral_echo(const Audio &audio,
                          double bpm,
                          double subdivision = 0.5,
@@ -152,14 +143,6 @@ Audio effect_slip_roll(const Audio &audio,
                        std::optional<double> hpf_end_hz = 1800.0,
                        double stutter_fade_ms = 4.0,
                        std::optional<double> roll_beats = std::nullopt);
-
-Audio effect_sub_drop(const Audio &audio,
-                      double bpm,
-                      double start_hz = 92.0,
-                      double end_hz = 34.0,
-                      double level = 0.42,
-                      double decay_beats = 2.5,
-                      bool wet_only = false);
 
 Audio render_loop_clip(const Audio &slice_audio,
                        double bpm,

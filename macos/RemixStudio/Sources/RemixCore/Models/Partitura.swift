@@ -7,23 +7,26 @@ import Foundation
 
 /// Os naipes da partitura, na ordem em que são escritos.
 public enum NaipeDaPartitura: String, Sendable, Hashable, CaseIterable {
-    case bateria, grave, harmonia, melodia, voz, transicao
+    case bateria, grave, harmonia, voz, transicao
 
     /// O vocabulário fechado do naipe, derivado do plano, com a paleta 2 (46.8) no fim. A partitura derivada e a lida do disco aceitam a paleta 2
     /// sempre, porque o plano dela já passou pela validação com as flags do job; a do agente só pode usá-la com a `F-PALETA-2`, o que a 46.4
     /// confere ao registrá-la.
     public var vocabulario: [String] {
         switch self {
-        case .bateria: Self.pecasDaBateria + ["bateria_original"]
-        case .grave: LimitesDoPlano.timbresDoBaixo + LimitesDoPlano.timbresDoBaixoDaPaleta2
-        case .harmonia: LimitesDoPlano.instrumentos + ["harmonia_original"] + LimitesDoPlano.instrumentosDaPaleta2
-        case .melodia: LimitesDoPlano.instrumentos + LimitesDoPlano.instrumentosDaPaleta2
+        case .bateria: ["loop_bateria", "loop_percussao", "bateria_original"]
+        case .grave: ["loop_baixo"]
+        case .harmonia: ["loop_harmonico", "loop_textura", "harmonia_original"]
         case .voz: ["voz", "chops"]
         case .transicao: LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2
         }
     }
 
-    static let pecasDaBateria = ["kick", "clap", "hat", "perc"]
+    /// O que as partituras gravadas antes de 24/12/2026 ainda podem citar: os instrumentos programados, que o remix não toca mais, e o naipe
+    /// `melodia`, que só tinha eles. A leitura do disco aceita; a partitura nova do agente, não.
+    static let itensAntigos: Set<String> = Set(["kick", "clap", "hat", "perc", "sintetizado", "808", "slap", "reese", "baixo_eletrico", "supersaw",
+                                                "pluck", "piano", "orgao", "pad", "stab", "lead", "acid", "sino", "guitarra"] + PartesRemovidas.efeitos)
+    static let naipeAntigo = "melodia"
 }
 
 /// Quem escreveu a partitura: o agente (registrada na sessão) ou o app (derivada do plano, sem gancho nem riscos).
@@ -55,7 +58,7 @@ public struct SecaoDaPartitura: Sendable, Hashable {
     public var fonte: String
     public var energia: Double
     public var funcao: String
-    /// As 6 chaves, sempre; cada lista na ordem em que foi escrita, sem repetição.
+    /// As 5 chaves, sempre; cada lista na ordem em que foi escrita, sem repetição.
     public var naipes: [NaipeDaPartitura: [String]]
 
     public init(nome: String, compassos: Int, fonte: String = "", energia: Double, funcao: String, naipes: [NaipeDaPartitura: [String]]) {
@@ -156,7 +159,7 @@ public struct Partitura: Sendable, Hashable {
 
     // MARK: Escrita
 
-    /// O JSON da partitura, com as chaves na ordem do formato e as 6 chaves dos naipes sempre presentes.
+    /// O JSON da partitura, com as chaves na ordem do formato e as 5 chaves dos naipes sempre presentes.
     public func paraJSON() -> JSONValor {
         let secoes: [JSONValor] = secoes.map { s in
             var o = ObjetoJSON([("nome", .texto(s.nome)), ("compassos", .inteiro(Int64(s.compassos)))])
@@ -188,26 +191,22 @@ public struct Partitura: Sendable, Hashable {
         return Partitura(origem: .derivada, conceito: conceitoDaDerivada, gancho: "", bpm: plano.bpm, secoes: secoes, riscos: [])
     }
 
-    /// O que toca numa seção do plano, por naipe. Um padrão toca quando tem batida (`x` ou `o`); o arpejo e a melodia são melodia; os acordes e a
-    /// harmonia original são harmonia; os chops são voz. A bateria sai na ordem fixa das peças; o resto, na ordem do plano, sem repetição.
+    /// O que toca numa seção do plano, por naipe: os loops pelo papel (sem papel citado, textura, como no motor), os stems originais, a voz, os
+    /// chops com batida no padrão e os efeitos, na ordem do plano e sem repetição.
     public static func orquestracao(de s: SecaoDoPlano) -> [NaipeDaPartitura: [String]] {
-        func toca(_ padrao: String) -> Bool { padrao.contains("x") || padrao.contains("o") }
         func semRepeticao(_ itens: [String]) -> [String] {
             var vistos = Set<String>()
             return itens.filter { vistos.insert($0).inserted }
         }
-        var bateria = zip(NaipeDaPartitura.pecasDaBateria, [s.kick, s.clap, s.hat, s.perc]).filter { toca($0.1) }.map(\.0)
-        if s.bateriaOriginal { bateria.append("bateria_original") }
-        let grave = toca(s.baixo.padrao) ? [s.baixo.timbre.rawValue] : []
-        let camadas = s.sintes.filter { toca($0.padrao) }
-        var harmonia = camadas.filter { $0.papel == .acordes }.map(\.instrumento.rawValue)
-        if s.harmoniaOriginal { harmonia.append("harmonia_original") }
-        let melodia = camadas.filter { $0.papel != .acordes }.map(\.instrumento.rawValue)
+        func loops(_ papeis: PapelDoLoop...) -> [String] {
+            semRepeticao(s.loops.map { $0.papel ?? .textura }.filter(papeis.contains).map { "loop_\($0.rawValue)" })
+        }
+        let bateria = loops(.bateria, .percussao) + (s.bateriaOriginal ? ["bateria_original"] : [])
+        let harmonia = loops(.harmonico, .textura) + (s.harmoniaOriginal ? ["harmonia_original"] : [])
         var voz: [String] = []
         if s.vocal != .nenhum { voz.append("voz") }
-        if let chops = s.chops, toca(chops.padrao) { voz.append("chops") }
-        return [.bateria: bateria, .grave: grave, .harmonia: semRepeticao(harmonia), .melodia: semRepeticao(melodia), .voz: voz,
-                .transicao: semRepeticao(s.fx.map(\.rawValue))]
+        if let chops = s.chops, chops.padrao.contains(where: { $0 == "x" || $0 == "o" }) { voz.append("chops") }
+        return [.bateria: bateria, .grave: loops(.baixo), .harmonia: harmonia, .voz: voz, .transicao: semRepeticao(s.fx.map(\.rawValue))]
     }
 
     // MARK: Comparação com o plano
@@ -436,7 +435,8 @@ private struct LeitorDaPartitura {
             return nil
         }
         let antes = resultado.erros.count
-        for chave in o.chaves where NaipeDaPartitura(rawValue: chave) == nil {
+        let doDisco = analise == nil
+        for chave in o.chaves where NaipeDaPartitura(rawValue: chave) == nil && !(doDisco && chave == NaipeDaPartitura.naipeAntigo) {
             erro("\(prefixo): 'naipes' não aceita '\(chave)'; \(formato).")
         }
         var naipes: [NaipeDaPartitura: [String]] = [:]
@@ -456,7 +456,7 @@ private struct LeitorDaPartitura {
                     erro("\(onde) deve ser uma lista de textos.")
                     continue
                 }
-                if !naipe.vocabulario.contains(t) {
+                if !naipe.vocabulario.contains(t), !(doDisco && NaipeDaPartitura.itensAntigos.contains(t)) {
                     erro("\(onde) não aceita '\(t)'; aceita \(naipe.vocabulario.joined(separator: ", ")).")
                 } else if lista.contains(t) {
                     erro("\(onde) tem '\(t)' repetido.")

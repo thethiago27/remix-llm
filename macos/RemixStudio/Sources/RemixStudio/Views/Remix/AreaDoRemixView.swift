@@ -141,6 +141,7 @@ struct ResultadoDoRemixView: View {
                         }
                     } conteudo: {
                         OndaDoRemixView()
+                        AvisoDePlanoAntigo()
                         ArranjoDoRemixView()
                         ResumoDaQualidadeView()
                     }

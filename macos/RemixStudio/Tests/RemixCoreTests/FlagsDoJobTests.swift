@@ -7,7 +7,7 @@ import Testing
 // renders gravados antes, com "perfil": "v1" ou sem flags, abrem sem quebrar, sem migração no disco. O registro que o pipeline faz no render e na
 // versão está em `PipelineTests`.
 
-/// Um catálogo sintético, na ordem do motor: o real nasce vazio e só ganha a F-GRAVE-DUCK na 34.1.
+/// Um catálogo sintético, na ordem do motor: o real muda com as flags.
 private let catalogo = [
     FlagDoMotor(id: "F-B", sintomas: [3], busesAlterados: ["baixo", "master"]),
     FlagDoMotor(id: "F-A", sintomas: [5, 6], busesAlterados: ["fx", "vocal", "master"], estado: .aprovada),

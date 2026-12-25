@@ -5,12 +5,10 @@ import Testing
 // Tarefa 40.1 (Componente 11, Requisitos 38.2 e 40.6): a instrução de sistema do v2. A descrição do formato do PROMPT_SISTEMA sem as receitas de
 // estilo, as regras das ferramentas e do orçamento, e o corpo do fluxo-do-produtor e o resumo do catálogo em bytes estáveis.
 
-/// As linhas de "Como o plano funciona" do PROMPT_SISTEMA que a v2 reescreve para tirar o que é receita de estilo: o 808 "costuma seguir o kick"
-/// (o L-KICK-808 aponta isso), o swing de gênero e o voicing 7 por gênero. A v2 tem uma linha com o mesmo começo, sem o pedaço de gênero.
+/// As linhas de "Como o plano funciona" do PROMPT_SISTEMA que a v2 reescreve para tirar o que é receita de estilo: o swing de gênero. A v2 tem uma linha com o mesmo começo, sem o pedaço de gênero.
 private let linhasRevistas: [(comeco: String, tirado: String)] = [
-    ("- O baixo tem três timbres:", "costuma seguir o kick"),
     ("- \"swing\" (0 a 0.4)", "UK garage"),
-    ("- \"sintes\" são camadas", "deep house"),
+    ("- O remix é feito só de áudio que já existe:", "originais (bateria e harmonia)"),  // o v2 cita também os loops
 ]
 
 @Suite("Instrução de sistema do v2 (40.1)")
@@ -79,7 +77,7 @@ struct PromptSistemaV2Tests {
                         "Arranjos clássicos de pista", "Fluxo obrigatório de ferramentas"] {
             #expect(!v2.contains(receita), "\(receita)")
         }
-        for ferramenta in ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "sugerir_variacoes", "lint_musical", "previa_secoes", "registrar_plano", "verificar_plano"] {
+        for ferramenta in ["obter_schema_plano", "carregar_skill", "inspecionar_analise", "lint_musical", "previa_secoes", "registrar_plano", "verificar_plano"] {
             #expect(v2.contains("\(ferramenta)("), "\(ferramenta)")
         }
     }

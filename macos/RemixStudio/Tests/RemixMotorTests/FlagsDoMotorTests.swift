@@ -78,8 +78,8 @@ struct FlagsDoMotorTests {
         #expect(consumir(erro) == "rm_catalogo_de_flags: argumento ausente.")
     }
 
-    @Test("a ABI está na versão 9: catálogo de flags, details, bateria_pecas, sintetizar_nota e loops externos em RMStemsDoRender")
+    @Test("a ABI está na versão 14: RMStemsDoRender sem samples nem sintetizador externo")
     func versaoDaABI() {
-        #expect(rm_versao_abi() == 13)
+        #expect(rm_versao_abi() == 14)
     }
 }

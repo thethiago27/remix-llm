@@ -33,8 +33,7 @@ public struct DetalhesDaAnalise: Sendable, Equatable {
 
     public let texto: String
     public let objeto: ObjetoJSON
-    /// Nula nos detalhes de antes da 47.3 (o cache não guarda o campo) e quando o campo está mal formado: quem a usa de verdade é o motor, que
-    /// confere o campo e recusa o mal formado com a F-HARMONIA-VITERBI ligada.
+    /// Nula nos detalhes de antes da 47.3 (o cache não guarda o campo) e quando o campo está mal formado.
     public var harmoniaViterbi: HarmoniaViterbi? {
         guard case .objeto(let h)? = objeto["harmonia_viterbi"], case .objeto(let tom)? = h["tom"],
               let tonica = tom["tonica"]?.comoNumero, (0...11).contains(Int(tonica)), case .texto(let m)? = tom["modo"], let modo = Modo(rawValue: m),

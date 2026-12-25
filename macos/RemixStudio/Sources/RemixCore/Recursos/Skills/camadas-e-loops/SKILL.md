@@ -1,10 +1,10 @@
 ---
 name: camadas-e-loops
-description: Referência central para pesquisar e citar loops e timbres do Catálogo de Sons. Cobre papéis, volume, esticamento, compatibilidade por seção, variedade, IDs e Ficha de Sons. Use com F-SONS-DO-CATALOGO ou nos lints L-LOOP-* e L-TIMBRE-INCOERENTE.
+description: Referência central para pesquisar e citar loops do Catálogo de Sons, a base de todo remix. Cobre papéis, volume, esticamento, compatibilidade por seção, variedade, IDs e Ficha de Sons. Use em todo plano com loops e nos lints L-LOOP-*.
 license: uso pessoal
 metadata:
-  versao: "0.2.0"
-  revisado_em: "2026-12-19"
+  versao: "0.3.0"
+  revisado_em: "2026-12-24"
   sintomas: "arranjo-repetitivo choque-harmonico grave-embolado voz-escondida"
   ferramentas: "obter_schema_plano buscar_sons lint_musical registrar_plano previa_secoes verificar_plano"
 ---
@@ -13,21 +13,23 @@ metadata:
 
 ## Quando usar
 
-- Quando o pedido trouxer um Resumo do Catálogo e `obter_schema_plano` expuser `secoes[].loops` ou `timbres`.
-- Ao decidir se um loop entra numa seção, qual papel ele cumpre ou qual timbre toca um instrumento.
-- Quando o lint apontar `L-LOOP-CHOQUE`, `L-LOOP-ESTICAMENTO`, `L-LOOP-HARMONIA-DUPLA`, `L-LOOP-BATERIA-DUPLA`, `L-LOOP-REPETIDO` ou `L-TIMBRE-INCOERENTE`.
+- Em todo plano com `buscar_sons` declarado: a bateria, o baixo e a harmonia novos vêm só de `secoes[].loops`.
+- Ao decidir se um loop entra numa seção ou qual papel ele cumpre.
+- Quando o lint apontar `L-LOOP-CHOQUE`, `L-LOOP-ESTICAMENTO`, `L-LOOP-HARMONIA-DUPLA`, `L-LOOP-BATERIA-DUPLA` ou `L-LOOP-REPETIDO`.
 
 ## O que fazer
 
 ### Pesquisar sem inventar
 
-- Use o Resumo do Catálogo como mapa e chame `buscar_sons` com um objetivo por vez: tipo, papel ou instrumento, consulta curta e os IDs das seções da original relevantes; a ferramenta devolve metadados, não caminhos nem áudio [manual · direta · F113]
+- Use o Resumo do Catálogo como mapa e chame `buscar_sons` com um objetivo por vez: papel, tags, consulta curta e os IDs das seções da original relevantes; a ferramenta devolve metadados, não caminhos nem áudio [manual · direta · F113]
 - Cite somente IDs devolvidos por `buscar_sons` ou candidatos do schema; para reconferir um ID, peça-o em `ids` e use o formato detalhado em vez de reconstruí-lo pelo nome [manual · direta · F113]
 
 ### Papéis e volumes
 
 - Cada seção aceita até `3` loops; cada item usa `id`, `volume` de `0,2` a `1,5` e `papel` opcional. O papel deve estar entre os permitidos para o recurso [manual · direta · F113]
-- Use `percussao` para top loops, shaker e tamborim sobre a bateria programada; reserve `bateria` para um loop de kit completo, `baixo` para a linha grave, `harmonico` para acordes e `textura` para cama tonal ou atmosférica [heurística · F103]
+- O remix não toca bateria, baixo nem sintetizador programados: o que não vier de loop vem da voz, dos chops e dos stems originais [manual · direta · F113]
+- Monte a base de um drop com um loop de `bateria`, um de `baixo` e um `harmonico`; troque um deles por `percussao` ou `textura` quando a seção pedir outra cor [heurística · F103]
+- Use `bateria` para o kit completo, `percussao` para top loops, shaker e tamborim, `baixo` para a linha grave, `harmonico` para acordes e riffs e `textura` para cama tonal ou atmosférica [heurística · F103]
 - Comece camadas de fundo com `harmonico` e `textura` entre `0,4` e `0,8`, e `percussao` entre `0,6` e `1`; ajuste pela prévia, sem usar o volume para esconder incompatibilidade [heurística · F103 · calibrável: L-LOOP-COMPAT-MIN]
 
 ### Esticamento confortável
@@ -44,32 +46,34 @@ metadata:
 ### Evitar camadas duplas
 
 - Não use loop `harmonico` junto de `harmonia_original: true` na mesma seção, salvo se a prévia confirmar que a duplicação é intencional [heurística · F103 · calibrável: L-LOOP-DUPLO]
-- Não combine loop `bateria` com `kick` programado na mesma seção; para acrescentar movimento sobre o kick, procure `percussao` [heurística · F103 · calibrável: L-LOOP-DUPLO]
+- Não combine loop `bateria` com `bateria_original: true` na mesma seção; para acrescentar movimento sobre a bateria da música, procure `percussao` [heurística · F103 · calibrável: L-LOOP-DUPLO]
 
 ### Variedade entre seções
 
-- Evite o mesmo loop em `0,8` ou mais das seções: faça a camada entrar e sair com a forma, ou alterne recursos entre verso, build, drop e break [heurística · F103 · calibrável: L-LOOP-REPETIDO-FRAC]
+- Evite o mesmo loop em `0,8` ou mais das seções: faça a camada entrar e sair com a forma, ou alterne recursos entre verso, build, drop e break; no segundo drop, troque o loop de bateria ou some outra camada [heurística · F103 · calibrável: L-LOOP-REPETIDO-FRAC]
 
-### Timbres por gênero
+### Estilo pelo loop
 
-- Em `timbres.sintes` e `timbres.baixo`, associe cada chave a um ID de instrumento compatível com a categoria; em `timbres.bateria`, use um ID de kit. Use `"sintese"` quando quiser preservar a síntese clássica [manual · direta · F113]
-- Para `supersaw`, `acid`, `808`, `reese` e outros timbres eletrônicos característicos, prefira `"sintese"` quando a busca não trouxer um patch equivalente claro [heurística · F103 · calibrável: L-TIMBRE-INCOERENTE]
-- Omitir uma escolha deixa o ranqueador resolver o primeiro candidato disponível; depois de registrar, leia a Ficha de Sons para saber o que de fato foi resolvido e se houve fallback [manual · direta · F113]
+- O som de um gênero vem da escolha do loop: use `tags` e `consulta` com o caráter do pedido, como piano, guitarra, 808, shaker ou synth, e navegue por `tags_disponiveis` [manual · direta · F113]
+- Loops do mesmo pacote costumam combinar em timbre e tom; prefira-os quando a compatibilidade empatar [heurística · F103]
+
+### Quando não há loop que sirva
+
+- Use `bateria_original` ou `harmonia_original` no lugar do papel que faltou, se o stem existir, em vez de forçar um loop incompatível [manual · direta · F113]
 
 ### Confirmar o resultado
 
-- Trate a `ficha_de_sons` de `registrar_plano` como confirmação dos loops, transposições, compatibilidades e timbres resolvidos; a Trava de Sons é persistida pelo app e não é um campo que o planejador escreve [manual · direta · F113]
+- Trate a `ficha_de_sons` de `registrar_plano` como confirmação dos loops, das transposições e das compatibilidades resolvidas; a Trava de Sons é persistida pelo app e não é um campo que o planejador escreve [manual · direta · F113]
 
 ## O que evitar
 
 - Copiar um ID de exemplo, deduzi-lo pelo nome ou citar caminho local; IDs válidos vêm do retrato deste job [manual · direta · F113]
 - Preencher todas as seções com o mesmo loop só porque ele ficou em primeiro na busca [heurística · F103 · calibrável: L-LOOP-REPETIDO-FRAC]
 - Manter loop tonal abaixo de `0,5`, usar loop fora da faixa confortável sem ouvir ou compensar choque com mais volume [heurística · F87 · calibrável: L-LOOP-COMPAT-MIN, L-LOOP-ESTIC-MIN, L-LOOP-ESTIC-MAX]
-- Escolher um patch cuja categoria não corresponde à chave de `timbres` [heurística · F103 · calibrável: L-TIMBRE-INCOERENTE]
 
 ## Exemplos
 
-- `exemplos/bom-camadas-com-loops.json`: estrutura de plano com percussão entrando por seção, loop harmônico sem `harmonia_original` e timbres explícitos; os IDs são ilustrativos e devem ser substituídos pelos retornados no job.
+- `exemplos/bom-camadas-com-loops.json`: bateria, baixo e harmonia por loops, com o segundo drop trocando a bateria; os IDs são ilustrativos e devem ser substituídos pelos retornados no job.
 
 ## Como conferir
 

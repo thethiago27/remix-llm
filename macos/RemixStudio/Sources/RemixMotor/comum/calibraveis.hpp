@@ -20,10 +20,6 @@ inline constexpr double VOZ_QUIETA_DB = 30.0;
 inline constexpr double FAIXA_ATIVA_LIMITER_DB = 30.0;
 inline constexpr double FAIXA_ATIVA_GRAVE_DB = 10.0;
 inline constexpr double CORTE_DO_GRAVE_HZ = 120.0;
-// F-GRAVE-DUCK (tarefa 34.1): o bombeado do 808 sob o kick com a flag, em todo kit. Começam iguais ao do 808 no house do render sem flags
-// (0,65 e 60 ms), que a flag leva também ao funk; o A/B da 34.3 decide se ficam.
-inline constexpr double GRAVE_DUCK_PROFUNDIDADE = 0.65;
-inline constexpr double GRAVE_DUCK_RECUPERACAO_S = 0.06;
 // O crossover abaixo do qual a saturação do funk não satura (o sub limpo): o `bypass_below_hz` padrão da F-SAT-NEURAL no funk. Começa no corte
 // do grave das métricas v2 (120 Hz, a fundamental do 808 fica abaixo dele). O nome ficou da F-GRAVE-SAT-MULTIBANDA (tarefa 34.4), que o usava
 // e saiu em 22/12/2026.
@@ -40,7 +36,7 @@ inline constexpr double VOZ_POR_SECAO_ALVO_HOUSE_LU = 1.0;
 inline constexpr double VOZ_DESMASCARAR_DB = 6.0;
 // O quanto o ganho da voz de uma seção pode se afastar do ganho único: numa seção quase sem música, o alvo contra ela enterraria a voz.
 inline constexpr double VOZ_POR_SECAO_DESVIO_MAX_DB = 6.0;
-// F-FX-SEM-SUB (tarefa 34.10): abaixo deste crossover, a sirene, o riser e o molhado dos chops e dos sintes não soam. Começa no corte do grave
+// F-FX-SEM-SUB (tarefa 34.10): abaixo deste crossover, o molhado dos chops e dos loops harmônicos não soa. Começa no corte do grave
 // das métricas v2 (120 Hz), o mesmo do L-GRAVE-SAT-CROSSOVER-HZ; o A/B da 34.11 decide.
 inline constexpr double FX_SEM_SUB_CROSSOVER_HZ = 120.0;
 // F-BREQUE-COM-CAUDA (tarefa 34.12): a cauda do breque só soa acima deste corte, em médios e agudos, e o reverb dela tem este molhado
@@ -53,9 +49,6 @@ inline constexpr double SWING_VOCAL_FRACAO = 1.0;
 // F-CHOPS-LIMITE (tarefa 36.5): o teto da transposição de cada chop, em semitons (o render sem a flag usa 12, o limite do pedalboard). Começa
 // em 7, para o chop afinar no máximo uma quinta e soar menos artificial; o A/B da 36.6 decide.
 inline constexpr double CHOPS_LIMITE_SEMITONS = 7.0;
-// F-BAIXO-ROBUSTO (tarefa 36.11): abaixo desta confiança (a fração dos quadros do compasso em que o pYIN do stem de baixo soa na classe da nota
-// da análise, `baixo[].confianca` dos detalhes), a nota do baixo passa pelo segundo estimador. Começa na metade dos quadros; o A/B da 36.12 decide.
-inline constexpr double BAIXO_CONFIANCA_MIN = 0.5;
 // F-TOM-CONFIANCA (tarefa 36.13): abaixo desta margem do tom (o r do melhor candidato menos o do segundo, `tom.margem` dos detalhes), os graus
 // usam as classes presentes na voz e na harmonia. É o L-TOM-MARGEM que o lint da Q4 vai usar; o A/B da 36.14 decide.
 inline constexpr double TOM_MARGEM = 0.05;

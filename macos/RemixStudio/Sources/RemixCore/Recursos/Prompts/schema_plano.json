@@ -22,7 +22,7 @@
         "tonica",
         "modo"
       ],
-      "description": "Opcional: corrige o tom da análise quando os acordes mostram outro (ex.: análise diz Dó maior, acordes são Dóm, Solm, Láb). Vale para melodias, chops e graus.",
+      "description": "Opcional: corrige o tom da análise quando os acordes mostram outro (ex.: análise diz Dó maior, acordes são Dóm, Solm, Láb). Vale para os graus dos chops.",
       "properties": {
         "tonica": {
           "type": "string",
@@ -59,7 +59,7 @@
       "type": "number",
       "minimum": 0,
       "maximum": 0.4,
-      "description": "Atraso das semicolcheias pares (0 reto; 0.15–0.3 dá o balanço de UK garage e afro house)."
+      "description": "Atraso das semicolcheias pares dos chops (0 reto; 0.15–0.3 dá o balanço de UK garage e afro house)."
     },
     "kit": {
       "type": "string",
@@ -67,13 +67,13 @@
         "house",
         "funk"
       ],
-      "description": "house: sons com corpo e sidechain. funk: seco, curto, saturado e alto."
+      "description": "Perfil da mix: house tem mais corpo; funk é seca, saturada e alta."
     },
     "transpor_semitons": {
       "type": "integer",
       "minimum": -3,
       "maximum": 3,
-      "description": "Transposição do vocal e do baixo, em semitons. 0 mantém o tom original."
+      "description": "Transposição do vocal e da harmonia, em semitons. 0 mantém o tom original."
     },
     "secoes": {
       "type": "array",
@@ -135,67 +135,6 @@
             "type": "boolean",
             "description": "Toca o instrumental da original sem percussão (acordes, guitarras, teclados), sincronizado com o vocal da fonte. Dá corpo e combina com a melodia do vocal."
           },
-          "kick": {
-            "type": "string",
-            "pattern": "^([xo.]{16}|[xo.]{32})?$",
-            "description": "16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-          },
-          "clap": {
-            "type": "string",
-            "pattern": "^([xo.]{16}|[xo.]{32})?$",
-            "description": "16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-          },
-          "hat": {
-            "type": "string",
-            "pattern": "^([xo.]{16}|[xo.]{32})?$",
-            "description": "16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-          },
-          "perc": {
-            "type": "string",
-            "pattern": "^([xo.]{16}|[xo.]{32})?$",
-            "description": "Tambor (atabaque) do tamborzão. 16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-          },
-          "baixo": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "padrao": {
-                "type": "string",
-                "pattern": "^([xo.]{16}|[xo.]{32})?$",
-                "description": "16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-              },
-              "timbre": {
-                "type": "string",
-                "enum": [
-                  "sintetizado",
-                  "808",
-                  "slap"
-                ],
-                "description": "sintetizado: curto, abaixa a cada kick (house). 808: grave de funk e trap. slap: baixo estalado de brazilian bass / slap house."
-              },
-              "seguir_original": {
-                "type": "boolean",
-                "description": "Toca a nota do baixo da original em cada compasso da fonte (acompanha a harmonia). Ignora 'graus'."
-              },
-              "graus": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 7
-                },
-                "minItems": 1,
-                "maxItems": 8,
-                "description": "Graus da escala do tom, um por compasso, repetidos em ciclo."
-              },
-              "volume": {
-                "type": "number",
-                "minimum": 0.2,
-                "maximum": 1.5,
-                "description": "Multiplicador opcional de ganho da camada (padrão 1.0; ex.: 0.5 para pad suave, 1.2 para lead)."
-              }
-            }
-          },
           "chops": {
             "type": "object",
             "additionalProperties": false,
@@ -229,79 +168,7 @@
                 "type": "number",
                 "minimum": 0.2,
                 "maximum": 1.5,
-                "description": "Multiplicador opcional de ganho da camada (padrão 1.0; ex.: 0.5 para pad suave, 1.2 para lead)."
-              }
-            }
-          },
-          "sintes": {
-            "type": "array",
-            "description": "Camadas de sintetizador (supersaw, pluck, piano, órgão).",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "instrumento",
-                "papel",
-                "padrao"
-              ],
-              "properties": {
-                "instrumento": {
-                  "type": "string",
-                  "enum": [
-                    "supersaw",
-                    "pluck",
-                    "piano",
-                    "orgao"
-                  ]
-                },
-                "papel": {
-                  "type": "string",
-                  "enum": [
-                    "acordes",
-                    "arpejo",
-                    "melodia"
-                  ],
-                  "description": "acordes: o acorde do compasso em cada batida. arpejo: uma nota do acorde por batida, subindo. melodia: o grau de 'graus' em cada batida."
-                },
-                "padrao": {
-                  "type": "string",
-                  "pattern": "^([xo.]{16}|[xo.]{32})?$",
-                  "description": "16 passos por compasso (ou 32 para um padrão de 2 compassos que alterna): \"x\" batida, \"o\" batida fraca, \".\" silêncio. \"\" desliga."
-                },
-                "graus": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 14
-                  },
-                  "maxItems": 32,
-                  "description": "melodia: nota de cada batida (graus da escala, 8–14 = oitava de cima). acordes/arpejo sem seguir_original: grau do acorde de cada compasso."
-                },
-                "oitava": {
-                  "type": "integer",
-                  "minimum": -2,
-                  "maximum": 2
-                },
-                "voicing": {
-                  "type": "string",
-                  "enum": [
-                    "triade",
-                    "5",
-                    "7"
-                  ],
-                  "description": "triade (com terça), 5 (tônica, quinta e oitava: seguro quando a terça é duvidosa) ou 7 (tétrade diatônica: maj7/m7/7, ótimo em deep house, piano house e garage)."
-                },
-                "seguir_original": {
-                  "type": "boolean",
-                  "description": "Acordes/arpejo seguem os acordes detectados nos compassos da fonte (padrão)."
-                },
-                "volume": {
-                  "type": "number",
-                  "minimum": 0.2,
-                  "maximum": 1.5,
-                  "description": "Multiplicador opcional de ganho da camada (padrão 1.0; ex.: 0.5 para pad suave, 1.2 para lead)."
-                }
+                "description": "Multiplicador opcional do ganho dos chops (padrão 1.0)."
               }
             }
           },
@@ -312,13 +179,8 @@
               "enum": [
                 "filtro_abrindo",
                 "filtro_fechando",
-                "riser",
-                "virada",
                 "pausa_antes_do_drop",
-                "reverb_no_vocal",
-                "sirene",
-                "rolo_de_caixa",
-                "impacto"
+                "reverb_no_vocal"
               ]
             }
           }

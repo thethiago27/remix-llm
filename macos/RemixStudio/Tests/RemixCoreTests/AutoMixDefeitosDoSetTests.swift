@@ -92,12 +92,29 @@ struct AutoMixDefeitosDoSetTests {
         func efeitos(_ risers: [[Int]]) throws -> [EffectSpec] {
             let a = try analiseDeTeste(risers: risers, secoes: secoes)
             return StyleRules.programSolos(tracks: [buildTrackFacts(a)], decisions: [], cues: [(0, 256)], options: PlanOptions())[0].fx
-                .filter { [.noiseRiser, .filterSweep, .beatRepeat, .slipRoll].contains($0.kind) }
+                .filter { [.filterSweep, .beatRepeat, .slipRoll].contains($0.kind) }
         }
         #expect(try efeitos([[90, 97]]).isEmpty, "a subida acaba na batida 97, no meio do drop de 64 a 128")
         let certos = try efeitos([[90, 97], [150, 158]])
         #expect(certos.count == 1)
         for fx in certos { #expect(fx.atBeat + fx.durationBeats == 160, "\(fx.kind.rawValue) acaba na batida \(fx.atBeat + fx.durationBeats)") }
+    }
+
+    @Test("um set salvo com os efeitos sintetizados, que saíram, abre sem eles e com o resto; outro efeito desconhecido é erro")
+    func efeitosQueSairam() throws {
+        let fica = try EffectSpec(kind: .phaser, atBeat: 8, durationBeats: 4), sai = try EffectSpec(kind: .filterSweep, atBeat: 16, durationBeats: 4)
+        let a = try TrackEntry(id: "a", file: "/m/a.wav", bpm: 124, key: "8A", cueIn: 0, cueOut: 128, fx: [fica, sai])
+        let b = try TrackEntry(id: "b", file: "/m/b.wav", bpm: 124, key: "8A", cueIn: 0, cueOut: 128)
+        let tr = try TransitionSpec(fromID: "a", toID: "b", style: .bassSwap, beats: 16, fxOut: sai)
+        let salvo = String(decoding: try JSONEncoder().encode(MixPlan(tracks: [a, b], transitions: [tr])), as: UTF8.self)
+        try #require(salvo.contains(#""filter_sweep""#))
+        for antigo in ["noise_riser", "sub_drop"] {
+            let lido = try JSONDecoder().decode(MixPlan.self, from: Data(salvo.replacingOccurrences(of: "filter_sweep", with: antigo).utf8))
+            #expect(lido.tracks[0].fx == [fica] && lido.transitions[0].fxOut == nil && lido.tracks[1] == b)
+        }
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(MixPlan.self, from: Data(salvo.replacingOccurrences(of: "filter_sweep", with: "nao_existe").utf8))
+        }
     }
 
     // MARK: Mashup com as curvas do estilo antigo (a base entrava muda)
@@ -107,7 +124,7 @@ struct AutoMixDefeitosDoSetTests {
         let a = try analiseDeTeste("/m/a.wav"), b = try analiseDeTeste("/m/b.wav", bpm: 125)
         let ta = try TrackEntry(id: "a", file: "/m/a.wav", bpm: 124, key: "8A", lufs: -11, cueIn: 0, cueOut: 128)
         let tb = try TrackEntry(id: "b", file: "/m/b.wav", bpm: 125, key: "8A", lufs: -11, cueIn: 0, cueOut: 128)
-        let fx = try EffectSpec(kind: .noiseRiser, atBeat: 0, durationBeats: 4)
+        let fx = try EffectSpec(kind: .filterSweep, atBeat: 0, durationBeats: 4)
         let tr = try TransitionSpec(fromID: "a", toID: "b", style: .bassSwap, beats: 16, tempoRamp: .sCurve, fxOut: fx, curves: .bassSwapTemplate(points: 33), swapBeat: 8)
         let plano = MixPlan(tracks: [ta, tb], transitions: [tr])
         for analises in [[:], ["a": a, "b": b]] {
