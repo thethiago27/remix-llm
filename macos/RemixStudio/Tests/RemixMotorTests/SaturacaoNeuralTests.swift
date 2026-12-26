@@ -155,4 +155,54 @@ struct SaturacaoNeuralTests {
             #expect(erro.mensagem == "saturacao_bnns: o BNNS Graph não compilou o modelo.")
         }
     }
+
+    // Tarefa C3 do plano de 26/12/2026: a v3 usa o contrato de estados da v2, e é a continuidade dele que não deixa clique entre os blocos.
+
+    /// A conta do `stateful-v2` de uma vez só sobre o canal inteiro, com 300 e 2.500 amostras de memória (a segunda passa de um bloco).
+    private func continuo(_ x: [Float], drive: Double) -> [Float] {
+        let z = x.indices.map { 0.7 * Double(x[$0]) + 0.3 * ($0 >= 300 ? Double(x[$0 - 300]) : 0) }
+        return z.indices.map { i in
+            let u = (0.75 * z[i] + 0.25 * (i >= 2500 ? z[i - 2500] : 0)) * (1 + 4 * drive)
+            return Float(u / (1 + abs(u)) + 0.12 * drive * u * u / (1 + u * u))
+        }
+    }
+
+    private let comEstado = Referencias.versionada("saturacao-neural-v2/stateful-v2.mlmodelc")
+
+    @Test("com estado, a música em blocos sai igual ao passe contínuo em qualquer comprimento, com um impulso em cima de cada fronteira",
+          arguments: [1, 2047, 2048, 2049, 3 * 2048, 9 * 2048 + 77])
+    func blocosContinuos(n: Int) throws {
+        var x = sinalDeTeste().map { Array($0.prefix(n)) }
+        for fronteira in stride(from: 2048, to: n, by: 2048) {
+            x[0][fronteira - 1] = 0.95
+            x[1][fronteira] = -0.95
+        }
+        let saida = try saturar(comEstado, drive: 0.65, x)
+        #expect(saida.allSatisfy { $0.count == n })
+        for c in 0..<2 {
+            let erroMaximo = maiorDiferenca(saida[c], continuo(x[c], drive: 0.65))
+            #expect(erroMaximo <= 1e-4, "canal \(c), n = \(n): \(erroMaximo)")
+        }
+    }
+
+    @Test("o estado de um canal não passa para o seguinte: depois de um sinal forte, o canal mudo sai mudo e o outro sai como se fosse o primeiro")
+    func estadoPorCanal() throws {
+        let x = sinalDeTeste()
+        let forte = x[0].map { $0 * 8 }, mudo = [Float](repeating: 0, count: x[0].count)
+        let saida = try saturar(comEstado, drive: 0.65, [forte, mudo])
+        #expect(saida[1] == mudo, "o canal direito ganhou som do esquerdo")
+        let depoisDoForte = try saturar(comEstado, drive: 0.65, [forte, x[1]]), sozinho = try saturar(comEstado, drive: 0.65, [x[1], mudo])
+        #expect(depoisDoForte[1] == sozinho[0])
+    }
+
+    @Test("trocar o drive entre execuções muda a saída toda, e voltar ao primeiro devolve os mesmos bits")
+    func driveEntreExecucoes() throws {
+        let x = sinalDeTeste()
+        let primeira = try saturar(comEstado, drive: 0.2, x), outra = try saturar(comEstado, drive: 0.9, x)
+        for (drive, saida) in [(0.2, primeira), (0.9, outra)] {
+            #expect(maiorDiferenca(saida[0], continuo(x[0], drive: drive)) <= 1e-4, "drive \(drive)")
+        }
+        #expect(maiorDiferenca(primeira[0], outra[0]) > 0.05)
+        #expect(try saturar(comEstado, drive: 0.2, x) == primeira)
+    }
 }
