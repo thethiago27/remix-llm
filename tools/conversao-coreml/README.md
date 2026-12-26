@@ -30,6 +30,7 @@ arquivo declara.
 |---|---|---|---|---|
 | HTDemucs 4 stems | `checkpoints/htdemucs/955717e8-8726e21a.th` (84.141.911 bytes) | `https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th` | `8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4` (o nome traz o prefixo) | MIT (código e pesos, Meta) |
 | Beat This! small0 | `checkpoints/beat-this/small0.ckpt` (8.451.101 bytes) | `https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt` | `6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b` (conferido no download de 10/12/2026; não há hash publicado) | MIT (código e pesos, JKU) |
+| Beat This! final0 | `checkpoints/beat-this-final0/final0.ckpt` (81.058.141 bytes) | `https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt` | `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331` | MIT |
 
 O checkpoint do HTDemucs é o mesmo de onde saíram os pesos ggml do htdemucs-cpp (`.stems/referencias/pesos/pesos.json`).
 
@@ -82,7 +83,8 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_htdemucs.
 ## `converter_roformer_v2.py`
 
 Gera o `melband-roformer-vocals-gpu-v2`: o RoFormer do `converter_roformer.py` com o grafo reescrito para rodar na GPU. Os pesos saem do
-`.mlmodelc` do v1 (o instalado pelo app, por padrão), então o checkpoint não é necessário.
+`.mlmodelc` do v1, então o checkpoint não é necessário. O script procura o v1 na pasta dos modelos do app, que desde 26/12/2026 instala só o v2:
+para reconverter, extraia lá o zip do v1 da release `modelos-v2`.
 
 ```bash
 python converter_roformer_v2.py --trecho trecho.npy   # float32 [1, 2, 131584] a 44,1 kHz; sem ele, um sinal sintético
@@ -233,5 +235,12 @@ Publicados no GitHub Releases do repositório (`https://github.com/thethiago27/r
 |---|---|---|---|
 | `htdemucs-4s-fp16-v1.mlmodelc.zip` | 110.324.027 | `e3c7ec1319dc9ff68f57cb96b0ade96cbc83673d85b8478dddc27737d53e06a2` | `htdemucs-4s-fp16-v1.mlmodelc` |
 | `beat-this-small-fp32-v1.mlmodelc.zip` | 8.033.993 | `c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca` | `beat-this-small-fp32-v1.mlmodelc` |
+
+Em 26/12/2026, a [`modelos-v5`](https://github.com/thethiago27/remix-llm/releases/tag/modelos-v5) trouxe os dois que o app passou a usar:
+
+| Zip | Bytes | SHA-256 | Pasta dentro |
+|---|---|---|---|
+| `beat-this-final-fp32-v1.mlmodelc.zip` | 75.403.806 | `6b5740d5b25a5c17be809cbf19bea78490637f409189f77af423f4cfb5919c0b` | `beat-this-final-fp32-v1.mlmodelc` |
+| `melband-roformer-vocals-gpu-v2.mlmodelc.zip` | 71.561.505 | `7c46fcf7068e5b2933dfa6ff75cdf271f6983f3ce09d8b5dc6fd297f73708250` | `melband-roformer-vocals-gpu-v2.mlmodelc` |
 
 Ao reconverter no futuro, o zip muda de SHA-256 a cada geração (o `ditto` grava as datas), então o descritor em `ModelosOpcionais.swift` deve sempre sair do zip efetivamente publicado na release correspondente.

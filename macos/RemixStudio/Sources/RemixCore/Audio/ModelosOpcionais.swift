@@ -15,8 +15,7 @@ public enum ModelosOpcionais {
     /// Base dos `.mlmodelc.zip` publicados na release `modelos-v4` do repositório.
     public static let baseDoGitHubReleasesV4 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v4/")!
 
-    /// Base dos `.mlmodelc.zip` da release `modelos-v5` do repositório (o Beat This! final e o RoFormer v2). A release ainda não foi publicada:
-    /// até lá, estes dois só entram por **Usar um arquivo local…**, e quem não os tem fica com os de reserva.
+    /// Base dos `.mlmodelc.zip` publicados na release `modelos-v5` do repositório (o Beat This! final e o RoFormer v2).
     public static let baseDoGitHubReleasesV5 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v5/")!
 
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.

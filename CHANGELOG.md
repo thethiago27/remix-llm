@@ -27,7 +27,7 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 - **Modelos trocados** (`Audio/ModelosOpcionais.swift`, `Letra/TranscritorWhisper.swift`): a letra usa o **Whisper medium** (~1,5 GB) no lugar do
   large-v3-turbo, a grade usa o **Beat This! final** no lugar do small, e o refino vocal padrão é o **RoFormer v2**, na GPU.
-  - Sem o final ou o v2 na pasta, valem o small e o v1. Os dois novos ainda não estão publicados numa release.
+  - Sem o final ou o v2 na pasta, valem o small e o v1. Os dois novos estão na release `modelos-v5`.
   - A letra e a grade são refeitas quando a música é processada de novo; o cache antigo não é apagado.
   - As marcações que o medium escreve (`[Music]`, `♪`, `[BLANK_AUDIO]`) não entram na letra.
 - **Menos voz picotada** (`Recursos/Prompts/PROMPT_SISTEMA_V2.txt`, `Recursos/Prompts/remixes_dj.txt`): o planejador v2 parte da voz cantada em
