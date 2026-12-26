@@ -159,6 +159,37 @@ insumos locais e autorizados, fora do git, em `.stems/avaliacao-ml/<frente>/` (o
   nome da pasta em `<frente>/resultados/<execucao>/relatorio.json`. Uma execução nunca escreve por cima de outra.
 - Teste pulado por falta de material não aprova nenhum modelo.
 
+### A frente `grade`
+
+Os arquivos de cada faixa são o `mix`, a bateria (`drums`) e os outros stems, congelados: a comparação de grades nunca separa de novo. As anotações:
+
+```json
+{"origem": "humana", "batidas": [0.52, 1.02], "primeiros_tempos": [0.52], "trechos_validos": [[0.0, 180.0]],
+ "mudancas_de_andamento": [[90.0, 128.0]], "casos": ["intro", "break", "swing", "sincope", "tempo_variavel", "metade_ou_dobro"]}
+```
+
+- **O zero é a primeira amostra do áudio já decodificado pelo app.** No MP3, ele vem 529 amostras (12 ms) depois do WAV da mesma origem, porque o
+  app repõe o atraso do decodificador. Quem marcou no WAV e mede o MP3 soma os 12 ms uma vez só.
+- **`origem`** é `humana` ou `montagem` (a posição vem de como o áudio foi construído). A montagem confere a medição, e não aprova um modelo.
+- O que está fora de `trechos_validos` sai da conta, com o número de descartes.
+
+```
+REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=linha-de-base swift test --filter AvaliacaoDeGradeTestsReais
+```
+
+O relatório traz o F1 a ±70 ms, um acerto por marcação, e a mediana e o P90 dos erros, com batidas e primeiros tempos em separado, em cinco etapas:
+`picos` (o modelo), `analise` (o motor sozinho), `alinhada` (a grade neural), `render` (a alinhada, ou a da análise com confiança abaixo de 0,60) e
+`set`. A diferença entre `picos` e `alinhada` é o erro do alinhamento, não o da rede. O desvio da voz no render é outra medida, a do
+`V-ATRASO-DA-GRADE` do verificador: voz sincopada não é erro da grade.
+
+Na primeira medida (26/12/2026, 7 montagens de 40 s com Apple Loops), o F1 mediano dos primeiros tempos foi 0,86 nos picos e 0,65 na grade alinhada:
+
+- Em 4 das 7 faixas o andamento sai na metade, no dobro ou em outro valor. Nas montagens a referência é o andamento declarado do loop, que também
+  poderia ser lido na metade ou no dobro.
+- **Uma faixa tem F1 0,99 nos picos e zero na grade alinhada, com confiança 1,00.** A análise começa cada compasso 100 ms antes, fora da janela de
+  ±70 ms, e os votos somam 0,84 em 19 compassos. A confiança é a parte do tempo vencedor no total, então não acusa a falta de apoio, e o mínimo
+  de 0,60 deixa passar.
+
 ## `modelos_sinteticos.py`
 
 Gera os modelos CoreML pequenos dos testes, sem pesos treinados e com a interface dos de verdade:
