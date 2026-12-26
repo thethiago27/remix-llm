@@ -58,6 +58,8 @@ public enum ErroDePreparoAB: Error, Equatable, Sendable, LocalizedError {
     case trechosIguais(musicas: [String])
     /// O A/B das flags: o motor deixou de fora alguma flag pedida num lado (os avisos dele dizem por quê).
     case flagsIgnoradas(musica: String, avisos: [String])
+    /// Os pesos de saturação mudaram durante o render de um lado: a comparação não diria de que versão é o som.
+    case pesosMudaram(musica: String)
 
     public var errorDescription: String? {
         switch self {
@@ -71,6 +73,7 @@ public enum ErroDePreparoAB: Error, Equatable, Sendable, LocalizedError {
                 + "tire essas músicas do pedido ou use um plano em que elas ajam."
         case .flagsIgnoradas(let musica, let avisos):
             "O motor deixou de fora flags pedidas em \(musica): \(avisos.isEmpty ? "sem aviso" : avisos.joined(separator: " "))"
+        case .pesosMudaram(let musica): "Os pesos de saturação mudaram durante o render de \(musica). Prepare a comparação de novo."
         }
     }
 }

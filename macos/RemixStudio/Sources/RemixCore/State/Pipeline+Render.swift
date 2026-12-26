@@ -10,6 +10,8 @@ struct RenderizadorDoJob {
     let stems: StemsDoRender
     /// As opções do motor; os detalhes são também os que o MIDI e o verificador leem.
     let opcoes: OpcoesDeRender
+    /// Os pesos de saturação das opções, com os avisos do que caiu antes do motor.
+    let saturacao: ResolucaoDeSaturacao
     /// Sessão de Sons (Retrato + Trava + loops) compartilhada no job.
     let sessaoDeSons: SessaoDeSonsDoJob?
     let eventos: AsyncStream<EventoDoJob>.Continuation
@@ -33,7 +35,7 @@ struct RenderizadorDoJob {
         }
         guard let metricas = render.metricas else { throw ErroDoMotor.interno("O render não trouxe as métricas da crítica.") }
         if faixa == .render { eventos.yield(.etapa("Avaliando loudness, balanço voz/base e harmonia...", faixa: .critica)) }
-        return (render, julgarCritica(metricas, plano: plano, analise: analise), trava)
+        return (render.comAvisos(saturacao.avisos), julgarCritica(metricas, plano: plano, analise: analise), trava)
     }
 }
 
@@ -92,10 +94,16 @@ extension Pipeline {
         }
         // daqui em diante o job só usa os stems do render, que continuam vivos neles: o mix e os stems da análise voltam para o sistema
         await contexto.leitor.esvaziar()
-        let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
+        // com o v2, a resolução das prévias; sem ele, a do render, que é a primeira do job
+        let saturacao: ResolucaoDeSaturacao
+        if let daPrevia = v2?.saturacao {
+            saturacao = daPrevia
+        } else {
+            saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
+        }
         let opcoesDeRender = OpcoesDeRender(buses: Self.busesDoRender(opcoes), metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                            flags: opcoes.flags, detalhes: detalhes, pesosDeSaturacao: saturacao)
-        return RenderizadorDoJob(motor: motor, analise: analise, stems: stemsDoRender, opcoes: opcoesDeRender,
+                                            flags: saturacao.flagsEfetivas, detalhes: detalhes, pesosDeSaturacao: saturacao.pasta)
+        return RenderizadorDoJob(motor: motor, analise: analise, stems: stemsDoRender, opcoes: opcoesDeRender, saturacao: saturacao,
                                  sessaoDeSons: sessaoDeSons, eventos: eventos,
                                  publicador: { publicador($0, eventos) })
     }
@@ -103,24 +111,6 @@ extension Pipeline {
 
 extension Pipeline {
     // MARK: Os stems e os modelos do render
-
-    /// A pasta dos modelos da F-SAT-NEURAL, só com a flag (tarefa 47.9). Sem eles, ou com o erro de lê-los, nula: o motor desliga a flag com o
-    /// aviso. `log` nulo cala as linhas (a prévia do planejador pede os mesmos pesos, e o log fica com as do render); o cancelamento passa adiante.
-    func pesosDeSaturacaoDoJob(_ flags: Set<FlagDoMotor.ID>, log: (@Sendable (String) -> Void)?) async throws -> URL? {
-        guard flags.contains("F-SAT-NEURAL") else { return nil }
-        do {
-            guard let pasta = try await pesosDeSaturacao() else {
-                log?("Modelos de saturação neural não instalados: a F-SAT-NEURAL fica de fora.")
-                return nil
-            }
-            return pasta
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            log?("Modelos de saturação neural indisponíveis (\(Self.descrever(error))): a F-SAT-NEURAL fica de fora.")
-            return nil
-        }
-    }
 
     /// Os stems que o render e as ferramentas do v2 leem: a voz, a bateria, a harmonia (quando pedida) e as peças da bateria, lidos ao mesmo tempo pelo leitor do job.
     func carregarStemsDoRender(_ stems: StemsEncontrados, comHarmonia: Bool, flags: Set<FlagDoMotor.ID>,

@@ -112,6 +112,8 @@ public struct Pipeline: Sendable {
     let modeloDeGrade: FornecedorDoModeloDeGrade
     /// Os modelos de saturação da F-SAT-NEURAL (tarefa 47.9), quando instalados; os testes passam os sintéticos.
     let pesosDeSaturacao: FornecedorDosPesosDeSaturacao
+    /// Os da F-SAT-NEURAL-V3 (experimental), quando instalados e conferidos; um pacote que não serve é um erro, com o motivo.
+    let pesosDeSaturacaoV3: FornecedorDosPesosDeSaturacao
     /// O modelo do separador em CoreML (tarefa 47.8), quando instalado; os testes passam um sintético.
     let separadorCoreML: FornecedorDoSeparadorCoreML
     /// O modelo de pitch vocal da F-CHOPS-PITCH-NEURAL (Frente 2), quando instalado; os testes passam um sintético.
@@ -135,7 +137,8 @@ public struct Pipeline: Sendable {
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
                 fabricaDoMeta: FabricaDoMeta? = nil,
                 conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
-                pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
+                pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, pesosDeSaturacaoV3: FornecedorDosPesosDeSaturacao? = nil,
+                separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
                 modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil,
                 refinadorVocalCoreML: FornecedorDoRefinadorVocalCoreML? = nil,
                 divisorDeBateriaCoreML: FornecedorDoDivisorDeBateriaCoreML? = nil,
@@ -184,6 +187,7 @@ public struct Pipeline: Sendable {
         let pastaDosModelos = pesos?.pasta ?? GerenciadorDePesos.pastaPadrao
         self.modeloDeGrade = modeloDeGrade ?? { try await ModelosOpcionais.gradeInstalada(pasta: pastaDosModelos) }
         self.pesosDeSaturacao = pesosDeSaturacao ?? { try await ModelosOpcionais.saturacaoInstalada(pasta: pastaDosModelos) }
+        self.pesosDeSaturacaoV3 = pesosDeSaturacaoV3 ?? { try await ModelosOpcionais.saturacaoV3Instalada(pasta: pastaDosModelos) }
         self.separadorCoreML = separadorCoreML ?? { try await ModelosOpcionais.separacaoInstalada(pasta: pastaDosModelos) }
         self.modeloDePitchVocal = modeloDePitchVocal ?? { try await ModelosOpcionais.pitchVocalInstalado(pasta: pastaDosModelos) }
         self.refinadorVocalCoreML = refinadorVocalCoreML ?? { try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaDosModelos) }
@@ -208,6 +212,8 @@ public struct Pipeline: Sendable {
         let letra: LetraAlinhada?
         /// Os stems que as ferramentas carregaram; o render do job usa os mesmos, sem ler de novo (item 1.2 do mapeamento de 22/12).
         let stems: StemsDoRender
+        /// Os pesos e as flags de saturação das prévias, que o render do job repete.
+        let saturacao: ResolucaoDeSaturacao
     }
 
     // MARK: Escolhas de stems (Requisito 27.5 e 27.6)
@@ -325,6 +331,8 @@ public struct Pipeline: Sendable {
                                      renderizador: renderizador, sessaoDeSons: sessaoDeSons)
         try await verificarComReparo(&estado, resultado: &resultado, planejado: planejado, contexto: contexto, analise: analise,
                                      stems: stems.disponiveis, filtro: filtro, renderizador: renderizador, sessaoDeSons: sessaoDeSons)
+
+        if renderizador.saturacao.mudou { estado.render = estado.render.comAvisos([ResolucaoDeSaturacao.pesosMudaram]) }
 
         // Avisos da Trava de Sons (SHA alterado, loop ausente) e do motor vão para o log.
         for aviso in sessaoDeSons.avisos() { eventos.yield(.log("Aviso: \(aviso)")) }

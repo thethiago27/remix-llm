@@ -86,6 +86,7 @@ extension Pipeline {
         guard render.flagsEfetivas == efetivas else {
             throw ErroDePreparoAB.flagsIgnoradas(musica: musica.rotulo, avisos: resultado.avisos.filter { $0.hasPrefix("Flag ") })
         }
+        guard !resultado.avisos.contains(ResolucaoDeSaturacao.pesosMudaram) else { throw ErroDePreparoAB.pesosMudaram(musica: musica.rotulo) }
         return url
     }
 

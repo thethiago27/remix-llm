@@ -72,6 +72,44 @@ public enum ModelosOpcionais {
         return nil
     }
 
+    /// Os três perfis da F-SAT-NEURAL-V3 (experimental): a interface com estado da v2 com outros pesos, num pacote de
+    /// tools/treino-bnns/exportar.py --v3.
+    public static let identificadorDaSaturacaoV3 = "sat-bnns-v3"
+    /// Nulo até um pacote passar nos pares reservados e na escuta e ser publicado: sem ele, a F-SAT-NEURAL-V3 fica de fora, com o aviso.
+    public static let saturacaoNeuralV3: PesoDoModelo? = nil
+
+    /// A pasta da v3 instalada, com os três perfis conferidos. Nula sem o descritor publicado ou sem o arquivo; um pacote adulterado, incompleto
+    /// ou com modelos de versões ou variantes misturadas é `ErroDaSaturacaoV3`. Nunca baixa.
+    public static func saturacaoV3Instalada(descritor: PesoDoModelo? = ModelosOpcionais.saturacaoNeuralV3,
+                                            pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
+        guard let descritor else { return nil }
+        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
+        switch await pesos.situacao() {
+        case .ausente: return nil
+        case .corrompido: throw ErroDaSaturacaoV3.adulterado(arquivo: descritor.arquivo)
+        case .verificado: break
+        }
+        let instalada = try await pesos.garantir()
+        try conferirSaturacaoV3(instalada)
+        return instalada
+    }
+
+    /// Os três perfis da mesma versão e variante, pelos metadados que o exportador grava em cada modelo: a interface da v3 é a da v2, e só eles
+    /// dizem quais pesos são.
+    static func conferirSaturacaoV3(_ pasta: URL) throws {
+        struct Descricao: Decodable { let userDefinedMetadata: [String: String]? }
+        var variantes: Set<String> = []
+        for perfil in ["calor", "fita", "clube"] {
+            let modelo = pasta.appendingPathComponent("\(perfil).mlmodelc", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: modelo.path) else { throw ErroDaSaturacaoV3.semPerfil(perfil) }
+            let descricao = try? JSONDecoder().decode([Descricao].self, from: Data(contentsOf: modelo.appendingPathComponent("metadata.json")))
+            guard let metadados = descricao?.first?.userDefinedMetadata, metadados["pesos"] == identificadorDaSaturacaoV3, metadados["perfil"] == perfil,
+                  let variante = metadados["variante"] else { throw ErroDaSaturacaoV3.pesosTrocados(perfil: perfil) }
+            variantes.insert(variante)
+        }
+        guard variantes.count == 1 else { throw ErroDaSaturacaoV3.variantesMisturadas(variantes.sorted()) }
+    }
+
     /// O HTDemucs de 4 stems convertido para CoreML FP16 (Frente E1), num `.mlmodelc.zip`.
     public static let identificadorDaSeparacao = "htdemucs-4s-fp16-v1"
     /// O HTDemucs 4-stems em CoreML FP16 (`SeparadorCoreML`), publicado em `modelos-v1`.
@@ -195,5 +233,22 @@ public enum ModelosOpcionais {
         guard await pesos.situacao() == .verificado else { return nil }
         let modelo = try await pesos.garantir()
         return try DiretorEspacialCoreML(compilado: modelo, identificador: identificadorDoDiretorEspacial + "-" + descritor.sha256.prefix(12))
+    }
+}
+
+/// Por que um pacote `sat-bnns-v3` instalado não serve. As mensagens entram no meio de um aviso, sem ponto final.
+public enum ErroDaSaturacaoV3: Error, Equatable, Sendable, LocalizedError {
+    case adulterado(arquivo: String)
+    case semPerfil(String)
+    case pesosTrocados(perfil: String)
+    case variantesMisturadas([String])
+
+    public var errorDescription: String? {
+        switch self {
+        case .adulterado(let arquivo): "o \(arquivo) instalado não confere (SHA-256)"
+        case .semPerfil(let perfil): "o pacote sat-bnns-v3 não tem o perfil \(perfil)"
+        case .pesosTrocados(let perfil): "o modelo \(perfil) não é da sat-bnns-v3"
+        case .variantesMisturadas(let variantes): "o pacote sat-bnns-v3 mistura as variantes \(variantes.joined(separator: " e "))"
+        }
     }
 }

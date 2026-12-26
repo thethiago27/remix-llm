@@ -199,7 +199,7 @@ extension Pipeline {
         default: try fabricaDoGeminiV2(opcoes, preparo.ferramentas, log, progresso)
         }
         return (JobDoV2(planejador: planejador, detalhes: preparo.detalhes, limiares: preparo.limiares, letra: preparo.ferramentas.letra,
-                        stems: preparo.stems), preparo.ferramentas.skills.foraDoCatalogo)
+                        stems: preparo.stems, saturacao: preparo.saturacao), preparo.ferramentas.skills.foraDoCatalogo)
     }
 
     /// As ferramentas do v2 com o que elas leem, sem o planejador: o preparo comum ao job do v2 e ao remix escrito dentro da sessão do set.
@@ -208,6 +208,7 @@ extension Pipeline {
         let detalhes: DetalhesDaAnalise?
         let limiares: Limiares
         let stems: StemsDoRender
+        let saturacao: ResolucaoDeSaturacao
     }
 
     func prepararFerramentasV2(analise: Analise, musica: URL, stems: StemsEncontrados, opcoes: OpcoesDoJob,
@@ -238,14 +239,15 @@ extension Pipeline {
         let retratoSons: RetratoDoCatalogo? = (opcoes.flags.contains(LimitesDoPlano.flagDosSons) && (sessaoDeSons?.retrato.recursos.isEmpty == false))
             ? sessaoDeSons?.retrato
             : nil
+        // resolvida aqui, antes da primeira prévia, e a mesma até o render do job (C4 da WaveNet v3)
+        let saturacao = try await pesosDeSaturacaoDoJob(opcoes.flags, log: { eventos.yield(.log($0)) })
         let ferramentas = FerramentasV2(
-            motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: opcoes.flags, detalhes: detalhes,
-                                             limiteDeMemoriaMB: limiteDeMemoriaMB,
-                                             pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil),
+            motor: MotorDasFerramentasNativo(motor: motor, analise: analise, stems: stemsDoRender, flags: saturacao.flagsEfetivas, detalhes: detalhes,
+                                             limiteDeMemoriaMB: limiteDeMemoriaMB, pesosDeSaturacao: saturacao.pasta,
                                              sessaoDeSons: sessaoDeSons),
             skills: catalogo, audioExperimental: audioExperimental, rag: rag, letra: letra,
             retratoDeSons: retratoSons)
-        return PreparoDasFerramentasV2(ferramentas: ferramentas, detalhes: detalhes, limiares: limiares, stems: stemsDoRender)
+        return PreparoDasFerramentasV2(ferramentas: ferramentas, detalhes: detalhes, limiares: limiares, stems: stemsDoRender, saturacao: saturacao)
     }
 }
 
