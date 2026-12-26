@@ -28,7 +28,7 @@ private func sinalDeTeste() -> [[Float]] {
 }
 
 /// A primitiva `saturacao_bnns` com o áudio de entrada; devolve o áudio de saída.
-private func saturar(_ modelo: URL, drive: Double, bus: Bool = false, _ entrada: [[Float]]) throws -> [[Float]] {
+private func saturar(_ modelo: URL, drive: Double, bus: Bool = false, corte: Double = 0, _ entrada: [[Float]]) throws -> [[Float]] {
     let n = entrada[0].count
     let handle = try #require(rm_audio_criar(Int32(entrada.count), Int64(n), taxa))
     defer { rm_audio_destruir(handle) }
@@ -37,7 +37,7 @@ private func saturar(_ modelo: URL, drive: Double, bus: Bool = false, _ entrada:
         entrada[c].withUnsafeBufferPointer { destino.update(from: $0.baseAddress!, count: n) }
     }
     rm_audio_selar(handle)
-    let parametros = #"{"modelo": "\#(modelo.path)", "drive": \#(drive), "bus": \#(bus)}"#
+    let parametros = #"{"modelo": "\#(modelo.path)", "drive": \#(drive), "bus": \#(bus), "bypass_below_hz": \#(corte)}"#
     var json: OpaquePointer?, audio: OpaquePointer?, erro: OpaquePointer?
     let status = rm_diagnostico(nil, "saturacao_bnns", parametros, handle, &json, &audio, &erro)
     _ = consumir(json)
@@ -204,5 +204,177 @@ struct SaturacaoNeuralTests {
         }
         #expect(maiorDiferenca(primeira[0], outra[0]) > 0.05)
         #expect(try saturar(comEstado, drive: 0.2, x) == primeira)
+    }
+}
+
+// MARK: - F-SAT-NEURAL-V3 (tarefa C5 do plano da WaveNet v3, 26/12/2026)
+
+/// A F-SAT-NEURAL-V3 pede os pesos `sat-bnns-v3`, que têm a mesma interface da v2: quem são eles só os metadados de cada modelo dizem. A flag
+/// depende da F-SAT-NEURAL e troca só os pesos: o ganho de entrada, o corte do sub, o DC e a volta do RMS são os de sempre.
+@Suite("F-SAT-NEURAL-V3: os pesos experimentais (C5)", .serialized)
+struct SaturacaoNeuralTestsDaV3 {
+    private static let v3: FlagDoMotor.ID = "F-SAT-NEURAL-V3"
+    private static let asDuas: Set<FlagDoMotor.ID> = ["F-SAT-NEURAL", v3]
+    private let comEstado = Referencias.versionada("saturacao-neural-v2/stateful-v2.mlmodelc")
+
+    /// Uma pasta com os perfis dados, todos com o modelo sintético com estado: com os metadados da v3, ou sem, como num pacote v2.
+    private func pacote(v3 perfisDaV3: [String], semMetadados outros: [String] = [], variantes: [String: String] = [:]) throws -> URL {
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("sat-v3-motor-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        for perfil in perfisDaV3 + outros {
+            let destino = pasta.appendingPathComponent("\(perfil).mlmodelc", isDirectory: true)
+            try FileManager.default.copyItem(at: comEstado, to: destino)
+            guard perfisDaV3.contains(perfil) else { continue }
+            let url = destino.appendingPathComponent("metadata.json")
+            var lista = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+            lista[0]["userDefinedMetadata"] = ["pesos": "sat-bnns-v3", "variante": variantes[perfil] ?? "longa", "perfil": perfil]
+            try JSONSerialization.data(withJSONObject: lista).write(to: url)
+        }
+        return pasta
+    }
+
+    /// Um render de 4 compassos com a voz, a bateria e a harmonia originais, a bateria e o master saturados e o sub limpo abaixo de 120 Hz.
+    private func render(_ flags: Set<FlagDoMotor.ID>, pesos: URL?) async throws -> ResultadoDoRender {
+        func tom(_ freq: Double) throws -> AudioNativo {
+            try AudioNativo.construir(canais: 2, amostras: 8 * 44100, taxa: taxa) { canal, buf in
+                for i in 0..<buf.count { buf[i] = Float(0.3 * sin(2 * .pi * freq * Double(i) / taxa + 0.4 * Double(canal))) }
+            }
+        }
+        let analise = try Analise(json: [
+            "bpm": 120.0, "tonalidade": ["tonica": 0, "modo": "maior"], "inicios_compasso": .lista((0...4).map { .real(Double($0) * 2) }),
+            "secoes": [["id": "S1", "rotulo": "a", "compasso_inicio": 0, "compassos": 4, "energia": 0.6, "vocal": 1.0]],
+            "duracao": 8.0, "notas_baixo": .lista((0..<4).map { _ in 0 }), "acordes": .lista((0..<4).map { _ in [0, "maior"] }),
+        ])
+        let plano = try Plano(json: [
+            "bpm": 120.0, "saturacao": ["perfil": "fita", "drive": 0.6, "buses": ["bateria", "master"], "bypass_below_hz": 120.0],
+            "secoes": [["nome": "drop", "compassos": 4, "fonte": "S1", "vocal": "normal", "bateria_original": true, "harmonia_original": true]],
+        ])
+        return try await MotorNativo(threads: 1, cacheDeCompassosMB: 32).renderizar(
+            analise: analise, plano: plano, stems: StemsDoRender(vocal: try tom(440), bateria: try tom(1500), harmonia: try tom(520)),
+            opcoes: OpcoesDeRender(flags: flags, pesosDeSaturacao: pesos))
+    }
+
+    private func mesmoSom(_ a: ResultadoDoRender, _ b: ResultadoDoRender) -> Bool {
+        (0..<2).allSatisfy { a.master.copiarCanal($0) == b.master.copiarCanal($0) }
+    }
+
+    @Test("está no catálogo do motor: experimental, com os sintomas e os buses da F-SAT-NEURAL e sem campo próprio")
+    func catalogo() throws {
+        let catalogo = try MotorNativo.catalogoDeFlags()
+        #expect(catalogo.first { $0.id == Self.v3 }
+                == FlagDoMotor(id: Self.v3, sintomas: [3, 6], busesAlterados: ["bateria", "baixo", "master"], estado: .experimental))
+        #expect(CampoDoFormato2.catalogo.allSatisfy { $0.flag != Self.v3 })
+        #expect(!FlagDoMotor.fixas(catalogo: catalogo).contains(Self.v3), "o app ligaria a v3 em todo job")
+    }
+
+    @Test("a v3 sozinha não ativa nada: o motor a desliga, porque ela depende da F-SAT-NEURAL, e o som é o do render sem flags")
+    func v3SozinhaNaoAtiva() async throws {
+        let pasta = try pacote(v3: ["calor", "fita", "clube"])
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let r = try await render([Self.v3], pesos: pasta)
+        #expect(r.flagsEfetivas.isEmpty)
+        #expect(r.avisos.first == "Flag F-SAT-NEURAL-V3 ignorada: ela depende da F-SAT-NEURAL.", "\(r.avisos)")
+        #expect(mesmoSom(r, try await render([], pesos: nil)))
+    }
+
+    @Test("com o pacote v3 inteiro, as duas flags valem; o caminho é o da v2, então o mesmo modelo dá os mesmos bits com as duas identidades")
+    func comOPacoteV3() async throws {
+        let daV3 = try pacote(v3: ["calor", "fita", "clube"]), daV2 = try pacote(v3: [], semMetadados: ["calor", "fita", "clube"])
+        defer { for p in [daV3, daV2] { try? FileManager.default.removeItem(at: p) } }
+        let v3 = try await render(Self.asDuas, pesos: daV3), v2 = try await render(["F-SAT-NEURAL"], pesos: daV2)
+        #expect(v3.flagsEfetivas == ["F-SAT-NEURAL", Self.v3] && v3.avisos.isEmpty, "\(v3.flagsEfetivas) \(v3.avisos)")
+        #expect(v2.flagsEfetivas == ["F-SAT-NEURAL"] && mesmoSom(v3, v2))
+        #expect(!mesmoSom(v3, try await render([], pesos: nil)), "a saturação não agiu no trecho")
+        #expect((0..<2).allSatisfy { v3.master.copiarCanal($0).allSatisfy(\.isFinite) })
+    }
+
+    @Test("um pacote que não é o da v3 não conta como v3: a flag sai com o motivo, e o som é o da F-SAT-NEURAL com aqueles pesos")
+    func pacoteErradoNaoConta() async throws {
+        let daV2 = try pacote(v3: [], semMetadados: ["calor", "fita", "clube"])
+        defer { try? FileManager.default.removeItem(at: daV2) }
+        let r = try await render(Self.asDuas, pesos: daV2)
+        #expect(r.flagsEfetivas == ["F-SAT-NEURAL"])
+        #expect(r.avisos == ["Flag F-SAT-NEURAL-V3 ignorada: o modelo calor não é da sat-bnns-v3."], "\(r.avisos)")
+        #expect(mesmoSom(r, try await render(["F-SAT-NEURAL"], pesos: daV2)))
+
+        let sem = try await render(Self.asDuas, pesos: nil)
+        #expect(sem.flagsEfetivas.isEmpty)
+        #expect(sem.avisos.prefix(2) == ["Flag F-SAT-NEURAL-V3 ignorada: pesos sat-bnns-v3 não instalados.",
+                                         "Flag F-SAT-NEURAL ignorada: pesos de saturação neural não instalados."], "\(sem.avisos)")
+    }
+
+    @Test("os pesos da v3 nunca soam sem a flag dela: nem num pacote inteiro, nem num misturado ou incompleto")
+    func pesosDaV3SemAFlag() async throws {
+        let inteiro = try pacote(v3: ["calor", "fita", "clube"]), semClube = try pacote(v3: ["calor", "fita"])
+        let misturado = try pacote(v3: ["calor", "fita"], semMetadados: ["clube"])
+        let variantes = try pacote(v3: ["calor", "fita", "clube"], variantes: ["clube": "base"])
+        defer { for p in [inteiro, semClube, misturado, variantes] { try? FileManager.default.removeItem(at: p) } }
+        let semFlags = try await render([], pesos: nil)
+        let recusa = "Flag F-SAT-NEURAL ignorada: os pesos são da sat-bnns-v3, que só a F-SAT-NEURAL-V3 usa."
+        let casos: [(Set<FlagDoMotor.ID>, URL, [String])] = [
+            (["F-SAT-NEURAL"], inteiro, [recusa]),
+            (Self.asDuas, semClube, ["Flag F-SAT-NEURAL-V3 ignorada: o pacote sat-bnns-v3 não tem o perfil clube.", recusa]),
+            (Self.asDuas, misturado, ["Flag F-SAT-NEURAL-V3 ignorada: o modelo clube não é da sat-bnns-v3.", recusa]),
+            (Self.asDuas, variantes, ["Flag F-SAT-NEURAL-V3 ignorada: o pacote sat-bnns-v3 mistura as variantes base e longa.", recusa]),
+        ]
+        for (flags, pesos, avisos) in casos {
+            let r = try await render(flags, pesos: pesos)
+            #expect(r.flagsEfetivas.isEmpty && Array(r.avisos.prefix(avisos.count)) == avisos, "\(r.flagsEfetivas) \(r.avisos)")
+            #expect(mesmoSom(r, semFlags))
+        }
+    }
+
+    @Test("se o modelo da v3 não abre, as duas flags saem, cada uma com o seu aviso")
+    func modeloDaV3Quebrado() async throws {
+        let pasta = try pacote(v3: ["calor", "fita", "clube"])
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        try Data("quebrado".utf8).write(to: pasta.appendingPathComponent("fita.mlmodelc/model.mil"))
+        let r = try await render(Self.asDuas, pesos: pasta)
+        #expect(r.flagsEfetivas.isEmpty)
+        #expect(r.avisos.prefix(2) == ["Flag F-SAT-NEURAL ignorada: o modelo do perfil fita não abriu (o BNNS Graph não compilou o modelo).",
+                                       "Flag F-SAT-NEURAL-V3 ignorada: ela depende da F-SAT-NEURAL."], "\(r.avisos)")
+    }
+
+    /// A amplitude de um tom no canal, na segunda metade.
+    private func amplitude(_ x: [Float], _ freq: Double) -> Double {
+        let trecho = x[(x.count / 2)...]
+        let (s, c) = trecho.indices.reduce((0.0, 0.0)) { soma, i in
+            let fase = 2 * .pi * freq * Double(i) / taxa
+            return (soma.0 + Double(x[i]) * sin(fase), soma.1 + Double(x[i]) * cos(fase))
+        }
+        return 2 * (s * s + c * c).squareRoot() / Double(trecho.count)
+    }
+
+    @Test("com o corte em 120 Hz, o sub de 50 Hz sai sem 3º harmônico e no nível de antes; sem o corte, o modelo o distorce")
+    func subgraveProtegido() throws {
+        let mono = (0..<(2 * 44100)).map { i in
+            Float(0.45 * sin(2 * .pi * 50 * Double(i) / taxa) + 0.2 * sin(2 * .pi * 1000 * Double(i) / taxa))
+        }
+        let protegido = try saturar(comEstado, drive: 0.9, bus: true, corte: 120, [mono, mono])[0]
+        let inteiro = try saturar(comEstado, drive: 0.9, bus: true, [mono, mono])[0]
+        #expect(amplitude(protegido, 150) / amplitude(protegido, 50) < 0.002)
+        #expect(amplitude(inteiro, 150) / amplitude(inteiro, 50) > 0.02, "o sinal não prova nada: o modelo não distorce o sub")
+        #expect(abs(20 * log10(amplitude(protegido, 50) / 0.45)) < 0.2, "o sub mudou de nível")
+    }
+
+    @Test("um bus mono continua mono, bit a bit, com e sem o corte do sub")
+    func monoPermaneceMono() throws {
+        let mono = sinalDeTeste()[0]
+        for corte in [0.0, 120.0] {
+            let saida = try saturar(comEstado, drive: 0.7, bus: true, corte: corte, [mono, mono])
+            #expect(saida[0] == saida[1] && saida[0] != mono, "corte \(corte)")
+        }
+    }
+
+    @Test("um tom suave não ganha degrau na fronteira dos blocos do modelo")
+    func semDegrauEntreBlocos() throws {
+        let tom = (0..<(20 * 2048)).map { Float(0.4 * sin(2 * .pi * 110 * Double($0) / taxa)) }
+        let y = try saturar(comEstado, drive: 0.9, bus: true, [tom, tom])[0]
+        func curva(_ i: Int) -> Double { abs(Double(y[i + 1]) - 2 * Double(y[i]) + Double(y[i - 1])) }
+        // depois da memória do modelo (2.800 amostras), que faz um degrau de verdade no começo
+        let miolo = (2 * 2048 + 8)..<(y.count - 1)
+        let naFronteira = miolo.filter { $0 % 2048 <= 1 || $0 % 2048 == 2047 }.map(curva).max() ?? .infinity
+        let fora = miolo.filter { (8..<2040).contains($0 % 2048) }.map(curva).max() ?? 0
+        #expect(naFronteira <= fora * 1.05, "\(naFronteira) na fronteira contra \(fora) no resto")
     }
 }

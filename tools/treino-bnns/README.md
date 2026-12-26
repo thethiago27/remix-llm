@@ -129,6 +129,16 @@ de outro. O `metadata.json` de cada modelo leva `pesos` (`sat-bnns-v3`), `varian
 quais pesos são. Com pesos sem treino, a diferença para o PyTorch foi de 3e-8. Num M4, 1 s de áudio mono leva 15,7 ms na `base` e 21,8 ms na
 `longa`, que guarda 837 KB de estado por canal (a `base`, 444 KB).
 
+### Da exportação à escuta
+
+1. Mande os mesmos buses, já processados pela v2 e pela v3, ao `avaliar_v3.py`, com `--particao teste --execucao v2-contra-v3`. A partição de teste
+   só se abre depois de escolhida a variante.
+2. A v3 passa se cada perfil tiver ESR mediano e erro espectral menores que os da v2, sem piora no P90 do ataque, da crista, da energia lateral e
+   da soma mono.
+3. Para ouvir no app, o pacote precisa de um descritor (`ModelosOpcionais.saturacaoNeuralV3`, com o tamanho e o SHA-256 que o exportador mostra),
+   hoje nulo, e do zip na pasta dos modelos. A comparação A/B usa `F-SAT-NEURAL` de um lado e `F-SAT-NEURAL` com `F-SAT-NEURAL-V3` do outro, com o
+   mesmo plano e a loudness igualada. Se a v3 cair, o app recusa a comparação em vez de tocar a v2 dos dois lados.
+
 ## Os modelos sintéticos dos testes
 
 `tools/conversao-coreml/modelos_sinteticos.py` gera os três modelos de `Tests/Referencias/saturacao-neural`:

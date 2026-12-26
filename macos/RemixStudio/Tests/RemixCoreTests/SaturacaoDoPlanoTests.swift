@@ -118,26 +118,7 @@ private struct BancadaDaV3 {
 
     func apagar() { try? FileManager.default.removeItem(at: raiz) }
 
-    /// `perfis`: a pasta de cada modelo e os metadados dele (`pesos`, `variante`, `perfil`); sem metadados, o modelo fica como o de um pacote v2.
-    func pacote(_ perfis: [String: [String: String]?] = Self.completo) throws -> URL {
-        let pasta = raiz.appendingPathComponent("pacote-\(UUID().uuidString)/sat-bnns-v3", isDirectory: true)
-        try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
-        for (perfil, metadados) in perfis {
-            let modelo = pasta.appendingPathComponent("\(perfil).mlmodelc", isDirectory: true)
-            try FileManager.default.copyItem(at: Referencias.versionada("saturacao-neural-v2/stateful-v2.mlmodelc"), to: modelo)
-            guard let metadados else { continue }
-            let url = modelo.appendingPathComponent("metadata.json")
-            var lista = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
-            lista[0]["userDefinedMetadata"] = metadados
-            try JSONSerialization.data(withJSONObject: lista).write(to: url)
-        }
-        return pasta
-    }
-
-    static func metadados(_ perfil: String, variante: String = "longa") -> [String: String] {
-        ["pesos": "sat-bnns-v3", "variante": variante, "perfil": perfil]
-    }
-    static let completo: [String: [String: String]?] = ["calor": metadados("calor"), "fita": metadados("fita"), "clube": metadados("clube")]
+    func pacote(_ perfis: [String: [String: String]?] = PacoteDaSaturacaoV3.completo) throws -> URL { try PacoteDaSaturacaoV3.criar(perfis, em: raiz) }
 
     /// Zipa o pacote e o instala na pasta dos modelos, como o download faria; devolve o descritor dele.
     func instalar(_ pacote: URL) async throws -> PesoDoModelo {
@@ -189,7 +170,7 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
     func v3Conferida(variante: String) async throws {
         let bancada = try BancadaDaV3()
         defer { bancada.apagar() }
-        let perfis = ["calor", "fita", "clube"].reduce(into: [String: [String: String]?]()) { $0[$1] = BancadaDaV3.metadados($1, variante: variante) }
+        let perfis = ["calor", "fita", "clube"].reduce(into: [String: [String: String]?]()) { $0[$1] = PacoteDaSaturacaoV3.metadados($1, variante: variante) }
         let descritor = try await bancada.instalar(bancada.pacote(perfis))
         let resolucao = try await bancada.pipeline(v3: descritor, legado: v2).pesosDeSaturacaoDoJob(asDuas, log: nil)
         #expect(resolucao.pasta?.lastPathComponent == "sat-bnns-v3" && resolucao.identificador == "sat-bnns-v3")
@@ -210,7 +191,7 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
     func faltaPerfilClube() async throws {
         let bancada = try BancadaDaV3()
         defer { bancada.apagar() }
-        let descritor = try await bancada.instalar(bancada.pacote(["calor": BancadaDaV3.metadados("calor"), "fita": BancadaDaV3.metadados("fita")]))
+        let descritor = try await bancada.instalar(bancada.pacote(["calor": PacoteDaSaturacaoV3.metadados("calor"), "fita": PacoteDaSaturacaoV3.metadados("fita")]))
         try await exigirQueda(bancada, descritor, "o pacote sat-bnns-v3 não tem o perfil clube")
     }
 
@@ -218,12 +199,12 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
     func pesosTrocados() async throws {
         let bancada = try BancadaDaV3()
         defer { bancada.apagar() }
-        var perfis = BancadaDaV3.completo
+        var perfis = PacoteDaSaturacaoV3.completo
         perfis["fita"] = .some(nil)
         try await exigirQueda(bancada, try await bancada.instalar(bancada.pacote(perfis)), "o modelo fita não é da sat-bnns-v3")
-        perfis["fita"] = BancadaDaV3.metadados("calor")
+        perfis["fita"] = PacoteDaSaturacaoV3.metadados("calor")
         try await exigirQueda(bancada, try await bancada.instalar(bancada.pacote(perfis)), "o modelo fita não é da sat-bnns-v3")
-        perfis["fita"] = BancadaDaV3.metadados("fita", variante: "base")
+        perfis["fita"] = PacoteDaSaturacaoV3.metadados("fita", variante: "base")
         try await exigirQueda(bancada, try await bancada.instalar(bancada.pacote(perfis)), "o pacote sat-bnns-v3 mistura as variantes base e longa")
     }
 
@@ -262,7 +243,7 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
                                    "Modelos de saturação neural não instalados: a F-SAT-NEURAL fica de fora."])
     }
 
-    /// Um job do planejador v2 (um plano das regras, por um roteiro) até o render, com os pesos de `pasta`. `aoPlanejar` roda depois do preparo
+    /// Um job do planejador v2 (um plano das regras, por um roteiro) até o render, com a v3 de `pasta`. `aoPlanejar` roda depois do preparo
     /// das ferramentas e antes da primeira prévia.
     private func jobDoV2(_ bancada: BancadaDaV3, pesos pasta: URL, pedidos: Pedidos, anotacoes: Anotacoes,
                          aoPlanejar: @escaping @Sendable () throws -> Void = {}) async throws -> (resultado: ResultadoDoJob, renderJSON: ObjetoJSON) {
@@ -280,7 +261,8 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
                                               cofre: CofreDeChavesEmMemoria(chaveInicial: chave), guardarNoServidor: opcoes.guardarNoServidor,
                                               orcamento: opcoes.orcamentoV2, ferramentas: ferramentas, aoRegistrarLog: log, aoProgredir: progresso)
             },
-            pesosDeSaturacao: { pedidos.anotar(); return pasta })
+            pesosDeSaturacao: { Issue.record("o job pediu os pesos da v2 com a v3 instalada"); return nil },
+            pesosDeSaturacaoV3: { pedidos.anotar(); return pasta })
         let projeto = try await repositorio.criar(nome: "Música de teste")
         _ = try await executar(pipeline, .musicaDeTeste, projeto.id)
         let analisado = try await executar(pipeline, .analisar, projeto.id)
@@ -290,7 +272,7 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
                          Turnos.chamadas([("previa_secoes", ["plano_json": texto, "secoes": "1"])], numero: 2), Turnos.texto("Pronto.", numero: 3)])
         var opcoes = OpcoesDoJob()
         opcoes.planejador = .geminiV2
-        opcoes.flags = ["F-SAT-NEURAL"]
+        opcoes.flags = ["F-SAT-NEURAL", "F-SAT-NEURAL-V3"]
         opcoes.exportarMIDI = false
         opcoes.verificar = false
         let resultado = try await executar(pipeline, .completo, projeto.id, opcoes, anotacoes: anotacoes)
@@ -310,7 +292,7 @@ struct SaturacaoNeuralNoPipelineTestsV3 {
             try (String(contentsOf: mil, encoding: .utf8) + "\n").write(to: mil, atomically: true, encoding: .utf8)
         }
         #expect(pedidos.total == 1, "o job pediu os pesos \(pedidos.total) vezes")
-        #expect(json["flags_efetivas"] == ["F-SAT-NEURAL"])
+        #expect(json["flags_efetivas"] == ["F-SAT-NEURAL", "F-SAT-NEURAL-V3"], "\(json["avisos"] as Any)")
         let aviso = "Os pesos de saturação mudaram durante o job: a prévia e o render podem ter usado versões diferentes."
         #expect(resultado.avisos.contains(aviso) && anotacoes.logs.contains("Aviso: \(aviso)"))
         #expect(json["avisos"]?.lista?.contains(.texto(aviso)) == true, "\(json["avisos"] as Any)")

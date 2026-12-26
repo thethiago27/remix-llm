@@ -12,6 +12,7 @@
 #include "dsp/filtros.hpp"
 #include "ponte/dominio.hpp"
 #include "comum/calibraveis.hpp"
+#include "render/flags/sat_neural_v3.hpp"
 
 namespace remix::flags {
 namespace {
@@ -104,11 +105,13 @@ SaturacaoDoPlano lerSaturacao(const json &plano, bool funk) {
 }
 
 std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const json &opcoes, const json &plano, bool funk) {
+    conferirSaturacaoV3(flags, opcoes);
     if (!flags.ligada(F_SAT_NEURAL)) return std::nullopt;
     SaturacaoNeural saturacao{lerSaturacao(plano, funk), nullptr};
     const auto ignorar = [&](const std::string &motivo) {
         std::erase(flags.efetivas, std::string(F_SAT_NEURAL));
         flags.avisos.push_back("Flag " + std::string(F_SAT_NEURAL) + " ignorada: " + motivo + ".");
+        conferirSaturacaoV3(flags, opcoes);  // sem ela, a v3 também sai, com o aviso dela
         return std::nullopt;
     };
     const auto pesos = opcoes.find("pesos_saturacao");

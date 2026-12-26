@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import RemixCore
 
@@ -13,14 +14,14 @@ private struct Ambiente {
     let armazem: ArmazemAB
     let pipeline: Pipeline
 
-    init() {
+    init(pesosDeSaturacao: Pipeline.FornecedorDosPesosDeSaturacao? = nil, pesosDeSaturacaoV3: Pipeline.FornecedorDosPesosDeSaturacao? = nil) {
         raiz = FileManager.default.temporaryDirectory.appendingPathComponent("preparo-ab-flags-\(UUID().uuidString)", isDirectory: true)
         repositorio = RepositorioDeProjetosEmDisco(raiz: raiz.appendingPathComponent("Projetos", isDirectory: true))
         armazem = ArmazemAB(raiz: raiz.appendingPathComponent("AB", isDirectory: true))
         pipeline = Pipeline(motor: MotorNativo(threads: 4, cacheDeCompassosMB: 512), repositorio: repositorio,
                             caches: GerenciadorDeCaches(raiz: raiz.appendingPathComponent("Caches", isDirectory: true)), cofre: CofreDeChavesEmMemoria(),
                             pesos: GerenciadorDePesos(pasta: raiz.appendingPathComponent("Modelos", isDirectory: true), sessao: RedeDesligada.sessao()),
-                            armazemAB: armazem)
+                            armazemAB: armazem, pesosDeSaturacao: pesosDeSaturacao, pesosDeSaturacaoV3: pesosDeSaturacaoV3)
     }
 
     func rodar(_ acao: AcaoDoJob, _ projeto: UUID, _ opcoes: OpcoesDoJob = OpcoesDoJob()) async throws -> ResultadoDoJob {
@@ -108,6 +109,33 @@ struct PreparoABComFlagsTests {
             try await ambiente.rodar(.prepararAB, projeto, ambiente.pedido(projeto, candidata: []))
         }
         #expect(try await ambiente.repositorio.carregar(projeto).renders.isEmpty)
+    }
+
+    @Test("v2 contra v3: se os pesos da v3 faltam, o lado B recuaria para a v2, e o preparo recusa com o aviso, que fica no render.json; com o pacote, a sessão sai com as duas origens")
+    func ladoBRecuou() async throws {
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("ab-v3-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let v3 = Mutex<URL?>(nil)
+        let ambiente = Ambiente(pesosDeSaturacao: { Referencias.versionada("saturacao-neural") }, pesosDeSaturacaoV3: { v3.withLock { $0 } })
+        defer { ambiente.limpar() }
+        let projeto = try await ambiente.projetoComPlanoHouse()
+        var opcoes = ambiente.pedido(projeto, candidata: ["F-SAT-NEURAL", "F-SAT-NEURAL-V3"])
+        opcoes.pedidoAB?.flagsDaLinhaDeBase = ["F-SAT-NEURAL"]
+
+        let aviso = "Flag F-SAT-NEURAL-V3 ignorada: pesos sat-bnns-v3 não instalados."
+        await #expect(throws: ErroDePreparoAB.flagsIgnoradas(musica: "Música de teste", avisos: [aviso])) {
+            try await ambiente.rodar(.prepararAB, projeto, opcoes)
+        }
+        #expect(await ambiente.armazem.listar().isEmpty)
+        let ultimo = try #require(try await ambiente.repositorio.carregar(projeto).renders.last)
+        let json = ambiente.repositorio.pasta(de: projeto).appendingPathComponent(ultimo.pasta).appendingPathComponent("render.json")
+        #expect(try LeitorJSON.ler(String(contentsOf: json, encoding: .utf8)).objeto?["avisos"] == .lista([.texto(aviso)]))
+
+        let pacote = try PacoteDaSaturacaoV3.criar(em: pasta)
+        v3.withLock { $0 = pacote }
+        let sessao = try await ambiente.armazem.carregar(try #require(try await ambiente.rodar(.prepararAB, projeto, opcoes).sessaoAB))
+        #expect(sessao.estimulos[0].origem == OrigemAB(flags: ["F-SAT-NEURAL"], plano: "regras house"))
+        #expect(sessao.estimulos[1].origem == OrigemAB(flags: ["F-SAT-NEURAL", "F-SAT-NEURAL-V3"], plano: "regras house"))
     }
 
     @Test("com flags, o render do job recebe os detalhes da análise: as duas flags que os leem ficam efetivas, sem o aviso de que foram ignoradas")
