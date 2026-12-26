@@ -137,6 +137,28 @@ Roda só com essa variável e com as referências locais (`.stems`). Compara, na
     perto do demucs do Python no bass (28,9 dB), provavelmente porque o deslocamento dele cai perto do que o Python sorteou; não foi
     investigado.
 
+## A avaliação com material local (`.stems/avaliacao-ml`)
+
+As frentes de ML do roteiro de 26/12/2026 (`docs/superpowers/specs/2026-12-26-ml-de-audio-fases-1-e-3-design.md`) medem os modelos com
+insumos locais e autorizados, fora do git, em `.stems/avaliacao-ml/<frente>/` (ou onde `REMIX_AVALIACAO_ML` apontar). Cada frente tem um
+`manifesto.json`, conferido antes de qualquer medida:
+
+```json
+{"versao": 1, "frente": "separacao", "faixas": [{
+  "id": "faixa-01", "grupo": "obra-01", "particao": "desenvolvimento", "autorizacao": "gravação própria",
+  "arquivos": {"mix": {"caminho": "faixa-01/mix.wav", "bytes": 0, "sha256": "…", "taxa": 44100, "canais": 2, "duracao": 180.0}},
+  "anotacoes": {}
+}]}
+```
+
+- `id` é anônimo. `grupo` é a obra e a gravação de origem: todas as versões e todos os trechos dela ficam na mesma `particao`
+  (`desenvolvimento` ou `teste`).
+- `autorizacao` diz por que o material pode ser usado, e vazia recusa o manifesto. Os caminhos são relativos à pasta da frente, e o tamanho e o
+  SHA-256 têm de bater.
+- As medidas só rodam com `REMIX_ML_REAL=1`. `REMIX_ML_PARTICAO` escolhe a partição (sem ela, a de desenvolvimento), e `REMIX_ML_EXECUCAO` dá o
+  nome da pasta em `<frente>/resultados/<execucao>/relatorio.json`. Uma execução nunca escreve por cima de outra.
+- Teste pulado por falta de material não aprova nenhum modelo.
+
 ## `modelos_sinteticos.py`
 
 Gera os modelos CoreML pequenos dos testes, sem pesos treinados e com a interface dos de verdade:

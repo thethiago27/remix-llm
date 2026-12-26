@@ -1,5 +1,4 @@
 import CoreML
-import Darwin
 import Foundation
 import Testing
 @testable import RemixCore
@@ -32,16 +31,6 @@ private let limiteContraOPyTorch = 30.0
 private let limitesContraODemucs = ["drums": 23.8, "bass": 23.5, "other": 13.7, "vocals": 19.1]
 private let separacaoDoPyTorch = Referencias.locais.appendingPathComponent("guess/separacao-coreml", isDirectory: true)
 private let gradeDoBeatThis = Referencias.locais.appendingPathComponent("guess/grade-neural/beat-this-small0.json")
-
-/// A memória do processo (phys_footprint): a de agora e o pico desde o começo, em bytes.
-private func memoriaDoProcesso() -> (atual: UInt64, pico: UInt64) {
-    var info = task_vm_info_data_t()
-    var contagem = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-    let resultado = withUnsafeMutablePointer(to: &info) {
-        $0.withMemoryRebound(to: integer_t.self, capacity: Int(contagem)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &contagem) }
-    }
-    return resultado == KERN_SUCCESS ? (info.phys_footprint, UInt64(max(info.ledger_phys_footprint_peak, 0))) : (0, 0)
-}
 
 private func mb(_ bytes: UInt64) -> String { String(format: "%.0f MB", Double(bytes) / 1e6) }
 
