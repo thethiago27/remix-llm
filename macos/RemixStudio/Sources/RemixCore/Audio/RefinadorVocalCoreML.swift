@@ -133,12 +133,33 @@ public struct SeparadorCoreMLPro: Separador {
 
         let mix = try await motor.converter(try await motor.decodificar(musica), taxa: SeparacaoEmBlocos.taxa, canais: 2)
         let n = mix.amostras
+        let (base, vocalsRefinado) = try await estimar(mix, progresso: progresso)
+        try Task.checkCancellation()
 
+        let otherAudio = try RefinoVocalEmBlocos.reconstruirOther(mix: mix, vocalsRefinado: vocalsRefinado, drums: base.drums, bass: base.bass)
+        let vocalsAudio = try Self.audio(vocalsRefinado, stem: 0, amostras: n)
+        let finais = [base.drums, base.bass, otherAudio, vocalsAudio]
+        try await Stems.gravarDoDemucs(em: destino.pasta, chave: chave, motor: motor) { finais[$0] }
+        return destino
+    }
+
+    /// O que se aproveita da passagem do HTDemucs. A voz dele só vem quando pedida, para a comparação com a do RoFormer.
+    struct BaseDoDemucs: Sendable {
+        let drums: AudioNativo
+        let bass: AudioNativo
+        let vocals: AudioNativo?
+    }
+
+    /// As duas estimativas do mesmo mix: a base do HTDemucs e a voz do RoFormer, os dois canais em sequência. `comVozDoDemucs` guarda também a voz
+    /// da base, que o modelo já calcula: não há inferência a mais, só a memória dela, conferida antes de abrir os modelos.
+    func estimar(_ mix: AudioNativo, comVozDoDemucs: Bool = false,
+                 progresso: @escaping @Sendable (Progresso) -> Void = { _ in }) async throws -> (base: BaseDoDemucs, vocal: [Float]) {
+        let n = mix.amostras
         let livre = memoria()
-        let dosDois = SeparacaoEmBlocos.memoriaNecessaria(amostras: n) + RefinoVocalEmBlocos.memoriaNecessaria(amostras: n)
-        let drumsAudio, bassAudio: AudioNativo
-        let vocalsRefinado: [Float]
-        if refinadorNaGPU, livre.limite >= dosDois {
+        let vozDoDemucs = comVozDoDemucs ? UInt64(n) * 4 * 2 : 0
+        let daBase = SeparacaoEmBlocos.memoriaNecessaria(amostras: n) + vozDoDemucs
+        let doRefino = RefinoVocalEmBlocos.memoriaNecessaria(amostras: n)
+        if refinadorNaGPU, livre.limite >= daBase + doRefino {
             let fracoes = Mutex((separacao: 0.0, refino: 0.0))
             // o refino é a parte longa (uns 19 s contra 7 s do HTDemucs numa música de 2 min 23 s)
             let avisar: @Sendable (Double?, Double?) -> Void = { separacao, refino in
@@ -148,74 +169,62 @@ public struct SeparadorCoreMLPro: Separador {
                                         etapa: "Separando bateria e baixo (HTDemucs) e vocal (Mel-Band RoFormer) ao mesmo tempo"))
                 }
             }
-            (drumsAudio, bassAudio, vocalsRefinado) = try await withThrowingTaskGroup(of: ParteDaSeparacao.self) { grupo in
+            return try await withThrowingTaskGroup(of: ParteDaSeparacao.self) { grupo in
                 grupo.addTask {
-                    let (drums, bass) = try await separarDrumsEBass(mix, limite: livre.limite - RefinoVocalEmBlocos.memoriaNecessaria(amostras: n)) { avisar($0, nil) }
-                    return .base(drums, bass)
+                    .base(try await separarBase(mix, comVoz: comVozDoDemucs, limite: livre.limite - doRefino - vozDoDemucs) { avisar($0, nil) })
                 }
                 grupo.addTask { .vocal(try await refinarVocal(mix, limite: livre.limite) { avisar(nil, $0) }) }
-                var base: (AudioNativo, AudioNativo)?, vocal: [Float]?
+                var base: BaseDoDemucs?, vocal: [Float]?
                 // o primeiro erro sai daqui e cancela o outro estágio
                 for try await parte in grupo {
                     switch parte {
-                    case .base(let drums, let bass): base = (drums, bass)
+                    case .base(let separada): base = separada
                     case .vocal(let refinado): vocal = refinado
                     }
                 }
                 guard let base, let vocal else { throw CancellationError() }
-                return (base.0, base.1, vocal)
-            }
-        } else {
-            // Estágio 1: HTDemucs para drums e bass; o modelo e seus buffers ObjC saem da memória antes de abrir o Mel-Band RoFormer.
-            try SeparacaoEmBlocos.conferirMemoria(amostras: n, memoria: livre)
-            (drumsAudio, bassAudio) = try await separarDrumsEBass(mix, limite: livre.limite) {
-                progresso(Progresso(fracao: $0 * 0.5, etapa: "Estágio 1/2: separando com HTDemucs em CoreML"))
-            }
-            try Task.checkCancellation()
-
-            // Estágio 2: Mel-Band RoFormer no mix inteiro.
-            let depois = memoria()
-            try RefinoVocalEmBlocos.conferirMemoria(amostras: n, memoria: depois)
-            vocalsRefinado = try await refinarVocal(mix, limite: depois.limite) {
-                progresso(Progresso(fracao: 0.5 + $0 * 0.5, etapa: "Estágio 2/2: refinando vocal com Mel-Band RoFormer"))
+                return (base, vocal)
             }
         }
-
+        // Estágio 1: HTDemucs para drums e bass; o modelo e seus buffers ObjC saem da memória antes de abrir o Mel-Band RoFormer.
+        guard daBase <= livre.limite else { throw ErroDaSeparacaoCoreML.memoria(necessaria: daBase, limite: livre.limite) }
+        let base = try await separarBase(mix, comVoz: comVozDoDemucs, limite: livre.limite - vozDoDemucs) {
+            progresso(Progresso(fracao: $0 * 0.5, etapa: "Estágio 1/2: separando com HTDemucs em CoreML"))
+        }
         try Task.checkCancellation()
 
-        let otherAudio = try RefinoVocalEmBlocos.reconstruirOther(mix: mix, vocalsRefinado: vocalsRefinado, drums: drumsAudio, bass: bassAudio)
-        let vocalsAudio = try AudioNativo.construir(canais: 2, amostras: n, taxa: RefinoVocalEmBlocos.taxa) { canal, buffer in
-            let inicio = canal * n
-            vocalsRefinado.withUnsafeBufferPointer {
-                _ = buffer.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[inicio..<(inicio + n)]))
-            }
+        // Estágio 2: Mel-Band RoFormer no mix inteiro.
+        let depois = memoria()
+        try RefinoVocalEmBlocos.conferirMemoria(amostras: n, memoria: depois)
+        let vocal = try await refinarVocal(mix, limite: depois.limite) {
+            progresso(Progresso(fracao: 0.5 + $0 * 0.5, etapa: "Estágio 2/2: refinando vocal com Mel-Band RoFormer"))
         }
-        let finais = [drumsAudio, bassAudio, otherAudio, vocalsAudio]
-        try await Stems.gravarDoDemucs(em: destino.pasta, chave: chave, motor: motor) { finais[$0] }
-        return destino
+        return (base, vocal)
     }
+
     private enum ParteDaSeparacao: Sendable {
-        case base(AudioNativo, AudioNativo)
+        case base(BaseDoDemucs)
         case vocal([Float])
     }
 
+    /// Um stem estéreo de `valores`, que traz stem por stem e canal por canal.
+    private static func audio(_ valores: [Float], stem: Int, amostras n: Int) throws -> AudioNativo {
+        try AudioNativo.construir(canais: 2, amostras: n, taxa: SeparacaoEmBlocos.taxa) { canal, buffer in
+            let inicio = (2 * stem + canal) * n
+            valores.withUnsafeBufferPointer { _ = buffer.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[inicio..<(inicio + n)])) }
+        }
+    }
+
     /// O modelo sai da memória ao voltar.
-    private func separarDrumsEBass(_ mix: AudioNativo, limite: UInt64, progresso: (Double) -> Void) async throws -> (AudioNativo, AudioNativo) {
+    private func separarBase(_ mix: AudioNativo, comVoz: Bool, limite: UInt64, progresso: (Double) -> Void) async throws -> BaseDoDemucs {
         let n = mix.amostras
         let htdemucs = try carregarSeparador()
-        // drums e bass são os 2 primeiros stems; o `other` e o vocal do HTDemucs não são usados aqui
-        let brutos = try await SeparacaoEmBlocos.separar(mix, modelo: htdemucs, stems: 2,
+        // drums e bass são os 2 primeiros stems e a voz é o último; o `other` do HTDemucs não é usado aqui
+        let brutos = try await SeparacaoEmBlocos.separar(mix, modelo: htdemucs, stems: comVoz ? 4 : 2,
                                                          simultaneas: SeparacaoEmBlocos.simultaneas(htdemucs, amostras: n, limite: limite),
                                                          progresso: progresso, cancelado: { Task.isCancelled })
-        func extrair(_ indice: Int) throws -> AudioNativo {
-            try AudioNativo.construir(canais: 2, amostras: n, taxa: SeparacaoEmBlocos.taxa) { canal, buffer in
-                let inicio = (2 * indice + canal) * n
-                brutos.withUnsafeBufferPointer {
-                    _ = buffer.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[inicio..<(inicio + n)]))
-                }
-            }
-        }
-        return (try extrair(0), try extrair(1))
+        return BaseDoDemucs(drums: try Self.audio(brutos, stem: 0, amostras: n), bass: try Self.audio(brutos, stem: 1, amostras: n),
+                            vocals: comVoz ? try Self.audio(brutos, stem: 3, amostras: n) : nil)
     }
 
     private func refinarVocal(_ mix: AudioNativo, limite: UInt64, progresso: (Double) -> Void) async throws -> [Float] {

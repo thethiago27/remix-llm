@@ -209,6 +209,52 @@ Na primeira medida (26/12/2026, 7 montagens de 40 s com Apple Loops), o F1 media
 - **O consenso com a bateria não trouxe ganho**, e o app não o usa. O F1 não mudou em nenhuma faixa. Nas 3 em que houve consenso, o erro mediano das
   batidas caiu 3,7 ms numa e subiu 1,4 e 4,0 ms nas outras. Falta comparar com marcação humana, e com o `final0`, antes de encerrar a ideia.
 
+### A frente `separacao`
+
+Os arquivos de cada faixa são o `mix` e os quatro stems de referência (`drums`, `bass`, `other` e `vocals`), alinhados e somando o mix. A saída
+de outro separador não é referência: só serve de comparação. As anotações:
+
+```json
+{"material": "seco", "trechos": {"voz": [[30.0, 52.5]], "instrumental": [[0.0, 12.0]], "coro": [], "caudas": [[52.5, 56.0]]}}
+```
+
+`material` é `seco` ou `com_ambiencia`, e os trechos são `[início, fim]` em segundos. Para medir a linha de base do Pro instalado:
+
+```
+REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=linha-de-base swift test --filter LinhaDeBaseDaSeparacaoTests
+```
+
+O relatório traz, por trecho, o SDR de cada stem, o vazamento (a projeção do erro de `other` na voz de referência, em dB), a voz inventada onde a
+referência cala, o erro da soma e as amostras limitadas, sempre no pior canal. `erroDeSomaDaReferencia` alto diz que o mix foi masterizado
+depois dos stems, e aí o SDR não vale. `pesos` guarda qual RoFormer rodou: use o mesmo nos dois lados de uma comparação.
+
+Para comparar o Pro com a voz do HTDemucs, a média das duas redes e a segunda passagem seletiva (10%, 25% e 100% da faixa), nos mesmos mixes:
+
+```
+REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=dev-1 swift test --filter EnsaioDoRefinoSeletivoTests
+REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=teste-1 REMIX_ML_PARTICAO=teste REMIX_ML_ESTRATEGIA=media swift test --filter EnsaioDoRefinoSeletivoTests
+```
+
+A partição de teste só aceita uma estratégia, a já escolhida no desenvolvimento. O ensaio de 26/12/2026 usou 14 montagens de 40 s com Apple Loops,
+7 em cada partição. São as medianas, por música, da diferença para o Pro nos trechos cantados (voz e coro):
+
+| Estratégia | Partição | SDR da voz | SDR de `other` | Vazamento | Inferência a mais |
+|---|---|---|---|---|---|
+| segunda passagem, 10% | desenvolvimento | 0,00 dB | 0,00 dB | 0,00 dB | sim |
+| segunda passagem, 25% | desenvolvimento | 0,00 dB | 0,00 dB | 0,00 dB | sim |
+| segunda passagem, 100% | desenvolvimento | +0,09 dB | +0,06 dB | +0,44 dB (pior) | sim |
+| só a voz do HTDemucs | desenvolvimento | +1,61 dB | +1,78 dB | −15,44 dB | não |
+| média das duas redes | desenvolvimento | +1,96 dB | +1,38 dB | −4,79 dB | não |
+| média das duas redes | teste | +1,40 dB | +0,92 dB | −4,78 dB | não |
+
+- **A segunda passagem seletiva não passou no critério**, e o Pro continua como estava. Os 25% escolhidos pelo desacordo cobrem, em média, 23% do
+  erro real, o mesmo que uma escolha ao acaso.
+- **A média tem um custo**: onde não há voz, o SDR de `other` cai 0,2 dB na mediana e até 5,1 dB no pior caso, porque metade do que o HTDemucs
+  inventa ali entra na voz.
+- **O material é montado, não é música lançada**: vozes quase todas secas, sem masterização e nem sempre no tom da base. O RoFormer deixou parte
+  da voz em `other` nessas faixas. A v1 e a v2 dele concordam a 56 dB ou mais, então não é defeito da conversão. Falta medir e escutar com
+  música de verdade antes de mudar o app.
+
 ## `modelos_sinteticos.py`
 
 Gera os modelos CoreML pequenos dos testes, sem pesos treinados e com a interface dos de verdade:
