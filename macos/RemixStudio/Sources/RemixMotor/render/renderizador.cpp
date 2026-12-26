@@ -356,7 +356,8 @@ void Renderizador::colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio,
     }
 }
 
-void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus) {
+void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus,
+                                       const std::array<double, 4> &volumes) {
     const Secao *fonte = analise_.secao(secao.fonte);
     if (!fonte || fonte->compassos <= 0) return;
     std::vector<int> origens;
@@ -368,6 +369,7 @@ void Renderizador::colocarBateriaPecas(const SecaoDoPlano &secao, const flags::B
         const StemIdentificado &subStem = entrada_.stems.bateriaPecas[p];
         if (!subStem.audio) continue;
         Audio trecho = compassosPorOrigemStem(subStem, TipoDeStem::bateria, origens, inicio, 0);
+        if (volumes[p] != 1.0) multiplicarPorEscalar(trecho, static_cast<float>(volumes[p]));
         somar(bus, pos, trecho);
         if (aereosOriginais_ && (p == 2 || p == 3)) somar(*aereosOriginais_, pos, trecho);  // tarefa 48.1: os toms e os pratos
     }
@@ -553,6 +555,16 @@ ResultadoDoRender Renderizador::executar() {
         // F-VOZ-POR-SECAO (tarefa 34.8): a voz e as camadas novas mudam, e os ganhos delas e dos efeitos saem da música sem a flag; a música que
         // vai ao master é outra, e o envelope da presença e o filtro dela são 2 buses a mais
         const bool vozPorSecao = opcoes_.flags.ligada(flags::F_VOZ_POR_SECAO);
+        // Os volumes do plano (loops, batidas, chops e `volumes`): os níveis automáticos saem de uma música de referência com todos em 1, e a que
+        // vai à saída e ao master leva os volumes. Sem isso, o nivelamento de um bus desfaria o volume pedido. Com todos em 1, nada muda.
+        const auto &volumes = opcoes_.volumesDoPlano;
+        const auto foraDeUm = [](const auto &item) { return item.volume != 1.0; };
+        const bool temVolumes =
+            std::ranges::any_of(plano_.secoes, [](const auto &s) { return s.chops && s.chops->volume != 1.0; }) ||
+            std::ranges::any_of(opcoes_.loopsDoPlano, [&](const auto &s) { return std::ranges::any_of(s.itens, foraDeUm); }) ||
+            std::ranges::any_of(opcoes_.batidasDoPlano, [&](const auto &s) { return std::ranges::any_of(s, foraDeUm); }) ||
+            std::ranges::any_of(volumes, [](const auto &v) { return v != flags::VolumesDaSecao{}; });
+        const auto volumesDasPecas = [&](std::size_t s) { return s < volumes.size() ? volumes[s].pecas : flags::VolumesDaSecao{}.pecas; };
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os loops harmônicos sem o sub do molhado são uma cópia a mais, e o filtro outra
         const bool fxSemSub = opcoes_.flags.ligada(flags::F_FX_SEM_SUB);
         // F-BREQUE-COM-CAUDA (tarefa 34.12): o breque cala a música dos ganhos e a que vai ao master, e a cauda entra no fx
@@ -568,7 +580,7 @@ ResultadoDoRender Renderizador::executar() {
             silabasComFlags_.emplace(*entrada_.stems.vocal.audio, SR_MIX, analise_, &*opcoes_.f0VocalNeural);
             silabasComFlags_->tonalidade = tom_;
         }
-        const bool chopsComFlagsAtivos = chopsLimite || tomConfianca || afinacao || chopsPitchNeural;  // a segunda programação dos chops (teto, escala, afinação ou pitch neural)
+        const bool chopsComFlagsAtivos = chopsLimite || tomConfianca || afinacao || chopsPitchNeural || temVolumes;  // a segunda programação dos chops (teto, escala, afinação, pitch neural ou volumes)
         // F-ESTICAR-CONTINUO (tarefa 36.1): uma segunda passada do esticamento, contínua por região, para a voz, a bateria e a harmonia; a
         // passada sem a flag dá os ganhos dos buses que a flag não declara, e esta vai à saída e ao master
         const bool esticarContinuo = opcoes_.flags.ligada(flags::F_ESTICAR_CONTINUO);
@@ -601,14 +613,14 @@ ResultadoDoRender Renderizador::executar() {
             }
         }
         const bool outraMusica = vozPorSecao || fxSemSub || chopsSegundaPassada || esticarFlag || reverbEstudio || satGrave || bateriaPecasAtivo ||
-                                 bateriaCompFunk;
+                                 bateriaCompFunk || temVolumes;
         // tarefa 48.1: os sub-buses espaciais só existem quando algum é pedido; são 10 buses vivos a mais (os 2 aéreos acompanhados, a cauda
         // da voz, as 6 cópias de instrumento e o seco)
         const bool espacial = std::ranges::any_of(SUB_BUSES_ESPACIAIS, [&](std::string_view nome) {
             return std::ranges::find(opcoes_.buses, nome) != opcoes_.buses.end();
         });
         conferirMemoria(n, static_cast<std::size_t>((bateriaCompFunk ? 1 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) +
-                                                    (chopsSegundaPassada ? 1 : 0) + (esticarFlag ? 4 : 0) + (reverbEstudio ? 1 : 0) + (satGrave ? 1 : 0) +
+                                                    (chopsSegundaPassada ? 1 : 0) + (esticarFlag ? 4 : 0) + (reverbEstudio ? 1 : 0) + (satGrave ? 1 : 0) + (temVolumes ? 5 : 0) +
                                                     (bateriaPecasAtivo && !esticarFlag ? 1 : 0) + (espacial ? 10 : 0)));
 
         etapa_ = "esticar os compassos";
@@ -626,6 +638,12 @@ ResultadoDoRender Renderizador::executar() {
         // `sintes` leva os loops harmônicos e as texturas; o nome do bus é o de sempre, para os projetos salvos
         // F-CHOPS-LIMITE (36.5) e F-TOM-CONFIANCA (36.13): os chops com a transposição limitada ou com a escala da flag, a versão que vai à saída
         // e ao master
+        Audio bateriaComVolumes, baixoComVolumes, sintesComVolumes;  // os loops e as batidas com os volumes do plano, a versão que vai à saída
+        if (temVolumes) {
+            bateriaComVolumes = estereoZerado(n);
+            baixoComVolumes = estereoZerado(n);
+            sintesComVolumes = estereoZerado(n);
+        }
         Audio chopsComFlags;
         if (chopsComFlagsAtivos) chopsComFlags = estereoZerado(n);
         // tarefa 48.1: os aéreos acompanhados. A bateria original que vai à saída é a da segunda passada quando o esticamento com a flag ou as
@@ -730,6 +748,16 @@ ResultadoDoRender Renderizador::executar() {
             }
         };
 
+        // ABI 15: as batidas avulsas (compassos == 0), sem esticamento, já com o corte do grave do papel.
+        std::unordered_map<std::string, std::pair<Audio, double>> batidasProntas;
+        if (sonsDoCatalogoAtivo) {
+            for (const auto &som : entrada_.loops) {
+                if (som.compassos != 0 || !som.audio || som.audio->amostras <= 0) continue;
+                const double corteHz = som.papel == flags::PapelDoLoop::percussao ? 220.0 : 30.0;
+                batidasProntas.emplace(som.id, std::make_pair(filtroPassaAltaDeQuartaOrdem(*som.audio, corteHz, SR_MIX), som.ganho));
+            }
+        }
+
         etapa_ = "programar as seções";
         int inicio = 0;
         int indiceDaSecao = 0;
@@ -751,24 +779,52 @@ ResultadoDoRender Renderizador::executar() {
                     const flags::PapelDoLoop papel = item.papel.value_or(info.papel);
                     const Audio *audioLoop = obterLoopFiltrado(item.id, papel);
                     if (!audioLoop) continue;
-                    const double ganhoTotal = info.ganho * item.volume;
+                    const auto colocar = [&](Audio &referencia, Audio &comVolumes, Audio *espelho) {
+                        if (temVolumes) colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, referencia, info.ganho, nullptr);
+                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, temVolumes ? comVolumes : referencia,
+                                           info.ganho * item.volume, espelho);
+                    };
                     switch (papel) {
                     case flags::PapelDoLoop::percussao:
                     case flags::PapelDoLoop::bateria:
-                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, bateria, ganhoTotal, espacial ? &aereosDosLoops : nullptr);
+                        colocar(bateria, bateriaComVolumes, espacial ? &aereosDosLoops : nullptr);
                         break;
                     case flags::PapelDoLoop::baixo:
-                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, baixo, ganhoTotal, nullptr);
+                        colocar(baixo, baixoComVolumes, nullptr);
                         break;
                     case flags::PapelDoLoop::harmonico:
                     case flags::PapelDoLoop::textura:
-                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, sintes, ganhoTotal, nullptr);
+                        colocar(sintes, sintesComVolumes, nullptr);
                         break;
                     }
                 }
             }
+            // a batida soa inteira no bus da bateria, mesmo que a cauda passe do fim da seção
+            if (sonsDoCatalogoAtivo && static_cast<std::size_t>(indiceDaSecao) < opcoes_.batidasDoPlano.size()) {
+                for (const auto &item : opcoes_.batidasDoPlano[static_cast<std::size_t>(indiceDaSecao)]) {
+                    const auto it = batidasProntas.find(item.id);
+                    if (it == batidasProntas.end()) continue;
+                    const auto &[som, ganho] = it->second;
+                    const std::int64_t base = grade_.amostra(inicio + item.compasso - 1);
+                    const std::int64_t doCompasso = grade_.amostra(inicio + item.compasso) - base;
+                    const std::int64_t pos = base + std::llround((item.tempo - 1.0) / 4.0 * static_cast<double>(doCompasso));
+                    const std::int64_t total = std::min(som.amostras, bateria.amostras - pos);
+                    const float g = static_cast<float>(ganho * item.volume);
+                    for (int32_t c = 0; c < bateria.canais; ++c) {
+                        const float *src = som.canal(std::min(c, som.canais - 1));
+                        float *dst = bateria.canal(c);
+                        float *dstComVolumes = temVolumes ? bateriaComVolumes.canal(c) : nullptr;
+                        float *aereo = espacial ? aereosDosLoops.canal(c) : nullptr;
+                        for (std::int64_t i = 0; i < total; ++i) {
+                            dst[pos + i] += src[i] * (temVolumes ? static_cast<float>(ganho) : g);
+                            if (dstComVolumes) dstComVolumes[pos + i] += src[i] * g;
+                            if (aereo) aereo[pos + i] += src[i] * g;
+                        }
+                    }
+                }
+            }
             if (secao.chops) {
-                programarChops(secao, inicio, chops);
+                programarChops(secao, inicio, chops, 12.0, false, false, temVolumes);
                 if (chopsComFlagsAtivos) {
                     programarChops(secao, inicio, chopsComFlags, chopsLimite ? calibraveis::CHOPS_LIMITE_SEMITONS : 12.0, chopsLimite,
                                    tomConfianca || afinacao || chopsPitchNeural);
@@ -779,6 +835,7 @@ ResultadoDoRender Renderizador::executar() {
             if (std::ranges::find(secao.fx, Efeito::gateRitmico) != secao.fx.end()) {
                 flags::gateRitmico(harmonia, grade_, inicio, secao.compassos, SR_MIX);
                 flags::gateRitmico(sintes, grade_, inicio, secao.compassos, SR_MIX);
+                if (temVolumes) flags::gateRitmico(sintesComVolumes, grade_, inicio, secao.compassos, SR_MIX);
             }
             inicio += secao.compassos;
             ++indiceDaSecao;
@@ -814,7 +871,8 @@ ResultadoDoRender Renderizador::executar() {
                 }
                 if (bateriaPecasAtivo && static_cast<std::size_t>(secaoWf) < opcoes_.bateriaPecas.size() &&
                     opcoes_.bateriaPecas[static_cast<std::size_t>(secaoWf)]) {
-                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[static_cast<std::size_t>(secaoWf)], inicioWf, bateriaOriginalComFlags);
+                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[static_cast<std::size_t>(secaoWf)], inicioWf, bateriaOriginalComFlags,
+                                        volumesDasPecas(static_cast<std::size_t>(secaoWf)));
                 } else if (secao.bateriaOriginal) {
                     colocarBateriaOriginal(secao, inicioWf, bateriaOriginalComFlags);
                 }
@@ -840,7 +898,7 @@ ResultadoDoRender Renderizador::executar() {
                 verificarCancelamento();
                 const auto &secao = plano_.secoes[sIdx];
                 if (sIdx < opcoes_.bateriaPecas.size() && opcoes_.bateriaPecas[sIdx]) {
-                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[sIdx], inicioPecas, bateriaOriginalComFlags);
+                    colocarBateriaPecas(secao, *opcoes_.bateriaPecas[sIdx], inicioPecas, bateriaOriginalComFlags, volumesDasPecas(sIdx));
                 } else if (secao.bateriaOriginal) {
                     colocarBateriaOriginal(secao, inicioPecas, bateriaOriginalComFlags);
                 }
@@ -857,20 +915,29 @@ ResultadoDoRender Renderizador::executar() {
         const bool funk = plano_.kit == Kit::funk;
         // no funk, a pegada da bateria (compressão e saturação) vale para os loops de bateria e de percussão
         Audio bateriaComFlags;
-        if (bateriaCompFunk) bateriaComFlags = pegadaDaBateriaDeFunk(bateria, true);
+        if (bateriaCompFunk) bateriaComFlags = pegadaDaBateriaDeFunk(temVolumes ? bateriaComVolumes : bateria, true);
         if (funk) bateria = pegadaDaBateriaDeFunk(bateria);
         verificarCancelamento();
 
         // F-ESTICAR-CONTINUO e F-BATERIA-PECAS: os loops de bateria (com a pegada) para montar a bateria com o original/peças com a flag
         const bool outraBateria = bateriaCompFunk;
-        const bool outraBateriaOriginal = esticarFlag || bateriaPecasAtivo;
+        const bool outraBateriaOriginal = esticarFlag || bateriaPecasAtivo || temVolumes;
+        if (temVolumes) {
+            if (!bateriaOriginalDaSegundaPassada) bateriaOriginalComFlags = bateriaOriginal;
+            flags::aplicarVolumesPorSecao(bateriaOriginalComFlags, plano_, grade_, volumes, &flags::VolumesDaSecao::bateria, SR_MIX);
+            if (espacial) flags::aplicarVolumesPorSecao(aereosOriginais, plano_, grade_, volumes, &flags::VolumesDaSecao::bateria, SR_MIX);
+        }
         Audio bateriaParaFlags;
-        if (outraBateriaOriginal && !outraBateria) bateriaParaFlags = bateria;
+        if (outraBateriaOriginal && !outraBateria) {
+            bateriaParaFlags = !temVolumes ? bateria : funk ? pegadaDaBateriaDeFunk(bateriaComVolumes) : std::move(bateriaComVolumes);
+        }
+        bateriaComVolumes = Audio();
 
         Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = std::move(baixo);
         Audio base = bateriaMix;  // a base e a música sem as flags: os ganhos dos outros buses saem delas
         somarBus(base, baixoMix);
+        if (temVolumes) baixoMix = std::move(baixoComVolumes);
         Audio musica = base;
         Audio musicaComFlags;  // com uma flag da voz, do esticamento ou das peças de bateria, a música que vai ao master
         Audio bateriaMixComFlags;
@@ -917,7 +984,11 @@ ResultadoDoRender Renderizador::executar() {
                 harmoniaComFlags = Audio();
                 multiplicarPorEscalar(harmoniaWf, ganhoHarmonia);
             }
-            somarNasMusicas(tratada, esticarFlag ? &harmoniaWf : nullptr);
+            if (temVolumes) {
+                if (!esticarFlag) harmoniaWf = tratada;
+                flags::aplicarVolumesPorSecao(harmoniaWf, plano_, grade_, volumes, &flags::VolumesDaSecao::harmonia, SR_MIX);
+            }
+            somarNasMusicas(tratada, esticarFlag || temVolumes ? &harmoniaWf : nullptr);
             instrumentais.emplace_back("harmonia", std::move(tratada));
         }
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os loops harmônicos sem o sub do eco e do reverb, com o ganho da versão sem a flag.
@@ -946,18 +1017,20 @@ ResultadoDoRender Renderizador::executar() {
             instrumentais.emplace_back("chops", std::move(tratados));
         }
         if (temSom(sintes)) {
-            const bool subDoNf = fxSemSub && !reverbEstudio;
+            const bool outraVersao = reverbEstudio || temVolumes;
+            const bool subDoNf = fxSemSub && !outraVersao;
             Audio tratados = tratarLoopsHarmonicos(sintes, subDoNf ? &semSub : nullptr);
             const auto ganho = static_cast<float>(ganhoRelativo(tratados, base, SINTES_RELATIVO_LUFS));
             multiplicarPorEscalar(tratados, ganho);
             Audio comFlags;
-            if (reverbEstudio) {
-                comFlags = tratarLoopsHarmonicos(sintes, fxSemSub ? &semSub : nullptr, cfgReverb);
+            if (outraVersao) {
+                comFlags = tratarLoopsHarmonicos(temVolumes ? sintesComVolumes : sintes, fxSemSub ? &semSub : nullptr, cfgReverb);
                 multiplicarPorEscalar(comFlags, ganho);
             }
             if (fxSemSub) multiplicarPorEscalar(semSub, ganho);
             sintes = Audio();
-            somarNasMusicas(tratados, fxSemSub ? &semSub : (reverbEstudio ? &comFlags : nullptr));
+            sintesComVolumes = Audio();
+            somarNasMusicas(tratados, fxSemSub ? &semSub : (outraVersao ? &comFlags : nullptr));
             instrumentais.emplace_back("sintes", std::move(tratados));
         }
         semSub = Audio();
@@ -1018,6 +1091,7 @@ ResultadoDoRender Renderizador::executar() {
             const double alvo = funk ? calibraveis::VOZ_POR_SECAO_ALVO_FUNK_LU : calibraveis::VOZ_POR_SECAO_ALVO_HOUSE_LU;
             for (const auto &t : resultado_.sobreposicoes.back()) inicios.push_back({t.inicioSom, t.secao});
             ganhosDaVoz = flags::ganhosPorSecao(plano_, grade_, vocal, musica, alvo, ganhoDaVoz);
+            for (std::size_t s = 0; s < ganhosDaVoz.size() && s < volumes.size(); ++s) ganhosDaVoz[s] *= volumes[s].voz;
         }
         if (esticarFlag) {
             if (vozMicroQuant) {

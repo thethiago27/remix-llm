@@ -17,11 +17,13 @@ extension FerramentasV2 {
         let idsSecoes = analise.secoes.map(\.id)
         return DeclaracaoDeFerramenta(
             nome: Self.buscarSons,
-            descricao: "Busca sons no Catálogo de Sons local (loops) com esticamento, transposição e compatibilidade harmônica por seção. "
+            descricao: "Busca sons no Catálogo de Sons local (loops ou, com tipo batida, batidas avulsas) com esticamento, transposição e compatibilidade harmônica por seção. "
                 + "Só papel e o esticamento de 0,8 a 1,25 filtram; tags e consulta só reordenam e nunca tiram resultados. "
                 + "Cada resultado traz as tags dele e o que casou; a resposta traz candidatos, tags_disponiveis (as tags mais comuns entre os candidatos, "
                 + "com a contagem) e nao_encontradas. Devolve só metadados (nunca caminhos ou áudio).",
             parametros: Self.parametros([
+                ("tipo", ["type": "string", "enum": .textos(TipoDeRecurso.allCases.map(\.rawValue)),
+                          "description": "Opcional: loop (padrão), para secoes[].loops, ou batida: uma peça avulsa (kick, caixa, prato, tom, efeito) para secoes[].batidas, sem BPM nem esticamento."]),
                 ("papel", ["type": "string", "enum": .textos(papeis), "description": "Opcional: percussao, bateria, baixo, harmonico ou textura."]),
                 ("tags", ["type": "array", "items": ["type": "string"],
                           "description": .texto("Opcional: até \(Self.limiteDeTagsDeSons) tags para priorizar, combinadas à vontade. São os metadados da Apple: "
@@ -50,14 +52,23 @@ extension FerramentasV2 {
             return .recusa(Self.mensagemDeFerramentaDesconhecida(Self.buscarSons, disponiveis: nomesDisponiveis(estado)))
         }
 
-        let formatoUso = "buscar_sons(papel?: percussao|bateria|baixo|harmonico|textura, "
+        let formatoUso = "buscar_sons(tipo?: loop|batida, papel?: percussao|bateria|baixo|harmonico|textura, "
             + "tags?: [<=\(Self.limiteDeTagsDeSons) textos<=\(Self.tamanhoMaximoDaTag)], consulta?: texto<=120, secoes?: [ids], bpm_alvo?: numero>0, "
             + "ids?: [<=8 ids], limite?: 1..\(Self.limiteDeResultadosDeSons), formato?: conciso|detalhado)"
-        let chaves = ["papel", "tags", "consulta", "secoes", "bpm_alvo", "ids", "limite", "formato"]
+        let chaves = ["tipo", "papel", "tags", "consulta", "secoes", "bpm_alvo", "ids", "limite", "formato"]
         let args: Argumentos
         switch Argumentos.ler(argumentos, ferramenta: Self.buscarSons, chaves: chaves, formato: formatoUso) {
         case .failure(let m): return .recusa(m.texto)
         case .success(let a): args = a
+        }
+
+        let tipo: TipoDeRecurso
+        switch args.objeto["tipo"] {
+        case nil, .nulo?: tipo = .loop
+        case .texto(let t)?:
+            guard let lido = TipoDeRecurso(rawValue: t) else { return .recusa(args.recusa("'tipo' é loop ou batida.").texto) }
+            tipo = lido
+        default: return .recusa(args.recusa("'tipo' deve ser um texto.").texto)
         }
 
         // Valida `papel`.
@@ -203,7 +214,7 @@ extension FerramentasV2 {
                     var compat: [String: Double] = [:]
                     var shift = 0
                     var indisp = false
-                    if !secoesPedidas.isEmpty && (r.papelPadrao?.ehTonal ?? false) {
+                    if r.tipo == .loop && !secoesPedidas.isEmpty && (r.papelPadrao?.ehTonal ?? false) {
                         if let perfil = PerfilHarmonico.obterOuCalcular(recurso: r, indice: contexto.indiceDeCatalogo), !perfil.isEmpty {
                             let listas = secoesPedidas.map { acordes[$0.id] ?? [] }
                             let m = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: listas, tomEfetivo: tomEfetivo, papel: r.papelPadrao ?? .harmonico)
@@ -243,7 +254,7 @@ extension FerramentasV2 {
         // Busca filtrada e ranqueada (8.7, 8.8). O pool inteiro é pontuado uma vez (como antes do corte pelo limite), para as facetas e as
         // pedidas sem casamento do Requisito 21.
         let consulta = ConsultaDeSons(
-            papel: papel, termos: termosConsulta, tags: tagsPedidas,
+            tipo: tipo, papel: papel, termos: termosConsulta, tags: tagsPedidas,
             secoes: secoesPedidas, bpmAlvo: bpmAlvo, acordesPorSecao: acordes,
             tomEfetivo: tomEfetivo, kit: kitAtual, transpor: transporPlano, limite: 0
         )
@@ -299,6 +310,12 @@ extension FerramentasV2 {
             ("nome", .texto(r.nome)),
         ]
         pares.append(("papel", r.papelPadrao.map { .texto($0.rawValue) } ?? .nulo))
+        if r.tipo == .batida {  // toca uma vez: sem BPM, esticamento, transposição nem compatibilidade
+            pares.append(("tags", .textos(TagsDeSom.doRecurso(r))))
+            if comCasou { pares.append(("casou", .textos(item.casou))) }
+            if detalhado { pares += detalhesDoRecurso(r) }
+            return .objeto(ObjetoJSON(pares))
+        }
         pares.append(("bpm_original", r.bpmOriginal.map { .real($0) } ?? .nulo))
         pares.append(("esticamento", item.esticamento.map { .real($0) } ?? .nulo))
         pares.append(("compassos", .inteiro(Int64(r.compassos))))
@@ -321,20 +338,23 @@ extension FerramentasV2 {
             pares.append(("casou", .textos(item.casou)))
         }
         if detalhado {
-            pares.append(("pacote", .texto(r.pacote)))
-            pares.append(("categoria", .texto(r.categoria)))
-            pares.append(("subcategoria", .texto(r.subcategoria)))
-            pares.append(("genero", .texto(r.genero)))
-            pares.append(("descritores", .textos(r.descritores)))
+            pares += detalhesDoRecurso(r)
             if let tonica = r.tonica, let modo = r.modo, (0...11).contains(tonica) {
                 pares.append(("tom_original", .texto(Tonalidade(tonica: tonica, modo: modo).nome)))
             } else {
                 pares.append(("tom_original", .nulo))
             }
-            pares.append(("fonte", .texto(r.fonte.rawValue)))
-            pares.append(("papeis_permitidos", .textos(r.papeisPermitidos.map(\.rawValue))))
         }
         return .objeto(ObjetoJSON(pares))
+    }
+
+    /// Os campos do `formato: detalhado` que valem para loops e batidas.
+    private static func detalhesDoRecurso(_ r: RecursoDeSom) -> [(String, JSONValor)] {
+        [
+            ("pacote", .texto(r.pacote)), ("categoria", .texto(r.categoria)), ("subcategoria", .texto(r.subcategoria)),
+            ("genero", .texto(r.genero)), ("descritores", .textos(r.descritores)), ("fonte", .texto(r.fonte.rawValue)),
+            ("papeis_permitidos", .textos(r.papeisPermitidos.map(\.rawValue))),
+        ]
     }
 
     private static func diagnosticarFiltroVazio(

@@ -147,6 +147,7 @@ private struct Validador {
         for (i, secao) in secoes.enumerated() { total += validarSecao(i + 1, secao) }
         if sonsAtivo, let sons {
             validarLoopsComRetrato(plano: plano, secoes: secoes, sons: sons)
+            validarBatidasComRetrato(secoes: secoes, sons: sons)
         }
         if total > LimitesDoPlano.maximoDeCompassos { erro("O remix tem \(total) compassos; o máximo é \(LimitesDoPlano.maximoDeCompassos).") }
         let algumaUsaVocal = secoes.contains { s in
@@ -544,9 +545,91 @@ extension CampoDoFormato2 {
         return erros
     }
 
+    /// `secoes[].volumes`: o volume da voz, da bateria e da harmonia originais e das peças de `bateria_pecas` na seção, de 0,2 a 1,5.
+    public static let volumes = CampoDoFormato2(nome: "volumes", flag: "F-VOZ-POR-SECAO") { valor, _, prefixo in
+        guard case .objeto(let obj) = valor else { return ["\(prefixo): volumes deve ser um objeto, como {\"voz\": 1.1, \"harmonia\": 0.6}."] }
+        return obj.pares.compactMap { par in
+            guard chavesDeVolumes.contains(par.chave) else {
+                return "\(prefixo): volumes só aceita \(chavesDeVolumes.joined(separator: ", ")) (recebi '\(par.chave)')."
+            }
+            return par.valor.ehNumeroFinito && Validador.dentro(par.valor, 0.2, 1.5) ? nil
+                : "\(prefixo): volumes.\(par.chave) deve ser um número entre 0.2 e 1.5."
+        }
+    }
+
+    public static let chavesDeVolumes = ["voz", "bateria", "harmonia"] + pecasDeBateria
+
+    /// `secoes[].batidas`: batidas avulsas `{id, compasso, tempo?, volume?}` para impactos, viradas e reforços. Os limites (8 toques, em até 2
+    /// compassos da seção, ou 1 nas de menos de 4) não deixam programar uma bateria inteira.
+    public static let batidas = CampoDoFormato2(nome: "batidas", flag: "F-SONS-DO-CATALOGO") { valor, secao, prefixo in
+        guard case .lista(let itens) = valor else {
+            return ["\(prefixo): batidas deve ser uma lista com até 8 itens {id, compasso, tempo?, volume?}."]
+        }
+        if itens.count > 8 {
+            return ["\(prefixo): batidas aceita no máximo 8 itens por seção (recebi \(itens.count))."]
+        }
+        let compassos: Int64 = if case .inteiro(let n)? = secao["compassos"] { n } else { .max }
+        var erros: [String] = []
+        var vistas: Set<String> = []
+        var usados: Set<Int64> = []
+        for (j, item) in itens.enumerated() {
+            let p = "\(prefixo).batidas[\(j)]"
+            guard case .objeto(let obj) = item else {
+                erros.append("\(p): deve ser um objeto {id, compasso, tempo?, volume?}.")
+                continue
+            }
+            let desconhecidas = obj.chaves.filter { !["id", "compasso", "tempo", "volume"].contains($0) }
+            if !desconhecidas.isEmpty {
+                erros.append("\(p): só aceita 'id', 'compasso', 'tempo' e 'volume' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+            }
+            if case .inteiro(let c)? = obj["compasso"], c >= 1, c <= compassos {
+                usados.insert(c)
+            } else {
+                erros.append("\(p).compasso: deve ser um inteiro de 1 ao número de compassos da seção.")
+            }
+            if let tempo = obj["tempo"], tempo != .nulo, !(tempo.ehNumeroFinito && Validador.dentro(tempo, 1, 4.99)) {
+                erros.append("\(p).tempo: deve ser um número entre 1 e 4.99 (2.5 é o contratempo do 2).")
+            }
+            if let vol = obj["volume"], vol != .nulo, !(vol.ehNumeroFinito && Validador.dentro(vol, 0.2, 1.5)) {
+                erros.append("\(p).volume: deve ser um número entre 0.2 e 1.5.")
+            }
+            guard case .texto(let id)? = obj["id"], !id.isEmpty else {
+                erros.append("\(p).id: deve ser um texto não vazio.")
+                continue
+            }
+            let chave = "\(id)|\(obj["compasso"]?.comoNumero ?? 0)|\(obj["tempo"]?.comoNumero ?? 1)"
+            if !vistas.insert(chave).inserted {
+                erros.append("\(p): a mesma batida já toca neste compasso e tempo ('\(id)').")
+            }
+        }
+        let maximo = compassos >= 4 ? 2 : 1
+        if usados.count > maximo {
+            erros.append("\(prefixo): as batidas podem cair em no máximo \(maximo) compasso(s) desta seção (recebi \(usados.count)): são para impactos, viradas e reforços; a bateria da seção vem de loops.")
+        }
+        return erros
+    }
+
 }
 
 private extension Validador {
+    /// As batidas citam só recursos do tipo `batida` do Retrato (ou da Trava).
+    mutating func validarBatidasComRetrato(secoes: [JSONValor], sons: ContextoDeValidacaoDeSons) {
+        for (i, itemSecao) in secoes.enumerated() {
+            guard case .objeto(let secao) = itemSecao, case .lista(let batidas)? = secao["batidas"] else { continue }
+            for (j, item) in batidas.enumerated() {
+                guard case .texto(let id)? = item.campo("id"), !id.isEmpty else { continue }
+                let caminho = "secoes[\(i)].batidas[\(j)].id"
+                if let tipo = sons.retrato.porID[id]?.tipo ?? sons.trava?.item(id: id)?.tipo {
+                    if tipo != .batida { erro("\(caminho): '\(id)' é do tipo '\(tipo.rawValue)', mas batidas aceita apenas 'batida'.") }
+                } else {
+                    let parecidos = CatalogoDeSons.sugerirSimilares(para: id, tipo: .batida, em: sons.retrato, limite: 3)
+                    let dica = parecidos.isEmpty ? "" : " Parecidos: \(parecidos.joined(separator: ", "))."
+                    erro("\(caminho): ID '\(id)' não existe no catálogo.\(dica)")
+                }
+            }
+        }
+    }
+
     /// Requisitos 10.4–10.8 e 13.5: valida IDs, tipos, esticamento e papéis contra o Retrato (ou Trava).
     mutating func validarLoopsComRetrato(plano: ObjetoJSON, secoes: [JSONValor], sons: ContextoDeValidacaoDeSons) {
         let bpmPlano = plano["bpm"]?.comoNumero

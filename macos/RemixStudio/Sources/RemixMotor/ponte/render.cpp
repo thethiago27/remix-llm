@@ -10,6 +10,7 @@
 #include "comum/erros.hpp"
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
+#include "render/flags/voz_por_secao.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/bateria_pecas.hpp"
@@ -113,8 +114,8 @@ void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, c
             throw ErroDeEntrada("render: " + rotulo + ".id_utf8 repetido ('" + id + "').");
         }
         conferirStem(loop.audio, (rotulo + " (" + id + ")").c_str());
-        if (loop.compassos != 1 && loop.compassos != 2 && loop.compassos != 4 && loop.compassos != 8) {
-            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') precisa de compassos em {1, 2, 4, 8}.");
+        if (loop.compassos != 0 && loop.compassos != 1 && loop.compassos != 2 && loop.compassos != 4 && loop.compassos != 8) {
+            throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') precisa de compassos em {1, 2, 4, 8}, ou 0 numa batida avulsa.");
         }
         if (!std::isfinite(loop.semitons) || loop.semitons < -12.0 || loop.semitons > 12.0) {
             throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') tem transposição fora de -12..12.");
@@ -185,12 +186,17 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
             }
         }
         std::unordered_map<std::string, remix::flags::PapelDoLoop> tabelaPapeisLoops;
+        std::unordered_set<std::string> idsDasBatidas;
         entrada.loops.reserve(static_cast<std::size_t>(stems->num_loops));
         for (int32_t i = 0; i < stems->num_loops; ++i) {
             const auto &l = stems->loops[i];
             const auto papel = *remix::flags::parsearPapelDoLoop(l.papel_utf8);
             const std::string id(l.id_utf8);
-            tabelaPapeisLoops.emplace(id, papel);
+            if (l.compassos == 0) {
+                idsDasBatidas.insert(id);
+            } else {
+                tabelaPapeisLoops.emplace(id, papel);
+            }
             entrada.loops.push_back(remix::LoopDoCatalogo{id, &l.audio->audio, l.compassos, l.semitons, l.ganho, papel});
         }
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
@@ -212,8 +218,12 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
         if (opcoes.render.flags.ligada(remix::flags::F_REVERB_ESTUDIO)) {
             opcoes.render.reverbEstudio = remix::flags::lerReverb(planoJSON);
         }
+        if (opcoes.render.flags.ligada(remix::flags::F_VOZ_POR_SECAO)) {
+            opcoes.render.volumesDoPlano = remix::flags::lerVolumesDoPlano(planoJSON);
+        }
         if (opcoes.render.flags.ligada(remix::flags::F_SONS_DO_CATALOGO)) {
             opcoes.render.loopsDoPlano = remix::flags::lerLoopsDoPlano(planoJSON, tabelaPapeisLoops);
+            opcoes.render.batidasDoPlano = remix::flags::lerBatidasDoPlano(planoJSON, idsDasBatidas);
         }
         // as flags harmônicas leem os detalhes só ligadas, com o tom em uso no render (o do plano, ou o da análise), como a exportação MIDI
         const remix::Tonalidade tom = plano.tom.value_or(analise.tonalidade);

@@ -152,6 +152,7 @@ void registrar_voz_por_secao(Catalogo &catalogo) {
     flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
     flag.sintomas = {6};
     flag.buses = {"vocal", "sintes", "harmonia", "chops", "fx", "master"};
+    flag.camposDoPlano = {"volumes"};
     catalogo.push_back(std::move(flag));
 }
 

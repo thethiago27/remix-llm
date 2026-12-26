@@ -20,7 +20,7 @@ O planejador clássico não os usa.
 | `PROMPT_SISTEMA_V2.txt` | a descrição do formato do plano de `sistema.txt` sem as receitas de estilo (que viraram skills), as boas práticas que não são de gênero e as regras das ferramentas e do orçamento, com `{skills}`, `{previas}`, `{compassos_por_previa}`, `{verificacoes}`, `{chamadas_de_modelo}`, `{execucoes_de_ferramenta}` e `{audio}` trocados por `Prompts.sistemaV2`; o corpo do `fluxo-do-produtor` e o resumo do catálogo entram depois, na hora |
 | `planejar_v2.txt`, `revisar_v2.txt` | os pedidos das sessões de planejar e de revisar do v2, com `{pedido}`, `{resumo}`, `{flags}`, `{plano}` e `{relatorio}` |
 
-Desde 24/12/2026, o remix só usa voz, chops, stems originais e loops do Catálogo de Sons: os dois prompts e o schema perderam os padrões de bateria, o baixo, os sintetizadores e os efeitos sintetizados. O clássico não tem `buscar_sons` e por isso não cita `loops`; o v2 descreve o campo.
+Desde 24/12/2026, o remix só usa voz, chops, stems originais e loops do Catálogo de Sons: os dois prompts e o schema perderam os padrões de bateria, o baixo, os sintetizadores e os efeitos sintetizados. O clássico não tem `buscar_sons` e por isso não cita `loops`; o v2 descreve o campo. Desde 25/12/2026, o v2 descreve também `batidas`, as peças avulsas dos patches de kit do Logic. No mesmo dia, ganhou `volumes`, o volume por seção da voz, da bateria e da harmonia originais.
 
 # Prompts das sessões de DJ do AutoMix (montar, revisar e compor o set)
 

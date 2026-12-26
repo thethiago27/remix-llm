@@ -78,7 +78,7 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         var avisosNovos: [String] = []
         var loopsAusentes: [String] = []
 
-        // Resolve somente os loops citados em `secoes[].loops` (Requisito 16.1).
+        // Resolve somente os sons citados em `secoes[].loops` (Requisito 16.1) e `secoes[].batidas`.
         let acordes = PerfilHarmonico.acordesPorSecao(
             analise: analise, detalhes: detalhes, transporSemitons: plano.transporSemitons
         )
@@ -88,9 +88,10 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         var loopsPorSecao: [String: [String]] = [:]
 
         for secao in plano.secoes {
-            guard !secao.loops.isEmpty else { continue }
-            loopsPorSecao[secao.nome] = secao.loops.map(\.id)
-            for citado in secao.loops {
+            let citados = secao.sonsCitados
+            guard !citados.isEmpty else { continue }
+            loopsPorSecao[secao.nome] = citados.map(\.id)
+            for citado in citados {
                 if loopsPorID[citado.id] != nil { continue }
                 let itemTrava = trava?.item(id: citado.id)
                 let recurso = retrato.porID[citado.id]
@@ -108,7 +109,7 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
                     }
                     let papel = citado.papel ?? itemTrava.papel ?? recurso?.papelPadrao ?? .textura
                     let rec = recurso ?? RecursoDeSom(
-                        id: itemTrava.id, tipo: .loop, fonte: itemTrava.fonte, fonteID: itemTrava.raizID,
+                        id: itemTrava.id, tipo: itemTrava.tipo, fonte: itemTrava.fonte, fonteID: itemTrava.raizID,
                         raiz: url.deletingLastPathComponent(), caminhoRelativo: itemTrava.caminhoRelativo,
                         nome: itemTrava.nome ?? itemTrava.id, compassos: 4, bpmOriginal: itemTrava.bpmOriginal,
                         papelPadrao: papel, papeisPermitidos: [papel]
@@ -117,7 +118,7 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
                 } else if let recurso {
                     let papel = citado.papel ?? recurso.papelPadrao ?? .textura
                     var shift = 0
-                    if papel.ehTonal, let perfil = PerfilHarmonico.obterOuCalcular(recurso: recurso, indice: indiceDeCatalogo), !perfil.isEmpty {
+                    if recurso.tipo == .loop, papel.ehTonal, let perfil = PerfilHarmonico.obterOuCalcular(recurso: recurso, indice: indiceDeCatalogo), !perfil.isEmpty {
                         let acs = analise.secao(secao.fonte).flatMap { acordes[$0.id] } ?? []
                         shift = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: [acs], tomEfetivo: tomEfetivo, papel: papel).shift
                     }
@@ -143,7 +144,8 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
                 avisosNovos.append("Loop '\(id)' não pôde ser decodificado; ignorado no render.")
                 continue
             }
-            let compassos = [1, 2, 4, 8].contains(info.recurso.compassos) ? info.recurso.compassos : max(1, min(8, [1, 2, 4, 8].min(by: { abs($0 - info.recurso.compassos) < abs($1 - info.recurso.compassos) }) ?? 4))
+            // a batida toca uma vez: 0 compassos na tabela do motor
+            let compassos = info.recurso.tipo == .batida ? 0 : [1, 2, 4, 8].contains(info.recurso.compassos) ? info.recurso.compassos : max(1, min(8, [1, 2, 4, 8].min(by: { abs($0 - info.recurso.compassos) < abs($1 - info.recurso.compassos) }) ?? 4))
             loopsMotor.append(LoopDoCatalogoDoRender(
                 id: id, audio: audio, compassos: compassos,
                 semitons: Double(max(-12, min(12, info.shift))),
@@ -190,7 +192,10 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
 
     private func decodificarLoopEmCache(id: String, url: URL) -> AudioNativo? {
         if let cached = lock.withLock({ cacheLoopsDecodificados[id] }) { return cached }
-        guard let audio = DecodificadorDeLoops.decodificar(url, duracaoMaximaS: 32.0, forcarEstereo: true) else {
+        let decodificado = url.pathExtension.lowercased() == "patch"
+            ? LeitorDePatch.decodificar(patch: url)
+            : DecodificadorDeLoops.decodificar(url, duracaoMaximaS: 32.0, forcarEstereo: true)
+        guard let audio = decodificado else {
             return nil
         }
         return lock.withLock {
@@ -210,6 +215,8 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         switch fonte {
         case .appleLoops:
             raizes = IndiceAppleLoops.raizesPadrao(customizada: preferencia.resolverPastaLogicCustomizada())
+        case .patchesDoLogic:
+            raizes = FontesDeSons.raizesDePatches(customizada: preferencia.resolverPastaLogicCustomizada())
         case .pastaDoUsuario:
             raizes = preferencia.pastasDoUsuario
                 .map { URL(fileURLWithPath: $0, isDirectory: true) }

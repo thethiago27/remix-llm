@@ -34,7 +34,7 @@ std::vector<Batida> batidasDoPadrao(const std::string &padrao, int compassos) {
 }  // namespace
 
 void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons, bool todasAsCandidatas,
-                                  bool comFlags) {
+                                  bool comFlags, bool semVolume) {
     const Chops &chops = *secao.chops;
     const Escala *escala = comFlags && opcoes_.escalaComFlags ? &*opcoes_.escalaComFlags : nullptr;
     const double desvio = comFlags ? opcoes_.desvioDaAfinacao.value_or(0.0) : 0.0;  // F-AFINACAO-REFERENCIA (tarefa 36.15)
@@ -56,7 +56,7 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
         const std::int64_t duracao = duracaoMaximaDoChop(grade_, inicio + k, i, proxima);  // no máximo uma colcheia
         const int alvo = banco.alvo(base, chops.graus[n % chops.graus.size()], escala);
         const Silaba &silaba = escolherSilabaPorZona(paraEscolher, alvo, plano_.transporSemitons);  // zona de tecla: afina o mínimo possível
-        const double velocidade = velocidadeDoSimbolo(simbolo) * chops.volume;
+        const double velocidade = velocidadeDoSimbolo(simbolo) * (semVolume ? 1.0 : chops.volume);
         somar(bus, a, banco.tocar(silaba, alvo, static_cast<std::int64_t>(static_cast<double>(duracao) * 0.95), plano_.transporSemitons,
                                   limiteSemitons, desvio),
               velocidade);

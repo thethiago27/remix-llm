@@ -104,7 +104,9 @@ public struct TravaDeSons: Sendable, Equatable, Hashable, Codable {
 
     /// Calcula o SHA-256 hexadecimal completo do conteúdo de um arquivo local (somente leitura).
     public static func sha256DoArquivo(_ url: URL) -> String? {
-        guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
+        // o patch do Logic é uma pasta: o que identifica o som é o arquivo dela
+        let arquivo = url.pathExtension.lowercased() == "patch" ? url.appendingPathComponent(LeitorDePatch.nomeDoArquivo) : url
+        guard let fh = try? FileHandle(forReadingFrom: arquivo) else { return nil }
         defer { try? fh.close() }
         var hasher = SHA256()
         while true {

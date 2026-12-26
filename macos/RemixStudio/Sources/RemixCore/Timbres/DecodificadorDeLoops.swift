@@ -5,12 +5,25 @@ import Foundation
 public enum DecodificadorDeLoops {
     public static let taxaPadrao = 44_100.0
 
+    /// `trecho` (em quadros do arquivo) e `semitons` (como um sampler: muda a altura e a duração juntas) servem às batidas avulsas; um trecho
+    /// termina com 3 ms de fade.
     /// `nil` quando o arquivo não abre, está vazio, tem amostra não finita ou só silêncio.
     public static func decodificar(_ url: URL, taxaAlvo: Double = taxaPadrao,
                                          duracaoMaximaS: Double = 32,
-                                         forcarEstereo: Bool = false) -> AudioNativo? {
+                                         forcarEstereo: Bool = false,
+                                         trecho: Range<Int>? = nil,
+                                         semitons: Double = 0) -> AudioNativo? {
         guard let arquivo = try? AVAudioFile(forReading: url) else { return nil }
-        let formatoEntrada = arquivo.processingFormat
+        let formatoDoArquivo = arquivo.processingFormat
+        // ler com outra taxa é o que um sampler faz para afinar; sem semitons, o formato é o do arquivo
+        let formatoEntrada: AVAudioFormat
+        if semitons == 0 {
+            formatoEntrada = formatoDoArquivo
+        } else {
+            guard let afinado = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: formatoDoArquivo.sampleRate * pow(2, semitons / 12),
+                                              channels: formatoDoArquivo.channelCount, interleaved: false) else { return nil }
+            formatoEntrada = afinado
+        }
         let canaisSaida = forcarEstereo ? 2 : max(1, min(2, Int(formatoEntrada.channelCount)))
         guard let formatoSaida = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -19,18 +32,30 @@ public enum DecodificadorDeLoops {
             interleaved: false
         ) else { return nil }
 
-        let totalEntrada = Int(arquivo.length)
+        let inicio = max(0, trecho?.lowerBound ?? 0)
+        let totalEntrada = min(Int(arquivo.length), trecho?.upperBound ?? .max) - inicio
         guard totalEntrada > 0 else { return nil }
         let limiteEntrada = min(totalEntrada, Int(duracaoMaximaS * formatoEntrada.sampleRate))
-        guard let bufferEntrada = AVAudioPCMBuffer(pcmFormat: formatoEntrada, frameCapacity: AVAudioFrameCount(limiteEntrada)) else {
+        guard let lido = AVAudioPCMBuffer(pcmFormat: formatoDoArquivo, frameCapacity: AVAudioFrameCount(limiteEntrada)) else {
             return nil
         }
         do {
-            try arquivo.read(into: bufferEntrada, frameCount: AVAudioFrameCount(limiteEntrada))
+            arquivo.framePosition = AVAudioFramePosition(inicio)
+            try arquivo.read(into: lido, frameCount: AVAudioFrameCount(limiteEntrada))
         } catch {
             return nil
         }
-        guard bufferEntrada.frameLength > 0 else { return nil }
+        guard lido.frameLength > 0 else { return nil }
+        let bufferEntrada: AVAudioPCMBuffer
+        if semitons == 0 {
+            bufferEntrada = lido
+        } else {
+            guard let afinado = AVAudioPCMBuffer(pcmFormat: formatoEntrada, frameCapacity: lido.frameLength),
+                  let de = lido.floatChannelData, let para = afinado.floatChannelData else { return nil }
+            afinado.frameLength = lido.frameLength
+            for c in 0..<Int(formatoEntrada.channelCount) { para[c].update(from: de[c], count: Int(lido.frameLength)) }
+            bufferEntrada = afinado
+        }
 
         let bufferFinal: AVAudioPCMBuffer
         if formatoEntrada.sampleRate == taxaAlvo && formatoEntrada.commonFormat == .pcmFormatFloat32
@@ -71,6 +96,9 @@ public enum DecodificadorDeLoops {
 
         return try? AudioNativo.construir(canais: canaisSaida, amostras: frames, taxa: taxaAlvo) { c, dst in
             dst.baseAddress?.update(from: canaisPtr[c], count: frames)
+            guard trecho != nil else { return }
+            let fade = min(frames, Int(0.003 * taxaAlvo))
+            for i in 0..<fade { dst[frames - 1 - i] *= Float(i) / Float(fade) }
         }
     }
 }

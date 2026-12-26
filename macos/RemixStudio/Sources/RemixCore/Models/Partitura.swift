@@ -206,7 +206,7 @@ public struct Partitura: Sendable, Hashable {
         var voz: [String] = []
         if s.vocal != .nenhum { voz.append("voz") }
         if let chops = s.chops, chops.padrao.contains(where: { $0 == "x" || $0 == "o" }) { voz.append("chops") }
-        return [.bateria: bateria, .grave: loops(.baixo), .harmonia: harmonia, .voz: voz, .transicao: semRepeticao(s.fx.map(\.rawValue))]
+        return [.bateria: bateria, .grave: loops(.baixo), .harmonia: harmonia, .voz: voz, .transicao: semRepeticao(s.fx.map(\.rawValue)) + (s.batidas.isEmpty ? [] : ["batidas"])]
     }
 
     // MARK: Comparação com o plano

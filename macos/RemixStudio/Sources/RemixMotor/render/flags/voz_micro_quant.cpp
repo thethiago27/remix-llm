@@ -443,7 +443,9 @@ void microQuantizarVoz(Audio &voz, const Plano &plano, const Grade &grade, doubl
 void registrar_voz_micro_quant(Catalogo &catalogo) {
     DefinicaoDeFlag flag;
     flag.id = std::string(F_VOZ_MICRO_QUANT);
-    flag.estado = EstadoDaFlag::padraoDoV2;  // fixa desde 22/12/2026: o app sempre a liga
+    // Fixa de 22 a 25/12/2026. Voltou a experimental, que o app não liga: puxar cada sílaba por conta própria muda a distância entre vizinhas e
+    // desfaz o fraseado do cantor, mesmo com o BPM do remix igual ao da original.
+    flag.estado = EstadoDaFlag::experimental;
     flag.sintomas = {1};
     flag.buses = {"vocal", "master"};
     catalogo.push_back(std::move(flag));

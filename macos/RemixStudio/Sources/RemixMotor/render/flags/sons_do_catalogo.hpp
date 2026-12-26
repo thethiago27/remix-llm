@@ -1,10 +1,12 @@
-// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): loops explícitos por seção (`secoes[].loops`).
+// F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): loops explícitos por seção (`secoes[].loops`) e, desde a ABI 15, batidas avulsas
+// (`secoes[].batidas`).
 #pragma once
 
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "render/flags/flags.hpp"
@@ -32,6 +34,17 @@ struct LoopsDaSecao {
 /// Lê e valida `secoes[].loops` contra os IDs disponíveis na tabela da ABI 9 (Requisito 14.9).
 /// Chamado somente quando `F-SONS-DO-CATALOGO` está ligada.
 std::vector<LoopsDaSecao> lerLoopsDoPlano(const nlohmann::json &plano, const std::unordered_map<std::string, PapelDoLoop> &tabelaIDs);
+
+/// Uma batida avulsa: toca uma vez, no compasso (a partir de 1) e no tempo (1 a menos de 5, com fração) da seção.
+struct BatidaCitadaNaSecao {
+    std::string id;
+    int compasso = 1;
+    double tempo = 1.0;
+    double volume = 1.0;
+};
+
+/// Lê e valida `secoes[].batidas` contra os IDs das batidas da tabela (`compassos == 0`). Só com `F-SONS-DO-CATALOGO` ligada.
+std::vector<std::vector<BatidaCitadaNaSecao>> lerBatidasDoPlano(const nlohmann::json &plano, const std::unordered_set<std::string> &ids);
 
 void registrar_sons_do_catalogo(Catalogo &catalogo);
 

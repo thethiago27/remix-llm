@@ -146,13 +146,14 @@ extension Pipeline {
         let tomEfetivo = PerfilHarmonico.tomEfetivo(tomDoPlano: plano.tom, analise: analise, transporSemitons: plano.transporSemitons)
 
         for secao in plano.secoes {
-            guard !secao.loops.isEmpty else { continue }
-            loopsPorSecao[secao.nome] = secao.loops.map(\.id)
-            for l in secao.loops {
+            let citados = secao.sonsCitados
+            guard !citados.isEmpty else { continue }
+            loopsPorSecao[secao.nome] = citados.map(\.id)
+            for l in citados {
                 guard let r = retrato.porID[l.id] else { continue }
                 let papel = l.papel ?? r.papelPadrao ?? .textura
                 var shift = 0
-                if papel.ehTonal, let perfil = PerfilHarmonico.obterOuCalcular(recurso: r, indice: sessao.indiceDeCatalogo), !perfil.isEmpty {
+                if r.tipo == .loop, papel.ehTonal, let perfil = PerfilHarmonico.obterOuCalcular(recurso: r, indice: sessao.indiceDeCatalogo), !perfil.isEmpty {
                     let acs = analise.secao(secao.fonte).flatMap { acordes[$0.id] } ?? []
                     shift = PerfilHarmonico.melhorTransposicao(perfil: perfil, acordesPorSecao: [acs], tomEfetivo: tomEfetivo, papel: papel).shift
                 }

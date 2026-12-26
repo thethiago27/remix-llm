@@ -41,11 +41,11 @@ struct PreferenciaDeSonsTests {
         #expect(try JSONDecoder().decode(PreferenciaDeSons.self, from: JSONEncoder().encode(ajustes.timbres)) == ajustes.timbres)
     }
 
-    @Test("um ajuste salvo com o modo e as fontes de instrumentos, que saíram, abre só com as fontes de loops")
+    @Test("um ajuste salvo com o modo e as fontes de instrumentos, que saíram, abre com a fonte de loops que tinha e a de batidas, nova")
     func fontesQueSairam() throws {
         let salvo = Data(#"{"modo": "sintese", "fontes_ligadas": ["logic", "bancoLivre", "appleLoops"], "pastas_do_usuario": ["/loops"]}"#.utf8)
         let lido = try JSONDecoder().decode(PreferenciaDeSons.self, from: salvo)
-        #expect(lido.fontesLigadas == [.appleLoops] && lido.pastasDoUsuario == ["/loops"])
+        #expect(lido.fontesLigadas == [.appleLoops, .patchesDoLogic] && lido.pastasDoUsuario == ["/loops"])
     }
 
     @Test("DecodificadorDeLoops lê WAV real para AudioNativo 44100 Hz e rejeita arquivo corrompido")

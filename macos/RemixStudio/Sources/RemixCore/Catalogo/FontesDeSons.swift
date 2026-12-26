@@ -121,17 +121,21 @@ public enum FontesDeSons {
     public struct ConfiguracaoDeFontes: Sendable {
         public var logicCustomizado: URL?
         public var raizesAppleLoops: [URL]?
+        /// Pastas das peças de kit do Logic. `nil` usa as da biblioteca instalada, ou nenhuma quando `raizesAppleLoops` foi trocada.
+        public var raizesDePatches: [URL]?
         public var pastasDoUsuario: [URL]
         public var fontesLigadas: Set<FonteDeSons>
 
         public init(
             logicCustomizado: URL? = nil,
             raizesAppleLoops: [URL]? = nil,
+            raizesDePatches: [URL]? = nil,
             pastasDoUsuario: [URL] = [],
             fontesLigadas: Set<FonteDeSons> = Set(FonteDeSons.allCases)
         ) {
             self.logicCustomizado = logicCustomizado
             self.raizesAppleLoops = raizesAppleLoops
+            self.raizesDePatches = raizesDePatches
             self.pastasDoUsuario = pastasDoUsuario
             self.fontesLigadas = fontesLigadas
         }
@@ -165,6 +169,13 @@ public enum FontesDeSons {
             }
         }
 
+        if config.fontesLigadas.contains(.patchesDoLogic) {
+            let raizes = config.raizesDePatches ?? (config.raizesAppleLoops == nil ? raizesDePatches(customizada: config.logicCustomizado) : [])
+            for (prioridade, raiz) in raizes.enumerated() {
+                saida.append(contentsOf: enumerarPatches(raiz: raiz, prioridadeRaiz: prioridade, fm: fm))
+            }
+        }
+
         return saida
     }
 
@@ -176,6 +187,8 @@ public enum FontesDeSons {
             return [try lerAppleLoopBruto(arquivo)]
         case .pastaDoUsuario:
             return [try lerLoopUsuarioBruto(arquivo)]
+        case .patchesDoLogic:
+            return try lerBatidaBruta(arquivo).map { [$0] } ?? []
         }
     }
 
@@ -278,7 +291,58 @@ public enum FontesDeSons {
         )
     }
 
+    /// Uma peça de kit do Logic. `nil` quando o patch não serve (tem efeitos, outro instrumento) ou a amostra dele não foi baixada: não é erro.
+    private static func lerBatidaBruta(_ arquivo: ArquivoDescoberto) throws -> RecursoDeSomBruto? {
+        let lido: LeitorDePatch
+        do {
+            lido = try LeitorDePatch(patch: arquivo.url)
+        } catch LeitorDePatch.Erro.naoSuportado {
+            return nil
+        } catch {
+            throw ErroDeLeituraDeSom("Patch do Logic ilegível: \(arquivo.caminhoRelativo)")
+        }
+        guard lido.amostra(doPatch: arquivo.url) != nil else { return nil }
+        let nome = arquivo.url.deletingPathExtension().lastPathComponent
+        // "Kick 2 - Lo-Fi Hype": a peça e o kit
+        let kit = nome.range(of: " - ").map { String(nome[$0.upperBound...]) } ?? ""
+        let (peca, papel, permitidos) = AtribuidorDePapel.batida(pasta: arquivo.caminhoRelativo.split(separator: "/").first.map(String.init) ?? "")
+        let tags = LeitorDePatch.tags(doPatch: arquivo.url)
+        return RecursoDeSomBruto(
+            tipo: .batida, fonte: .patchesDoLogic, fonteID: arquivo.fonteID, raiz: arquivo.raiz,
+            caminhoRelativo: arquivo.caminhoRelativo, nome: nome, pacote: kit,
+            categoria: "Drums", subcategoria: peca, genero: tags.genero, descritores: tags.descritores,
+            papelPadrao: papel, papeisPermitidos: permitidos,
+            ganhoCalibracaoDB: Float(lido.volumeDB), tamanhoArquivo: arquivo.tamanho, mtimeArquivo: arquivo.mtime,
+            prioridadeRaiz: arquivo.prioridadeRaiz
+        )
+    }
+
     // MARK: Auxiliares
+
+    /// As pastas das peças de kit: a da biblioteca escolhida pelo usuário e a da biblioteca padrão do Logic.
+    static func raizesDePatches(customizada: URL?) -> [URL] {
+        let padrao = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/Logic Pro Library.bundle", isDirectory: true)
+        var vistos = Set<String>()
+        return [customizada, padrao].compactMap { $0?.appendingPathComponent(LeitorDePatch.pastaDasPecas, isDirectory: true) }
+            .filter { vistos.insert($0.standardizedFileURL.path).inserted }
+    }
+
+    /// Os patches são pastas: o tamanho e a data que o índice compara são os do `#Root.cst`.
+    private static func enumerarPatches(raiz: URL, prioridadeRaiz: Int, fm: FileManager) -> [ArquivoDescoberto] {
+        guard pastaExiste(raiz, fm: fm), let enumerador = fm.enumerator(at: raiz, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        let prefixo = raiz.standardizedFileURL.path
+        var saida: [ArquivoDescoberto] = []
+        for case let url as URL in enumerador where url.pathExtension.lowercased() == "patch" {
+            enumerador.skipDescendants()
+            let (tamanho, mtime) = statArquivo(url.appendingPathComponent(LeitorDePatch.nomeDoArquivo), fm: fm)
+            guard tamanho > 0 else { continue }
+            saida.append(ArquivoDescoberto(
+                fonte: .patchesDoLogic, fonteID: RecursoDeSom.fonteIDPadrao(para: .patchesDoLogic), raiz: raiz,
+                caminhoRelativo: caminhoRelativo(de: url, em: prefixo), url: url, tamanho: tamanho, mtime: mtime, prioridadeRaiz: prioridadeRaiz
+            ))
+        }
+        return saida.sorted { $0.caminhoRelativo < $1.caminhoRelativo }
+    }
 
     private static func raizesAppleLoopsUnicas(customizada: URL?) -> [URL] {
         var vistos = Set<String>()

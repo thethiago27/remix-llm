@@ -53,7 +53,7 @@ public enum Prompts {
     /// Vazia sem flag + retrato cheio, para manter paridade de bytes (Property 19).
     static func linhaDeBuscarSons(_ comSons: Bool, buscasDeSons: Int) -> String {
         comSons
-            ? "\n- buscar_sons(papel?, tags?, consulta?, secoes?, bpm_alvo?, ids?, limite?, formato?): busca loops no Catálogo de Sons local (só metadados); tags e consulta só reordenam, nunca tiram resultados, e cada resposta traz tags_disponiveis para você navegar entre gêneros, descritores e pacotes; no máximo \(buscasDeSons) buscas. Cite os IDs em secoes[].loops ([{id, volume?, papel?}])."
+            ? "\n- buscar_sons(tipo?, papel?, tags?, consulta?, secoes?, bpm_alvo?, ids?, limite?, formato?): busca loops no Catálogo de Sons local (só metadados); tags e consulta só reordenam, nunca tiram resultados, e cada resposta traz tags_disponiveis para você navegar entre gêneros, descritores e pacotes; no máximo \(buscasDeSons) buscas. Cite os IDs em secoes[].loops ([{id, volume?, papel?}]). Com tipo: batida, busca peças avulsas de bateria para secoes[].batidas ([{id, compasso, tempo?, volume?}]): só impactos, viradas e reforços, nunca a bateria inteira."
             : ""
     }
 

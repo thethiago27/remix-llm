@@ -27,6 +27,7 @@
 #include "render/flags/reverb_estudio.hpp"
 #include "render/flags/sat_neural.hpp"
 #include "render/flags/sons_do_catalogo.hpp"
+#include "render/flags/volumes.hpp"
 #include "render/grade.hpp"
 #include "render/mix.hpp"
 #include "render/programacao.hpp"
@@ -105,6 +106,10 @@ struct OpcoesDoRender {
     std::vector<std::optional<flags::BateriaPecasDaSecao>> bateriaPecas;
     // Loops citados em `secoes[].loops`, lidos e validados só com F-SONS-DO-CATALOGO (ABI 9)
     std::vector<flags::LoopsDaSecao> loopsDoPlano;
+    // Batidas avulsas citadas em `secoes[].batidas`, com a mesma flag (ABI 15)
+    std::vector<std::vector<flags::BatidaCitadaNaSecao>> batidasDoPlano;
+    // `secoes[].volumes`: a voz, a bateria e a harmonia originais, lidos só com a F-VOZ-POR-SECAO
+    std::vector<flags::VolumesDaSecao> volumesDoPlano;
 };
 
 struct ContextoDoRender {
@@ -117,7 +122,7 @@ struct ContextoDoRender {
 struct LoopDoCatalogo {
     std::string id;
     const Audio *audio = nullptr;
-    int compassos = 0;  // 1, 2, 4 ou 8
+    int compassos = 0;  // 1, 2, 4 ou 8; 0 numa batida avulsa, que toca uma vez e sem esticar (ABI 15)
     double semitons = 0.0;
     double ganho = 1.0;
     flags::PapelDoLoop papel = flags::PapelDoLoop::percussao;

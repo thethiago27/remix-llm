@@ -30,11 +30,13 @@ public enum ResumoDoCatalogo {
             .map { "\($0.rawValue): \(loopsPorPapel[$0, default: 0])" }
             .joined(separator: ", ")
 
-        let partes = [
+        let batidas = retrato.contagemPorTipo[.batida] ?? 0
+        var partes = [
             "Catálogo de Sons (use buscar_sons para detalhes; assinatura \(retrato.assinatura.prefix(8))):",
             "Fontes: \(linhasFontes.isEmpty ? "nenhuma" : linhasFontes).",
             "Loops cabendo em \(Int(bpm.rounded())) BPM (estic. 0.8–1.25): \(linhasPapeis).",
         ]
+        if batidas > 0 { partes.append("Batidas avulsas (tipo: batida), para impactos, viradas e reforços: \(batidas).") }
         return limitar(partes.joined(separator: "\n"), em: limiteCaracteres)
     }
 

@@ -34,7 +34,8 @@ private:
                             Audio &buffer);
     void colocarHarmonia(const SecaoDoPlano &secao, int inicio, Audio &bus);
     void colocarBateriaOriginal(const SecaoDoPlano &secao, int inicio, Audio &bus);
-    void colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus);
+    void colocarBateriaPecas(const SecaoDoPlano &secao, const flags::BateriaPecasDaSecao &pecas, int inicio, Audio &bus,
+                             const std::array<double, 4> &volumes);
     const Audio &compassoEsticado(TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     const Audio &compassoEsticadoStem(const StemIdentificado &stem, TipoDeStem tipo, int indice, std::int64_t alvo, int transpor);
     std::vector<TrechoDeVocal> resolverSobreposicoes(std::vector<TrechoDeVocal> trechos, std::int64_t janela);
@@ -46,7 +47,7 @@ private:
     // sílabas da seção (não só as 5 melhores), para pegar a mais próxima do alvo e afinar menos. Com `comFlags`, a escala da F-TOM-CONFIANCA
     // e a afinação da F-AFINACAO-REFERENCIA.
     void programarChops(const SecaoDoPlano &secao, int inicio, Audio &bus, double limiteSemitons = 12.0, bool todasAsCandidatas = false,
-                        bool comFlags = false);
+                        bool comFlags = false, bool semVolume = false);
 
     // O bus "sintes": os loops harmônicos e as texturas do catálogo. Com `semSubNoMolhado`, também devolve nele a mesma saída sem o sub do
     // reverb (F-FX-SEM-SUB, tarefa 34.10).

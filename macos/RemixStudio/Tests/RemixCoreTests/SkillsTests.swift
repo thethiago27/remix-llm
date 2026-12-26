@@ -18,7 +18,7 @@ struct SkillsTests {
     /// Retrato do bundle 0.11.0: as 17 skills sem instrumentos programados, só com voz, stems e loops do Catálogo.
     static let retratoDoResumo = (versao: "0.11.0", sha256: "45f5a7afc34a5c4d4c14aa1804f2ec73134b62a6aea8b5b63f2838ae982f1f19")
     static let retratoDasSkills: [String: (versao: String, sha256: String)] = [
-        "camadas-e-loops": ("0.3.0", "328ca197bb847e5ece36b6ef7c68d3daecf67171ade2c546af654f8a660bc3a6"),
+        "camadas-e-loops": ("0.4.0", "7ab0fec847173129a32ebdd58e04689b0944d78137227197ee3c41a3bc729101"),
         "efeitos-e-transicoes": ("0.4.0", "0f029085c207ca4e04b51b7bb61c319962029e728ded88bbe33b2cfd2a73659a"),
         "espaco-da-voz": ("0.4.0", "1c0d30c6974c883a598a2276fe194ecd00643aa6e6329c0c72c51f7b610b1bcb"),
         "fluxo-do-produtor": ("0.5.0", "7ee087d463b3a208c2bea3ae958a95cf74999d6a02a6bb4c7b42873efaf88ec6"),

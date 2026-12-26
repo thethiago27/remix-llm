@@ -62,6 +62,23 @@ public enum AtribuidorDePapel {
         return (.textura, [.textura, .harmonico, .percussao, .bateria, .baixo])
     }
 
+    /// A peça, o papel e os papéis de uma batida avulsa, pela pasta do Logic ("01 Kicks", "09 FX"). Toda batida soa no bus da bateria; o papel só
+    /// organiza a busca e escolhe o corte do grave.
+    public static func batida(pasta: String) -> (peca: String, padrao: PapelDoLoop, permitidos: [PapelDoLoop]) {
+        let nome = pasta.drop { $0.isNumber || $0 == " " }
+        switch nome {
+        case "Kicks": return ("Kick", .bateria, [.bateria])
+        case "Snares": return ("Snare", .bateria, [.bateria])
+        case "Claps": return ("Clap", .bateria, [.bateria, .percussao])
+        case "Toms": return ("Tom", .bateria, [.bateria, .percussao])
+        case "Hi-Hats": return ("Hi-hat", .percussao, [.percussao])
+        case "Cymbals": return ("Cymbal", .percussao, [.percussao])
+        case "Shakers": return ("Shaker", .percussao, [.percussao])
+        case "FX": return ("FX", .textura, [.textura])
+        default: return (nome.isEmpty ? "Percussion" : String(nome), .percussao, [.percussao])
+        }
+    }
+
     /// Requisito 4.9: loops fora do Retrato (Vocals, fora de 4/4, sem BPM ou tempos fora de {4, 8, 16, 32}).
     public static func elegivelParaRetrato(_ recurso: RecursoDeSom) -> Bool {
         guard recurso.tipo == .loop else { return true }

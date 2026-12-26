@@ -70,9 +70,9 @@ struct AutoMixDSPTests {
         }
     }
 
-    @Test("rm_versao_abi está na versão 13")
+    @Test("rm_versao_abi está na versão 15")
     func versaoABI() {
-        #expect(rm_versao_abi() == 14)
+        #expect(rm_versao_abi() == 15)
     }
 
     @Test("Isolador LR4 + All-Pass 3 bandas tem resposta plana (< 0.01 dB) de 20 Hz a 20 kHz")

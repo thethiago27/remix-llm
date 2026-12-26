@@ -30,9 +30,22 @@ public struct PreferenciaDeSons: Codable, Sendable, Equatable {
         bookmarkLogic = try c.decodeIfPresent(Data.self, forKey: .bookmarkLogic)
         // as fontes de instrumentos ("logic" e "bancoLivre") saíram em 24/12/2026, e um ajuste salvo ainda pode citá-las
         let salvas = try c.decodeIfPresent([String].self, forKey: .fontesLigadas)
-        fontesLigadas = salvas.map { Set($0.compactMap(FonteDeSons.init(rawValue:))) } ?? Set(FonteDeSons.allCases)
+        var ligadas = salvas.map { Set($0.compactMap(FonteDeSons.init(rawValue:))) } ?? Set(FonteDeSons.allCases)
+        // uma fonte que o ajuste salvo ainda não conhecia nasce ligada, como numa instalação nova
+        let conhecidas = try c.decodeIfPresent([String].self, forKey: .fontesConhecidas) ?? [FonteDeSons.appleLoops.rawValue, FonteDeSons.pastaDoUsuario.rawValue]
+        ligadas.formUnion(FonteDeSons.allCases.filter { !conhecidas.contains($0.rawValue) })
+        fontesLigadas = ligadas
         pastasDoUsuario = try c.decodeIfPresent([String].self, forKey: .pastasDoUsuario) ?? []
         // Requisito 16.3: as chaves antigas `modo`, `usar_apple_loops_ritmicos` e `usar_apple_loops_melodicos` são ignoradas silenciosamente.
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(caminhoLogicCustomizado, forKey: .caminhoLogicCustomizado)
+        try c.encodeIfPresent(bookmarkLogic, forKey: .bookmarkLogic)
+        try c.encode(fontesLigadas, forKey: .fontesLigadas)
+        try c.encode(FonteDeSons.allCases, forKey: .fontesConhecidas)
+        try c.encode(pastasDoUsuario, forKey: .pastasDoUsuario)
     }
 
     /// Resolve a URL da biblioteca customizada (via bookmark se disponível, senão pelo caminho salvo).
@@ -62,6 +75,7 @@ public struct PreferenciaDeSons: Codable, Sendable, Equatable {
         case caminhoLogicCustomizado = "caminho_logic_customizado"
         case bookmarkLogic = "bookmark_logic"
         case fontesLigadas = "fontes_ligadas"
+        case fontesConhecidas = "fontes_conhecidas"
         case pastasDoUsuario = "pastas_do_usuario"
     }
 }

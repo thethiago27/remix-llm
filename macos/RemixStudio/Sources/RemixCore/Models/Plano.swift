@@ -86,7 +86,7 @@ public struct CampoDoFormato2: Sendable {
     /// Os campos do formato 2, na ordem em que o escritor os grava. Um campo só entra junto da flag que o usa (D23): `breque` com a
     /// F-BREQUE-COM-CAUDA (34.12), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos
     /// `camposDoPlano` e `camposDaRaiz` de cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.breque, .saturacao, .master, .bateriaPecas, .reverb, .loops]
+    public static let catalogo: [CampoDoFormato2] = [.breque, .saturacao, .master, .bateriaPecas, .reverb, .loops, .batidas, .volumes]
 }
 
 /// Um loop do Catálogo de Sons citado em `secoes[].loops` (Requisito 10.1, F-SONS-DO-CATALOGO).
@@ -100,6 +100,14 @@ public struct LoopDoPlano: Sendable, Hashable, Codable {
         self.volume = volume
         self.papel = papel
     }
+}
+
+/// Uma batida avulsa do Catálogo de Sons citada em `secoes[].batidas`: toca uma vez, no compasso (a partir de 1) e no tempo (1 a 4,99) da seção.
+public struct BatidaDoPlano: Sendable, Hashable {
+    public var id: String
+    public var compasso: Int
+    public var tempo: Double
+    public var volume: Double
 }
 
 public struct SecaoDoPlano: Sendable, Hashable {
@@ -116,6 +124,19 @@ public struct SecaoDoPlano: Sendable, Hashable {
     public var loops: [LoopDoPlano] = []
     /// Os campos do formato 2 da seção (`CampoDoFormato2.catalogo`), como vieram no JSON, para chegarem ao motor e voltarem ao disco.
     public var camposDoFormato2 = ObjetoJSON()
+    /// As batidas avulsas da seção, lidas do campo `batidas` do formato 2; os itens que o validador recusaria ficam de fora.
+    public var batidas: [BatidaDoPlano] {
+        guard case .lista(let itens)? = camposDoFormato2["batidas"] else { return [] }
+        return itens.compactMap { item in
+            guard case .texto(let id)? = item.campo("id"), case .inteiro(let compasso)? = item.campo("compasso") else { return nil }
+            return BatidaDoPlano(id: id, compasso: Int(compasso), tempo: item.campo("tempo")?.comoNumero ?? 1, volume: item.campo("volume")?.comoNumero ?? 1)
+        }
+    }
+    /// Os sons do Catálogo que a seção cita: os loops e, uma vez cada, as batidas avulsas.
+    public var sonsCitados: [LoopDoPlano] {
+        var vistos = Set(loops.map(\.id))
+        return loops + batidas.filter { vistos.insert($0.id).inserted }.map { LoopDoPlano(id: $0.id, volume: $0.volume, papel: nil) }
+    }
     /// O condicionamento espacial da seção para o master Atmos (tarefa 48.2): sobrescreve, chave a chave, o da raiz. Só a exportação Atmos o lê;
     /// o JSON que vai ao motor não o leva.
     public var espacial: EspacialDoPlano?

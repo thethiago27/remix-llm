@@ -83,7 +83,7 @@ RMStatus rm_harmonia_do_instrumental(RMMotor *motor, RMJob *job, const RMAudio *
 typedef struct RMLoopDoCatalogo {
     const char *id_utf8;
     const RMAudio *audio;
-    int32_t compassos;
+    int32_t compassos;        // 1, 2, 4 ou 8; 0 numa batida avulsa de `secoes[].batidas`, que toca uma vez (ABI 15)
     double semitons;
     double ganho;
     const char *papel_utf8;

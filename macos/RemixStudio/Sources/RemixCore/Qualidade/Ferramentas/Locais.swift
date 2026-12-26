@@ -349,6 +349,12 @@ public enum SchemaDoFormato2 {
         ]
     }
 
+    static let volumes: JSONValor = [
+        "type": "object", "additionalProperties": false,
+        "properties": .objeto(ObjetoJSON(CampoDoFormato2.chavesDeVolumes.map { ($0, ["type": "number", "minimum": 0.2, "maximum": 1.5] as JSONValor) })),
+        "description": "Opcional: o volume, nesta seção, dos sons da original. Multiplica o nível automático (padrão 1.0; 0.5 é -6 dB, 1.4 é +3 dB). voz; bateria (bateria_original ou bateria_pecas inteira); harmonia (harmonia_original); kick, snare, toms e cymbals só valem para as peças citadas em bateria_pecas. Os loops, as batidas e os chops têm o próprio volume.",
+    ]
+
     static func loopsSchema() -> JSONValor {
         [
             "type": "array", "maxItems": 3,
@@ -364,6 +370,21 @@ public enum SchemaDoFormato2 {
             "description": "Só com a flag F-SONS-DO-CATALOGO: até 3 loops explícitos que tocam só nesta seção, repetidos e cortados no fim dela.",
         ]
     }
+
+    static let batidas: JSONValor = [
+        "type": "array", "maxItems": 8,
+        "items": [
+            "type": "object", "additionalProperties": false,
+            "properties": [
+                "id": ["type": "string", "description": "ID retornado por buscar_sons com tipo: batida."],
+                "compasso": ["type": "integer", "minimum": 1, "description": "Compasso da seção, a partir de 1."],
+                "tempo": ["type": "number", "minimum": 1, "maximum": 4.99, "description": "Tempo do compasso, com fração (padrão 1; 4.5 é o contratempo do 4)."],
+                "volume": ["type": "number", "minimum": 0.2, "maximum": 1.5],
+            ],
+            "required": ["id", "compasso"],
+        ],
+        "description": "Só com a flag F-SONS-DO-CATALOGO: até 8 batidas avulsas que tocam uma vez cada, em até 2 compassos da seção (1 nas de menos de 4 compassos). Só para impactos, viradas e reforços; a bateria da seção vem de loops.",
+    ]
 
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo? = nil) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
@@ -381,8 +402,9 @@ public enum SchemaDoFormato2 {
         if ligados.contains("bateria_pecas"), let disponiveis = stems, Stems.subStemsDeBateriaDisponiveis.isSubset(of: disponiveis) {
             schema = schema.atualizando(secao) { $0.comChave("bateria_pecas", bateriaPecas) }
         }
+        if ligados.contains("volumes") { schema = schema.atualizando(secao) { $0.comChave("volumes", volumes) } }
         if flags.contains(LimitesDoPlano.flagDosSons) {
-            schema = schema.atualizando(secao) { $0.comChave("loops", loopsSchema()) }
+            schema = schema.atualizando(secao) { $0.comChave("loops", loopsSchema()).comChave("batidas", batidas) }
         }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema

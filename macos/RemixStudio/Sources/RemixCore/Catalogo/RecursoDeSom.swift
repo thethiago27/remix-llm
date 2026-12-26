@@ -1,8 +1,10 @@
 import Foundation
 
-/// Tipos de Recurso de Som indexados no Catálogo de Sons. Desde 24/12/2026 só há loops: o remix não toca mais instrumentos.
+/// Tipos de Recurso de Som indexados no Catálogo de Sons: loops e, desde 25/12/2026, batidas avulsas (uma amostra de bateria de um patch do
+/// Logic, para impactos, viradas e reforços). O remix não toca instrumentos.
 public enum TipoDeRecurso: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
     case loop
+    case batida
 }
 
 /// Papel musical de um loop no remix (usado em `secoes[].loops[].papel`, no ranqueador, no lint e no bus do motor).
@@ -26,6 +28,7 @@ public enum PapelDoLoop: String, Sendable, Codable, CaseIterable, Equatable, Has
 public enum FonteDeSons: String, Sendable, Codable, CaseIterable, Equatable, Hashable, Identifiable {
     case appleLoops
     case pastaDoUsuario
+    case patchesDoLogic
 
     public var id: String { rawValue }
 
@@ -33,11 +36,12 @@ public enum FonteDeSons: String, Sendable, Codable, CaseIterable, Equatable, Has
         switch self {
         case .appleLoops: "Apple Loops"
         case .pastaDoUsuario: "Pastas do Usuário"
+        case .patchesDoLogic: "Batidas do Logic"
         }
     }
 }
 
-/// Um item do Catálogo de Sons: um loop de áudio.
+/// Um item do Catálogo de Sons: um loop de áudio ou uma batida avulsa (nela, `caminhoRelativo` é a pasta `.patch`).
 /// `raiz` nunca é enviada ao LLM (Requisito 19.1).
 public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
     public let id: String                  // <tipo>:<fonte>/<caminho>
@@ -134,6 +138,7 @@ public struct RecursoDeSom: Sendable, Equatable, Codable, Identifiable {
         switch fonte {
         case .appleLoops: "apple"
         case .pastaDoUsuario: "usuario"
+        case .patchesDoLogic: "logic"
         }
     }
 }

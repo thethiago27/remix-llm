@@ -3,8 +3,8 @@ name: camadas-e-loops
 description: Referência central para pesquisar e citar loops do Catálogo de Sons, a base de todo remix. Cobre papéis, volume, esticamento, compatibilidade por seção, variedade, IDs e Ficha de Sons. Use em todo plano com loops e nos lints L-LOOP-*.
 license: uso pessoal
 metadata:
-  versao: "0.3.0"
-  revisado_em: "2026-12-24"
+  versao: "0.4.0"
+  revisado_em: "2026-12-25"
   sintomas: "arranjo-repetitivo choque-harmonico grave-embolado voz-escondida"
   ferramentas: "obter_schema_plano buscar_sons lint_musical registrar_plano previa_secoes verificar_plano"
 ---
@@ -56,6 +56,12 @@ metadata:
 
 - O som de um gênero vem da escolha do loop: use `tags` e `consulta` com o caráter do pedido, como piano, guitarra, 808, shaker ou synth, e navegue por `tags_disponiveis` [manual · direta · F113]
 - Loops do mesmo pacote costumam combinar em timbre e tom; prefira-os quando a compatibilidade empatar [heurística · F103]
+
+### Batidas avulsas
+
+- Para um impacto, uma virada ou um reforço, chame `buscar_sons` com `tipo: batida` e cite o ID em `secoes[].batidas` com `compasso` e `tempo`; cada item toca uma vez [manual · direta · F113]
+- O plano aceita até `8` batidas por seção, em até `2` compassos dela (`1` nas de menos de `4` compassos): elas não substituem o loop de `bateria` [manual · direta · F113]
+- Ponha o impacto no tempo `1` do compasso `1` do drop e a virada no último compasso da seção anterior; use poucas peças e confira na prévia [heurística · F103]
 
 ### Quando não há loop que sirva
 

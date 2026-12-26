@@ -91,6 +91,7 @@ public enum RanqueadorDeSons {
         return retrato.recursos.compactMap { r -> (recurso: RecursoDeSom, esticamento: Double?)? in
             if let tipo = c.tipo, r.tipo != tipo { return nil }
             if let papel = c.papel, !r.papeisPermitidos.contains(papel) { return nil }
+            if r.tipo == .batida { return (recurso: r, esticamento: nil) }  // toca uma vez: não tem BPM nem esticamento
             guard let bpmOrig = r.bpmOriginal, bpmOrig.isFinite, bpmOrig > 0, c.bpmAlvo.isFinite, c.bpmAlvo > 0 else { return nil }
             let est = c.bpmAlvo / bpmOrig
             guard faixaEsticamento.contains(est) else { return nil }
@@ -116,7 +117,7 @@ public enum RanqueadorDeSons {
             var compatMedia: Double?
             var indisponivel = false
 
-            if consideraSecoes && papelEfetivo.ehTonal {
+            if consideraSecoes && papelEfetivo.ehTonal && r.tipo == .loop {
                 let perfil = provedorDePerfil.map { $0(r) } ?? PerfilHarmonico.obterOuCalcular(recurso: r, indice: indice)
                 if let perfil, !perfil.isEmpty {
                     let listas = c.secoes.map { c.acordesPorSecao[$0.id] ?? [] }

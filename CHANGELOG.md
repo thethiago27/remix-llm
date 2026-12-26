@@ -25,6 +25,15 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Alterado
 
+- **Menos voz picotada** (`Recursos/Prompts/PROMPT_SISTEMA_V2.txt`, `Recursos/Prompts/remixes_dj.txt`): o planejador v2 parte da voz cantada em
+  frases inteiras e usa chops em até um terço dos compassos. Num pedido instrumental, a melodia vem dos loops e da harmonia original, e o
+  modelo do set não pede mais chops por conta própria.
+- **A voz mantém o tempo do cantor** (`render/flags/voz_micro_quant.cpp`): a `F-VOZ-MICRO-QUANT` voltou a `experimental`, e o app não a liga
+  mais. Ela puxava cada sílaba para a semicolcheia mais próxima, até 25 ms, mesmo com o BPM do remix igual ao da original.
+- **O volume do plano vale de fato** (`render/renderizador.cpp`): o motor mede os níveis automáticos com todos os volumes em 1 e aplica
+  depois o `volume` dos loops, das batidas e dos chops. Antes, o nivelamento dos loops harmônicos, das texturas e dos chops desfazia o
+  volume pedido, e baixar a bateria ou o baixo puxava as outras camadas junto.
+  - Um plano com volumes diferentes de 1 soa diferente ao ser renderizado de novo; com todos em 1, o render não muda.
 - **Tags livres no `buscar_sons`** (`Catalogo/TagsDeSom.swift`, `Catalogo/RanqueadorDeSons.swift`, `Qualidade/Ferramentas/SonsDoCatalogo.swift`;
   Requisito 21 de `.kiro/specs/catalogo-de-sons`, design em `docs/superpowers/specs/2026-12-20-tags-livres-nos-sons-design.md`)
   - O agente pede `tags` (gênero, categoria, subcategoria, descritores da Apple e pacote) e combina à vontade. Tags e `consulta` só
@@ -39,6 +48,16 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Volume dos sons da original** (`render/flags/volumes.cpp`, `Planejamento/Validacao.swift`): `secoes[].volumes` ajusta, por seção, `voz`,
+  `bateria` e `harmonia`, e as peças de `bateria_pecas` (`kick`, `snare`, `toms`, `cymbals`), de 0,2 a 1,5. Campo da `F-VOZ-POR-SECAO`.
+- **Batidas avulsas do Logic** (`Catalogo/LeitorDePatch.swift`, `Planejamento/Validacao.swift`, `render/renderizador.cpp`): o Catálogo lê
+  as peças de kit do Logic Pro que são uma amostra simples, sem efeitos, e o plano as toca em `secoes[].batidas`
+  (`{id, compasso, tempo?, volume?}`), com a flag `F-SONS-DO-CATALOGO`.
+  - Só para impactos, viradas e reforços: até 8 por seção, em até 2 compassos dela (1 nas de menos de 4 compassos).
+  - `buscar_sons` ganhou `tipo` (`loop`, o padrão, ou `batida`). O motor aplica o trecho, a afinação e o volume do patch e toca a peça uma
+    vez, no bus da bateria.
+  - As amostras são lidas da biblioteca do usuário; nada é copiado para o app. Os patches com efeitos ou de sintetizador ficam de fora.
+  - Fonte nova em Ajustes ▸ Sons, ligada por padrão. Motor na ABI 15.
 - **Ajudantes na montagem do set** (`Agent/AjudantesDoSet.swift`, `Agent/EquipeDeAjudantes.swift`, `Agent/AutoMixDJToolExecutor+Ajudantes.swift`;
   design em `docs/superpowers/specs/2026-12-24-ajudantes-do-set-design.md`): o modelo que monta o set chama outras sessões dele com
   `spawn_helper` e continua trabalhando.

@@ -58,6 +58,7 @@ public enum FaixasDosBuses {
         }
         switch bus {
         case "bateria":
+            if case .lista(let batidas)? = secao["batidas"], !batidas.isEmpty { return true }
             return temLoop(.bateria, .percussao) || (secao["bateria_original"]?.ehVerdadeiro ?? false) || (secao["bateria_pecas"]?.ehVerdadeiro ?? false)
         case "baixo": return temLoop(.baixo)
         case "harmonia": return secao["harmonia_original"]?.ehVerdadeiro ?? false
