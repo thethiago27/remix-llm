@@ -64,6 +64,41 @@ As cadeias de referência rodam com sobreamostragem de 8x e só usam memória qu
 A loss é ESR com pré-ênfase mais a STFT em várias resoluções (256, 1024 e 4096). As primeiras 512 amostras de cada trecho ficam fora dela,
 porque o modelo ainda está aquecendo.
 
+## Os pares da v3 (`dados_v3.py` e `avaliar_v3.py`)
+
+A v3 é um experimento (`docs/superpowers/plans/2026-12-26-wavenet-v3-plan.md`): treinar contra pares gravados de verdade, com a mesma entrada
+antes e depois de um equipamento ou plugin. O material é local e autorizado, e fica fora do git em `.stems/avaliacao-ml/saturacao/`, com um
+`manifesto.json`:
+
+```json
+{"versao": 1, "frente": "saturacao",
+ "pares": [{
+   "id": "par-01", "grupo": "origem-01", "particao": "treino", "perfil": "calor", "drive": 0.6, "alvo": "real",
+   "autorizacao": {"treino": true, "avaliacao": true, "base": "gravação própria"},
+   "processador": "…", "configuracao": {}, "atraso_amostras": 64,
+   "entrada": {"caminho": "par-01/entrada.wav", "bytes": 0, "sha256": "…", "taxa": 44100, "canais": 2, "duracao": 30.0, "ganho_db": -6.0},
+   "saida": {"caminho": "par-01/saida.wav", "bytes": 0, "sha256": "…", "taxa": 44100, "canais": 2, "duracao": 30.0, "ganho_db": -6.0}}],
+ "execucoes": {"v2-contra-v3": {"controle": "sat-bnns-v2", "candidata": "sat-bnns-v3",
+   "saidas": {"sat-bnns-v2": {"par-01": {"caminho": "…", "bytes": 0, "sha256": "…"}}, "sat-bnns-v3": {}}}}}
+```
+
+- `particao` é `treino`, `validacao` ou `teste`. Todos os trechos, níveis e drives de uma origem (`grupo`) ficam na mesma.
+- `alvo` é `real` (gravado do equipamento ou do plugin) ou `simulado` (as cadeias de `cadeias.py`). Um alvo simulado serve só de controle.
+- `atraso_amostras` é a latência da saída, e é conferida por correlação em oito janelas. Um par com latência diferente da documentada, deriva,
+  canais trocados, ganho diferente em cada arquivo, topo achatado ou valor não finito é recusado.
+- O nível do par fica como está. A calibração para os −18 dBFS de RMS do motor é um ganho só, igual para a entrada e o alvo. As saídas das
+  versões em `execucoes` são a do modelo com a entrada calibrada, dividida pelo mesmo ganho, sem a volta ao RMS original que o motor faz no bus.
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/test_v3.py
+tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/avaliar_v3.py --pares .stems/avaliacao-ml/saturacao/manifesto.json \
+    --particao validacao --execucao controle-v2
+```
+
+O relatório sai em `resultados/<execucao>/relatorio.json`, com ESR, distância espectral, pico, crista, ataque, energia lateral e soma mono. São
+erros contra o alvo (zero é igual), resumidos por perfil e por origem. A partição de teste é reservada para a candidata já congelada. Sem alvos
+reais e autorizados, só os testes de contrato valem: não há conclusão sobre o som nem publicação.
+
 ## Os modelos sintéticos dos testes
 
 `tools/conversao-coreml/modelos_sinteticos.py` gera os três modelos de `Tests/Referencias/saturacao-neural`:
