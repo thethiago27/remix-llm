@@ -199,9 +199,13 @@ Na primeira medida (26/12/2026, 7 montagens de 40 s com Apple Loops), o F1 media
 
 - Em 4 das 7 faixas o andamento sai na metade, no dobro ou em outro valor. Nas montagens a referência é o andamento declarado do loop, que também
   poderia ser lido na metade ou no dobro.
-- **Uma faixa tem F1 0,99 nos picos e zero na grade alinhada, com confiança 1,00.** A análise começa cada compasso 100 ms antes, fora da janela de
-  ±70 ms, e os votos somam 0,84 em 19 compassos. A confiança é a parte do tempo vencedor no total, então não acusa a falta de apoio, e o mínimo
-  de 0,60 deixa passar.
+- **Uma faixa tinha F1 0,99 nos picos e zero na grade alinhada, com confiança 1,00.** A análise começava cada compasso 100 ms antes, fora da
+  janela de ±70 ms, e os votos somavam 0,84 em 19 compassos. A confiança era a parte do tempo vencedor nos quatro votos, então não acusava.
+  Corrigido no mesmo dia (`grade-neural-v2`): a confiança conta também os downbeats fora da grade, e, quando eles estão todos a um mesmo desvio,
+  a grade inteira anda. O F1 do render foi de 0 para 0,97 nessa faixa e em outra, da partição reservada, com o mesmo defeito. As outras 12 não
+  mudaram.
+- **Em 4 das 14 faixas o render ainda usa um andamento errado da análise**, com F1 abaixo de 0,35. Nelas o set acerta mais (0,65 a 1,00), porque
+  refaz a grade com as batidas do modelo.
 - **O consenso com a bateria não trouxe ganho**, e o app não o usa. O F1 não mudou em nenhuma faixa. Nas 3 em que houve consenso, o erro mediano das
   batidas caiu 3,7 ms numa e subiu 1,4 e 4,0 ms nas outras. Falta comparar com marcação humana, e com o `final0`, antes de encerrar a ideia.
 

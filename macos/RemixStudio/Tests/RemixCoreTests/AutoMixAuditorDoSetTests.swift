@@ -51,7 +51,7 @@ struct AutoMixAuditorDoSetTests {
         #expect(try codigos(plano(stems: .vocalDuckA), b: analiseDeTeste("/m/b.wav", bpm: 125, stems: false)).contains("STEMS_MISSING"))
     }
 
-    @Test("a análise guardada de antes da conferência da grade se refaz; a da versão atual, não")
+    @Test("a análise guardada com a grade de uma versão anterior se refaz; a da versão atual, não")
     func analiseAntiga() throws {
         let pasta = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
@@ -60,9 +60,12 @@ struct AutoMixAuditorDoSetTests {
         try AnaliseDaBibliotecaDoSet.guardar(analiseDeTeste(), em: cache)
         #expect(AnaliseDaBibliotecaDoSet.guardada(cache, separar: false) != nil)
         var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: cache)) as? [String: Any])
-        json["grid_version"] = nil
-        try JSONSerialization.data(withJSONObject: json).write(to: cache)
-        #expect(AnaliseDaBibliotecaDoSet.guardada(cache, separar: false) == nil)
+        // a versão 2 é a de antes da correção da grade deslocada (26/12/2026)
+        for antiga in [nil, 2] as [Int?] {
+            json["grid_version"] = antiga
+            try JSONSerialization.data(withJSONObject: json).write(to: cache)
+            #expect(AnaliseDaBibliotecaDoSet.guardada(cache, separar: false) == nil, "versão \(antiga.map(String.init) ?? "nula")")
+        }
     }
 
     @Test("o render acha os stems separados por outro separador (o set de 24/12 tocou a mixagem inteira porque só procurou no do nativo)")

@@ -245,9 +245,10 @@ public struct AutoMixTrackAnalysis: Codable, Equatable, Sendable {
     public let loudnessShortTerm: [Double]
     /// A conferência da grade contra os ataques da música; nula nas análises antigas.
     public let gridCheck: GridCheck?
-    /// A versão da montagem da grade; nula nas análises de antes de 24/12/2026, sem a conferência contra o áudio.
+    /// A versão da montagem da grade; nula nas análises de antes de 24/12/2026, sem a conferência contra o áudio. A 3 (26/12/2026) anda a grade
+    /// inteira até os primeiros tempos do Beat This! quando a análise a deixou deslocada.
     public let gridVersion: Int?
-    public static let currentGridVersion = 2
+    public static let currentGridVersion = 3
 
     enum CodingKeys: String, CodingKey {
         case file, grid, duration, key, lufs, profile, hits, risers, drop, sections, highlights, embedding

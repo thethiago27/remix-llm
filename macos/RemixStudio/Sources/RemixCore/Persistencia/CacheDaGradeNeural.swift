@@ -7,7 +7,7 @@ import Foundation
 /// detalhes não muda. Gravado num temporário e renomeado, como o dos detalhes.
 public struct CacheDaGradeNeural: Sendable {
     /// Muda quando o pós-processamento (`AlinhamentoDaGradeNeural`) muda de um jeito que altera o resultado.
-    public static let versao = "grade-neural-v1"
+    public static let versao = "grade-neural-v2"
 
     public let pasta: URL
 

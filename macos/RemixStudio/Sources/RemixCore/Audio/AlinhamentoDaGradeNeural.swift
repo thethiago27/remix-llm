@@ -5,7 +5,9 @@ import Foundation
 // mudar a contagem dos compassos da análise (as seções, os acordes, as notas do baixo e as sílabas ficam nos mesmos índices):
 //   1. a votação circular: em cada compasso da análise, a probabilidade de downbeat perto de cada um dos 4 tempos; o tempo que junta mais
 //      é o tempo 1 de verdade, e `deslocamento_tempos` é quantos tempos ele fica depois do início do compasso da análise. A confiança é a
-//      parte desse tempo no total (0,25 quando os quatro empatam; perto de 1 quando só ele tem downbeat);
+//      parte desse tempo em tudo o que o modelo ouviu, inclusive os downbeats que não caem em tempo nenhum (0,25 quando os quatro empatam;
+//      perto de 1 quando só ele tem downbeat). Quando ela é baixa e os downbeats estão todos a um mesmo desvio da grade, é a análise que
+//      começou fora do lugar: todos os inícios andam esse desvio, e a votação é refeita;
 //   2. cada um dos nCompassos() + 1 inícios anda esse deslocamento (um quarto do compasso dele por tempo) e encaixa no pico de downbeat que
 //      está a até 70 ms; sem pico perto, fica onde andou. Nada sai de [0, duração], e os inícios continuam crescentes;
 //   3. o bpm sai da mediana dos intervalos entre os picos de beat (só informativo: o render não o usa). Quando ele não bate com os compassos
@@ -83,6 +85,13 @@ public enum AlinhamentoDaGradeNeural {
     /// A janela da votação e do encaixe: ±70 ms.
     public static let tolerancia = 0.07
 
+    /// Abaixo disto o render usa a grade da análise: a `CONFIANCA_MINIMA_DA_GRADE_NEURAL` do motor (`grade_neural.hpp`).
+    public static let confiancaMinima = 0.60
+    /// Quantos downbeats o tempo mais votado precisa ter para valer.
+    static let minimoDeDownbeats = 2
+    /// Quantos downbeats no mesmo desvio fazem a grade inteira andar.
+    static let minimoParaAndar = 4
+
     static func probabilidade(_ logit: Float) -> Double { 1 / (1 + exp(-Double(logit))) }
 
     /// Os tempos (em segundos) dos picos de uma curva de logits: o quadro com logit acima de 0 (probabilidade acima de 0,5) que é o maior em
@@ -123,22 +132,59 @@ public enum AlinhamentoDaGradeNeural {
         return votos
     }
 
-    /// A votação circular: o deslocamento do tempo 1 (de 0 a 3 tempos) e a parte dele no total; (0, 0) sem downbeat nenhum.
+    /// A votação circular: o deslocamento do tempo 1 (de 0 a 3 tempos) e a parte dele no total, que junta os votos dos 4 tempos e os downbeats
+    /// que não caem em nenhum. (0, 0) com menos de dois downbeats no tempo mais votado: entre votos perto de zero, o maior também leva quase tudo.
     public static func votacao(iniciosDaAnalise inicios: [Double], downbeat: [Float]) -> (deslocamento: Int, confianca: Double) {
         let votos = votos(iniciosDaAnalise: inicios, downbeat: downbeat)
-        let total = votos.reduce(0, +)
-        guard total > 1e-9 else { return (0, 0) }
         let melhor = votos.indices.max { votos[$0] < votos[$1] || (votos[$0] == votos[$1] && $0 > $1) } ?? 0
-        return (melhor, votos[melhor] / total)
+        let p = downbeat.map(probabilidade)
+        var noTempo = 0, fora = 0.0
+        for posicao in posicoes(picos(downbeat), em: inicios) {
+            if abs(posicao.desvio) > tolerancia { fora += ativacao(p, em: posicao.pico) } else if posicao.tempo == melhor { noTempo += 1 }
+        }
+        guard noTempo >= min(minimoDeDownbeats, inicios.count - 1) else { return (0, 0) }
+        return (melhor, votos[melhor] / (votos.reduce(0, +) + fora))
+    }
+
+    /// Onde cada pico cai na grade: o tempo mais próximo no compasso (de 0 a 3) e a distância até ele, em segundos. Só os picos dentro da grade.
+    private static func posicoes(_ picos: [Double], em inicios: [Double]) -> [(pico: Double, tempo: Int, desvio: Double, compasso: Double)] {
+        var saida: [(pico: Double, tempo: Int, desvio: Double, compasso: Double)] = [], k = 0
+        for pico in picos {
+            while k + 2 < inicios.count, inicios[k + 1] <= pico { k += 1 }
+            guard k + 1 < inicios.count, pico >= inicios[0] - tolerancia, pico <= inicios[inicios.count - 1] + tolerancia else { continue }
+            let compasso = inicios[k + 1] - inicios[k]
+            let tempos = ((pico - inicios[k]) * 4 / compasso).rounded()
+            saida.append((pico, Int(tempos) % 4, pico - inicios[k] - tempos * compasso / 4, compasso))
+        }
+        return saida
+    }
+
+    /// O desvio comum dos downbeats até o tempo mais próximo, em segundos: a mediana do maior grupo deles que cabe em ± a tolerância na mesma
+    /// posição do compasso. Nulo se o grupo tem menos de 4 downbeats ou menos da parte que a confiança mínima pede.
+    static func desvioConstante(iniciosDaAnalise inicios: [Double], downbeats: [Double]) -> Double? {
+        let posicoes = posicoes(downbeats, em: inicios)
+        // no compasso circular: perto do meio de um tempo, o vizinho mais próximo de cada pico pode ser outro
+        let voltas = posicoes.map { Double($0.tempo) * $0.compasso / 4 + $0.desvio }
+        var grupo: [Double] = [], centro = 0
+        for i in posicoes.indices {
+            let distancias = voltas.map { ($0 - voltas[i]).remainder(dividingBy: posicoes[i].compasso) }.filter { abs($0) <= tolerancia }
+            if distancias.count > grupo.count { (grupo, centro) = (distancias, i) }
+        }
+        guard grupo.count >= minimoParaAndar, Double(grupo.count) >= confiancaMinima * Double(posicoes.count) else { return nil }
+        return (posicoes[centro].desvio + grupo.sorted()[grupo.count / 2]).remainder(dividingBy: posicoes[centro].compasso / 4)
     }
 
     /// A grade neural a partir dos inícios da análise e dos logits do modelo (um por quadro, os dois do mesmo tamanho). Nula com menos de um
     /// compasso ou sem logits.
     public static func alinhar(iniciosDaAnalise inicios: [Double], duracao: Double, beat: [Float], downbeat: [Float], modelo: String) -> GradeNeural? {
         guard inicios.count >= 2, !downbeat.isEmpty, beat.count == downbeat.count else { return nil }
-        let (deslocamento, confianca) = votacao(iniciosDaAnalise: inicios, downbeat: downbeat)
         let fim = max(duracao, inicios[inicios.count - 1])
         let downbeats = picos(downbeat)
+        var inicios = inicios, (deslocamento, confianca) = votacao(iniciosDaAnalise: inicios, downbeat: downbeat)
+        if confianca < confiancaMinima, let desvio = desvioConstante(iniciosDaAnalise: inicios, downbeats: downbeats) {
+            let andados = inicios.map { $0 + desvio }, nova = votacao(iniciosDaAnalise: andados, downbeat: downbeat)
+            if nova.confianca >= confiancaMinima { (inicios, deslocamento, confianca) = (andados, nova.deslocamento, nova.confianca) }
+        }
         var alinhados: [Double] = []
         alinhados.reserveCapacity(inicios.count)
         for k in inicios.indices {

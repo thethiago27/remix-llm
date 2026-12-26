@@ -111,6 +111,10 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Grade fora do lugar com confiança alta** (`Audio/AlinhamentoDaGradeNeural.swift`): quando a análise começava todos os compassos adiantados ou
+  atrasados pelo mesmo tanto (100 ms, por exemplo), o remix e o set tocavam fora da batida, e a grade neural dizia ter 100% de confiança. Agora a
+  grade inteira anda até os primeiros tempos que o modelo ouviu, e a confiança cai quando eles não batem com a grade. As grades em cache são
+  refeitas; num set já analisado, use **Analisar** na biblioteca do set e monte o set de novo.
 - **Remix do Claude sem Apple Loops** (`Planejamento/PlanejadorClaudeCode.swift`, `Qualidade/Ferramentas/FerramentasV2.swift`): o
   planejador do Claude Code perdia o Catálogo de Sons ao desligar o áudio experimental, então `buscar_sons` nunca chegava ao modelo e o
   remix saía só com voz e stems. O Gemini v2 e a Meta não tinham o problema.

@@ -252,8 +252,7 @@ private struct ResultadoDaGrade: Codable, Sendable {
 @Suite("Linha de base real da grade (REMIX_ML_REAL=1 e o manifesto local)", .serialized,
        .enabled(if: AvaliacaoML.ligada && AvaliacaoML.temManifesto("grade")))
 struct AvaliacaoDeGradeTestsReais {
-    /// Abaixo disto o motor não usa a grade neural (`CONFIANCA_MINIMA_DA_GRADE_NEURAL`, em grade_neural.hpp).
-    private static let confiancaMinima = 0.60
+    private static let confiancaMinima = AlinhamentoDaGradeNeural.confiancaMinima
 
     @Test("mede os picos do modelo, a grade alinhada e as que o render e o set usam, com os stems congelados do manifesto")
     func linhaDeBase() async throws {

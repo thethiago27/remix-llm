@@ -112,7 +112,7 @@ public enum MixAuditor {
         let antigas = plan.tracks.filter { (analyses[$0.id] ?? analyses[$0.file]).map { $0.gridVersion != AutoMixTrackAnalysis.currentGridVersion } ?? false }
         if !antigas.isEmpty {
             issues.append(AuditIssue(severity: .info, target: "set", code: "ANALYSIS_OUTDATED",
-                message: "\(antigas.count) de \(nTracks) faixas têm uma análise antiga, com a grade de batidas sem conferência contra o áudio.",
+                message: "\(antigas.count) de \(nTracks) faixas têm uma análise antiga, com a grade de batidas de uma versão anterior do app.",
                 suggestion: "Use Analisar na biblioteca do set e monte o set de novo."))
         }
 

@@ -109,6 +109,51 @@ struct GradeNeuralNucleoTests {
         #expect(AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: [0.5], duracao: 1, beat: [0], downbeat: [0], modelo: "x") == nil)
     }
 
+    @Test("a confiança conta os downbeats fora da grade: com poucos no tempo 1 e o resto entre os tempos, ela cai, e a grade fica com a da análise")
+    func downbeatsForaDaGrade() throws {
+        let a = try analise(compassos: 16)
+        // 3 no tempo 1; os outros 13 a 120 ou 250 ms dele, fora de qualquer tempo e sem um desvio comum
+        let desvios: [Double] = [0, 0.25, 0.12, 0.25, 0.12, 0.25, 0, 0.25, 0.12, 0.25, 0.12, 0.25, 0, 0.25, 0.12, 0.25]
+        let downbeats = desvios.enumerated().map { a.iniciosCompasso[$0.offset] + $0.element }
+        let quadros = Int(a.duracao * 50) + 1, d = logits(quadros: quadros, picosEm: downbeats)
+        let (deslocamento, confianca) = AlinhamentoDaGradeNeural.votacao(iniciosDaAnalise: a.iniciosCompasso, downbeat: d)
+        #expect(deslocamento == 0 && confianca < 0.3, "\(deslocamento) \(confianca)")
+        let g = try #require(AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: a.iniciosCompasso, duracao: a.duracao, beat: d, downbeat: d, modelo: "teste"))
+        #expect(g.confiancaDownbeat < AlinhamentoDaGradeNeural.confiancaMinima && g.iniciosCompasso == a.iniciosCompasso)
+        // antes do primeiro compasso da análise não há grade para discordar
+        let introducao = logits(quadros: quadros, picosEm: [0.1, 0.3] + (0..<16).map { 0.5 + Double($0) * 2 })
+        #expect(AlinhamentoDaGradeNeural.votacao(iniciosDaAnalise: a.iniciosCompasso, downbeat: introducao).confianca > 0.95)
+    }
+
+    @Test("sem apoio não há voto: com menos de dois downbeats no tempo mais votado, a votação dá (0, 0), por mais que o ruído prefira um tempo")
+    func votoSemApoio() throws {
+        let a = try analise(compassos: 16), quadros = Int(a.duracao * 50) + 1
+        var ruido = [Float](repeating: -12, count: quadros)
+        for k in 0..<16 { ruido[Int((1.5 + Double(k) * 2) * 50)] = -5 }  // o tempo 3, sempre longe do limiar
+        #expect(AlinhamentoDaGradeNeural.votacao(iniciosDaAnalise: a.iniciosCompasso, downbeat: ruido) == (0, 0))
+        ruido[75] = 4  // um downbeat só ainda não basta
+        #expect(AlinhamentoDaGradeNeural.votacao(iniciosDaAnalise: a.iniciosCompasso, downbeat: ruido) == (0, 0))
+        ruido[175] = 4
+        let doisNoTempo3 = AlinhamentoDaGradeNeural.votacao(iniciosDaAnalise: a.iniciosCompasso, downbeat: ruido)
+        #expect(doisNoTempo3.deslocamento == 2 && doisNoTempo3.confianca > 0.95, "\(doisNoTempo3)")
+    }
+
+    @Test("a grade inteira fora do lugar: com os downbeats a um desvio constante, para a frente ou para trás e em qualquer tempo, todos os inícios andam")
+    func desvioConstante() throws {
+        let a = try analise(compassos: 20), quadros = Int(a.duracao * 50) + 1
+        for (desvio, tempos) in [(0.11, 0), (-0.15, 2), (0.2, 3)] {
+            // o desvio cresce 20 ms até o fim, o modelo não marca três compassos e erra dois
+            let total = Double(tempos) * 0.5 + desvio
+            let certos = (0..<20).map { a.iniciosCompasso[$0] + total + 0.001 * Double($0) }
+            let ouvidos = certos.enumerated().filter { ![4, 9, 14].contains($0.offset) }.map { [6, 12].contains($0.offset) ? $0.element + 0.74 : $0.element }
+            let d = logits(quadros: quadros, picosEm: ouvidos)
+            let g = try #require(AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: a.iniciosCompasso, duracao: a.duracao, beat: d, downbeat: d, modelo: "teste"))
+            #expect(g.deslocamentoTempos == tempos && g.confiancaDownbeat > 0.8, "\(desvio): \(g.deslocamentoTempos) \(g.confiancaDownbeat)")
+            #expect(g.iniciosCompasso.count == a.iniciosCompasso.count)
+            for k in 0..<20 { #expect(abs(g.iniciosCompasso[k] - certos[k]) < 0.022, "\(desvio), compasso \(k): \(g.iniciosCompasso[k]) e \(certos[k])") }
+        }
+    }
+
     @Test("as janelas do split_predict_aggregate do beat_this: começos em −6 avançando 1488, a última terminando 6 quadros depois do fim, bordas de 6 descartadas, a janela anterior valendo na sobreposição; o cancelamento para antes da janela")
     func janelas() throws {
         #expect(AnalisadorDeGrade.iniciosDasJanelas(quadros: 3000) == [-6, 1482, 1506])
