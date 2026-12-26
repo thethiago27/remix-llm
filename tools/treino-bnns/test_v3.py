@@ -22,9 +22,11 @@ import torch
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
-from contrato import NIVEL_DE_ENTRADA_DBFS, TAXA  # noqa: E402
-from dados_v3 import ErroDoPar, carregar, ler_pares  # noqa: E402
+from contrato import AQUECIMENTO_V3, BLOCO, NIVEL_DE_ENTRADA_DBFS, TAXA, TRECHO_V3  # noqa: E402
+from dados_v3 import ErroDoPar, Trechos, carregar, ler_pares  # noqa: E402
 from avaliar_v3 import avaliar, medir  # noqa: E402
+from modelo import criar_modelo_v3  # noqa: E402
+from treinar import ler_argumentos, treinar_v3  # noqa: E402
 
 N = 2 * TAXA
 
@@ -261,6 +263,126 @@ def test_execucao(b):
     del b.execucoes["v2-contra-v3"]["saidas"]["sat-bnns-v3"]["p1"]
     b.execucoes["incompleta"] = b.execucoes.pop("v2-contra-v3")
     recusa(lambda: avaliar(b.gravar(), "validacao", "incompleta"), "p1")
+
+
+# ---------- C2: a arquitetura e o treino ----------
+
+
+def test_campo_receptivo():
+    rf_base, rf_longa = (criar_modelo_v3(v).campo_receptivo for v in ("base", "longa"))
+    assert (rf_base, rf_longa) == (13873, 26161)
+    # só a última camada muda: o resto do contrato de estados é o da v2
+    base, longa = (criar_modelo_v3(v).formas_dos_estados() for v in ("base", "longa"))
+    assert longa[:-1] == base and longa[-1] == (1, 8, 12 * 1024)
+    try:
+        criar_modelo_v3("media")
+    except ValueError:
+        return
+    raise AssertionError("uma variante desconhecida passou")
+
+
+def test_aquecimento():
+    rf_longa = criar_modelo_v3("longa").campo_receptivo
+    assert AQUECIMENTO_V3 == 26624 and 26624 >= rf_longa - 1
+    assert TRECHO_V3 - AQUECIMENTO_V3 == 38912
+
+
+def test_causal_e_com_memoria_finita():
+    torch.manual_seed(0)
+    modelo = criar_modelo_v3("longa").eval()
+    rf, n = modelo.campo_receptivo, 40_000
+    x = 0.1 * torch.randn(1, 1, n)
+    drive = torch.full((1, 1, 1), 0.6)
+    t = 5000
+    mudada = x.clone()
+    mudada[..., t] += 1
+    with torch.no_grad():
+        antes, depois = modelo(x, drive)[0, 0], modelo(mudada, drive)[0, 0]
+    diferenca = (antes - depois).abs()
+    assert diferenca[:t].max() < 1e-6, "uma amostra futura mudou a saída anterior"
+    assert diferenca[t] > 1e-3
+    assert diferenca[t + rf :].max() < 1e-6, "a memória passou do campo receptivo"
+
+
+def _bancada_de_treino(b, alvo="real"):
+    for particao, semente in (("treino", 0), ("treino", 1), ("validacao", 2)):
+        x = musica(semente)
+        b.par(f"{particao}-{semente}", x, saturar(x), particao=particao, alvo=alvo)
+    return b.gravar()
+
+
+def _treino(b, manifesto, *extras, saida="v3", variante="base", alvo="real", passos=4):
+    return ler_argumentos(["--v3", "--variante", variante, "--alvo", alvo, "--pares", str(manifesto), "--perfis", "fita", "--passos", str(passos),
+                           "--lote", "1", "--exemplos", "4", "--dispositivo", "cpu", "--saida", str(b.pasta / saida), *extras])
+
+
+@com_bancada
+def test_trechos(b):
+    manifesto = _bancada_de_treino(b)
+    pares = ler_pares(manifesto, "treino")[:1]
+    reais, simulados = (Trechos(pares, "fita", alvo, TRECHO_V3, quantos=6, semente=3) for alvo in ("real", "simulado"))
+    (x, y, drive), (xs, ys, ds) = reais.lote(range(6)), simulados.lote(range(6))
+    assert x.shape == y.shape == (6, 1, TRECHO_V3) and drive.shape == (6, 1, 1)
+    # as mesmas entradas e os mesmos drives: a única diferença entre os ensaios é o alvo
+    assert torch.equal(x, xs) and torch.equal(drive, ds) and not torch.allclose(y, ys)
+    # a entrada vai ao nível do contrato e o alvo real leva o mesmo ganho
+    entrada, _ = carregar(pares[0])
+    ganho = pares[0].calibracao(entrada)
+    assert 0.5 < float(x.square().mean().sqrt()) / 10 ** (NIVEL_DE_ENTRADA_DBFS / 20) < 2
+    assert torch.allclose(y, torch.tanh(3 * x / ganho) / 3 * ganho, atol=1e-4)
+    simulado = _bancada_de_treino(Bancada(b.pasta), alvo="simulado")
+    recusa(lambda: Trechos(ler_pares(simulado, "treino"), "fita", "real", TRECHO_V3, quantos=1, semente=0), "simulado")
+    recusa(lambda: Trechos(pares, "clube", "real", TRECHO_V3, quantos=1, semente=0), "clube")
+
+
+@com_bancada
+def test_treino_e_retomada(b):
+    manifesto = _bancada_de_treino(b)
+    inteiro = treinar_v3("fita", _treino(b, manifesto, saida="inteiro", variante="longa"), torch.device("cpu"))
+    partido = _treino(b, manifesto, saida="partido", variante="longa")
+    treinar_v3("fita", partido, torch.device("cpu"), ate=2)
+    recusa(lambda: treinar_v3("fita", partido, torch.device("cpu")), "--retomar")
+    retomado = treinar_v3("fita", _treino(b, manifesto, "--retomar", saida="partido", variante="longa"), torch.device("cpu"))
+    a, c = (torch.load(f, map_location="cpu", weights_only=True) for f in (inteiro, retomado))
+    assert a["versao"] == 3 and a["variante"] == "longa" and a["passos"] == c["passos"] == 4
+    assert math.isfinite(a["esr"]) and math.isfinite(a["perda"])
+    assert all(torch.allclose(a["retomada"]["pesos"][k], c["retomada"]["pesos"][k], atol=1e-6) for k in a["retomada"]["pesos"])
+    # nada fora da pasta da v3
+    assert sorted(q.name for q in (b.pasta / "inteiro").iterdir()) == ["pontos-v3"]
+
+
+@com_bancada
+def test_retomar_outra_variante(b):
+    manifesto = _bancada_de_treino(b)
+    ponto = treinar_v3("fita", _treino(b, manifesto), torch.device("cpu"), ate=1)
+    for extras, motivo in ((dict(variante="longa"), "variante"), (dict(alvo="simulado"), "alvo"), (dict(passos=8), "passos")):
+        args = _treino(b, manifesto, "--retomar", **extras)
+        args.ponto = ponto
+        recusa(lambda: treinar_v3("fita", args, torch.device("cpu")), motivo)
+    b.par("extra", musica(9), saturar(musica(9)), particao="treino")
+    args = _treino(b, b.gravar(), "--retomar")
+    args.ponto = ponto
+    recusa(lambda: treinar_v3("fita", args, torch.device("cpu")), "manifesto")
+
+
+def test_argumentos():
+    import contextlib
+    import io
+
+    def recusados(*argumentos):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                ler_argumentos(list(argumentos))
+            except SystemExit as saida:
+                return saida.code != 0
+        return False
+
+    assert recusados("--v1", "--v3", "--variante", "base", "--alvo", "real", "--pares", "m.json")
+    assert recusados("--v3", "--variante", "base", "--alvo", "real")
+    assert recusados("--v3", "--alvo", "real", "--pares", "m.json")
+    assert recusados("--variante", "longa")  # só com --v3
+    padrao = ler_argumentos([])
+    assert not padrao.v3 and padrao.passos == 4500 and padrao.exemplos == 1200 and padrao.canais == 8
 
 
 def main():

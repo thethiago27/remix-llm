@@ -99,6 +99,24 @@ O relatório sai em `resultados/<execucao>/relatorio.json`, com ESR, distância 
 erros contra o alvo (zero é igual), resumidos por perfil e por origem. A partição de teste é reservada para a candidata já congelada. Sem alvos
 reais e autorizados, só os testes de contrato valem: não há conclusão sobre o som nem publicação.
 
+### O treino da v3
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/treinar.py --v3 --variante longa --alvo real \
+    --pares .stems/avaliacao-ml/saturacao/manifesto.json --perfis calor
+```
+
+- `--variante base` é a arquitetura da v2 (13.873 amostras de memória, uns 315 ms). A `longa` tem mais uma camada, com dilatação 1.024 (26.161
+  amostras, uns 593 ms). O contrato de estados é o mesmo.
+- `--alvo simulado` troca o alvo gravado pela cadeia de `cadeias.py`, com as mesmas entradas e os mesmos drives. São três ensaios com a mesma
+  `--semente` e os mesmos passos: `base` simulado, `base` real e `longa` real. Assim o ganho dos dados e o do contexto aparecem separados. Se a
+  `longa` empatar, fica a `base`. Se nenhum melhorar a validação, fica a v2.
+- Cada trecho tem 65.536 amostras, e as primeiras 26.624 ficam fora da perda nas duas variantes.
+- Os pontos vão para `saida/pontos-v3/<variante>-<alvo>/<perfil>.pt`, com a identidade do ensaio. `--retomar` recusa um ponto de outro
+  manifesto, variante, alvo, semente ou hiperparâmetro.
+
+Num M4, um passo com lote de 8 leva 0,67 s na `base` e 0,72 s na `longa`.
+
 ## Os modelos sintéticos dos testes
 
 `tools/conversao-coreml/modelos_sinteticos.py` gera os três modelos de `Tests/Referencias/saturacao-neural`:

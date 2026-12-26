@@ -21,6 +21,7 @@ from contrato import (
     CANAIS_V2,
     CONDICAO_V2,
     DILATACOES_V2,
+    DILATACOES_V3,
     KERNEL_V2,
 )
 
@@ -151,6 +152,13 @@ class WaveNetStateful(nn.Module):
         m = softsign(self.mixer_1(softsign(soma)))
         saida = self.seco * audio + self.mixer_2(m)
         return saida, estados_out
+
+
+def criar_modelo_v3(variante: str) -> WaveNetStateful:
+    """A `base` é a arquitetura da v2; a `longa` tem mais uma camada, com dilatação 1.024. As duas seguem o contrato de estados da v2."""
+    if variante not in DILATACOES_V3:
+        raise ValueError(f"variante desconhecida: {variante} (há {', '.join(DILATACOES_V3)})")
+    return WaveNetStateful(dilatacoes=DILATACOES_V3[variante])
 
 
 class ParaExportarStateful(nn.Module):

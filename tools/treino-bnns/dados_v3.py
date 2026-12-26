@@ -19,6 +19,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from cadeias import processar  # noqa: E402
 from contrato import NIVEL_DE_ENTRADA_DBFS, PERFIS, TAXA  # noqa: E402
 
 PARTICOES = ("treino", "validacao", "teste")
@@ -228,3 +229,43 @@ def carregar_resultado(par: ParDeSaturacao, arquivo: Path, n: int):
     if recorte.shape[1] != n:
         raise ErroDoPar(f"{par.id}: a saída {Path(arquivo).name} é mais curta que a entrada")
     return torch.from_numpy(recorte.copy())
+
+
+class Trechos:
+    """Trechos mono sorteados dos pares de um perfil, no nível do contrato. A semente fixa os trechos: com o alvo `real` ou `simulado` (a cadeia de
+    cadeias.py sobre a mesma entrada), as entradas e os drives são os mesmos, e só o alvo muda."""
+
+    def __init__(self, pares, perfil, alvo, n, quantos, semente):
+        self.n = n
+        self.canais = []  # (entrada, alvo, drive), um por canal de cada par
+        for par in pares:
+            if par.perfil != perfil:
+                continue
+            if alvo == "real" and par.alvo != "real":
+                raise ErroDoPar(f"{par.id}: o alvo é simulado e o ensaio pede alvos reais")
+            entrada, saida = carregar(par)
+            if entrada.shape[1] < n:
+                raise ErroDoPar(f"{par.id}: {entrada.shape[1]} amostras não cobrem um trecho de {n}")
+            ganho = par.calibracao(entrada)
+            entrada = entrada * ganho
+            if alvo == "simulado":
+                saida = torch.from_numpy(np.stack([processar(perfil, canal, par.drive) for canal in entrada.numpy()]))
+            else:
+                saida = saida * ganho
+            self.canais += [(entrada[c], saida[c], par.drive) for c in range(2)]
+        if not self.canais:
+            raise ErroDoPar(f"não há pares do perfil {perfil}")
+        gerador = np.random.default_rng(semente)
+        self.sorteio = []
+        for _ in range(quantos):
+            qual = int(gerador.integers(len(self.canais)))
+            self.sorteio.append((qual, int(gerador.integers(len(self.canais[qual][0]) - n + 1))))
+
+    def __len__(self):
+        return len(self.sorteio)
+
+    def lote(self, indices):
+        """(entrada [B, 1, n], alvo [B, 1, n], drive [B, 1, 1])."""
+        escolhidos = [self.sorteio[int(i)] for i in indices]
+        x, y = (torch.stack([self.canais[q][lado][inicio : inicio + self.n] for q, inicio in escolhidos]).unsqueeze(1) for lado in (0, 1))
+        return x, y, torch.tensor([self.canais[q][2] for q, _ in escolhidos], dtype=torch.float32).reshape(-1, 1, 1)
