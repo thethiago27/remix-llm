@@ -46,7 +46,7 @@ struct LintTests {
     func regrasReferenciadas() throws {
         let titulos = try titulosDoBundle()
         let limiares = try Limiares.doBundle()
-        #expect(RegrasDoLint.todas.count == 15)
+        #expect(RegrasDoLint.todas.count == 16)
         #expect(RegrasDoLint.todas.map(\.id) == RegrasDoLint.todas.map(\.id).sorted())
         for regra in RegrasDoLint.todas {
             let niveis = titulos[regra.skill]?[regra.ancora]
@@ -55,5 +55,47 @@ struct LintTests {
             for id in regra.limiares { #expect(limiares.entrada(id) != nil, "\(regra.id): \(id)") }
         }
         #expect(Set(RegrasDoLint.todas.filter(\.usaDetalhes).map(\.id)) == ["L-TOM-SEM-MARGEM", "L-FONTE-SEM-TRAVA"])
+    }
+
+    /// Um break cantado e um build da `fonte` sem voz, com `harmonia_original` e o que `mudar` puser por cima.
+    private func achadosDaVozNaHarmonia(fonte: String = "S2", harmonia: Bool = true, vocal: String = "nenhum",
+                                        mudar: (inout ObjetoJSON) -> Void = { _ in }) throws -> [AchadoDoLint] {
+        let analise = try Analise(json: [
+            "bpm": 120.0, "tonalidade": ["tonica": 0, "modo": "maior"],
+            "inicios_compasso": .lista((0...12).map { .real(Double($0) * 2) }),
+            "secoes": [
+                ["id": "S1", "rotulo": "a", "compasso_inicio": 0, "compassos": 4, "energia": 0.5, "vocal": 0.25],
+                ["id": "S2", "rotulo": "b", "compasso_inicio": 4, "compassos": 8, "energia": 0.5, "vocal": 1.0],
+            ],
+            "duracao": 24.0, "notas_baixo": .lista((0..<12).map { _ in 0 }), "acordes": .lista((0..<12).map { _ in [0, "maior"] }),
+        ])
+        var build = ObjetoJSON([("nome", "build_2"), ("compassos", 8), ("fonte", .texto(fonte)), ("vocal", .texto(vocal)),
+                                ("harmonia_original", .booleano(harmonia))])
+        mudar(&build)
+        let plano: JSONValor = ["bpm": 120.0, "secoes": [["nome": "break_2", "compassos": 8, "fonte": "S2", "vocal": "normal"], .objeto(build)]]
+        let flags: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDosSons, "F-BATERIA-PECAS"]
+        #expect(validarPlano(plano, analise: analise, stems: nil, flags: flags).erros == [])
+        return lintMusical(plano, analise: analise, detalhes: nil, stems: nil, flags: flags, limiares: try Limiares.doBundle())
+            .filter { $0.regra == "L-VOZ-NA-HARMONIA" }
+    }
+
+    @Test("L-VOZ-NA-HARMONIA avisa quando a harmonia de um trecho cantado toca sozinha, e indica a fonte com pouca voz")
+    func vozNaHarmoniaExposta() throws {
+        let achados = try achadosDaVozNaHarmonia()
+        #expect(achados.count == 1)
+        let achado = try #require(achados.first)
+        #expect(achado.severidade == .aviso && achado.secoes == [2] && achado.limiar == "L-VOZ-NA-HARMONIA-FRAC")
+        #expect(achado.explicacao.contains("build_2") && achado.explicacao.contains("trecho cantado (S2)"))
+        #expect(achado.explicacao.contains("fonte com pouca voz (S1)"))
+    }
+
+    @Test("L-VOZ-NA-HARMONIA não avisa com pouca voz na fonte, com a voz tocando, sem a harmonia ou com outra camada por cima")
+    func vozNaHarmoniaCoberta() throws {
+        #expect(try achadosDaVozNaHarmonia(fonte: "S1").isEmpty)
+        #expect(try achadosDaVozNaHarmonia(vocal: "normal").isEmpty)
+        #expect(try achadosDaVozNaHarmonia(harmonia: false) { $0["bateria_original"] = true }.isEmpty)
+        #expect(try achadosDaVozNaHarmonia { $0["bateria_original"] = true }.isEmpty)
+        #expect(try achadosDaVozNaHarmonia { $0["bateria_pecas"] = ["snare"] }.isEmpty)
+        #expect(try achadosDaVozNaHarmonia { $0["loops"] = [["id": "loop:teste/subida", "papel": "bateria"]] }.isEmpty)
     }
 }

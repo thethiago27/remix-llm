@@ -76,6 +76,7 @@ Algumas suítes são habilitadas explicitamente por variável de ambiente:
 | `REMIX_AB_FLAGS=1` | preparo em lote de sessões A/B de aprovação das flags |
 | `REMIX_TESTE_GEMINI=1` | testes integrados reais com a API do Gemini (consome créditos) |
 | `REMIX_TESTE_CLAUDE=1` | testes integrados reais via CLI `claude` + `ServidorMCPLocal` (`REMIX_TESTE_CLAUDE_MODELO` escolhe o modelo) |
+| `REMIX_TESTE_JUIZ_LOCAL=1` | `swift test --filter JuizDoClaudeCodeTests` exercita o modelo local da Apple com uma frase sintética e o Claude simulado. Requer Apple Intelligence disponível no Mac e não consome créditos. |
 | `REMIX_Q1_PARTE2=1` | geração dos planos/renders da linha de base Q1 no armazém real |
 | `REMIX_TESTE_META=1` | testes integrados reais com a Meta Model API (consome créditos) |
 | `REMIX_TESTE_FALA=1` | avaliação de transcrição com fala sintetizada (confere WER ≤ 0,5) |
@@ -132,13 +133,19 @@ O diretor é treinado em [`tools/treino-espacial/`](tools/treino-espacial/README
 O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 
 - **`automatico`**: usa Gemini quando há chave no Keychain; caso contrário, cai nas regras locais.
-- **`gemini-v2`**: produtor agêntico pela **Interactions API** do Gemini (`gemini-4-hydrogen` por padrão), com instruções modulares (`ConstrutorDeInstrucoes`), orçamento por sessão (`OrcamentoV2`), delta compacto entre versões do plano (`DeltaDoPlano`), detecção de leituras duplicadas sem avanço (`DetectorDeLeituraSemAvanco`), auditoria de conteúdo carregado (`AuditoriaDeExecucao`) e juiz local determinístico (`JuizDeResposta`).
+- **`gemini-v2`**: produtor agêntico pela **Interactions API** do Gemini (`gemini-4-hydrogen` por padrão), com instruções modulares (`ConstrutorDeInstrucoes`), orçamento por sessão (`OrcamentoV2`), delta compacto entre versões do plano (`DeltaDoPlano`), detecção de leituras duplicadas sem avanço (`DetectorDeLeituraSemAvanco`), auditoria de conteúdo carregado (`AuditoriaDeExecucao`) e juiz local (`JuizDeRespostaOnDevice`).
 - **`claude-code`**: executa a CLI `claude` conectada ao **`ServidorMCPLocal`** (servidor HTTP MCP in-process do próprio app), expondo as mesmas ferramentas do produtor v2 sem enviar o áudio a terceiros. O modelo é escolhido na tela: Opus, Sonnet, Haiku ou Fable na versão mais recente que o `claude` instalado conhece, uma versão fixa ou qualquer ID `claude-…`, com o esforço de raciocínio.
 - **`meta`**: produtor agêntico pela **Meta Model API** (Responses API stateless com `store: false` e replay criptografado de raciocínio): planejamento principal com `muse-wonder-1.0` e revisão pós-verificador com `muse-ember-1.1` por padrão (catálogo com `muse-ember-1.0`, esforço de raciocínio configurável para cada papel), reusando a mesma infraestrutura v2 de skills, ferramentas locais, RAG on-device, letra alinhada, orçamento e juiz anti-alucinação. Chave no Keychain (`RemixStudio.Meta`, ou `MODEL_API_KEY`/`META_API_KEY` do ambiente e do `.env`).
 - **`gemini`**: planejador clássico com loop de validação/crítica.
 - **`regras`**: gerador determinístico offline para 8 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`, `pop`, `synth_pop`).
 
 Os presets de regras escolhem os loops com o mesmo ranqueador do `buscar_sons`: o segundo build e o último drop trocam de loop quando há outro que sirva. Onde nenhum loop combina, tocam os stems originais. O **Automático** usa o Gemini v2, porque o Gemini clássico não busca loops e só trabalha com a voz, os chops e os stems.
+
+### Juiz local no planejamento e na revisão de remixes
+
+Quando Claude Code, Gemini v2 ou Meta encerram uma sessão sem registrar um plano válido, o app confere se a resposta alega que o plano foi salvo ou se o modelo recusou o pedido por falta de uma ferramenta que o estúdio oferece. O juiz verifica expressões conhecidas e, se precisar, consulta o [Foundation Models da Apple](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models) no Mac. Só o texto da resposta vai para o juiz. Se o modelo estiver indisponível ou demorar demais, continuam valendo as regras locais.
+
+No Claude Code, o juiz pode pedir **uma correção por sessão** se ainda houver orçamento de modelo e de ferramentas. Como a [CLI roda sem persistência](https://code.claude.com/docs/en/cli-reference), o app abre uma nova rodada com o pedido original, a orientação de correção e o saldo da sessão. O log mostra o motivo e o `sessao-llm.jsonl` registra o evento `juiz`. O plano precisa passar pela validação de `registrar_plano` como de costume.
 
 ### Ferramentas do produtor (`FerramentasV2`)
 

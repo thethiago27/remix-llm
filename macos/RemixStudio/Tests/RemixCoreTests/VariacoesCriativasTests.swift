@@ -58,14 +58,17 @@ struct VariacoesCriativasTests {
                 duracao: 32, notasBaixo: Array(repeating: 9, count: 16), acordes: [])
     }
 
-    @Test("Pop e synth-pop com os stems passam limpos no lint", arguments: [EstiloDeRegras.pop, .synthPop], [Modo.maior, .menor])
+    @Test("Pop e synth-pop com os stems passam limpos no lint, fora o resto da voz na harmonia da intro e do outro", arguments: [EstiloDeRegras.pop, .synthPop], [Modo.maior, .menor])
     func popSemAchados(_ estilo: EstiloDeRegras, _ modo: Modo) throws {
         let analise = cancao(modo)
         for stems: Set<String> in [["vocals", "drums", "bass", "other"]] {
             let dados = PlanejadorPorRegras(bpmAlvo: 120, estilo: estilo).planejar(analise, stems: stems)
             #expect(validarPlano(dados, analise: analise, stems: stems) == ResultadoValidacao())
             let achados = lintMusical(dados, analise: analise, detalhes: nil, stems: stems, flags: [], limiares: try Limiares.doBundle())
-            #expect(achados.isEmpty, "\(achados.map { "\($0.regra): \($0.explicacao)" })")
+            // Sem catálogo e com a música toda cantada, a intro (e o outro do synth-pop) toca só a harmonia de um trecho cantado, e o
+            // L-VOZ-NA-HARMONIA (26/12/2026) avisa disso com razão. É o único achado aceito aqui.
+            let outros = achados.filter { $0.regra != "L-VOZ-NA-HARMONIA" }
+            #expect(outros.isEmpty, "\(outros.map { "\($0.regra): \($0.explicacao)" })")
         }
     }
 

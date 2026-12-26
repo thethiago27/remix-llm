@@ -193,8 +193,15 @@ CorteDeVocal DetectorDePausas::aparar(const Audio &audio, std::int64_t comeco, s
     // fim: já está quieto? senão deixa a frase terminar ou corta antes de ela começar
     std::int64_t cauda = fim, rampaCauda = inteiro(0.025 * sr_);
     if (!quietoEmFrame(quieto, f(fim))) {
-        if (primeiraPausa(quieto, f(fim), f(fim + depois), pausa)) {
-            cauda = a(pausa.first) + inteiro(0.03 * sr_);
+        Pausa termina;
+        const bool temTermino = primeiraPausa(quieto, f(fim), f(fim + depois), termina);
+        // a voz que começou até `antes` (um tempo) antes do fim e segue mais que isso depois dele já é a frase seguinte, adiantada como a
+        // anacruse do começo; a que para antes disso é a última palavra, que cai no tempo 1
+        if ((!temTermino || termina.first > f(fim + antes)) && ultimaPausa(quieto, f(std::max(cabeca, fim - antes)), f(fim), pausa)) {
+            cauda = a(pausa.second);
+            rampaCauda = curta;
+        } else if (temTermino) {
+            cauda = a(termina.first) + inteiro(0.03 * sr_);
         } else if (ultimaPausa(quieto, f(std::max(cabeca, fim - janela)), f(fim), pausa)) {
             cauda = a(pausa.second);
             rampaCauda = curta;

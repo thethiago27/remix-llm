@@ -341,7 +341,7 @@ struct SonsFerramentasTests {
 
         // Paridade MCP via SessaoDoClaudeCode + ProcessadorMCP
         let sessaoMCP = SessaoDoClaudeCode(
-            contexto: ctx, ferramentas: ferramentas, estado: EstadoDaSessaoV2(), limites: OrcamentoV2(),
+            contexto: ctx, ferramentas: ferramentas, estado: EstadoDaSessaoV2(), consumo: ConsumoDoOrcamento(limites: .padrao),
             esperaPeloBloco: .milliseconds(1), aoParar: { _ in }, aoAtivar: {}, log: { _ in }, aoProgredir: nil
         )
         let processador = ProcessadorMCP(ferramentas: sessaoMCP)
