@@ -211,7 +211,7 @@ struct LinhaDeBaseDaSeparacaoTests {
                 erros[faixa.id] = "\(error)"
             }
         }
-        let pesos = [ModelosOpcionais.separacaoCoreML!, naGPU ? ModelosOpcionais.refinoVocalGPU : ModelosOpcionais.refinoVocal!]
+        let pesos = [ModelosOpcionais.separacaoCoreML!, naGPU ? ModelosOpcionais.refinoVocal! : ModelosOpcionais.refinoVocalV1]
         let arquivo = try RelatorioDeAvaliacao(
             frente: "separacao", execucao: AvaliacaoML.execucao, modoSolicitado: "htdemucs-roformer", modoEfetivo: "htdemucs-roformer",
             manifestoSHA256: manifesto.sha256, pesos: Dictionary(uniqueKeysWithValues: pesos.map { ($0.arquivo, $0.sha256) }),

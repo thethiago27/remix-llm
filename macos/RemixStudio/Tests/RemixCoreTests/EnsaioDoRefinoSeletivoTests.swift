@@ -67,7 +67,7 @@ struct EnsaioDoRefinoSeletivoTests {
                 erros[faixa.id] = "\(error)"
             }
         }
-        let pesos = [ModelosOpcionais.separacaoCoreML!, naGPU ? ModelosOpcionais.refinoVocalGPU : ModelosOpcionais.refinoVocal!]
+        let pesos = [ModelosOpcionais.separacaoCoreML!, naGPU ? ModelosOpcionais.refinoVocal! : ModelosOpcionais.refinoVocalV1]
         let arquivo = try RelatorioDeAvaliacao(
             frente: "separacao", execucao: "ensaio-" + AvaliacaoML.execucao, modoSolicitado: estrategias.joined(separator: ","),
             modoEfetivo: estrategias.joined(separator: ","), manifestoSHA256: manifesto.sha256,
