@@ -22,6 +22,7 @@ void registrar_master_estudio(Catalogo &catalogo);       // render/flags/master_
 void registrar_voz_estudio(Catalogo &catalogo);          // render/flags/voz_estudio.cpp
 void registrar_grade_neural(Catalogo &catalogo);         // render/flags/grade_neural.cpp (tarefa 47.8)
 void registrar_sat_neural(Catalogo &catalogo);           // render/flags/sat_neural.cpp (tarefa 47.9)
+void registrar_sat_neural_v3(Catalogo &catalogo);        // render/flags/sat_neural_v3.cpp
 void registrar_voz_micro_quant(Catalogo &catalogo);      // render/flags/voz_micro_quant.cpp (Frente 2)
 void registrar_chops_pitch_neural(Catalogo &catalogo);   // render/flags/chops_pitch_neural.cpp (Frente 2)
 void registrar_bateria_pecas(Catalogo &catalogo);        // render/flags/bateria_pecas.cpp (Frente 3)
@@ -60,6 +61,7 @@ const Catalogo &catalogo() {
         registrar_voz_estudio(registradas);
         registrar_grade_neural(registradas);
         registrar_sat_neural(registradas);
+        registrar_sat_neural_v3(registradas);
         registrar_voz_micro_quant(registradas);
         registrar_chops_pitch_neural(registradas);
         registrar_bateria_pecas(registradas);

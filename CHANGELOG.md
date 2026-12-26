@@ -53,6 +53,15 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Saturação neural v3, experimental** (`render/flags/sat_neural_v3.cpp`, `State/Pipeline+Saturacao.swift`, `tools/treino-bnns/`): a flag
+  `F-SAT-NEURAL-V3` usa os pesos `sat-bnns-v3` na `F-SAT-NEURAL`, de que ela depende. Ainda não há pesos treinados nem publicados: o app não a
+  liga, e o som de hoje não muda.
+  - O pacote só vale com o SHA-256 conferido e os três perfis da mesma variante. Senão a flag sai com o motivo, no log e no `render.json`, e o
+    job segue com a v2.
+  - O job escolhe os pesos uma vez, antes da primeira prévia, e o render usa os mesmos. Se os arquivos mudarem no meio, o app avisa, e a
+    comparação A/B é recusada.
+  - Os scripts conferem pares gravados (alinhamento, ganho, canais e partições), treinam com alvos reais ou simulados e com mais contexto, e
+    comparam v2 e v3 pelos mesmos pares.
 - **Volume dos sons da original** (`render/flags/volumes.cpp`, `Planejamento/Validacao.swift`): `secoes[].volumes` ajusta, por seção, `voz`,
   `bateria` e `harmonia`, e as peças de `bateria_pecas` (`kick`, `snare`, `toms`, `cymbals`), de 0,2 a 1,5. Campo da `F-VOZ-POR-SECAO`.
 - **Batidas avulsas do Logic** (`Catalogo/LeitorDePatch.swift`, `Planejamento/Validacao.swift`, `render/renderizador.cpp`): o Catálogo lê

@@ -47,7 +47,8 @@ struct SaturacaoNeural {
 };
 
 // Depois do resolver, com a flag ligada: lê o campo e abre <pesos_saturacao>/<perfil>.mlmodelc. Sem os pesos, sem o perfil na pasta ou com um
-// modelo que não abre, a flag sai das efetivas com o aviso e o resultado é vazio; "pesos_saturacao" que não é texto é ErroDeEntrada.
+// modelo que não abre, a flag sai das efetivas com o aviso e o resultado é vazio; "pesos_saturacao" que não é texto é ErroDeEntrada. Antes de
+// tudo, confere a F-SAT-NEURAL-V3 (render/flags/sat_neural_v3.hpp).
 std::optional<SaturacaoNeural> prepararSaturacaoNeural(FlagsDoRender &flags, const nlohmann::json &opcoes, const nlohmann::json &plano,
                                                        bool funk = false);
 

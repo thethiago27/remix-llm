@@ -21,6 +21,7 @@ from contrato import (
     CANAIS_V2,
     CONDICAO_V2,
     DILATACOES_V2,
+    DILATACOES_V3,
     KERNEL_V2,
 )
 
@@ -140,6 +141,10 @@ class WaveNetStateful(nn.Module):
 
     def forward_stateful(self, audio, drive, estados_in):
         """Streaming bloco a bloco: devolve (saida, [estado_out_0..B-1])."""
+        if not torch.jit.is_tracing():
+            formas = [tuple(e.shape) for e in estados_in]
+            if formas != self.formas_dos_estados():  # com um estado a menos, o zip pularia a última camada em silêncio
+                raise ValueError(f"os estados {formas} não são os do modelo, {self.formas_dos_estados()}")
         cond = self._cond(drive)
         x = audio
         soma = None
@@ -151,6 +156,13 @@ class WaveNetStateful(nn.Module):
         m = softsign(self.mixer_1(softsign(soma)))
         saida = self.seco * audio + self.mixer_2(m)
         return saida, estados_out
+
+
+def criar_modelo_v3(variante: str) -> WaveNetStateful:
+    """A `base` é a arquitetura da v2; a `longa` tem mais uma camada, com dilatação 1.024. As duas seguem o contrato de estados da v2."""
+    if variante not in DILATACOES_V3:
+        raise ValueError(f"variante desconhecida: {variante} (há {', '.join(DILATACOES_V3)})")
+    return WaveNetStateful(dilatacoes=DILATACOES_V3[variante])
 
 
 class ParaExportarStateful(nn.Module):

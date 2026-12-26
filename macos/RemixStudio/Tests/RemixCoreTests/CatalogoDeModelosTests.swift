@@ -21,6 +21,14 @@ import Testing
         #expect(Set(catalogo.map(\.id)).count == catalogo.count)
     }
 
+    @Test("a saturação v3 é experimental: sem pacote publicado, não tem descritor nem linha nos Ajustes, e o padrão segue o sat-bnns-v2")
+    func saturacaoV3ForaDoCatalogo() async throws {
+        #expect(ModelosOpcionais.saturacaoNeuralV3 == nil)
+        #expect(ModelosOpcionais.identificadorDaSaturacaoV3 == "sat-bnns-v3" && ModelosOpcionais.identificadorDaSaturacao == "sat-bnns-v2")
+        #expect(!ModelosOpcionais.catalogo.contains { $0.id == ModelosOpcionais.identificadorDaSaturacaoV3 })
+        #expect(try await ModelosOpcionais.saturacaoV3Instalada() == nil)
+    }
+
     @Test("a pergunta do download é a de cada modelo: nome, tamanho e GitHub Releases, nunca a do htdemucs")
     func perguntaDoDownload() throws {
         let pergunta = try #require(ModelosOpcionais.bateria.perguntaDoDownload)

@@ -9,12 +9,16 @@ Uso (do repositório):
       exporta e confere um WaveNetStateful v2 sem treino contra o BNNS Graph do motor
   tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --pontos tools/treino-bnns/saida/pontos-v2
       exporta, valida (< 1e-4) e empacota os 3 perfis treinados em sat-bnns-v2.mlmodelc.zip
+  tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --v3 --variante base|longa --fumaca
+  tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --v3 --variante longa --pontos tools/treino-bnns/saida/pontos-v3/longa-real
+      o mesmo para o experimento v3, em sat-bnns-v3.mlmodelc.zip, com a versão e a variante nos metadados de cada modelo
 
 Licença MIT.
 """
 
 import argparse
 import hashlib
+import json
 import shutil
 import subprocess
 import sys
@@ -29,14 +33,17 @@ sys.path.insert(0, str(AQUI))
 
 from contrato import (  # noqa: E402
     BLOCO,
+    DILATACOES_V3,
     HISTORICO,
     NIVEL_DE_ENTRADA_DBFS,
     PASTA_DOS_PESOS,
     PASTA_DOS_PESOS_V1,
+    PASTA_DOS_PESOS_V3,
     PERFIS,
     TAXA,
 )
-from modelo import ParaExportar, ParaExportarStateful, TCNDeSaturacao, WaveNetStateful  # noqa: E402
+from dados_v3 import ErroDoPar  # noqa: E402
+from modelo import ParaExportar, ParaExportarStateful, TCNDeSaturacao, WaveNetStateful, criar_modelo_v3  # noqa: E402
 
 REPOSITORIO = AQUI.parent.parent
 MOTOR_PADRAO = REPOSITORIO / "macos" / "RemixStudio" / "Sources" / "RemixMotor"
@@ -75,8 +82,8 @@ def para_mlmodelc_v1(modelo, destino):
     return _compilar_e_mover(convertido, destino)
 
 
-def para_mlmodelc_v2(modelo: WaveNetStateful, destino):
-    """Contrato v2 stateful: `audio`, `drive`, `estado_in_0..B-1` -> `saida`, `estado_out_0..B-1`."""
+def para_mlmodelc_v2(modelo: WaveNetStateful, destino, metadados=None):
+    """Contrato v2 stateful: `audio`, `drive`, `estado_in_0..B-1` -> `saida`, `estado_out_0..B-1`. `metadados` vão ao metadata.json do modelo."""
     import coremltools as ct
 
     wrapper = ParaExportarStateful(modelo).eval()
@@ -101,7 +108,36 @@ def para_mlmodelc_v2(modelo: WaveNetStateful, destino):
         compute_precision=ct.precision.FLOAT32,
         minimum_deployment_target=ct.target.macOS15,
     )
+    for chave, valor in (metadados or {}).items():
+        convertido.user_defined_metadata[chave] = valor
     return _compilar_e_mover(convertido, destino)
+
+
+def metadados_v3(perfil, variante):
+    return {"pesos": PASTA_DOS_PESOS_V3, "variante": variante, "perfil": perfil}
+
+
+def conferir_metadados(mlmodelc, esperados):
+    """O motor e o app reconhecem a v3 pelos metadados: eles têm de sobreviver à compilação."""
+    lidos = json.loads((Path(mlmodelc) / "metadata.json").read_text())[0].get("userDefinedMetadata", {})
+    if any(lidos.get(k) != v for k, v in esperados.items()):
+        raise ErroDoPar(f"{Path(mlmodelc).name}: os metadados {lidos} não são {esperados}")
+
+
+def modelo_do_ponto(ponto, perfil, variante) -> WaveNetStateful:
+    """Refaz a arquitetura de um ponto da v3. Os metadados, a arquitetura e os pesos têm de contar a mesma história."""
+    identidade = ponto.get("identidade") or {}
+    if ponto.get("versao") != 3 or ponto.get("variante") != variante or identidade.get("variante") != variante or identidade.get("perfil") != perfil:
+        raise ErroDoPar(f"{perfil}: o ponto não é da v3 {variante} deste perfil (versão {ponto.get('versao')}, variante {ponto.get('variante')}, "
+                        f"perfil {identidade.get('perfil')})")
+    if tuple(ponto["arquitetura"].get("dilatacoes", ())) != DILATACOES_V3[variante]:
+        raise ErroDoPar(f"{perfil}: as dilatações do ponto não são as da variante {variante}")
+    modelo = criar_modelo_v3(variante)
+    try:
+        modelo.load_state_dict(ponto["pesos"])
+    except RuntimeError as erro:
+        raise ErroDoPar(f"{perfil}: os pesos não são da variante {variante} ({str(erro).splitlines()[0]})") from None
+    return modelo
 
 
 def compilar_verificador(motor, saida):
@@ -155,9 +191,52 @@ def sha256(arquivo):
     return h.hexdigest()
 
 
+def exportar_v3(args, verificador):
+    """A v3 fica numa pasta provisória até os três perfis passarem; os pacotes v1 e v2 não são tocados."""
+    if args.fumaca:
+        torch.manual_seed(0)
+        modelo, metadados = criar_modelo_v3(args.variante), metadados_v3("fita", args.variante)
+        destino = para_mlmodelc_v2(modelo, args.saida / "fumaca-v3" / args.variante / "fita.mlmodelc", metadados)
+        conferir_metadados(destino, metadados)
+        erro, onde = conferir(modelo, destino, verificador)
+        estado = 4 * sum(c * n for _, c, n in modelo.formas_dos_estados())
+        print(f"fumaça v3 {args.variante}: campo receptivo {modelo.campo_receptivo}, {sum(q.numel() for q in modelo.parameters())} parâmetros, "
+              f"{estado} bytes de estado por canal; maior diferença motor x PyTorch {erro:.3g}, na amostra {onde}")
+        if erro > TOLERANCIA:
+            raise ErroDoPar(f"o motor não reproduz o modelo (diferença {erro:.3g} > {TOLERANCIA})")
+        return
+
+    pacote = args.saida / f"{PASTA_DOS_PESOS_V3}.mlmodelc.zip"
+    if pacote.exists():
+        raise ErroDoPar(f"{pacote} já existe: guarde-o ou use outra --saida")
+    with tempfile.TemporaryDirectory(dir=args.saida) as provisoria:
+        pasta = Path(provisoria) / PASTA_DOS_PESOS_V3
+        alvos = set()
+        for perfil in PERFIS:
+            arquivo = args.pontos / f"{perfil}.pt"
+            if not arquivo.is_file():
+                raise ErroDoPar(f"falta o ponto do perfil {perfil} em {args.pontos}")
+            ponto = torch.load(arquivo, map_location="cpu", weights_only=True)
+            modelo, metadados = modelo_do_ponto(ponto, perfil, args.variante), metadados_v3(perfil, args.variante)
+            alvos.add(ponto["identidade"]["alvo"])
+            destino = para_mlmodelc_v2(modelo, pasta / f"{perfil}.mlmodelc", metadados)
+            conferir_metadados(destino, metadados)
+            erro, onde = conferir(modelo, destino, verificador)
+            print(f"{perfil} (v3 {args.variante}): ESR de validação {ponto['esr']:.4f}; maior diferença motor x PyTorch {erro:.3g}, na amostra {onde}")
+            if erro > TOLERANCIA:
+                raise ErroDoPar(f"{perfil}: o motor não reproduz o modelo (diferença {erro:.3g} > {TOLERANCIA})")
+        parcial = Path(provisoria) / pacote.name
+        subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(pasta), str(parcial)], check=True)
+        parcial.replace(pacote)
+    print(f"{pacote.name}: {pacote.stat().st_size} bytes, SHA-256 {sha256(pacote)}, alvos {', '.join(sorted(alvos))}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--v1", action="store_true", help="exporta usando contrato legado v1 (overlap-save)")
+    versao = p.add_mutually_exclusive_group()
+    versao.add_argument("--v1", action="store_true", help="exporta usando contrato legado v1 (overlap-save)")
+    versao.add_argument("--v3", action="store_true", help="exporta o experimento v3 (com --variante)")
+    p.add_argument("--variante", choices=tuple(DILATACOES_V3), help="v3: a variante dos pontos")
     p.add_argument("--fumaca", action="store_true", help="exporta e confere um modelo sem treino, sem empacotar")
     p.add_argument("--pontos", type=Path, help="a pasta com <perfil>.pt de treinar.py")
     p.add_argument("--saida", type=Path, default=AQUI / "saida")
@@ -165,9 +244,18 @@ def main():
     args = p.parse_args()
     if not args.fumaca and not args.pontos:
         p.error("diga --fumaca ou --pontos")
+    if args.v3 != (args.variante is not None):
+        p.error("--v3 e --variante andam juntas")
 
     args.saida.mkdir(parents=True, exist_ok=True)
     verificador = compilar_verificador(args.motor, args.saida / "verificar_bnns")
+
+    if args.v3:
+        try:
+            exportar_v3(args, verificador)
+        except ErroDoPar as erro:
+            sys.exit(str(erro))
+        return
 
     if args.fumaca:
         torch.manual_seed(0)
