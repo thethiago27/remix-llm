@@ -182,9 +182,9 @@ Os arquivos de cada faixa são o `mix`, a bateria (`drums`) e os outros stems, c
 REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=linha-de-base swift test --filter AvaliacaoDeGradeTestsReais
 ```
 
-O relatório traz o F1 a ±70 ms, um acerto por marcação, e a mediana e o P90 dos erros, com batidas e primeiros tempos em separado, em cinco etapas:
-`picos` (o modelo), `analise` (o motor sozinho), `alinhada` (a grade neural), `render` (a alinhada, ou a da análise com confiança abaixo de 0,60) e
-`set`. A diferença entre `picos` e `alinhada` é o erro do alinhamento, não o da rede. O desvio da voz no render é outra medida, a do
+O relatório traz o F1 a ±70 ms, um acerto por marcação, e a mediana e o P90 dos erros, com batidas e primeiros tempos em separado, em seis etapas:
+`picos` (o modelo), `analise` (o motor sozinho), `alinhada` (a grade neural), `consenso` (a neural com a bateria como segunda evidência), `render` (a
+alinhada, ou a da análise com confiança abaixo de 0,60) e `set`. A diferença entre `picos` e `alinhada` é o erro do alinhamento, não o da rede. O desvio da voz no render é outra medida, a do
 `V-ATRASO-DA-GRADE` do verificador: voz sincopada não é erro da grade.
 
 Na primeira medida (26/12/2026, 7 montagens de 40 s com Apple Loops), o F1 mediano dos primeiros tempos foi 0,86 nos picos e 0,65 na grade alinhada:
@@ -194,6 +194,8 @@ Na primeira medida (26/12/2026, 7 montagens de 40 s com Apple Loops), o F1 media
 - **Uma faixa tem F1 0,99 nos picos e zero na grade alinhada, com confiança 1,00.** A análise começa cada compasso 100 ms antes, fora da janela de
   ±70 ms, e os votos somam 0,84 em 19 compassos. A confiança é a parte do tempo vencedor no total, então não acusa a falta de apoio, e o mínimo
   de 0,60 deixa passar.
+- **O consenso com a bateria não trouxe ganho**, e o app não o usa. O F1 não mudou em nenhuma faixa. Nas 3 em que houve consenso, o erro mediano das
+  batidas caiu 3,7 ms numa e subiu 1,4 e 4,0 ms nas outras. Falta comparar com marcação humana, e com o `final0`, antes de encerrar a ideia.
 
 ## `modelos_sinteticos.py`
 

@@ -112,14 +112,20 @@ public enum AlinhamentoDaGradeNeural {
         return p[primeiro...ultimo].max() ?? 0
     }
 
-    /// A votação circular: o deslocamento do tempo 1 (de 0 a 3 tempos) e a parte dele no total; (0, 0) sem downbeat nenhum.
-    public static func votacao(iniciosDaAnalise inicios: [Double], downbeat: [Float]) -> (deslocamento: Int, confianca: Double) {
+    /// A soma das ativações de downbeat em cada um dos 4 tempos dos compassos.
+    static func votos(iniciosDaAnalise inicios: [Double], downbeat: [Float]) -> [Double] {
         let p = downbeat.map(probabilidade)
         var votos = [Double](repeating: 0, count: 4)
         for k in 0..<(inicios.count - 1) {
             let tempo = (inicios[k + 1] - inicios[k]) / 4
             for j in 0..<4 { votos[j] += ativacao(p, em: inicios[k] + Double(j) * tempo) }
         }
+        return votos
+    }
+
+    /// A votação circular: o deslocamento do tempo 1 (de 0 a 3 tempos) e a parte dele no total; (0, 0) sem downbeat nenhum.
+    public static func votacao(iniciosDaAnalise inicios: [Double], downbeat: [Float]) -> (deslocamento: Int, confianca: Double) {
+        let votos = votos(iniciosDaAnalise: inicios, downbeat: downbeat)
         let total = votos.reduce(0, +)
         guard total > 1e-9 else { return (0, 0) }
         let melhor = votos.indices.max { votos[$0] < votos[$1] || (votos[$0] == votos[$1] && $0 > $1) } ?? 0

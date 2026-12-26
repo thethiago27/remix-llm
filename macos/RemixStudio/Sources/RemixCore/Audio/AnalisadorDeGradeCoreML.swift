@@ -126,6 +126,26 @@ public enum AnalisadorDeGrade {
                                                 modelo: modelo.identificador)
     }
 
+    /// A grade com a bateria como segunda evidência, a do mix quando não há consenso ou o resultado não serve, e o que cada grupo de compassos fez.
+    /// As duas entradas têm de vir dos mesmos pesos, com a mesma origem no tempo. Só o ensaio usa: a do app continua a do mix.
+    static func gradeComConsenso(mix: LogitsDaGrade, bateria: LogitsDaGrade?, analise: Analise,
+                                 modelo: String) -> (grade: GradeNeural?, relatorio: ConsensoDaGrade.Relatorio) {
+        func alinhar(_ l: LogitsDaGrade, _ nome: String) -> GradeNeural? {
+            AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: analise.iniciosCompasso, duracao: analise.duracao, beat: l.beat, downbeat: l.downbeat, modelo: nome)
+        }
+        let doMix = alinhar(mix, modelo)
+        let (juntos, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: mix, bateria: bateria, inicios: analise.iniciosCompasso)
+        guard !relatorio.usados.isEmpty, let candidata = alinhar(juntos, modelo + "+" + ConsensoDaGrade.versao), let doMix else { return (doMix, relatorio) }
+        // a fase da música só pode mudar para a que a maioria dos grupos com consenso apontou
+        let contagem = (0..<4).map { fase in relatorio.fases.count { $0 == fase } }
+        let faseConfere = candidata.deslocamentoTempos == doMix.deslocamentoTempos || contagem[candidata.deslocamentoTempos] * 2 > relatorio.fases.count
+        let inicios = candidata.iniciosCompasso
+        guard faseConfere, inicios.count == analise.iniciosCompasso.count, zip(inicios, inicios.dropFirst()).allSatisfy({ $0 < $1 }),
+              let primeiro = inicios.first, let ultimo = inicios.last, primeiro >= 0, ultimo <= max(analise.duracao, analise.iniciosCompasso.last ?? 0)
+        else { return (doMix, relatorio) }
+        return (candidata, relatorio)
+    }
+
     /// A grade neural da música: o mix decodificado, mono a 22.050 Hz pelo conversor do motor.
     public static func grade(musica: URL, analise: Analise, motor: MotorNativo, modelo: any ModeloDeGrade,
                              leitor: LeitorDeAudio? = nil) async throws -> GradeNeural? {

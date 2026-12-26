@@ -204,9 +204,13 @@ private struct FaixaDaGrade: Codable, Sendable {
     let grupo: String
     let origem: AnotacoesDeGrade.Origem
     let casos: [String]
-    /// `picos` (o modelo), `analise` (o motor, sem o modelo), `alinhada` (a grade neural), `render` e `set` (as que tocam).
+    /// `picos` (o modelo), `analise` (o motor, sem o modelo), `alinhada` (a grade neural), `render` e `set` (as que tocam), e `consenso` (a neural
+    /// com a bateria como segunda evidência).
     let etapas: [String: EtapaDaGrade]
     let confiancaDownbeat: Double?
+    /// Os grupos de quatro compassos que juntaram a bateria, e por que os outros não.
+    let gruposDoConsenso: Int
+    let recusasDoConsenso: [String: Int]
     let segundosDoModelo: Double
 }
 
@@ -218,7 +222,7 @@ private struct ResultadoDaGrade: Codable, Sendable {
     init(_ faixas: [FaixaDaGrade]) {
         self.faixas = faixas
         var resumos: [String: ResumoDeMedidas] = [:], errados: [String: Int] = [:]
-        for etapa in ["picos", "analise", "alinhada", "render", "set"] {
+        for etapa in ["picos", "analise", "alinhada", "consenso", "render", "set"] {
             func resumo(piorEhMaior: Bool, _ medida: (EtapaDaGrade) -> Double?) -> ResumoDeMedidas? {
                 let porOrigem = Dictionary(grouping: faixas, by: \.grupo).values.map { grupo in
                     ResumoDeMedidas(grupo.map { $0.etapas[etapa].flatMap(medida) }, piorEhMaior: piorEhMaior)?.mediana
@@ -231,6 +235,15 @@ private struct ResultadoDaGrade: Codable, Sendable {
             resumos["\(etapa).erro_ms_primeiros_tempos"] = resumo(piorEhMaior: true) { $0.primeirosTempos.medianaMs }
             errados[etapa] = faixas.count { $0.etapas[etapa]?.andamento.map { $0 != .igual } ?? true }
         }
+        // consenso − grade neural do mix, uma diferença por origem
+        func delta(piorEhMaior: Bool, _ medida: (EtapaDaGrade) -> Double?) -> ResumoDeMedidas? {
+            let pares = faixas.map { ParDeMedida(origem: $0.grupo, controle: $0.etapas["alinhada"].flatMap(medida), candidata: $0.etapas["consenso"].flatMap(medida)) }
+            return ResumoDeMedidas(Array(ParDeMedida.deltasPorOrigem(pares).values), piorEhMaior: piorEhMaior)
+        }
+        resumos["delta.f1_batidas"] = delta(piorEhMaior: false) { $0.batidas.f1 }
+        resumos["delta.f1_primeiros_tempos"] = delta(piorEhMaior: false) { $0.primeirosTempos.f1 }
+        resumos["delta.erro_ms_batidas"] = delta(piorEhMaior: true) { $0.batidas.medianaMs }
+        resumos["delta.p90_ms_batidas"] = delta(piorEhMaior: true) { $0.batidas.p90Ms }
         self.resumos = resumos
         andamentosErrados = errados
     }
@@ -279,24 +292,32 @@ struct AvaliacaoDeGradeTestsReais {
         let analise = try await motor.analisar(EntradaDaAnalise(mix: mix, vocal: try await abrir("vocals"), base: try await abrir("bass"),
                                                                 harmonia: try await abrir("other")))
         let comeco = ContinuousClock.now
-        let mel = LogMelDoBeatThis.calcular(try await motor.converter(mix, taxa: Double(LogMelDoBeatThis.taxa), canais: 1).copiarCanal(0))
-        let (beat, downbeat) = try AnalisadorDeGrade.logits(mel: mel, quadros: mel.count / LogMelDoBeatThis.bandas, modelo: modelo)
+        func logits(_ audio: AudioNativo) async throws -> LogitsDaGrade {
+            let mel = LogMelDoBeatThis.calcular(try await motor.converter(audio, taxa: Double(LogMelDoBeatThis.taxa), canais: 1).copiarCanal(0))
+            let (beat, downbeat) = try AnalisadorDeGrade.logits(mel: mel, quadros: mel.count / LogMelDoBeatThis.bandas, modelo: modelo)
+            return LogitsDaGrade(beat: beat, downbeat: downbeat)
+        }
+        let doMix = try await logits(mix)
         let segundos = comeco.duration(to: .now) / .seconds(1)
-        let grade = AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: analise.iniciosCompasso, duracao: analise.duracao, beat: beat, downbeat: downbeat,
-                                                     modelo: modelo.identificador)
+        let grade = AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: analise.iniciosCompasso, duracao: analise.duracao, beat: doMix.beat,
+                                                     downbeat: doMix.downbeat, modelo: modelo.identificador)
+        let (comBateria, relatorio) = AnalisadorDeGrade.gradeComConsenso(mix: doMix, bateria: try await logits(try await abrir("drums")), analise: analise,
+                                                                         modelo: modelo.identificador)
 
         func etapa(_ inicios: [Double]) throws -> EtapaDaGrade {
             try EtapaDaGrade(batidas: tempos(inicios), primeirosTempos: inicios, anotacoes: faixa.anotacoes)
         }
-        var etapas = ["picos": try EtapaDaGrade(batidas: AlinhamentoDaGradeNeural.picos(beat), primeirosTempos: AlinhamentoDaGradeNeural.picos(downbeat),
+        var etapas = ["picos": try EtapaDaGrade(batidas: AlinhamentoDaGradeNeural.picos(doMix.beat), primeirosTempos: AlinhamentoDaGradeNeural.picos(doMix.downbeat),
                                                 anotacoes: faixa.anotacoes),
                       "analise": try etapa(analise.iniciosCompasso)]
         if let grade { etapas["alinhada"] = try etapa(grade.iniciosCompasso) }
+        if let comBateria { etapas["consenso"] = try etapa(comBateria.iniciosCompasso) }
         etapas["render"] = grade.flatMap { $0.confiancaDownbeat >= Self.confiancaMinima ? etapas["alinhada"] : nil } ?? etapas["analise"]
         let doSet = try AutoMixTrackAnalyzer.gradeDeBatidas(analise: analise, grade: grade, duracao: mix.duracao)
         etapas["set"] = try EtapaDaGrade(batidas: doSet.times, primeirosTempos: doSet.downbeats.map { doSet.times[$0] }, anotacoes: faixa.anotacoes)
         return FaixaDaGrade(id: faixa.id, grupo: faixa.grupo, origem: faixa.anotacoes.origem, casos: faixa.anotacoes.casos, etapas: etapas,
-                            confiancaDownbeat: grade?.confiancaDownbeat, segundosDoModelo: segundos)
+                            confiancaDownbeat: grade?.confiancaDownbeat, gruposDoConsenso: relatorio.usados.count,
+                            recusasDoConsenso: Dictionary(grouping: relatorio.recusados.values, by: \.rawValue).mapValues(\.count), segundosDoModelo: segundos)
     }
 
     /// Os quatro tempos de cada compasso, como o render divide.

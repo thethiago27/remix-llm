@@ -194,3 +194,117 @@ struct GradeNeuralNucleoTests {
         for k in 0..<20 { #expect(abs(g.iniciosCompasso[k] - estalos[k]) < 0.025, "compasso \(k): \(g.iniciosCompasso[k]) e o estalo \(estalos[k])") }
     }
 }
+
+// Tarefa B3 do plano de 26/12/2026: a bateria como segunda evidência, só onde ela e o mix já concordam.
+@Suite("O consenso da grade entre o mix e a bateria (B3)")
+struct GradeNeuralNucleoTestsDoConsenso {
+    /// 12 compassos de 2 s a partir de 0,5 s: três grupos de quatro.
+    private let inicios = (0...12).map { 0.5 + Double($0) * 2 }
+    private let quadros = 26 * 50
+
+    private func entrada(batidas: [Double], primeiros: [Double], altura: Float = 4) -> LogitsDaGrade {
+        func mudar(_ l: [Float]) -> [Float] { l.map { $0 == 4 ? altura : $0 } }
+        return LogitsDaGrade(beat: mudar(logits(quadros: quadros, picosEm: batidas)), downbeat: mudar(logits(quadros: quadros, picosEm: primeiros)))
+    }
+    private var batidas: [Double] { (0..<48).map { 0.5 + Double($0) * 0.5 } }
+    private var primeiros: [Double] { (0..<12).map { 0.5 + Double($0) * 2 } }
+    private var mix: LogitsDaGrade { entrada(batidas: batidas, primeiros: primeiros, altura: 1.5) }
+
+    @Test("bateria muda, ausente, não finita ou de outro tamanho mantém os logits do mix")
+    func silencioMantemMix() {
+        let muda = LogitsDaGrade(beat: [Float](repeating: -8, count: quadros), downbeat: [Float](repeating: -8, count: quadros))
+        var comNaN = entrada(batidas: batidas, primeiros: primeiros), infinita = comNaN
+        comNaN.beat[100] = .nan
+        infinita.downbeat[100] = .infinity
+        let curta = LogitsDaGrade(beat: Array(muda.beat.dropLast()), downbeat: Array(muda.downbeat.dropLast()))
+        for bateria in [nil, muda, comNaN, infinita, curta] {
+            let resultado = ConsensoDaGrade.combinar(mix: mix, bateria: bateria, inicios: inicios)
+            #expect(resultado == mix)
+        }
+    }
+
+    @Test("a bateria deslocada além da tolerância não entra; dentro dela entra")
+    func deslocada() {
+        func deslocar(_ s: Double) -> LogitsDaGrade { entrada(batidas: batidas.map { $0 + s }, primeiros: primeiros.map { $0 + s }) }
+        #expect(ConsensoDaGrade.combinar(mix: mix, bateria: deslocar(0.12), inicios: inicios) == mix)
+        #expect(ConsensoDaGrade.combinar(mix: mix, bateria: deslocar(0.04), inicios: inicios) != mix)
+    }
+
+    @Test("a metade e o dobro do andamento não se fundem com o mix")
+    func metadeEDobroNaoFundem() {
+        let metade = entrada(batidas: stride(from: 0, to: 48, by: 2).map { batidas[$0] }, primeiros: primeiros)
+        let dobro = entrada(batidas: (0..<96).map { 0.5 + Double($0) * 0.25 }, primeiros: primeiros)
+        for bateria in [metade, dobro] {
+            let (resultado, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: mix, bateria: bateria, inicios: inicios)
+            #expect(resultado == mix && relatorio.usados.isEmpty && relatorio.recusados == [0: .contagem, 4: .contagem, 8: .contagem])
+        }
+    }
+
+    @Test("o primeiro tempo em outra posição, ou empatado, não funde")
+    func fase() {
+        let noTerceiro = entrada(batidas: batidas, primeiros: primeiros.map { $0 + 1 })
+        let empatada = entrada(batidas: batidas, primeiros: (primeiros + primeiros.map { $0 + 1 }).sorted())
+        for (bateria, motivo) in [(noTerceiro, ConsensoDaGrade.Recusa.fase), (empatada, .empate)] {
+            let (resultado, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: mix, bateria: bateria, inicios: inicios)
+            #expect(resultado == mix && relatorio.recusados == [0: motivo, 4: motivo, 8: motivo])
+        }
+    }
+
+    @Test("concordar sem apoio não vale: com os downbeats fora da janela dos quatro tempos, a fase mais votada é só ruído e o grupo fica com o mix")
+    func semApoioNoPrimeiroTempo() {
+        // a análise 100 ms adiantada, como numa das montagens do ensaio: as duas entradas dão a mesma fase, com votos perto de zero
+        let atrasados = primeiros.map { $0 + 0.1 }
+        let doMix = entrada(batidas: batidas, primeiros: atrasados, altura: 1.5), bateria = entrada(batidas: batidas, primeiros: atrasados)
+        let (resultado, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: doMix, bateria: bateria, inicios: inicios)
+        #expect(resultado == doMix && relatorio.recusados == [0: .semApoio, 4: .semApoio, 8: .semApoio])
+    }
+
+    @Test("a virada tira só o grupo dela do consenso, e a borda dos grupos não corta pico nenhum")
+    func viradaSemConsenso() {
+        // semicolcheias no compasso 7 (o último do segundo grupo)
+        let virada = (0..<16).map { 14.5 + Double($0) * 0.125 }
+        let bateria = entrada(batidas: Set(batidas + virada).sorted(), primeiros: primeiros)
+        let (resultado, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: mix, bateria: bateria, inicios: inicios)
+        #expect(relatorio.usados == [0, 8] && relatorio.recusados == [4: .contagem] && relatorio.fases == [0, 0])
+        // o segundo grupo vai de 90 ms antes do compasso 4 (8,5 s) a 90 ms antes do 8 (16,5 s)
+        let doGrupo = 421..<821
+        #expect(resultado.beat[doGrupo] == mix.beat[doGrupo] && resultado.downbeat[doGrupo] == mix.downbeat[doGrupo])
+        #expect(AlinhamentoDaGradeNeural.picos(resultado.beat).count == 48)
+    }
+
+    @Test("onde as duas concordam o pico fica na média dos logits, mais alto que o do mix")
+    func concordanciaReforcaPico() {
+        let bateria = entrada(batidas: batidas, primeiros: primeiros)  // 4 contra 1,5 do mix
+        let resultado = ConsensoDaGrade.combinar(mix: mix, bateria: bateria, inicios: inicios)
+        for t in batidas.prefix(47) { #expect(resultado.beat[Int((t * 50).rounded())] == 2.75) }
+        #expect(resultado.downbeat[Int(2.5 * 50)] == 2.75)
+        #expect(AlinhamentoDaGradeNeural.picos(resultado.beat).count == AlinhamentoDaGradeNeural.picos(mix.beat).count)
+    }
+
+    @Test("os compassos que não fecham um grupo de quatro ficam com o mix")
+    func finalParcial() {
+        let curtos = Array(inicios.prefix(7))  // 6 compassos: um grupo e dois que sobram
+        let bateria = entrada(batidas: batidas, primeiros: primeiros)
+        let (resultado, relatorio) = ConsensoDaGrade.combinarComRelatorio(mix: mix, bateria: bateria, inicios: curtos)
+        #expect(relatorio.usados == [0] && relatorio.recusados.isEmpty)
+        let resto = 421..<quadros
+        #expect(resultado.beat[resto] == mix.beat[resto])
+        for poucos in [[], [0.5], Array(inicios.prefix(4))] {
+            #expect(ConsensoDaGrade.combinar(mix: mix, bateria: bateria, inicios: poucos) == mix)
+        }
+    }
+
+    @Test("a grade do consenso tem os mesmos compassos, crescentes e dentro da música, e leva a versão da regra no nome; sem consenso é a do mix")
+    func gradeValida() throws {
+        let a = try analise(compassos: 12)
+        let (base, _) = AnalisadorDeGrade.gradeComConsenso(mix: mix, bateria: nil, analise: a, modelo: "m")
+        #expect(base == AlinhamentoDaGradeNeural.alinhar(iniciosDaAnalise: a.iniciosCompasso, duracao: a.duracao, beat: mix.beat, downbeat: mix.downbeat, modelo: "m"))
+        let bateria = entrada(batidas: batidas.map { $0 + 0.04 }, primeiros: primeiros.map { $0 + 0.04 })
+        let grade = try #require(AnalisadorDeGrade.gradeComConsenso(mix: mix, bateria: bateria, analise: a, modelo: "m").grade)
+        #expect(grade.modelo == "m+consenso-v1")
+        #expect(grade.iniciosCompasso.count == a.iniciosCompasso.count)
+        #expect(zip(grade.iniciosCompasso, grade.iniciosCompasso.dropFirst()).allSatisfy { $0 < $1 })
+        let primeiro = try #require(grade.iniciosCompasso.first), ultimo = try #require(grade.iniciosCompasso.last)
+        #expect(primeiro >= 0 && ultimo <= a.duracao)
+    }
+}
