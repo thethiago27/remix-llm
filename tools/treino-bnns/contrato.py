@@ -28,4 +28,5 @@ AQUECIMENTO_V3 = 26_624  # fora da perda nas duas variantes: cobre a memória da
 NIVEL_DE_ENTRADA_DBFS = -18.0  # NIVEL_DE_ENTRADA_DA_SATURACAO_DBFS: o RMS do bus inteiro na entrada do modelo
 PERFIS = ("calor", "fita", "clube")
 PASTA_DOS_PESOS_V1 = "sat-bnns-v1"
+PASTA_DOS_PESOS_V3 = "sat-bnns-v3"  # experimental: a interface é a da v2, e só os pesos mudam
 PASTA_DOS_PESOS = "sat-bnns-v2"  # ModelosOpcionais.identificadorDaSaturacao: pasta dentro de sat-bnns-v2.mlmodelc.zip

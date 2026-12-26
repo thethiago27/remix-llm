@@ -117,6 +117,18 @@ tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/treinar.py --v3 --varian
 
 Num M4, um passo com lote de 8 leva 0,67 s na `base` e 0,72 s na `longa`.
 
+### A exportação da v3
+
+```
+tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --v3 --variante longa --fumaca
+tools/treino-bnns/.venv/bin/python -I tools/treino-bnns/exportar.py --v3 --variante longa --pontos tools/treino-bnns/saida/pontos-v3/longa-real
+```
+
+O zip `sat-bnns-v3.mlmodelc.zip` só sai com os três perfis da mesma variante aprovados na paridade com o motor (1e-4), e nunca escreve por cima
+de outro. O `metadata.json` de cada modelo leva `pesos` (`sat-bnns-v3`), `variante` e `perfil`: a interface é a da v2, e é por ali que se sabe
+quais pesos são. Com pesos sem treino, a diferença para o PyTorch foi de 3e-8. Num M4, 1 s de áudio mono leva 15,7 ms na `base` e 21,8 ms na
+`longa`, que guarda 837 KB de estado por canal (a `base`, 444 KB).
+
 ## Os modelos sintéticos dos testes
 
 `tools/conversao-coreml/modelos_sinteticos.py` gera os três modelos de `Tests/Referencias/saturacao-neural`:

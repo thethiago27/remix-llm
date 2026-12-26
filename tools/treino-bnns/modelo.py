@@ -141,6 +141,10 @@ class WaveNetStateful(nn.Module):
 
     def forward_stateful(self, audio, drive, estados_in):
         """Streaming bloco a bloco: devolve (saida, [estado_out_0..B-1])."""
+        if not torch.jit.is_tracing():
+            formas = [tuple(e.shape) for e in estados_in]
+            if formas != self.formas_dos_estados():  # com um estado a menos, o zip pularia a última camada em silêncio
+                raise ValueError(f"os estados {formas} não são os do modelo, {self.formas_dos_estados()}")
         cond = self._cond(drive)
         x = audio
         soma = None

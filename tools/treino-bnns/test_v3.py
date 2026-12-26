@@ -27,6 +27,7 @@ from dados_v3 import ErroDoPar, Trechos, carregar, ler_pares  # noqa: E402
 from avaliar_v3 import avaliar, medir  # noqa: E402
 from modelo import criar_modelo_v3  # noqa: E402
 from treinar import ler_argumentos, treinar_v3  # noqa: E402
+from exportar import modelo_do_ponto  # noqa: E402
 
 N = 2 * TAXA
 
@@ -383,6 +384,59 @@ def test_argumentos():
     assert recusados("--variante", "longa")  # só com --v3
     padrao = ler_argumentos([])
     assert not padrao.v3 and padrao.passos == 4500 and padrao.exemplos == 1200 and padrao.canais == 8
+
+
+# ---------- C3: a exportação ----------
+
+
+def _em_blocos(modelo, x, drive):
+    """O que o motor faz: estados zerados, blocos de 2.048 em série, o último completado com zeros e cortado."""
+    n = x.shape[-1]
+    completo = torch.nn.functional.pad(x, (0, -n % BLOCO))
+    estados, saidas = [torch.zeros(f) for f in modelo.formas_dos_estados()], []
+    for inicio in range(0, completo.shape[-1], BLOCO):
+        saida, estados = modelo.forward_stateful(completo[..., inicio : inicio + BLOCO], drive, estados)
+        saidas.append(saida)
+    return torch.cat(saidas, -1)[..., :n]
+
+
+def test_blocos_equivalem_ao_continuo():
+    drive = torch.full((1, 1, 1), 0.7)
+    for variante in ("base", "longa"):
+        torch.manual_seed(1)
+        modelo = criar_modelo_v3(variante).eval()
+        x = 0.15 * torch.randn(1, 1, 20 * BLOCO + 77)  # mais que a memória da longa
+        x[..., BLOCO - 1 : BLOCO + 1] = 0.9            # um impulso em cima da fronteira
+        with torch.no_grad():
+            for n in (1, BLOCO - 1, BLOCO, BLOCO + 1, x.shape[-1]):
+                erro = (_em_blocos(modelo, x[..., :n], drive) - modelo(x[..., :n], drive)).abs().max()
+                assert erro <= 1e-5, (variante, n, float(erro))
+
+
+def test_estado_incompleto():
+    modelo = criar_modelo_v3("longa").eval()
+    audio, drive = torch.zeros(1, 1, BLOCO), torch.zeros(1, 1, 1)
+    estados = [torch.zeros(f) for f in modelo.formas_dos_estados()]
+    trocados = estados[:3] + [estados[4], estados[3]] + estados[5:]
+    for errados in (estados[:-1], estados + [estados[-1]], trocados):
+        try:
+            modelo.forward_stateful(audio, drive, errados)
+        except ValueError:
+            continue
+        raise AssertionError("estados que faltam, sobram ou estão trocados passaram")
+
+
+def test_ponto_sem_a_variante():
+    modelo = criar_modelo_v3("longa")
+    ponto = {"versao": 3, "variante": "longa", "arquitetura": {"dilatacoes": list(modelo.dilatacoes)}, "pesos": modelo.state_dict(),
+             "identidade": {"variante": "longa", "perfil": "fita", "alvo": "real"}}
+    refeito = modelo_do_ponto(ponto, "fita", "longa")
+    assert all(torch.equal(a, b) for a, b in zip(modelo.state_dict().values(), refeito.state_dict().values()))
+    base = criar_modelo_v3("base")
+    for errado in ({"variante": None}, {"versao": 2}, {"variante": "base"}, {"identidade": {}}, {"arquitetura": {"dilatacoes": list(base.dilatacoes)}},
+                   {"pesos": base.state_dict()}, {"identidade": {"variante": "longa", "perfil": "calor", "alvo": "real"}}):
+        recusa(lambda: modelo_do_ponto(ponto | errado, "fita", "longa"), "fita")
+    recusa(lambda: modelo_do_ponto(ponto, "fita", "base"), "longa")
 
 
 def main():
