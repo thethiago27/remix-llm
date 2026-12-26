@@ -50,6 +50,21 @@ import Testing
         #expect(TranscritorWhisper.nomeDoPadrao == "Whisper medium" && TranscritorWhisper.tamanhoDoPadrao == "~1,5 GB")
     }
 
+    @Test("as marcações do Whisper ([Music], ♪, [BLANK _AUDIO]) não viram palavras da letra; parênteses e colchete sem par ficam")
+    func marcacoesDoWhisper() {
+        func limpar(_ texto: String) -> [String] {
+            let palavras = texto.split(separator: " ").enumerated().map {
+                PalavraTranscrita(texto: String($1), inicio: Double($0), fim: Double($0) + 0.5, confianca: 0.9)
+            }
+            return TranscritorWhisper.semMarcacoes(palavras).map(\.texto)
+        }
+        #expect(limpar("[Music] Just wanna say you're all mine") == ["Just", "wanna", "say", "you're", "all", "mine"])
+        #expect(limpar("♪ Must be joking ♪ ♪Not today,♪") == ["Must", "be", "joking", "Not", "today,"])
+        #expect(limpar("you can't hide [BLANK _AUDIO]") == ["you", "can't", "hide"])
+        #expect(limpar("(oh yeah) às 3 - [aberto sem par") == ["(oh", "yeah)", "às", "3", "[aberto", "sem", "par"])
+        #expect(limpar("[Music] ♪ [BLANK_AUDIO]").isEmpty)
+    }
+
     @Test("o separador em CoreML exige o HTDemucs; o de 2 estágios, também o RoFormer; o nativo e os stems prontos, nenhum")
     func necessariosPorSeparador() {
         #expect(ModelosOpcionais.necessarios(para: .demucsNativo).isEmpty)

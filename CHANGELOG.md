@@ -29,6 +29,7 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
   large-v3-turbo, a grade usa o **Beat This! final** no lugar do small, e o refino vocal padrão é o **RoFormer v2**, na GPU.
   - Sem o final ou o v2 na pasta, valem o small e o v1. Os dois novos ainda não estão publicados numa release.
   - A letra e a grade são refeitas quando a música é processada de novo; o cache antigo não é apagado.
+  - As marcações que o medium escreve (`[Music]`, `♪`, `[BLANK_AUDIO]`) não entram na letra.
 - **Menos voz picotada** (`Recursos/Prompts/PROMPT_SISTEMA_V2.txt`, `Recursos/Prompts/remixes_dj.txt`): o planejador v2 parte da voz cantada em
   frases inteiras e usa chops em até um terço dos compassos. Num pedido instrumental, a melodia vem dos loops e da harmonia original, e o
   modelo do set não pede mais chops por conta própria.

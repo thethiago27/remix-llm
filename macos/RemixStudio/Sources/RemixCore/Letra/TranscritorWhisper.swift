@@ -83,12 +83,30 @@ public struct TranscritorWhisper: TranscritorDeVoz {
         var saida: [PalavraTranscrita] = []
         for r in resultados {
             for seg in r.segments {
-                for w in seg.words ?? [] {
-                    let texto = w.word.trimmingCharacters(in: .whitespaces)
-                    guard !texto.isEmpty else { continue }
-                    saida.append(PalavraTranscrita(texto: texto, inicio: Double(w.start), fim: Double(w.end), confianca: Double(w.probability)))
-                }
+                saida += semMarcacoes((seg.words ?? []).map {
+                    PalavraTranscrita(texto: $0.word.trimmingCharacters(in: .whitespaces), inicio: Double($0.start), fim: Double($0.end),
+                                      confianca: Double($0.probability))
+                })
             }
+        }
+        return saida
+    }
+
+    /// Tira do segmento o que o Whisper escreve sobre o som e não é cantado: o que está entre colchetes (`[Music]`, ou `[BLANK _AUDIO]`, que vem
+    /// partido em duas palavras), as notas `♪` e o que não tem letra nem número. O medium escreve isso; o large-v3-turbo quase nunca. Parênteses
+    /// ficam: costumam ser a segunda voz.
+    static func semMarcacoes(_ palavras: [PalavraTranscrita]) -> [PalavraTranscrita] {
+        var saida: [PalavraTranscrita] = [], i = 0
+        while i < palavras.count {
+            if palavras[i].texto.hasPrefix("["), let fim = palavras[i...].firstIndex(where: { $0.texto.contains("]") }) {
+                i = fim + 1
+                continue
+            }
+            let p = palavras[i], texto = p.texto.trimmingCharacters(in: CharacterSet(charactersIn: "♪♫"))
+            if texto.contains(where: { $0.isLetter || $0.isNumber }) {
+                saida.append(PalavraTranscrita(texto: texto, inicio: p.inicio, fim: p.fim, confianca: p.confianca))
+            }
+            i += 1
         }
         return saida
     }
