@@ -18,11 +18,11 @@ música (MP3, WAV, AIFF…)
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
 
-### Modo Set / AutoMix Nativo (ABI v14, zero Python)
+### Modo Set / AutoMix Nativo (ABI v16, zero Python)
 
 Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o `RemixStudio` inclui projetos **Set / AutoMix** (multi-faixa, armazenados em `~/Library/Application Support/RemixStudio/Sets/<uuid>/`) com ponte direta **"Enviar remix para um Set…"** no player do remix:
 
-- **DSP DJ em C++20 (`RemixMotor`, ABI v14):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
+- **DSP DJ em C++20 (`RemixMotor`, ABI v16):** `TempoRamp` (`constant`/`linear`/`s_curve`), EQ de 3 bandas (crossover LR4 + AP2), DJ Color Filter (Cytomic TPT-SVF), warp por rampa (`CRubberBand`), alinhamento de kick (`< 150 Hz`), 15 efeitos DJ beat-synced, waveform RGB, perfil espectral por batida e masterização do set (`EBU R128` + `BrickwallLimiter` True-Peak 4×).
 - **Análise com as ferramentas do remix-llm:** cada faixa do set usa a análise do motor (tom, seções, compassos), a grade neural *Beat This!* e os stems dos separadores do app, com os mesmos caches dos remixes (`Pipeline.insumosDaFaixaDoSet`). Sobre isso, o AutoMix acha drops, risers, cues, loops e highlights.
 - **Planejador `v2` (Swift 6):** sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais (com stems) e `MixPlanEditor` + undo/redo.
 - **Render, Exportação e Auditoria:** `MotorNativo.renderizarTransicao` e `MotorNativo.renderizarSet` (timeline e áudio no C++), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist), `MixAuditor` determinístico para o plano e `AuditoriaDoRender` para o áudio pronto: o motor mede a batida, as emendas, o volume e o grave do render contra as faixas originais, e os defeitos aparecem na aba Mix e vão para o Revisor (`audit_mix` e `check_render`).
@@ -109,7 +109,7 @@ Fora das releases, o modelo de transcrição da letra — **Whisper medium** (~1
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v14**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP ou análise entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. Das 22 do catálogo atual, 19 estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais. A `F-ESTICAR-NA-GRADE`, a `F-SAT-NEURAL-V3` e a `F-VOZ-MICRO-QUANT` são `experimental` e ficam desligadas: a primeira espera o A/B, a segunda espera pesos treinados com pares reais, e a terceira desfazia o fraseado do cantor.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v16**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP ou análise entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. Das 22 do catálogo atual, 19 estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais. A `F-ESTICAR-NA-GRADE`, a `F-SAT-NEURAL-V3` e a `F-VOZ-MICRO-QUANT` são `experimental` e ficam desligadas: a primeira espera o A/B, a segunda espera pesos treinados com pares reais, e a terceira desfazia o fraseado do cantor.
 
 ### Catálogo atual (22 flags)
 

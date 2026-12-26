@@ -93,17 +93,24 @@ nonisolated struct TrilhaDaEscuta: @unchecked Sendable {
 
 /// O que a escuta tem para tocar: o master, os buses à parte e o plano que os gerou.
 nonisolated struct MaterialDaEscuta: Sendable {
-    let master: TrilhaDaEscuta
+    /// `nil` ao vivo: quem toca é o mixer do motor.
+    let master: TrilhaDaEscuta?
     let buses: [String: TrilhaDaEscuta]
     /// O ganho que põe a soma dos buses no nível do master.
     let nivelamento: Float
     let mapa: MapaDaEscuta
     let documento: DocumentoDoPlano
     let duracao: TimeInterval
-    /// A onda da prévia; vazia no remix, que já tem a dele no estúdio.
+    /// A onda da prévia ou do último render ao vivo; vazia no remix, que já tem a dele no estúdio.
     let picos: [Float]
     /// Uma proposta do chat: as seções são as do plano proposto, que não é o da tela.
     let daProposta: Bool
+
+    /// O plano da tela, tocado pela escuta ao vivo.
+    static func aoVivo(_ montagem: MontagemDaEscuta, picos: [Float]) -> MaterialDaEscuta {
+        MaterialDaEscuta(master: nil, buses: [:], nivelamento: 1, mapa: MapaDaEscuta(render: montagem.documento, marcos: [], bpm: montagem.bpm),
+                         documento: montagem.documento, duracao: Double(montagem.fim) / EscutaDoEditor.taxaAoVivo, picos: picos, daProposta: false)
+    }
 
     /// O remix renderizado em `pasta`, com os stems que ainda estiverem lá.
     static func remix(pasta: URL, documento: DocumentoDoPlano, marcos: [MarcoDoRemix], bpm: Double) -> MaterialDaEscuta? {
@@ -151,11 +158,12 @@ nonisolated struct MaterialDaEscuta: Sendable {
     }
 }
 
-/// O áudio do editor: o último render, a prévia de seções e os loops da biblioteca, num `AVAudioEngine` só. O master e os buses tocam juntos, em
-/// sincronia: sem mudo, solo nem volume mudado, soa o master; com algum, a soma dos buses no nível dele. Nada daqui vai para o plano.
+/// O áudio do editor: o plano da tela ao vivo, o último render, a prévia de seções e os loops da biblioteca, num `AVAudioEngine` só. Ao vivo, quem
+/// monta o som é o `AoVivoDoEditor`. No render e na prévia, o master e os buses tocam juntos, em sincronia: sem mudo, solo nem volume mudado, soa o master; com algum, a soma dos buses no nível dele. Nada daqui vai para o plano.
 @Observable
 final class EscutaDoEditor {
     enum Fonte: String, CaseIterable, Identifiable {
+        case aoVivo = "Ao vivo"
         case remix = "Remix"
         case previa = "Prévia"
 
@@ -171,10 +179,22 @@ final class EscutaDoEditor {
     private(set) var erro: String?
     /// A prévia volta ao começo sem parar.
     var repetir = true { didSet { if tocando, repetir != oldValue { tocar() } } }
-    var mixagem = MixagemDaEscuta() { didSet { aplicarGanhos() } }
+    var mixagem = MixagemDaEscuta() {
+        didSet {
+            aplicarGanhos()
+            if mixagem != oldValue { aoMudarAoVivo?() }
+        }
+    }
+    /// Ao vivo, repete a seção escolhida na timeline.
+    var repetirSecao = false { didSet { if repetirSecao != oldValue { aoMudarAoVivo?() } } }
+    /// O mudo, o solo e a repetição ao vivo mudam a partitura, que não é daqui.
+    @ObservationIgnored var aoMudarAoVivo: (() -> Void)?
+    nonisolated static let taxaAoVivo = 44_100.0
     /// Os volumes do plano da tela sobre os do plano que toca, por trecho do material.
     private var ganhos: [[String: Double]] = []
     @ObservationIgnored private var motor: MotorDaEscuta?
+    @ObservationIgnored private var aoVivo: EscutaAoVivoNativa?
+    @ObservationIgnored private var montagem: MontagemDaEscuta?
     @ObservationIgnored private var relogio: Task<Void, Never>?
     @ObservationIgnored private var fimDoLoop: Task<Void, Never>?
     @ObservationIgnored private var pedidoDeLoop = 0
@@ -185,7 +205,7 @@ final class EscutaDoEditor {
     var material: MaterialDaEscuta? { materiais[fonte] }
     var duracao: TimeInterval { material?.duracao ?? 0 }
     /// Os stems estão à mão: sem eles não há mudo, solo nem volume na hora.
-    var temBuses: Bool { !(material?.buses.isEmpty ?? true) }
+    var temBuses: Bool { fonte == .aoVivo ? material != nil : !(material?.buses.isEmpty ?? true) }
 
     func tem(_ fonte: Fonte) -> Bool { materiais[fonte] != nil }
 
@@ -204,7 +224,8 @@ final class EscutaDoEditor {
         let tocava = tocando
         parar()
         fonte = nova
-        self.posicao = min(max(0, posicao), duracao)
+        // parado também: a próxima edição lê a posição do mixer ao vivo
+        buscar(posicao)
         if tocava { tocar() }
     }
 
@@ -212,6 +233,33 @@ final class EscutaDoEditor {
     func comparar(com documento: DocumentoDoPlano) {
         ganhos = material.map { $0.daProposta ? [] : GanhosDaEscuta.porTrecho(tocado: $0.documento, secoes: $0.mapa.secoes, editado: documento) } ?? []
         aplicarGanhos()
+    }
+
+    // MARK: Ao vivo
+
+    /// Troca o que toca ao vivo, sem parar; a cabeça segue a seção que ele ouvia.
+    func atualizarAoVivo(_ nova: MontagemDaEscuta, picos: [Float], ciclo: Range<Int>?) {
+        do {
+            let nativa = try aoVivo ?? EscutaAoVivoNativa()
+            aoVivo = nativa
+            let (escala, deslocamento) = montagem.map { nova.acompanhar(nativa.posicao, de: $0) } ?? (1, 0)
+            try nativa.publicar(nova.trechos, fim: nova.fim, ciclo: ciclo, escala: escala, deslocamento: deslocamento)
+            montagem = nova
+            materiais[.aoVivo] = .aoVivo(nova, picos: picos)
+            // quem escolhe outra seção para repetir quer ouvi-la agora
+            if let ciclo, !ciclo.contains(nativa.posicao) { nativa.buscar(ciclo.lowerBound) }
+            if fonte == .aoVivo, !tocando { posicao = min(duracao, Double(nativa.posicao) / Self.taxaAoVivo) }
+        } catch {
+            erro = "A escuta ao vivo parou: \(error.localizedDescription)"
+        }
+    }
+
+    /// Tira a escuta ao vivo e solta os áudios dela.
+    func soltarAoVivo() {
+        carregar(nil, em: .aoVivo)
+        motor?.soltarAoVivo()
+        aoVivo = nil
+        montagem = nil
     }
 
     // MARK: Transporte
@@ -224,9 +272,15 @@ final class EscutaDoEditor {
         if posicao >= duracao - 0.02 { posicao = 0 }
         do {
             let motor = try motorDaEscuta()
-            try motor.agendar(material, desde: posicao, repetir: repetir && fonte == .previa)
-            aplicarGanhos()
-            partida = (try motor.tocar(material), posicao)
+            if fonte == .aoVivo, let aoVivo {
+                try motor.tocarAoVivo(aoVivo)
+                aoVivo.buscar(Int((posicao * Self.taxaAoVivo).rounded()))
+                aoVivo.tocar(true)
+            } else {
+                try motor.agendar(material, desde: posicao, repetir: repetir && fonte == .previa)
+                aplicarGanhos()
+                partida = (try motor.tocar(material), posicao)
+            }
             tocando = true
             erro = nil
             ligarRelogio()
@@ -245,12 +299,17 @@ final class EscutaDoEditor {
         relogio?.cancel()
         tocando = false
         motor?.pararOTransporte()
+        aoVivo?.tocar(false)
         if loopComORemix { pararLoop() }
     }
 
     func buscar(_ segundos: TimeInterval) {
         posicao = min(max(0, segundos), duracao)
-        if tocando { tocar() }
+        if fonte == .aoVivo {
+            aoVivo?.buscar(Int((posicao * Self.taxaAoVivo).rounded()))
+        } else if tocando {
+            tocar()
+        }
     }
 
     private func ligarRelogio() {
@@ -261,7 +320,8 @@ final class EscutaDoEditor {
                 guard let self, self.tocando, !Task.isCancelled else { return }
                 self.atualizarPosicao()
                 self.aplicarGanhos()
-                if self.posicao >= self.duracao {
+                let acabou = self.fonte == .aoVivo ? self.aoVivo?.tocando != true : self.posicao >= self.duracao
+                if acabou {
                     self.parar()
                     self.posicao = 0
                 }
@@ -270,6 +330,12 @@ final class EscutaDoEditor {
     }
 
     private func atualizarPosicao() {
+        if fonte == .aoVivo {
+            // o que se ouve agora saiu do mixer há uma latência
+            if let aoVivo { posicao = min(duracao, max(0, Double(aoVivo.posicao) / Self.taxaAoVivo - (motor?.latencia ?? 0))) }
+            aoVivo?.recolher()
+            return
+        }
         let agora = mach_absolute_time()
         guard agora > partida.instante else { return }
         let andou = partida.posicao + AVAudioTime.seconds(forHostTime: agora - partida.instante)
@@ -355,6 +421,7 @@ final class EscutaDoEditor {
         carregar(nil, em: .previa)
         motor?.desligar()
         motor = nil
+        soltarAoVivo()
     }
 
     private func motorDaEscuta() throws -> MotorDaEscuta {
@@ -385,11 +452,16 @@ private final class MotorDaEscuta {
     private let master = AVAudioPlayerNode()
     private let buses = Dictionary(uniqueKeysWithValues: Pipeline.buses.map { ($0, AVAudioPlayerNode()) })
     private let somaDosBuses = AVAudioMixerNode()
-    private let limitador = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter, componentManufacturer: kAudioUnitManufacturer_Apple,
-        componentFlags: 0, componentFlagsMask: 0))
+    private let limitador = novoLimitador()
+    private static func novoLimitador() -> AVAudioUnitEffect {
+        AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter, componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0, componentFlagsMask: 0))
+    }
     private let loop = AVAudioPlayerNode()
     private let tempoETom = AVAudioUnitTimePitch()
+    /// O mixer do motor, que o `AVAudioEngine` puxa, com um limitador próprio: a soma das camadas também não passou pela masterização.
+    private var aoVivo: (fonte: AVAudioSourceNode, limitador: AVAudioUnitEffect)?
     private var formatos: [ObjectIdentifier: AVAudioFormat] = [:]
     private var observador: (any NSObjectProtocol)?
     /// A folga entre agendar e soar, para todos os tocadores partirem no mesmo instante.
@@ -434,7 +506,7 @@ private final class MotorDaEscuta {
             let taxa = trilha.formato.sampleRate
             trilha.agendar(em: no, de: AVAudioFramePosition(segundos * taxa), ate: AVAudioFramePosition((material.duracao * taxa).rounded()), repetir: repetir)
         }
-        try agendar(material.master, master, engine.mainMixerNode)
+        if let trilha = material.master { try agendar(trilha, master, engine.mainMixerNode) }
         for (bus, trilha) in material.buses {
             if let no = buses[bus] { try agendar(trilha, no, somaDosBuses) }
         }
@@ -447,6 +519,40 @@ private final class MotorDaEscuta {
         let quando = AVAudioTime(hostTime: instante)
         for no in [master] + material.buses.keys.compactMap({ buses[$0] }) { try no.playAudio(at: quando) }
         return instante + AVAudioTime.hostTime(forSeconds: engine.outputNode.presentationLatency)
+    }
+
+    var latencia: TimeInterval { engine.outputNode.presentationLatency + (aoVivo?.limitador.latency ?? 0) }
+
+    /// Põe o mixer do motor na saída e liga o áudio; quem toca e busca é ele.
+    func tocarAoVivo(_ nativa: EscutaAoVivoNativa) throws {
+        if aoVivo == nil {
+            guard let formato = AVAudioFormat(standardFormatWithSampleRate: EscutaDoEditor.taxaAoVivo, channels: 2) else { return }
+            let fonte = Self.fonte(nativa, formato), limitador = Self.novoLimitador()
+            engine.attach(fonte)
+            engine.attach(limitador)
+            try engine.connectNode(fonte, to: limitador, format: formato)
+            try engine.connectNode(limitador, to: engine.mainMixerNode, format: formato)
+            aoVivo = (fonte, limitador)
+        }
+        try ligar()
+    }
+
+    func soltarAoVivo() {
+        guard let (fonte, limitador) = aoVivo else { return }
+        engine.detach(fonte)
+        engine.detach(limitador)
+        aoVivo = nil
+    }
+
+    /// `nonisolated`: o bloco roda na thread de áudio.
+    private nonisolated static func fonte(_ nativa: EscutaAoVivoNativa, _ formato: AVAudioFormat) -> AVAudioSourceNode {
+        AVAudioSourceNode(format: formato) { _, _, quadros, lista -> OSStatus in
+            let buffers = UnsafeMutableAudioBufferListPointer(lista)
+            guard buffers.count >= 2, let esquerda = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                  let direita = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            nativa.renderizar(esquerda: esquerda, direita: direita, quadros: Int(quadros))
+            return noErr
+        }
     }
 
     func pararOTransporte() {

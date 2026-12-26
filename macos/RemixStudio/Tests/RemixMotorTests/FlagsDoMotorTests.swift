@@ -80,6 +80,6 @@ struct FlagsDoMotorTests {
 
     @Test("a ABI está na versão 15: RMStemsDoRender sem samples nem sintetizador externo")
     func versaoDaABI() {
-        #expect(rm_versao_abi() == 15)
+        #expect(rm_versao_abi() == 16)
     }
 }

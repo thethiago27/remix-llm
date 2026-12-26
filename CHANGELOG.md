@@ -55,6 +55,15 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Escuta ao vivo no Editor** (`State/AoVivoDoEditor.swift`, `RemixCore/Editor/MontagemDaEscuta.swift`, `RemixMotor/escuta/`): as edições soam
+  na hora, sem renderizar a cada mudança. O transporte ganhou a fonte **Ao vivo**, ao lado de Remix e Prévia.
+  - Mover, trocar ou tirar loops, mudar volumes e mudar a ordem das seções só remonta o que já está pronto, com o som tocando. Mudar a voz,
+    a `fonte` ou os efeitos de uma seção renderiza só ela em segundo plano; até chegar, ela toca como era.
+  - Com as edições paradas por um segundo, um render de fundo refaz a música inteira e devolve o som do master. A barra de status diz em que
+    ponto está. Mudar o BPM ou o tom espera esse render.
+  - **Ouvir seção** leva a cabeça de leitura até a seção e a repete, sem render. Ao abrir o Editor, a música é preparada uma vez; até lá,
+    tocam o Remix e a Prévia, como antes.
+  - Motor na ABI 16, com o mixer da escuta (`rm_escuta_*`). O remix renderizado não muda.
 - **Editor completo do remix** (`Editor/`, `RemixCore/Editor/`, `State/EscutaDoEditor.swift`): o seletor **Remix | Editor** (⌥⌘E) troca o
   conteúdo da janela principal.
   - **Biblioteca de loops** com busca, filtros e a combinação com a seção escolhida. Toca no original, no tom do remix ou por cima dele, e

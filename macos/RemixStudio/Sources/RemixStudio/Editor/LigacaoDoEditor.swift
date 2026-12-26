@@ -36,6 +36,7 @@ struct LigacaoDoEditor: ViewModifier {
             editor.ligar(estudio: estudio, undoManager: undoManager)
             navegacao.inspetorAberto = true  // o chat e os campos da seção moram nele
         }
+        navegacao.editor?.aoVivo.ligar()
         if estudio.sonsDoCatalogo == nil { Task { await estudio.carregarSonsDoCatalogo() } }
     }
 }
@@ -57,8 +58,9 @@ private struct EstudioNoEditor: ViewModifier {
             }
             .onChange(of: estudio.stemsDisponiveis) { navegacao.editor?.analiseMudou() }
             .onChange(of: estudio.ocupado || autoMix.isBusy) { _, ocupado in
-                // o job precisa do motor e da memória que a mesa segura
-                guard ocupado, let editor = navegacao.editor else { return }
+                guard let editor = navegacao.editor else { return }
+                // o job precisa do motor e da memória que a mesa segura; quando ele acaba, a escuta ao vivo se acerta com o plano
+                guard ocupado else { return editor.aoVivo.planoMudou() }
                 editor.chat.cancelar()
                 editor.fecharMesa()
             }

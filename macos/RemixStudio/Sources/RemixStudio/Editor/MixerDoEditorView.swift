@@ -46,7 +46,8 @@ struct MixerDoEditorView: View {
     }
 
     private var nota: String {
-        editor.escuta.material == nil || editor.escuta.temBuses
+        editor.escuta.fonte == .aoVivo ? "Tudo aqui muda na hora."
+            : editor.escuta.material == nil || editor.escuta.temBuses
             ? "Voz, harmonia e chops mudam na hora; bateria e loops, na próxima prévia."
             : "Este render não guarda mais os stems: os volumes valem para a próxima prévia e para o remix."
     }
@@ -129,7 +130,7 @@ struct MixerDoEditorView: View {
         if final.canal == canal.id, abs(final.volume - canal.volume) > 0.004 {
             editor.aplicar(canal.operacao(final.volume))
         } else {
-            editor.escuta.comparar(com: editor.documento)
+            editor.desistirDoExperimento()
         }
     }
 

@@ -3,7 +3,7 @@ public struct LayoutDaTimeline: Sendable, Equatable {
     public struct Bloco: Sendable, Equatable {
         public let indice: Int
         public let x, largura: Double
-        /// A seção tem `filtro_abrindo` ou `filtro_fechando`, varreduras que a escuta dos buses não tem (Requisito 2.8).
+        /// A seção tem `filtro_abrindo` ou `filtro_fechando`, varreduras que os stems do Remix e da Prévia não têm (Requisito 2.8); a escuta ao vivo tem.
         public let temFiltro: Bool
     }
 

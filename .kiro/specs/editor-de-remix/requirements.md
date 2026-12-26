@@ -394,7 +394,7 @@ _Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.sw
 1. WHEN o usuário pede "Ouvir seção", THE Editor SHALL renderizar só ela, com as edições, sem criar versão nem pasta de render e sem disparar separação.
 2. WHILE um job roda, THE Editor SHALL soltar a mesa de prévias e ficar só para leitura.
 3. THE Mixer SHALL gravar no plano os volumes de voz, bateria, harmonia, chops e de cada loop, na seção ou na música toda; mudo e solo SHALL valer só na escuta.
-4. THE tela SHALL dizer que bateria e loops só mudam na próxima prévia, porque dividem o mesmo bus.
+4. WHILE toca o Remix ou uma Prévia, THE tela SHALL dizer que bateria e loops só mudam na próxima prévia, porque dividem o mesmo bus; ao vivo (Requisito 24), tudo muda na hora.
 
 ### Requirement 23: Chat
 
@@ -409,9 +409,24 @@ _Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.sw
 5. THE Chat SHALL NOT enviar áudio nem caminhos de arquivo, e SHALL poder ser interrompido.
 6. THE conversa SHALL ficar em `editor/conversa.json`, no projeto, com "Limpar conversa".
 
+### Requirement 24: Escuta ao vivo
+
+**User Story:** Como usuário, quero ouvir cada edição na hora, sem esperar um render por bloco que mexo.
+
+#### Acceptance Criteria
+
+1. WHEN o plano muda só em loops, batidas, volumes ou na ordem das seções, THE Editor SHALL tocar a mudança sem chamar o motor e sem parar a reprodução.
+2. WHEN muda algo que só o motor faz (voz, `fonte`, efeitos, chops), THE Editor SHALL renderizar só as seções que mudaram, em segundo plano, e tocar a seção como era até a nova chegar.
+3. WHEN as edições param, THE Editor SHALL renderizar a música inteira em segundo plano e voltar a tocar o master; uma edição nova SHALL cancelar esse render.
+4. WHEN a ordem das seções muda durante a reprodução, THE cabeça de leitura SHALL seguir a seção que se ouvia.
+5. IF o BPM ou um campo do plano inteiro muda, THEN THE Editor SHALL continuar com o som anterior até o render novo, e passar para ele no mesmo compasso.
+6. WHILE um job roda ou o chat usa o motor, THE render de fundo SHALL esperar. Ao sair do Editor, a memória das camadas SHALL ser solta.
+7. THE escuta ao vivo SHALL NOT mudar o plano, criar versão nem mudar o remix renderizado.
+8. THE soma ao vivo SHALL ficar no nível do master do mesmo plano, para uma edição não dar um salto de volume.
+
 ## Fora do editor completo
 
-- Automação de volume dentro da seção, loops cortados fora do compasso, texto do chat chegando aos poucos e render incremental.
+- Automação de volume dentro da seção, loops cortados fora do compasso, texto do chat chegando aos poucos.
 
 ## Fora do nível A
 

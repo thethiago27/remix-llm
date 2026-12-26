@@ -8,6 +8,7 @@
 #include "efeitos/efeitos.hpp"
 #include "render/flags/fx_sem_sub.hpp"
 #include "render/flags/reverb_estudio.hpp"
+#include "render/loops_do_catalogo.hpp"
 #include "render/programacao.hpp"
 #include "render/renderizador_interno.hpp"
 
@@ -64,28 +65,7 @@ void Renderizador::programarChops(const SecaoDoPlano &secao, int inicio, Audio &
 }
 
 Audio Renderizador::tratarLoopsHarmonicos(const Audio &bus, Audio *semSubNoMolhado, const flags::ReverbDoPlano *reverbEstudio) const {
-    constexpr float GANHO = 0.45f, SALA = 0.85f, MOLHADO = 0.3f, CORTE_HZ = 150.0f;
-    efeitos::CadeiaOffline cadeia;
-    cadeia.adicionar(std::make_unique<efeitos::FiltroPassaAlta>(CORTE_HZ));
-    double ganhoDoSeco = 1.0;  // o quanto do seco atravessa o reverb (F-FX-SEM-SUB)
-    if (reverbEstudio) {
-        auto reverb = std::make_unique<efeitos::ReverbFDN>(flags::parametrosReverbSintes(*reverbEstudio, SALA, MOLHADO));
-        ganhoDoSeco = static_cast<double>(reverb->ganho_seco());
-        cadeia.adicionar(std::move(reverb));
-    } else {
-        auto reverb = std::make_unique<efeitos::Reverb>(SALA, 0.5f, MOLHADO, 0.9f, 1.0f);
-        ganhoDoSeco = static_cast<double>(reverb->ganho_seco());
-        cadeia.adicionar(std::move(reverb));
-    }
-    Audio tratado = cadeia.processar(bus);
-    if (semSubNoMolhado) {
-        efeitos::FiltroPassaAlta filtro(CORTE_HZ);
-        *semSubNoMolhado = tratado;
-        flags::tirarOSubDoMolhado(*semSubNoMolhado, efeitos::processar_efeito(bus, filtro), ganhoDoSeco, calibraveis::FX_SEM_SUB_CROSSOVER_HZ,
-                                  SR_MIX);
-        multiplicarPorEscalar(*semSubNoMolhado, GANHO);
-    }
-    multiplicarPorEscalar(tratado, GANHO);
+    Audio tratado = tratarBusDosLoopsHarmonicos(bus, semSubNoMolhado, reverbEstudio);
     verificarCancelamento();
     return tratado;
 }

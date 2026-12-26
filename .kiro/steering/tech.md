@@ -48,7 +48,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 
 ## Regras do motor e da ABI
 - Nenhuma exceção atravessa a fronteira C: toda função da ABI é `RM_NOEXCEPT` e roda dentro de `proteger` (`ponte/protecao.hpp`). Todo handle tem `*_destruir`, e destruir nulo é seguro. Dados estruturados trafegam como JSON UTF-8.
-- Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 14) e os testes que conferem a versão.
+- Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 16) e os testes que conferem a versão.
 - Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental`, no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
 - Campo novo do Formato 2 entra junto da flag que o honra, nos dois lados: em Swift, o `CampoDoFormato2` (lista em `Models/Plano.swift`, validação em `Planejamento/Validacao.swift`) e o `SchemaDoFormato2` (`Qualidade/Ferramentas/Locais.swift`); em C++, `camposDoPlano` ou `camposDaRaiz` da flag. Flag fora do catálogo é erro de entrada; campo sem a flag ligada é ignorado com aviso.
 - Aleatoriedade no motor e no A/B só pelo `PCG64` com semente (compatível com o NumPy).

@@ -473,6 +473,12 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
       - O app caía quando o plano perdia uma seção (desfazer uma duplicação): um `ForEach` por posição lia a lista já menor. Os itens vão por valor
       - Com o inspetor aberto, a largura mínima da janela cresce, em vez de cortar as colunas das pontas
   - [ ] 12.8 **Parada para o usuário:** chat com um provedor real (gasta cota) e escuta do resultado
+  - [x] 12.9 Escuta ao vivo: o mixer no motor (`escuta/`, ABI 16), a montagem (`MontagemDaEscuta`), as camadas da mesa e o `AoVivoDoEditor`
+    - Medida no app: uma edição entra no som em 3 a 4 ms. O teste de estresse edita 400 vezes com a thread de áudio tocando, e o mixer passou
+      pelo ThreadSanitizer e pelo AddressSanitizer
+    - A bateria e o baixo ao vivo batem com os buses do render; a compressão do master só entra no render de fundo
+    - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6, 24.7, 24.8_
+  - [ ] 12.10 **Parada para o usuário:** escuta de uma música real, com edições ao vivo
 
 ## Ordem e dependências
 

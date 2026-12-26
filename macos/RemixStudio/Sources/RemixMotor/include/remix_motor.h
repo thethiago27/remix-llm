@@ -218,6 +218,50 @@ double rm_tr_posicao(const RMTempoReal *tr, int32_t deck) RM_NOEXCEPT;
 float rm_tr_nivel(const RMTempoReal *tr, int32_t deck) RM_NOEXCEPT;
 void rm_tr_renderizar(RMTempoReal *tr, float *esquerda, float *direita, int32_t quadros) RM_NOEXCEPT;
 
+// Escuta ao vivo do editor de remix (ABI 16). Toca uma partitura de trechos de áudio já prontos e troca de partitura sem parar, com uma fusão de 20 ms.
+// Só `rm_escuta_renderizar` roda na thread de áudio (sem alocar nem travar); os outros vêm da thread principal. Posições e durações em amostras.
+// O render dá as camadas que ela toca nos buses opcionais "escuta_bateria" (a bateria original sem os loops), "escuta_harmonia" e "escuta_chops",
+// com os efeitos de seção; como os espaciais, eles só existem se pedidos em "buses" e ficam fora do render.json.
+// rm_escuta_preparar_som: uma volta do loop (ou a batida inteira, com `compassos` 0) como o render a poria no bus. opcoes_json: {"bpm": número,
+//   "funk", "na_grade", "comp_estudio", "fx_sem_sub", "reverb_estudio": booleanos, "reverb": o campo do plano}. `*saida` fica NULL, com RM_OK, quando
+//   o loop esticaria demais.
+// rm_escuta_publicar: o motor guarda só os ponteiros dos áudios (selados). Eles precisam viver enquanto `rm_escuta_em_uso` da série dela
+//   der 1; `rm_escuta_recolher` solta as que a thread de áudio já largou. O ponto que tocava vai para `posicao * escala + deslocamento`. `ciclo_fim` maior que `ciclo_inicio` repete o
+//   trecho. Em `fim`, a escuta para.
+// rm_escuta_misturar: a mesma soma, fora da thread de áudio, para medir e testar.
+typedef struct RMTrechoDaEscuta {
+    const RMAudio *audio;
+    int64_t inicio_na_fonte;
+    int64_t posicao;
+    int64_t duracao;
+    float ganho;
+    int32_t fade_entrada;
+    int32_t fade_saida;
+} RMTrechoDaEscuta;
+typedef struct RMPartitura {
+    const RMTrechoDaEscuta *trechos;
+    int32_t num_trechos;
+    int64_t serie;
+    int64_t fim;
+    int64_t ciclo_inicio;
+    int64_t ciclo_fim;
+    double escala;
+    int64_t deslocamento;
+} RMPartitura;
+typedef struct RMEscuta RMEscuta;
+RMStatus rm_escuta_preparar_som(const RMLoopDoCatalogo *som, const char *opcoes_json, RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+RMEscuta *rm_escuta_criar(RMTexto **erro) RM_NOEXCEPT;
+void rm_escuta_destruir(RMEscuta *escuta) RM_NOEXCEPT;
+RMStatus rm_escuta_publicar(RMEscuta *escuta, const RMPartitura *partitura, RMTexto **erro) RM_NOEXCEPT;
+void rm_escuta_recolher(RMEscuta *escuta) RM_NOEXCEPT;
+int32_t rm_escuta_em_uso(const RMEscuta *escuta, int64_t serie) RM_NOEXCEPT;
+void rm_escuta_tocar(RMEscuta *escuta, int32_t tocando) RM_NOEXCEPT;
+void rm_escuta_buscar(RMEscuta *escuta, int64_t posicao) RM_NOEXCEPT;
+int64_t rm_escuta_posicao(const RMEscuta *escuta) RM_NOEXCEPT;
+int32_t rm_escuta_tocando(const RMEscuta *escuta) RM_NOEXCEPT;
+void rm_escuta_renderizar(RMEscuta *escuta, float *esquerda, float *direita, int32_t quadros) RM_NOEXCEPT;
+RMStatus rm_escuta_misturar(const RMPartitura *partitura, int64_t posicao, int64_t quadros, RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif

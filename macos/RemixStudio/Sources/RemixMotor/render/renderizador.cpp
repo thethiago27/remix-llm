@@ -31,6 +31,7 @@
 #include "render/flags/voz_por_secao.hpp"
 #include "render/master.hpp"
 #include "render/programacao.hpp"
+#include "render/loops_do_catalogo.hpp"
 #include "render/renderizador_interno.hpp"
 
 namespace remix {
@@ -136,9 +137,11 @@ void subtrairBus(Audio &bus, const Audio &outro) {
 }
 
 // bateria + bateria original · 0,9, a soma do bus "bateria" do render.
+constexpr float GANHO_DA_BATERIA_ORIGINAL = 0.9f;
+
 Audio somarABateriaOriginal(Audio bateria, const Audio &original) {
     for (std::int32_t c = 0; c < 2; ++c) {
-        for (std::int64_t i = 0; i < bateria.amostras; ++i) bateria.canal(c)[i] = bateria.canal(c)[i] + original.canal(c)[i] * 0.9f;
+        for (std::int64_t i = 0; i < bateria.amostras; ++i) bateria.canal(c)[i] = bateria.canal(c)[i] + original.canal(c)[i] * GANHO_DA_BATERIA_ORIGINAL;
     }
     return bateria;
 }
@@ -626,7 +629,11 @@ ResultadoDoRender Renderizador::executar() {
         const bool espacial = std::ranges::any_of(SUB_BUSES_ESPACIAIS, [&](std::string_view nome) {
             return std::ranges::find(opcoes_.buses, nome) != opcoes_.buses.end();
         });
-        conferirMemoria(n, static_cast<std::size_t>((bateriaCompFunk ? 1 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) +
+        // escuta ao vivo do editor (ABI 16): as cópias que ela pede, com os efeitos de seção
+        const bool paraAEscuta = std::ranges::any_of(SUB_BUSES_DA_ESCUTA, [&](std::string_view nome) {
+            return std::ranges::find(opcoes_.buses, nome) != opcoes_.buses.end();
+        });
+        conferirMemoria(n, static_cast<std::size_t>((bateriaCompFunk ? 1 : 0) + (paraAEscuta ? 3 : 0) + (vozPorSecao ? 2 : 0) + (fxSemSub ? 2 : 0) +
                                                     (chopsSegundaPassada ? 1 : 0) + (esticarFlag ? 4 : 0) + (reverbEstudio ? 1 : 0) + (satGrave ? 1 : 0) + (temVolumes ? 5 : 0) +
                                                     (bateriaPecasAtivo && !esticarFlag ? 1 : 0) + (espacial ? 10 : 0)));
 
@@ -670,27 +677,12 @@ ResultadoDoRender Renderizador::executar() {
         std::unordered_map<std::string, Audio> loopsProntos;
         std::unordered_map<std::string, const LoopDoCatalogo *> tabelaLoops;
         if (sonsDoCatalogoAtivo && !entrada_.loops.empty()) {
-            const std::int64_t amostrasPorCompasso = grade_.amostra(1) - grade_.amostra(0);
             for (const auto &loop : entrada_.loops) {
                 if (!loop.audio || loop.audio->amostras <= 0 || loop.compassos <= 0 || loop.ganho <= 0.0) continue;
                 tabelaLoops.emplace(loop.id, &loop);
-                const std::int64_t alvo = static_cast<std::int64_t>(loop.compassos) * amostrasPorCompasso;
-                if (alvo <= 0) continue;
-                const double fator = static_cast<double>(loop.audio->amostras) / static_cast<double>(alvo);
-                if (!std::isfinite(fator) || fator < 0.4 || fator > 2.5) continue;
-                const TipoDeStem tipoStretch = (loop.papel == flags::PapelDoLoop::percussao || loop.papel == flags::PapelDoLoop::bateria)
-                                                   ? TipoDeStem::bateria
-                                                   : TipoDeStem::harmonia;
-                OpcoesTimeStretch opcoesDoLoop = opcoesTimeStretchPorStem(tipoStretch);
-                opcoesDoLoop.semDeriva = opcoes_.flags.ligada(flags::F_ESTICAR_NA_GRADE);
-                Audio esticado = timeStretch(*loop.audio, SR_MIX, fator, loop.semitons, opcoesDoLoop);
-                Audio ajustado = estereoZerado(alvo);
-                const std::int64_t copiar = std::min(esticado.amostras, alvo);
-                for (int32_t c = 0; c < 2; ++c) {
-                    const int32_t srcC = std::min(c, esticado.canais - 1);
-                    if (copiar > 0) std::copy_n(esticado.canal(srcC), static_cast<std::size_t>(copiar), ajustado.canal(c));
+                if (auto pronto = esticarLoopDoCatalogo(loop, grade_, opcoes_.flags.ligada(flags::F_ESTICAR_NA_GRADE))) {
+                    loopsProntos.emplace(loop.id, std::move(*pronto));
                 }
-                loopsProntos.emplace(loop.id, std::move(ajustado));
             }
         }
         // Cache de loops filtrados por (id, papel efetivo) para que cada papel aplique o próprio HPF (Requisito 14.6).
@@ -700,17 +692,7 @@ ResultadoDoRender Renderizador::executar() {
             if (auto it = loopsFiltrados.find(chave); it != loopsFiltrados.end()) return &it->second;
             auto itBase = loopsProntos.find(id);
             if (itBase == loopsProntos.end()) return nullptr;
-            const double corteHPFHz = [&]() {
-                switch (papel) {
-                case flags::PapelDoLoop::percussao: return 220.0;
-                case flags::PapelDoLoop::bateria: return 30.0;
-                case flags::PapelDoLoop::baixo: return 30.0;
-                case flags::PapelDoLoop::harmonico: return 200.0;
-                case flags::PapelDoLoop::textura: return 180.0;
-                }
-                return 200.0;
-            }();
-            Audio filtrado = filtroPassaAltaDeQuartaOrdem(itBase->second, corteHPFHz, SR_MIX);
+            Audio filtrado = filtroPassaAltaDeQuartaOrdem(itBase->second, corteDoLoopHz(papel), SR_MIX);
             auto [inserido, ok] = loopsFiltrados.emplace(chave, std::move(filtrado));
             return &inserido->second;
         };
@@ -760,8 +742,7 @@ ResultadoDoRender Renderizador::executar() {
         if (sonsDoCatalogoAtivo) {
             for (const auto &som : entrada_.loops) {
                 if (som.compassos != 0 || !som.audio || som.audio->amostras <= 0) continue;
-                const double corteHz = som.papel == flags::PapelDoLoop::percussao ? 220.0 : 30.0;
-                batidasProntas.emplace(som.id, std::make_pair(filtroPassaAltaDeQuartaOrdem(*som.audio, corteHz, SR_MIX), som.ganho));
+                batidasProntas.emplace(som.id, std::make_pair(filtroPassaAltaDeQuartaOrdem(*som.audio, corteDaBatidaHz(som.papel), SR_MIX), som.ganho));
             }
         }
 
@@ -943,6 +924,12 @@ ResultadoDoRender Renderizador::executar() {
         }
         bateriaComVolumes = Audio();
 
+        std::vector<std::pair<std::string, Audio>> daEscuta;
+        if (paraAEscuta) {
+            Audio copia = outraBateriaOriginal ? bateriaOriginalComFlags : bateriaOriginal;
+            multiplicarPorEscalar(copia, GANHO_DA_BATERIA_ORIGINAL);
+            daEscuta.emplace_back("escuta_bateria", std::move(copia));
+        }
         Audio bateriaMix = somarABateriaOriginal(std::move(bateria), bateriaOriginal);
         Audio baixoMix = std::move(baixo);
         Audio base = bateriaMix;  // a base e a música sem as flags: os ganhos dos outros buses saem delas
@@ -1070,6 +1057,12 @@ ResultadoDoRender Renderizador::executar() {
         aereosOriginais = Audio();
         std::vector<Audio *> copiasEspaciais;
         for (auto &par : espaciais) copiasEspaciais.push_back(&par.second);
+        if (paraAEscuta) {
+            for (const auto &par : instrumentais) {
+                if (par.first == "harmonia" || par.first == "chops") daEscuta.emplace_back("escuta_" + par.first, par.second);
+            }
+            for (auto &par : daEscuta) copiasEspaciais.push_back(&par.second);
+        }
 
         etapa_ = "aplicar os efeitos";
         std::vector<Audio *> busesPausa;
@@ -1206,6 +1199,11 @@ ResultadoDoRender Renderizador::executar() {
                 if (std::ranges::find(opcoes_.buses, par.first) != opcoes_.buses.end()) resultado_.buses.emplace(par.first, std::move(par.second));
             }
             espaciais.clear();
+        }
+        for (auto &par : daEscuta) {  // fora das métricas e de `nomesDosBuses`, como os espaciais
+            if (temSom(par.second) && std::ranges::find(opcoes_.buses, par.first) != opcoes_.buses.end()) {
+                resultado_.buses.emplace(par.first, std::move(par.second));
+            }
         }
         for (auto &par : todos) {
             resultado_.nomesDosBuses.push_back(par.first);

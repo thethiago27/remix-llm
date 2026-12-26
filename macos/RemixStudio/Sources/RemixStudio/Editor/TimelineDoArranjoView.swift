@@ -247,7 +247,7 @@ struct TimelineDoArranjoView: View {
     private func cabeACopia(_ secao: DocumentoDoPlano.Secao) -> Bool { secao.compassos <= GestosDaTimeline.compassosLivres(secoes) }
 
     @ViewBuilder private func menu(da secao: DocumentoDoPlano.Secao, posicao: Int) -> some View {
-        Button("Ouvir seção") { editor.ouvir(secoes: [secao.indice]) }.disabled(editor.motivoDeNaoOuvir != nil)
+        Button("Ouvir seção") { editor.ouvir(secao: secao) }.disabled(editor.motivoDeNaoOuvir != nil)
         Divider()
         Group {
             Button("Renomear…") {

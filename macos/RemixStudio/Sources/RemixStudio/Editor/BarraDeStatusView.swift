@@ -16,6 +16,11 @@ struct BarraDeStatusView: View {
                 ProgressView().controlSize(.mini)
                 Text(preparando).foregroundStyle(.secondary)
                 Button("Cancelar") { editor.cancelarPrevia() }.controlSize(.small)
+            } else if let andamento {
+                ProgressView().controlSize(.mini)
+                Text(andamento.texto).foregroundStyle(.secondary).help(andamento.ajuda)
+            } else if case .falhou(let motivo) = editor.aoVivo.estado {
+                Label("Sem escuta ao vivo", systemImage: "exclamationmark.triangle").foregroundStyle(Tema.atencao).help(motivo)
             } else if editor.escutaAtrasada {
                 Text("A escuta é de antes das últimas edições").foregroundStyle(.secondary)
                     .help("Ouvir seção (⌥⌘P) toca a seção com as edições; Renderizar (⇧⌘R) refaz o remix inteiro")
@@ -27,6 +32,16 @@ struct BarraDeStatusView: View {
         .frame(height: 28)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// O que a escuta ao vivo está fazendo em segundo plano.
+    private var andamento: (texto: String, ajuda: String)? {
+        switch editor.aoVivo.estado {
+        case .preparando: ("Preparando a escuta ao vivo…", "Quando ficar pronta, as edições soam na hora, sem renderizar")
+        case .refazendo: ("Refazendo o que mudou…", "A escuta continua com o som de antes nessa parte até o novo chegar")
+        case .masterizando: ("Masterizando em segundo plano…", "As edições já estão soando; falta o acabamento do som final")
+        case .parada, .pronta, .falhou: nil
+        }
     }
 
     /// "edições não salvas" com o "Salvar versão", ou a oferta "Restaurar edições" / "Descartar", e o erro do último gesto (Requisitos 17.1,

@@ -22,7 +22,8 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
 // 13: auditoria do set renderizado. 14: o motor não sintetiza mais nada (24/12/2026): RMStemsDoRender perdeu `samples`, `sintetizar_nota` e
 // `contexto_sintetizador`, o plano com partes programadas é RM_ERRO_ENTRADA e o MIDI só traz a estrutura e os chops.
 // 15: `RMLoopDoCatalogo` com `compassos` 0 é uma batida avulsa, citada em `secoes[].batidas` (F-SONS-DO-CATALOGO).
-extern "C" int rm_versao_abi(void) noexcept { return 15; }
+// 16: a escuta ao vivo do editor (`rm_escuta_*`) e os buses opcionais "escuta_*" do render.
+extern "C" int rm_versao_abi(void) noexcept { return 16; }
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {

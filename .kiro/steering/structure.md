@@ -34,7 +34,7 @@ macos/RemixStudio/
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
       Catalogo/  Timbres/      Catálogo de Sons, Apple Loops e decodificação dos loops
-      Editor/                  regras do editor do remix: OperacaoDoPlano, gestos, biblioteca, mesa de prévias, Conversa/ (chat)
+      Editor/                  regras do editor do remix: OperacaoDoPlano, gestos, biblioteca, mesa de prévias, escuta ao vivo, Conversa/ (chat)
       Espacial/                master Dolby Atmos (ADM BWF)
       Letra/                   transcrição (Whisper, Apple) e alinhamento da letra
       Models/                  Plano (Formato 2), Analise, Projeto, Partitura, JSONValor

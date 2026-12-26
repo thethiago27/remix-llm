@@ -407,7 +407,7 @@ struct PlanoDoEditorView: View {
                     Text("\(Int(((swing ?? doPlano) * 100).rounded()))%").font(Tema.numeroPequeno).frame(width: 34, alignment: .trailing)
                 }
             } footer: {
-                Ajuda("Mudar o BPM ou o tom vale na próxima prévia e no próximo render, e muda quais loops cabem.")
+                Ajuda("Mudar o BPM ou o tom leva alguns segundos para soar, porque refaz a música inteira, e muda quais loops cabem.")
             }
         }
         .formStyle(.grouped)

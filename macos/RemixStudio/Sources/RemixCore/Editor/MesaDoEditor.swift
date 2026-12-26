@@ -42,7 +42,9 @@ public actor MesaDoEditor {
     public nonisolated let projeto: Projeto.ID
     nonisolated let ferramentas: FerramentasV2
     nonisolated let contexto: ContextoDaSessaoV2
-    private let motor: MotorDasFerramentasNativo
+    nonisolated let motor: MotorDasFerramentasNativo
+    private var preparoDosSons: PreparoDosSons?
+    private var sonsPreparados: [ChaveDoSom: SomPreparado] = [:]
 
     init(projeto: Projeto.ID, ferramentas: FerramentasV2, contexto: ContextoDaSessaoV2, motor: MotorDasFerramentasNativo) {
         self.projeto = projeto
@@ -65,24 +67,108 @@ public actor MesaDoEditor {
     public func previa(_ texto: String, secoes: [Int]) async throws -> PreviaDoEditor {
         let pedidas = Array(Set(secoes)).sorted()
         guard !pedidas.isEmpty else { throw ErroDaMesa.semSecoes }
-        let dados: JSONValor
-        switch EditorDoPlano.verificar(texto, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags, sons: contexto.contextoDeValidacaoDeSons) {
-        case .jsonInvalido(let mensagem, _, _): throw ErroDaMesa.reprovado([mensagem])
-        case .reprovado(let erros): throw ErroDaMesa.reprovado(erros)
-        case .aprovado(let plano, _): dados = plano
-        }
-        let plano = try Plano(json: dados).filtrarSecoes(pedidas.map { String($0 + 1) }.joined(separator: ","))
+        let plano = try aprovado(texto).filtrarSecoes(pedidas.map { String($0 + 1) }.joined(separator: ","))
         guard plano.totalCompassos <= Self.compassosPorPrevia else { throw ErroDaMesa.longa(plano.totalCompassos) }
         let render = try await motor.escutar(plano)
         return PreviaDoEditor(secoes: pedidas, master: render.master, buses: render.buses, marcos: render.marcos, bpm: plano.bpm, texto: texto)
     }
+
+    private func aprovado(_ texto: String) throws -> Plano {
+        switch EditorDoPlano.verificar(texto, analise: contexto.analise, stems: contexto.stems, flags: contexto.flags, sons: contexto.contextoDeValidacaoDeSons) {
+        case .jsonInvalido(let mensagem, _, _): throw ErroDaMesa.reprovado([mensagem])
+        case .reprovado(let erros): throw ErroDaMesa.reprovado(erros)
+        case .aprovado(let plano, _): return try Plano(json: plano)
+        }
+    }
+
+    // MARK: Escuta ao vivo
+
+    /// Os loops e as batidas do plano, prontos para tocar. Cada um é preparado uma vez por andamento, tom e papel.
+    public func sonsDaEscuta(_ texto: String) async throws -> [ChaveDoSom: SomDaEscuta] {
+        let plano = try aprovado(texto)
+        let tabela = Dictionary(try await motor.stemsComSons(plano).loops.map { ($0.id, $0) }) { a, _ in a }
+        let reverb: JSONValor? = if case .objeto(let raiz)? = try? LeitorJSON.ler(texto) { raiz["reverb"] } else { nil }
+        let preparo = PreparoDosSons(bpm: plano.bpm, funk: plano.kit == .funk, flags: motor.opcoes.flags, reverb: reverb)
+        if preparo != preparoDosSons {
+            preparoDosSons = preparo
+            sonsPreparados = [:]
+        }
+        var pedidos: [ChaveDoSom: LoopDoCatalogoDoRender] = [:]
+        for secao in plano.secoes {
+            for chave in secao.loops.map({ ChaveDoSom(id: $0.id, papel: $0.papel) }) + secao.batidas.map({ ChaveDoSom(id: $0.id, papel: nil) }) {
+                guard var som = tabela[chave.id] else { continue }
+                som.papel = chave.papel ?? som.papel
+                pedidos[chave] = som
+            }
+        }
+        let faltam = pedidos.filter { sonsPreparados[$0.key]?.semitons != $0.value.semitons || sonsPreparados[$0.key]?.ganho != $0.value.ganho }
+        let novos: [ChaveDoSom: SomPreparado] = try await withThrowingTaskGroup(of: (ChaveDoSom, SomPreparado)?.self) { grupo in
+            for (chave, pedido) in faltam {
+                grupo.addTask {
+                    guard let audio = try await MotorNativo.prepararSom(pedido, preparo) else { return nil }
+                    let som = SomDaEscuta(audio: audio, compassos: pedido.compassos, bus: SomDaEscuta.bus(pedido.papel), rms: NivelDaEscuta.rmsDoQueSoa(audio))
+                    return (chave, SomPreparado(som: som, semitons: pedido.semitons, ganho: pedido.ganho))
+                }
+            }
+            return try await grupo.reduce(into: [ChaveDoSom: SomPreparado]()) { if let (chave, som) = $1 { $0[chave] = som } }
+        }
+        // outra chamada pode ter trocado o andamento durante a espera
+        if preparo == preparoDosSons { sonsPreparados.merge(novos) { _, novo in novo } }
+        return pedidos.reduce(into: [:]) { saida, pedido in saida[pedido.key] = (novos[pedido.key] ?? sonsPreparados[pedido.key])?.som }
+    }
+
+    /// Renderiza as camadas de uma seção sozinha: chega em menos de um segundo, antes do render completo.
+    public func camadasDaEscuta(_ texto: String, secao: Int) async throws -> CamadasDaEscuta {
+        let plano = try aprovado(texto).filtrarSecoes(String(secao + 1))
+        let render = try await motor.escutar(plano, buses: Array(CamadasDaEscuta.canais.values))
+        return CamadasDaEscuta(documento: DocumentoDoPlano(texto: texto), indices: [secao], bpm: plano.bpm, audios: Self.audios(render), master: nil)
+    }
+
+    /// Renderiza a música inteira: o master, que é o som do remix, e as camadas com os níveis casados com ele.
+    public func camadasDaEscuta(_ texto: String) async throws -> (camadas: CamadasDaEscuta, sons: [ChaveDoSom: SomDaEscuta]) {
+        let plano = try aprovado(texto)
+        let sons = try await sonsDaEscuta(texto)
+        let render = try await motor.escutar(plano, buses: Array(CamadasDaEscuta.canais.values) + ["sintes"])
+        try Task.checkCancellation()
+        let documento = DocumentoDoPlano(texto: texto)
+        let camadas = CamadasDaEscuta(documento: documento, bpm: plano.bpm, audios: Self.audios(render), master: render.master)
+        return (try Self.nivelar(camadas, documento, sons, sintes: render.buses["sintes"]), sons)
+    }
+
+    private static func audios(_ render: ResultadoDoRender) -> [String: AudioNativo] { CamadasDaEscuta.canais.compactMapValues { render.buses[$0] } }
+
+    /// Mede a soma ao vivo do próprio plano renderizado contra o render, para uma edição não dar um salto de volume.
+    private static func nivelar(_ camadas: CamadasDaEscuta, _ documento: DocumentoDoPlano, _ sons: [ChaveDoSom: SomDaEscuta],
+                                sintes: AudioNativo?) throws -> CamadasDaEscuta {
+        guard let master = camadas.master else { return camadas }
+        var camadas = camadas
+        func soma(_ toca: (String) -> Bool) throws -> AudioNativo {
+            try EscutaAoVivoNativa.misturar(MontagemDaEscuta.somar(documento, completas: camadas, sons: sons, toca: toca).trechos, quadros: master.amostras)
+        }
+        camadas.rmsDaBase = NivelDaEscuta.rmsDoQueSoa(try soma { $0 == "bateria" || $0 == "baixo" })
+        if let sintes {
+            // medidos sem o ganho automático, que é o que se procura
+            camadas.ganhoDosSintes = 1
+            let aoVivo = NivelDaEscuta.rms(try soma { $0 == "sintes" }), doRender = NivelDaEscuta.rms(sintes)
+            camadas.ganhoDosSintes = aoVivo > 1e-6 && doRender > 1e-6 ? min(8, max(0.02, doRender / aoVivo)) : nil
+        }
+        camadas.nivelamento = GanhosDaEscuta.nivelamento(rmsDoMaster: NivelDaEscuta.rms(master), rmsDosBuses: NivelDaEscuta.rms(try soma { _ in true }))
+        return camadas
+    }
+}
+
+/// Um som da escuta com o que o fez: o tom escolhido muda quando a seção que o cita muda de `fonte`.
+private struct SomPreparado: Sendable {
+    let som: SomDaEscuta
+    let semitons: Double
+    let ganho: Double
 }
 
 extension MotorDasFerramentasNativo {
-    /// O render para o ouvido: o master e todos os buses, sem métricas. Não guarda nada.
-    func escutar(_ plano: Plano) async throws -> ResultadoDoRender {
+    /// O render para o ouvido: o master e os buses pedidos, sem métricas. Não guarda nada.
+    func escutar(_ plano: Plano, buses: [String] = Pipeline.buses) async throws -> ResultadoDoRender {
         var opcoes = opcoes
-        opcoes.buses = Pipeline.buses
+        opcoes.buses = buses
         opcoes.metricas = false
         opcoes.metricasV2 = false
         return try await motor.renderizar(analise: analise, plano: plano, stems: try stemsComSons(plano), opcoes: opcoes)

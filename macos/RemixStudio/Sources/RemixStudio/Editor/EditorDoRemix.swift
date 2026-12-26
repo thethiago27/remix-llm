@@ -49,6 +49,7 @@ final class EditorDoRemix {
     private(set) var impressao = ""
 
     let escuta = EscutaDoEditor()
+    let aoVivo = AoVivoDoEditor()
     let biblioteca = BibliotecaDoEditor()
     let chat = ChatDoEditor()
 
@@ -89,6 +90,11 @@ final class EditorDoRemix {
     /// job mudam a versão atual perto da troca do texto.
     static let esperaDeAssentar = Duration.milliseconds(400)
 
+    init() {
+        aoVivo.editor = self
+        escuta.aoMudarAoVivo = { [weak self] in self.map { $0.aoVivo.remontar($0.documento) } }
+    }
+
     /// As faixas vêm do `metricas-v2.json` do Render de Referência, e não da estimativa pelo plano.
     var faixasMedidas: Bool { faixas.first?.medida ?? false }
 
@@ -118,6 +124,7 @@ final class EditorDoRemix {
         if let loop = loopEscolhido, !blocos.contains(where: { $0.id == loop }) { loopEscolhido = nil }
         impressao = PropostaDoEditor.impressao(texto)
         escuta.comparar(com: documento)
+        aoVivo.planoMudou()
         contextoDaBibliotecaMudou()
         refazerFaixas()
     }
@@ -171,7 +178,12 @@ final class EditorDoRemix {
         }
     }
 
-    /// Remix ou Prévia, no mesmo compasso quando os dois o têm.
+    /// Passa para a escuta ao vivo, no compasso em que estava, se ela já tem o que tocar.
+    func ouvirAoVivo() {
+        if escuta.fonte != .aoVivo, aoVivo.pronta { escolherFonte(.aoVivo) }
+    }
+
+    /// Ao vivo, Remix ou Prévia, no mesmo compasso quando os dois o têm.
     func escolherFonte(_ fonte: EscutaDoEditor.Fonte) {
         let segundos = cabeca.flatMap { escuta.materiais[fonte]?.mapa.segundos(doCompasso: $0, no: documento.secoes) }
         trocarFonte(fonte, em: segundos ?? 0)
@@ -237,6 +249,8 @@ extension EditorDoRemix {
         guard let estudio else { return }
         verificar(analise: estudio.analise, stems: estudio.stemsDisponiveis)
         contextoDaBibliotecaMudou()
+        aoVivo.descartar()
+        aoVivo.planoMudou()
     }
 
     /// O catálogo de sons foi lido (ou lido de novo): a biblioteca e a validação passam a usá-lo.
@@ -244,12 +258,14 @@ extension EditorDoRemix {
         guard let estudio, let sons = estudio.sonsDoCatalogo else { return }
         biblioteca.abrir(sons)
         verificar(analise: estudio.analise, stems: estudio.stemsDisponiveis)
+        aoVivo.planoMudou()
     }
 
     /// Saiu do modo Editor: o som para e a memória dos stems é solta. O plano e o desfazer ficam.
     func sair() {
         chat.cancelar()
         fecharMesa()
+        aoVivo.desligar()
         escuta.desligar()
     }
 
@@ -323,6 +339,7 @@ extension EditorDoRemix {
         guard secao != secaoEscolhida else { return }
         secaoEscolhida = secao
         contextoDaBibliotecaMudou()
+        if escuta.repetirSecao { aoVivo.remontar(documento) }
     }
 
     /// Tira o loop escolhido; sem loop escolhido, a seção.
@@ -385,7 +402,15 @@ extension EditorDoRemix {
     /// O fader em movimento: a escuta já soa com o volume novo, e o plano só muda quando ele é solto.
     func experimentar(_ operacao: OperacaoDoPlano) {
         guard let editado = try? EdicaoDoPlano.aplicar([operacao], em: documento.texto) else { return }
-        escuta.comparar(com: DocumentoDoPlano(texto: editado.texto))
+        escutar(DocumentoDoPlano(texto: editado.texto))
+    }
+
+    /// O fader voltou para onde estava: a escuta volta ao plano da tela.
+    func desistirDoExperimento() { escutar(documento) }
+
+    private func escutar(_ documento: DocumentoDoPlano) {
+        escuta.comparar(com: documento)
+        aoVivo.remontar(documento)
     }
 
     func compassosDaFonte(_ secao: DocumentoDoPlano.Secao) -> Int? { estudio?.analise?.secao(secao.objeto.texto("fonte"))?.compassos }
@@ -414,6 +439,7 @@ extension EditorDoRemix {
     /// Uma edição do editor: um passo na pilha e no `UndoManager`, o texto no estúdio e a guarda com `origem: .editor`.
     private func aplicar(_ novo: String, nome: String) {
         guard let estudio, novo != estudio.textoDoPlano else { return }
+        ouvirAoVivo()  // quem edita quer ouvir a edição, e não o render de antes
         historico.registrar(.init(nome: nome, antes: estudio.textoDoPlano, depois: novo))
         registrarDesfazer(nome)
         trocarTexto(novo)
@@ -580,6 +606,7 @@ extension EditorDoRemix {
 
     /// Solta os stems da memória: um job vai usar o motor, a música mudou ou o editor saiu da tela.
     func fecharMesa() {
+        aoVivo.suspender()
         previa?.cancel()
         preparando = nil
         mesa?.cancel()
@@ -629,9 +656,22 @@ extension EditorDoRemix {
         ouvir(secoes: secoes, texto: proposta.plano)
     }
 
+    /// "Ouvir seção": ao vivo, só leva a cabeça ao começo dela e repete, sem render; antes de a escuta ao vivo ficar pronta, renderiza uma prévia.
     func ouvirASecaoEscolhida() {
         guard let secao = secao ?? documento.secoes.first else { return }
-        ouvir(secoes: [secao.indice])
+        ouvir(secao: secao)
+    }
+
+    func ouvir(secao: DocumentoDoPlano.Secao) {
+        guard aoVivo.pronta, let segundos = escuta.materiais[.aoVivo]?.mapa.segundos(doCompasso: Double(secao.inicio), no: documento.secoes) else {
+            ouvir(secoes: [secao.indice])
+            return
+        }
+        cancelarPrevia()
+        if secao.indice != secaoEscolhida { escolher(secao: secao.indice) }
+        trocarFonte(.aoVivo, em: segundos)
+        escuta.repetirSecao = true
+        if !escuta.tocando { escuta.tocar() }
     }
 
     func cancelarPrevia() {

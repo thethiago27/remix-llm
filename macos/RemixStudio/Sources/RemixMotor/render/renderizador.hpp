@@ -43,6 +43,10 @@ inline constexpr std::array<std::string_view, 8> SUB_BUSES_ESPACIAIS = {
     "bateria_chao", "bateria_aereos", "baixo_espacial", "harmonia_espacial", "sintes_espacial", "chops_espacial", "vocal_seco", "vocal_ambiencia",
 };
 
+// Os sub-buses da escuta ao vivo do editor (ABI 16): a bateria original sem os loops, a harmonia e os chops, com os efeitos de seção (os buses
+// comuns saem sem os filtros). Opcionais como os espaciais: só existem se pedidos em `OpcoesDoRender::buses`.
+inline constexpr std::array<std::string_view, 3> SUB_BUSES_DA_ESCUTA = {"escuta_bateria", "escuta_harmonia", "escuta_chops"};
+
 struct Marco {
     std::string nome;
     double inicioS = 0.0;

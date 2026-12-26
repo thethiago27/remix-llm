@@ -115,4 +115,29 @@ struct EditorMedicaoDoPreviewTests {
             #expect(!FileManager.default.fileExists(atPath: pasta.appendingPathComponent("arranjo.mid").path), "o preview do editor não grava MIDI")
         }
     }
+
+    @Test("a mesa do editor: abrir, a música inteira duas vezes e uma seção, que dizem se o render de fundo da escuta ao vivo cabe")
+    func medirAMesa() async throws {
+        let bancada = try BancadaDoEditor()
+        defer { bancada.apagar() }
+        let pipeline = bancada.pipeline()
+        let projeto = try await bancada.projetoComMusicaDeTeste(pipeline)
+        var regras = OpcoesDoJob()
+        regras.planejador = .regras
+        regras.estilo = "house"
+        regras.bpmAlvo = 124
+        let dados = try #require(try await executarNoEditor(pipeline, .planejar, projeto.id, regras).plano)
+        let plano = try Plano(json: dados)
+        let relogio = ContinuousClock()
+        var mesa: MesaDoEditor?
+        let abrir = try await relogio.measure { mesa = try await pipeline.abrirMesaDoEditor(projeto: projeto.id, opcoes: regras, comLetra: false) }
+        let motor = try #require(mesa).motor
+        let segundos = Double(plano.totalCompassos) * 240 / plano.bpm
+        print("MEDIÇÃO mesa: abrir \(abrir); música de \(plano.totalCompassos) compassos (\(Int(segundos)) s)")
+        for vez in 1...2 {
+            print("MEDIÇÃO mesa: música inteira, vez \(vez): \(try await relogio.measure { _ = try await motor.escutar(plano) })")
+        }
+        let secao = try plano.filtrarSecoes("2")
+        print("MEDIÇÃO mesa: seção de \(secao.totalCompassos) compassos: \(try await relogio.measure { _ = try await motor.escutar(secao) })")
+    }
 }

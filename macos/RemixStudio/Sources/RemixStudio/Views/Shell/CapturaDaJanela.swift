@@ -88,9 +88,14 @@ struct CapturaDaJanela {
             navegacao.editor = nil
         }
         if ambiente["REMIX_ESTUDIO_RAIZ"] != nil { gravarConversaDeExemplo() }
+        let relogio = ContinuousClock(), abriu = relogio.now
         navegacao.modoDoRemix = .editor
         await esperar(3)
         guard let editor = navegacao.editor else { return }
+        let preparo = Task {
+            for _ in 0..<1200 where !editor.aoVivo.pronta { await esperar(0.05) }
+            return relogio.now - abriu
+        }
         let bloco = editor.blocos.first
         editor.escolher(secao: bloco?.secao ?? editor.documento.secoes.first?.indice, loop: bloco?.id)
         for (nome, aba) in [("05-editor-chat", AbaDoInspetor.chat), ("06-editor-secao", .secao), ("07-editor-plano", .plano)] {
@@ -102,9 +107,69 @@ struct CapturaDaJanela {
         for _ in 0..<60 where !editor.escuta.tocando && editor.mensagem == nil { await esperar(0.5) }
         await esperar(1)
         capturar("08-editor-previa\(sufixo)")
+        await capturarAoVivo(editor, preparo: await preparo.value, sufixo)
         navegacao.modoDoRemix = .remix
         navegacao.inspetorAberto = false
         await esperar(1)
+    }
+
+    /// A escuta ao vivo: espera ficar pronta e edita com o som tocando. O `ao-vivo.txt` diz quanto cada edição levou para entrar na partitura, em
+    /// que estado a escuta passou e se a posição seguiu andando.
+    private func capturarAoVivo(_ editor: EditorDoRemix, preparo: Duration, _ sufixo: String) async {
+        guard ambiente["REMIX_ESTUDIO_RAIZ"] != nil else { return }
+        // as edições guardadas por uma captura anterior deixariam o editor só para leitura
+        if editor.guarda.oferecendo { editor.descartarEdicoes() }
+        var linhas: [String] = []
+        func anotar(_ texto: String) {
+            linhas.append(texto + "\n")
+            try? linhas.joined().write(to: pasta.appendingPathComponent("ao-vivo.txt"), atomically: true, encoding: .utf8)
+        }
+        anotar("abrir o editor: a escuta ao vivo ficou pronta em \(preparo)")
+        let relogio = ContinuousClock()
+        func esperarAssentar(_ nome: String) async {
+            let inicio = relogio.now
+            var (vistos, parou) = ([editor.aoVivo.estado], false)
+            for _ in 0..<1200 where editor.aoVivo.estado != .pronta || !(editor.aoVivo.assentada) {
+                if case .falhou = editor.aoVivo.estado { break }
+                await esperar(0.05)
+                if vistos.last != editor.aoVivo.estado { vistos.append(editor.aoVivo.estado) }
+                if editor.escuta.fonte == .aoVivo, !editor.escuta.tocando { parou = true }
+            }
+            anotar("\(nome): assentou em \(relogio.now - inicio), por \(vistos.map { "\($0)" }.joined(separator: " → "))\(parou ? "; O SOM PAROU" : "")")
+        }
+        await esperarAssentar("antes de editar")
+        editor.escuta.pausar()
+        editor.escolherFonte(.aoVivo)
+        editor.escuta.repetirSecao = false
+        editor.escuta.buscar(editor.escuta.duracao / 3)
+        editor.escuta.tocar()
+        await esperar(1)
+        capturar("09-editor-ao-vivo\(sufixo)")
+        guard editor.escuta.tocando, let secao = editor.documento.secoes.dropFirst().first, let fonte = secao.objeto["fonte"],
+              let outra = editor.documento.secoes.compactMap({ $0.objeto["fonte"] }).first(where: { $0 != fonte }) else { return }
+        var edicoes: [(String, OperacaoDoPlano)] = [
+            ("volume da harmonia", .volumeDoCanal(secao: secao.indice, .harmonia, 0.5)), ("mover a seção", .moverSecao(secao.indice, para: 0)),
+            ("trocar a fonte", .campoDaSecao(0, .fonte, outra)),
+        ]
+        if let bloco = editor.blocos.first { edicoes.insert(("volume do loop", .volumeDoLoop(secao: bloco.secao, loop: bloco.loop, 0.5)), at: 0) }
+        for (nome, operacao) in edicoes {
+            let antes = editor.escuta.posicao
+            let tempo = relogio.measure { editor.aplicar(operacao) }
+            anotar("\(nome): na partitura em \(tempo), com \(editor.aoVivo.pendentes) seções para o motor")
+            await esperar(0.3)
+            anotar("\(nome): a posição foi de \(antes) para \(editor.escuta.posicao)")
+            if nome == "trocar a fonte" { capturar("10-editor-refazendo\(sufixo)") }
+            await esperarAssentar(nome)
+        }
+        // com o som parado, trocar de fonte e editar não pode mexer na cabeça de leitura
+        editor.escuta.pausar()
+        editor.escolherFonte(.remix)
+        editor.escuta.buscar(20)
+        editor.escolherFonte(.aoVivo)
+        let parada = editor.escuta.posicao
+        editor.aplicar(.volumeDoCanal(secao: nil, .voz, 0.8))
+        anotar("parado: a posição era \(parada) e ficou em \(editor.escuta.posicao)")
+        if let motivo = editor.motivoDeSoLeitura ?? editor.escuta.erro { anotar("ERRO: \(motivo)") }
     }
 
     private func gravarConversaDeExemplo() {
