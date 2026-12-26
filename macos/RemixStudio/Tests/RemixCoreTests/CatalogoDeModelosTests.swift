@@ -38,7 +38,16 @@ import Testing
         let pesos = try #require(ModelosOpcionais.refino.pesos(pasta: pasta))
         #expect(pesos.pasta == pasta)
         #expect(pesos.peso == ModelosOpcionais.refinoVocal)
-        #expect(pesos.caminhoDoModelo.lastPathComponent == "melband-roformer-vocals-fp16-v1.mlmodelc")
+        #expect(pesos.caminhoDoModelo.lastPathComponent == "melband-roformer-vocals-gpu-v2.mlmodelc")
+    }
+
+    @Test("a letra é transcrita pelo Whisper medium multilíngue, na pasta da variante")
+    func whisperMedium() {
+        let transcritor = TranscritorWhisper(pastaBase: URL(fileURLWithPath: "/tmp/whisper", isDirectory: true))
+        #expect(transcritor.modelo == "openai_whisper-medium")
+        #expect(transcritor.identificador == "whisperkit-openai_whisper-medium-v1")
+        #expect(transcritor.pastaDoModelo.path == "/tmp/whisper/models/argmaxinc/whisperkit-coreml/openai_whisper-medium")
+        #expect(TranscritorWhisper.nomeDoPadrao == "Whisper medium" && TranscritorWhisper.tamanhoDoPadrao == "~1,5 GB")
     }
 
     @Test("o separador em CoreML exige o HTDemucs; o de 2 estágios, também o RoFormer; o nativo e os stems prontos, nenhum")

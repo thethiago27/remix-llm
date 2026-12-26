@@ -123,7 +123,7 @@ extension Pipeline {
             eventos.yield(.etapa("Separando stems em 2 estágios (HTDemucs + Mel-Band RoFormer CoreML)...", faixa: .separacao))
             let idSeparador = ModelosOpcionais.identificadorDaSeparacao
             let naGPU = ModelosOpcionais.refinoVocalNaGPU(compiladoRefinador)
-            let idRefinador = naGPU ? ModelosOpcionais.identificadorDoRefinoVocalGPU : ModelosOpcionais.identificadorDoRefinoVocal
+            let idRefinador = naGPU ? ModelosOpcionais.identificadorDoRefinoVocal : ModelosOpcionais.identificadorDoRefinoVocalV1
             let separador = SeparadorCoreMLPro(
                 motor: motor, caches: caches, separarDeNovo: true, refinadorNaGPU: naGPU,
                 carregarSeparador: { try ModeloDeSeparacaoCoreML(compilado: compiladoSeparador, identificador: idSeparador) },

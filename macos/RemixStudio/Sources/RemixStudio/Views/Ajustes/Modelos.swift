@@ -31,7 +31,7 @@ struct AjustesModelosView: View {
     }
 }
 
-/// Ajustes ▸ Modelos (feature da Letra, 11.2): o modelo de transcrição da letra (Whisper large-v3, on-device via CoreML). Um único modelo
+/// Ajustes ▸ Modelos (feature da Letra, 11.2): o modelo de transcrição da letra (Whisper, on-device via CoreML). Um único modelo
 /// multilíngue, baixado sob demanda com confirmação e progresso; o erro mantém a situação. Muito melhor que o ditado da Apple em voz cantada.
 private struct SecaoDoModeloDaLetra: View {
     @Environment(ControladorDeModelos.self) private var modelos
@@ -43,7 +43,7 @@ private struct SecaoDoModeloDaLetra: View {
 
     var body: some View {
         Section("Transcrição da letra (Whisper)") {
-            LabeledContent("Whisper large-v3-turbo · ~1,6 GB") {
+            LabeledContent("\(TranscritorWhisper.nomeDoPadrao) · \(TranscritorWhisper.tamanhoDoPadrao)") {
                 if baixando {
                     ProgressView(value: progresso ?? 0).frame(width: 120)
                 } else if instalado {
@@ -57,7 +57,7 @@ private struct SecaoDoModeloDaLetra: View {
                 .font(Tema.legenda).foregroundStyle(.secondary)
         }
         .task { instalado = await modelos.transcritorDeFalaDisponivel() }
-        .confirmationDialog("Baixar o modelo Whisper large-v3-turbo (~1,6 GB)?", isPresented: $confirmando) {
+        .confirmationDialog("Baixar o modelo \(TranscritorWhisper.nomeDoPadrao) (\(TranscritorWhisper.tamanhoDoPadrao))?", isPresented: $confirmando) {
             Button("Baixar") { baixar() }
         }
     }

@@ -15,10 +15,23 @@ public enum ModelosOpcionais {
     /// Base dos `.mlmodelc.zip` publicados na release `modelos-v4` do repositório.
     public static let baseDoGitHubReleasesV4 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v4/")!
 
+    /// Base dos `.mlmodelc.zip` da release `modelos-v5` do repositório (o Beat This! final e o RoFormer v2). A release ainda não foi publicada:
+    /// até lá, estes dois só entram por **Usar um arquivo local…**, e quem não os tem fica com os de reserva.
+    public static let baseDoGitHubReleasesV5 = URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v5/")!
+
     /// O nome do Beat This! convertido nos detalhes (`grade_neural.modelo`) e na chave do cache da grade neural.
-    public static let identificadorDaGrade = "beat-this-small-fp32-v1"
-    /// O Beat This! small0 em CoreML FP32 (`F-GRADE-NEURAL`), publicado em `modelos-v1`.
+    public static let identificadorDaGrade = "beat-this-final-fp32-v1"
+    /// O Beat This! final0 em CoreML FP32 (`F-GRADE-NEURAL`), com 20,3 milhões de parâmetros contra 2,1 milhões do small0.
     public static let gradeNeural: PesoDoModelo? = PesoDoModelo(
+        arquivo: "beat-this-final-fp32-v1.mlmodelc.zip",
+        tamanho: 75_403_806,
+        sha256: "6b5740d5b25a5c17be809cbf19bea78490637f409189f77af423f4cfb5919c0b",
+        base: baseDoGitHubReleasesV5,
+        pastaDoModelo: "beat-this-final-fp32-v1.mlmodelc"
+    )
+    public static let identificadorDaGradeSmall = "beat-this-small-fp32-v1"
+    /// O Beat This! small0, publicado em `modelos-v1`: a reserva de quem ainda não tem o final.
+    public static let gradeNeuralSmall = PesoDoModelo(
         arquivo: "beat-this-small-fp32-v1.mlmodelc.zip",
         tamanho: 8_033_993,
         sha256: "c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca",
@@ -26,15 +39,18 @@ public enum ModelosOpcionais {
         pastaDoModelo: "beat-this-small-fp32-v1.mlmodelc"
     )
 
-    /// O modelo de grade instalado e conferido, pronto para rodar. Nulo sem o descritor publicado, sem o arquivo ou com ele corrompido: nunca
-    /// baixa (o download só sai dos Ajustes, com a confirmação do usuário).
+    /// O modelo de grade instalado e conferido, pronto para rodar. Com o descritor padrão (o final) ausente, vale o small de reserva. Nulo sem
+    /// nenhum dos dois ou com o arquivo corrompido: nunca baixa (o download só sai dos Ajustes, com a confirmação do usuário).
     public static func gradeInstalada(descritor: PesoDoModelo? = ModelosOpcionais.gradeNeural,
+                                      reserva: PesoDoModelo? = ModelosOpcionais.gradeNeuralSmall,
                                       pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> (any ModeloDeGrade)? {
-        guard let descritor else { return nil }
-        let pesos = GerenciadorDePesos(peso: descritor, pasta: pasta)
-        guard await pesos.situacao() == .verificado else { return nil }
-        let modelo = try await pesos.garantir()
-        return try ModeloDeGradeCoreML(compilado: modelo, identificador: identificadorDaGrade + "-" + descritor.sha256.prefix(12))
+        let candidatos = [(descritor, identificadorDaGrade), (descritor == gradeNeural ? reserva : nil, identificadorDaGradeSmall)]
+        for case let (peso?, identificador) in candidatos {
+            let pesos = GerenciadorDePesos(peso: peso, pasta: pasta)
+            guard await pesos.situacao() == .verificado else { continue }
+            return try ModeloDeGradeCoreML(compilado: try await pesos.garantir(), identificador: identificador + "-" + peso.sha256.prefix(12))
+        }
+        return nil
     }
 
     /// Os três modelos da F-SAT-NEURAL v2 (calor, fita e clube, WaveNetStateful de tools/treino-bnns) num `.mlmodelc.zip` só.
@@ -114,10 +130,21 @@ public enum ModelosOpcionais {
         return try ModeloDePitchVocalCoreML(compilado: modelo, identificador: identificadorDoPitchVocal + "-" + descritor.sha256.prefix(12))
     }
 
-    /// O Mel-Band RoFormer Vocals (MIT) convertido para CoreML (pesos Lineares FP16, STFT/cálculo FP32, Frente 3A).
-    public static let identificadorDoRefinoVocal = "melband-roformer-vocals-fp16-v1"
-    /// O Mel-Band RoFormer Vocals em CoreML (`SeparadorCoreMLPro`), publicado em `modelos-v2`.
+    /// O Mel-Band RoFormer Vocals (MIT) com o grafo reescrito para a GPU (`tools/conversao-coreml/converter_roformer_v2.py`): 0,24 s por bloco
+    /// num M4 contra 0,90 s do v1 na CPU.
+    public static let identificadorDoRefinoVocal = "melband-roformer-vocals-gpu-v2"
+    /// O RoFormer v2 do `SeparadorCoreMLPro`.
     public static let refinoVocal: PesoDoModelo? = PesoDoModelo(
+        arquivo: "melband-roformer-vocals-gpu-v2.mlmodelc.zip",
+        tamanho: 71_561_505,
+        sha256: "7c46fcf7068e5b2933dfa6ff75cdf271f6983f3ce09d8b5dc6fd297f73708250",
+        base: baseDoGitHubReleasesV5,
+        pastaDoModelo: "melband-roformer-vocals-gpu-v2.mlmodelc"
+    )
+    public static let identificadorDoRefinoVocalV1 = "melband-roformer-vocals-fp16-v1"
+    /// A mesma rede na primeira conversão (pesos lineares FP16, STFT e cálculo FP32), só para a CPU, publicada em `modelos-v2`: a reserva de quem
+    /// ainda não tem o v2.
+    public static let refinoVocalV1 = PesoDoModelo(
         arquivo: "melband-roformer-vocals-fp16-v1.mlmodelc.zip",
         tamanho: 65_308_243,
         sha256: "b8a67d35a512910e0c72290becc901b52f254e06b6e8ecde22b12a1321061015",
@@ -125,24 +152,12 @@ public enum ModelosOpcionais {
         pastaDoModelo: "melband-roformer-vocals-fp16-v1.mlmodelc"
     )
 
-    /// O mesmo Mel-Band RoFormer com o grafo reescrito para a GPU (`tools/conversao-coreml/converter_roformer_v2.py`): 0,24 s por bloco num M4
-    /// contra 0,90 s do v1 na CPU. Ainda não está publicado: o `modelos-v5` é o endereço previsto, o catálogo segue baixando o v1 e este só é
-    /// usado quando o zip já está na pasta dos modelos.
-    public static let identificadorDoRefinoVocalGPU = "melband-roformer-vocals-gpu-v2"
-    public static let refinoVocalGPU = PesoDoModelo(
-        arquivo: "melband-roformer-vocals-gpu-v2.mlmodelc.zip",
-        tamanho: 71_561_505,
-        sha256: "7c46fcf7068e5b2933dfa6ff75cdf271f6983f3ce09d8b5dc6fd297f73708250",
-        base: URL(string: "https://github.com/thethiago27/remix-llm/releases/download/modelos-v5/")!,
-        pastaDoModelo: "melband-roformer-vocals-gpu-v2.mlmodelc"
-    )
-
-    /// O `.mlmodelc` do Mel-Band RoFormer instalado e conferido: o da GPU quando está na pasta, senão o do `descritor`. O `SeparadorCoreMLPro` só
-    /// o abre depois de conferir a memória. Nulo sem o descritor publicado, sem o arquivo ou corrompido; nunca baixa.
+    /// O `.mlmodelc` do Mel-Band RoFormer instalado e conferido: o do `descritor`, ou o v1 de reserva quando o padrão (o v2) não está na pasta. O
+    /// `SeparadorCoreMLPro` só o abre depois de conferir a memória. Nulo sem nenhum dos dois ou com o arquivo corrompido; nunca baixa.
     public static func refinoVocalInstalado(descritor: PesoDoModelo? = ModelosOpcionais.refinoVocal,
-                                            daGPU: PesoDoModelo? = ModelosOpcionais.refinoVocalGPU,
+                                            reserva: PesoDoModelo? = ModelosOpcionais.refinoVocalV1,
                                             pasta: URL = GerenciadorDePesos.pastaPadrao) async throws -> URL? {
-        for peso in [descritor == ModelosOpcionais.refinoVocal ? daGPU : nil, descritor].compactMap({ $0 }) {
+        for peso in [descritor, descritor == refinoVocal ? reserva : nil].compactMap({ $0 }) {
             let pesos = GerenciadorDePesos(peso: peso, pasta: pasta)
             if await pesos.situacao() == .verificado { return try await pesos.garantir() }
         }
@@ -150,7 +165,7 @@ public enum ModelosOpcionais {
     }
 
     /// Onde abrir o refino vocal: o v2 na GPU; o v1 na CPU, porque na GPU ele fica sem memória.
-    public static func refinoVocalNaGPU(_ compilado: URL) -> Bool { compilado.lastPathComponent == refinoVocalGPU.pastaDoModelo }
+    public static func refinoVocalNaGPU(_ compilado: URL) -> Bool { compilado.lastPathComponent == refinoVocal?.pastaDoModelo }
 
     /// O DrumSep Hybrid-Demucs (`inagoy/drumsep`, MIT) de 4 peças (`kick`, `snare`, `toms`, `cymbals`) em CoreML (Frente 3B).
     public static let identificadorDoDrumSplitter = "drumsep-4s-fp16-v1"

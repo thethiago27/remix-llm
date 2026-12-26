@@ -42,11 +42,11 @@ final class ControladorDeModelos {
         return await gerenciador.situacao()
     }
 
-    /// Os modelos que o separador exige e que não estão verificados (ausentes, corrompidos ou não publicados).
+    /// Os modelos que o separador exige e que não estão verificados (ausentes, corrompidos ou não publicados), nem têm a reserva instalada.
     func faltando(para separador: TipoDeSeparador) async -> [ModeloOpcional] {
         var faltando: [ModeloOpcional] = []
         for modelo in ModelosOpcionais.necessarios(para: separador) {
-            if await situacao(de: modelo) != .verificado { faltando.append(modelo) }
+            if await !modelo.pronto(pasta: pesos.pasta) { faltando.append(modelo) }
         }
         return faltando
     }

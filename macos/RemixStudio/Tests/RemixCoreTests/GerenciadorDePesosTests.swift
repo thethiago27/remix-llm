@@ -353,7 +353,7 @@ struct GerenciadorDeModelosCompiladosTests {
     func descritoresPublicadosNoGitHubReleases() async throws {
         let base = "https://github.com/thethiago27/remix-llm/releases/download/modelos-v1/"
 
-        let grade = try #require(ModelosOpcionais.gradeNeural)
+        let grade = ModelosOpcionais.gradeNeuralSmall
         #expect(grade.url.absoluteString == base + "beat-this-small-fp32-v1.mlmodelc.zip")
         #expect(grade.tamanho == 8_033_993)
         #expect(grade.sha256 == "c46179323b161ed275ee0a65c67fe3ff366923e85cf6bb95882d02b940342cca")
@@ -385,7 +385,7 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(pitchVocal.sha256 == "b57b0e4f3166146417d866bd54d1acf7d80ccac67b5be978831c1b97fcf6023e")
         #expect(pitchVocal.pastaDoModelo == "swift-f0-fp32-v1.mlmodelc")
 
-        let refinoVocal = try #require(ModelosOpcionais.refinoVocal)
+        let refinoVocal = ModelosOpcionais.refinoVocalV1
         #expect(refinoVocal.url.absoluteString == baseV2 + "melband-roformer-vocals-fp16-v1.mlmodelc.zip")
         #expect(refinoVocal.tamanho == 65_308_243)
         #expect(refinoVocal.sha256 == "b8a67d35a512910e0c72290becc901b52f254e06b6e8ecde22b12a1321061015")
@@ -407,6 +407,35 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: pastaVazia) == nil)
         #expect(try await ModelosOpcionais.drumSplitterInstalado(pasta: pastaVazia) == nil)
         #expect(conteudo(de: pastaVazia).isEmpty)
+    }
+
+    @Test("a grade usa o Beat This! final e o refino, o RoFormer v2: descritores exatos, com o small e o v1 de reserva")
+    func modelosTrocadosEmDezembro() async throws {
+        let base = "https://github.com/thethiago27/remix-llm/releases/download/modelos-v5/"
+        let grade = try #require(ModelosOpcionais.gradeNeural)
+        #expect(grade.url.absoluteString == base + "beat-this-final-fp32-v1.mlmodelc.zip")
+        #expect(grade.tamanho == 75_403_806)
+        #expect(grade.sha256 == "6b5740d5b25a5c17be809cbf19bea78490637f409189f77af423f4cfb5919c0b")
+        #expect(grade.pastaDoModelo == "beat-this-final-fp32-v1.mlmodelc")
+        let refino = try #require(ModelosOpcionais.refinoVocal)
+        #expect(refino.url.absoluteString == base + "melband-roformer-vocals-gpu-v2.mlmodelc.zip")
+        #expect(refino.tamanho == 71_561_505)
+        #expect(refino.sha256 == "7c46fcf7068e5b2933dfa6ff75cdf271f6983f3ce09d8b5dc6fd297f73708250")
+        #expect(ModelosOpcionais.grade.reserva == ModelosOpcionais.gradeNeuralSmall)
+        #expect(ModelosOpcionais.refino.reserva == ModelosOpcionais.refinoVocalV1)
+    }
+
+    @Test("quem só tem o modelo de reserva não recebe o aviso de modelo faltando")
+    func reservaConta() async throws {
+        let (peso, bytes, host) = try zipDe(Referencias.versionada("grade-neural/grade-sintetica.mlmodelc"), nome: "reserva")
+        CentralDePesosSimulada.compartilhada.registrar(host, .dados(status: 200, corpo: bytes))
+        let pasta = try pastaTemporaria()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let modelo = ModeloOpcional(id: "x", nome: "X", usadoPor: "teste", descritor: ModelosOpcionais.gradeNeural, reserva: peso)
+        #expect(await !modelo.pronto(pasta: pasta))
+        _ = try await GerenciadorDePesos(peso: peso, pasta: pasta, sessao: sessaoSimulada()).garantir()
+        #expect(await modelo.pronto(pasta: pasta))
+        #expect(await !ModeloOpcional(id: "x", nome: "X", usadoPor: "teste", descritor: ModelosOpcionais.gradeNeural).pronto(pasta: pasta))
     }
 
     @Test("o diretor espacial (tarefa 48.7): só depois de baixado e conferido abre no CoreML, com o identificador do descritor")
@@ -444,7 +473,10 @@ struct GerenciadorDeModelosCompiladosTests {
         #expect(CentralDePesosSimulada.compartilhada.pedidos(host) == pedidos)
         // instalado e conferido, o catálogo dos opcionais abre o modelo
         let instalado = try #require(try await ModelosOpcionais.gradeInstalada(descritor: peso, pasta: pasta))
-        #expect(instalado.identificador == "beat-this-small-fp32-v1-" + peso.sha256.prefix(12))
+        #expect(instalado.identificador == "beat-this-final-fp32-v1-" + peso.sha256.prefix(12))
+        // com o descritor padrão ausente, vale o small de reserva, com o nome dele (que entra na chave do cache); com outro descritor, não
+        let reserva = try #require(try await ModelosOpcionais.gradeInstalada(reserva: peso, pasta: pasta))
+        #expect(reserva.identificador == "beat-this-small-fp32-v1-" + peso.sha256.prefix(12))
         #expect(try await ModelosOpcionais.gradeInstalada(descritor: nil, pasta: pasta) == nil)
         try await pesos.apagar()
         #expect(conteudo(de: pasta).isEmpty)

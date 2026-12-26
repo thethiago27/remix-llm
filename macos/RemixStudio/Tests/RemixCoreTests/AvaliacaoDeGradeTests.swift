@@ -260,7 +260,10 @@ struct AvaliacaoDeGradeTestsReais {
         let manifesto = try ManifestoDeAvaliacao<AnotacoesDeGrade>.ler(frente: "grade")
         let faixas = manifesto.faixas(AvaliacaoML.particao)
         try #require(!faixas.isEmpty, "o manifesto não tem faixas na partição \(AvaliacaoML.particao.rawValue)")
-        let modelo = try #require(try await ModelosOpcionais.gradeInstalada(), "o Beat This! não está instalado")
+        // REMIX_ML_MODELO=small mede o de reserva; sem a variável, o do app
+        let small = ProcessInfo.processInfo.environment["REMIX_ML_MODELO"] == "small"
+        let instalado = try await ModelosOpcionais.gradeInstalada(descritor: small ? ModelosOpcionais.gradeNeuralSmall : ModelosOpcionais.gradeNeural)
+        let modelo = try #require(instalado, "o Beat This! não está instalado")
         let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
         var medidas: [FaixaDaGrade] = [], erros: [String: String] = [:], recuos: [String] = []
         for faixa in faixas {
@@ -276,7 +279,7 @@ struct AvaliacaoDeGradeTestsReais {
         let arquivo = try RelatorioDeAvaliacao(
             frente: "grade", execucao: AvaliacaoML.execucao, modoSolicitado: modelo.identificador, modoEfetivo: modelo.identificador,
             manifestoSHA256: manifesto.sha256, pesos: [peso.arquivo: peso.sha256],
-            parametros: ["particao": AvaliacaoML.particao.rawValue, "tolerancia_s": "\(MetricasDeGrade.tolerancia)",
+            parametros: ["modelo": small ? "small" : "final", "particao": AvaliacaoML.particao.rawValue, "tolerancia_s": "\(MetricasDeGrade.tolerancia)",
                          "confianca_minima": "\(Self.confiancaMinima)"],
             recuos: recuos, erros: erros, faixas: ResultadoDaGrade(medidas)).gravar()
         print("linha de base da grade: \(arquivo.path)")

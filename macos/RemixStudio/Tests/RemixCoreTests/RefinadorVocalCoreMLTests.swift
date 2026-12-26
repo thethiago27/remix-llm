@@ -282,7 +282,7 @@ struct RefinadorVocalCoreMLTests {
         defer { try? FileManager.default.removeItem(at: raiz) }
         #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: raiz) == nil)
         // um arquivo com o nome certo e o conteúdo errado não vale
-        try Data("x".utf8).write(to: raiz.appendingPathComponent(ModelosOpcionais.refinoVocalGPU.arquivo))
+        try Data("x".utf8).write(to: raiz.appendingPathComponent(#require(ModelosOpcionais.refinoVocal).arquivo))
         #expect(try await ModelosOpcionais.refinoVocalInstalado(pasta: raiz) == nil)
         #expect(ModelosOpcionais.refinoVocalNaGPU(raiz.appendingPathComponent("melband-roformer-vocals-gpu-v2.mlmodelc", isDirectory: true)))
         #expect(!ModelosOpcionais.refinoVocalNaGPU(raiz.appendingPathComponent("melband-roformer-vocals-fp16-v1.mlmodelc", isDirectory: true)))

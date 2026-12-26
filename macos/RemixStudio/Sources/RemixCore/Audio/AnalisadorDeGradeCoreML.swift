@@ -10,7 +10,7 @@ import Foundation
 
 /// Um modelo de beat e downbeat que trabalha por janela.
 public protocol ModeloDeGrade: Sendable {
-    /// O nome do modelo nos detalhes ("beat-this-small-fp32-v1"), que entra na chave do cache da grade neural.
+    /// O nome do modelo nos detalhes ("beat-this-final-fp32-v1"), que entra na chave do cache da grade neural.
     var identificador: String { get }
     /// Os logits de beat e de downbeat de uma janela de `AnalisadorDeGrade.quadrosPorJanela` quadros de 128 bandas (linha a linha).
     func logits(janela: [Float]) throws -> (beat: [Float], downbeat: [Float])

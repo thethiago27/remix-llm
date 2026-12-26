@@ -3,20 +3,25 @@ import WhisperKit
 
 // Feature da Letra (Componente 1): o transcritor de voz com Whisper on-device (WhisperKit + CoreML). O SpeechTranscriber da Apple é feito para
 // ditado e erra muito em voz cantada; o Whisper é bem melhor em letra de música e detecta o idioma sozinho. Conforma ao mesmo `TranscritorDeVoz`,
-// então o cache, o alinhamento, o planejador e a UI não mudam. O modelo (grande por padrão) é baixado sob demanda, com confirmação, em Ajustes.
+// então o cache, o alinhamento, o planejador e a UI não mudam. O modelo (medium por padrão) é baixado sob demanda, com confirmação, em Ajustes.
 
 public struct TranscritorWhisper: TranscritorDeVoz {
     public let identificador: String
-    /// A variante do repositório `argmaxinc/whisperkit-coreml`, ex.: "openai_whisper-large-v3".
+    /// A variante do repositório `argmaxinc/whisperkit-coreml`, ex.: "openai_whisper-medium".
     public let modelo: String
     /// O `downloadBase` do HubApi (as pastas ficam em `pastaBase/models/argmaxinc/whisperkit-coreml/<variante>`).
     public let pastaBase: URL
 
+    /// O multilíngue; a variante `medium.en` só entende inglês.
+    public static let modeloPadrao = "openai_whisper-medium"
+    /// O nome e o tamanho do modelo padrão, para a tela.
+    public static let nomeDoPadrao = "Whisper medium"
+    public static let tamanhoDoPadrao = "~1,5 GB"
     static let repo = "argmaxinc/whisperkit-coreml"
     /// Idiomas oferecidos na UI (um único modelo multilíngue atende a todos). O Whisper detecta sozinho no modo automático.
     static let idiomasComuns = ["pt-BR", "pt-PT", "en-US", "es-ES", "fr-FR", "de-DE", "it-IT", "ja-JP", "ko-KR", "zh-CN"]
 
-    public init(modelo: String = "openai_whisper-large-v3-v20240930_turbo", pastaBase: URL, identificador: String? = nil) {
+    public init(modelo: String = TranscritorWhisper.modeloPadrao, pastaBase: URL, identificador: String? = nil) {
         self.modelo = modelo
         self.pastaBase = pastaBase
         self.identificador = identificador ?? "whisperkit-\(modelo)-v1"

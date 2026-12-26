@@ -110,7 +110,7 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_beat_this
 ```
 
 - **A interface** é a do `ModeloDeGradeCoreML`: `mel_spec` Float32 [1, 1500, 128] → `beat_logits` e `downbeat_logits` [1, 1500].
-- **A precisão.** Publica o FP32 (`beat-this-small-fp32-v1`, 8 MB): o CoreML reproduz o PyTorch com diferença de logit de 1e-4 e nenhum quadro
+- **A precisão.** O `small0` sai em FP32 (`beat-this-small-fp32-v1`, 8 MB): o CoreML reproduz o PyTorch com diferença de logit de 1e-4 e nenhum quadro
   muda de lado do limiar. Em FP16 os logits se afastam até 1, alguns quadros mudam de lado e uma janela perde um downbeat; o modelo é pequeno
   demais para a economia valer.
 - **A referência.** Com `--referencia`, grava os beats e downbeats da música inteira pelo pipeline do próprio beat_this (`Audio2Beats`, sem
@@ -118,11 +118,17 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_beat_this
 - **O alinhamento do MP3.** Os dois conversores leem a música como o app: o Core Audio (`afconvert`) descarta o atraso do decodificador de MP3,
   e o app põe 529 amostras de silêncio no começo (`MotorNativo.atrasoDoDecodificadorMP3`), para ficar no alinhamento do libsndfile do Python
   antigo, que é o da análise. Sem isso, a referência fica 12 ms adiantada e 5 dos 96 downbeats mudam.
-- **O `final0`, só para comparar.** `--variante final0 --manifesto final0.json` converte a rede maior para `saida/final0`, com a mesma conferência
+- **O `final0`, o do app desde 26/12/2026.** `--variante final0 --manifesto final0.json` converte a rede maior para `saida/final0`, com a mesma conferência
   (diferença de logit até 1e-3 em FP32 e nenhum quadro mudando de lado). O manifesto fica ao lado do checkpoint, fora do git:
   `{"variante": "final0", "arquivo": "final0.ckpt", "bytes": …, "sha256": "…", "origem": "…", "licenca": "…"}`. O script não baixa pesos e
   recusa o arquivo com outro tamanho, outro hash ou o número de parâmetros de outra variante. Os testes, sem rede e sem checkpoint, são
   `tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/test_variantes_grade.py`.
+  - São 20,3 milhões de parâmetros (o `small0` tem 2,1 milhões) e 75 MB no zip. Em FP32, a maior diferença de logit contra o PyTorch foi 5,2e-5 e
+    nenhum dos 6.000 quadros mudou de lado. Uma janela de 30 s leva 0,12 s com todas as unidades de cálculo.
+  - Nas 7 montagens de desenvolvimento, contra o `small0`, o F1 mediano dos picos subiu de 0,74 para 0,88 nas batidas e de 0,86 para 0,91 nos
+    primeiros tempos. **Na grade que o render usa, o F1 não mudou** (0,66 e 0,65), porque o erro que sobra é o andamento e o começo de compasso da
+    análise; o erro mediano das batidas caiu de 12,1 para 8,4 ms, e o da grade do set, de 10,8 para 3,1 ms. Falta medir com marcação humana.
+    `REMIX_ML_MODELO=small` repete a medida com o de reserva.
 
 ## `ModelosReaisTests` (no SwiftPM)
 

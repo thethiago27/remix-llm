@@ -157,13 +157,13 @@ struct ModelosReaisTests {
 
     @Test("o Beat This! em CoreML dá os beats e downbeats do beat_this (PyTorch) na música inteira (log-mel do Swift, janelas e picos)")
     func grade() async throws {
-        let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaGrade + ".mlmodelc", isDirectory: true)
+        let compilado = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaGradeSmall + ".mlmodelc", isDirectory: true)
         let motor = MotorNativo(threads: 4, cacheDeCompassosMB: 64)
         let mono = try await motor.converter(try await motor.decodificar(musica), taxa: Double(LogMelDoBeatThis.taxa), canais: 1)
         let mel = LogMelDoBeatThis.calcular(mono.copiarCanal(0))
         let quadros = mel.count / LogMelDoBeatThis.bandas
 
-        let modelo = try ModeloDeGradeCoreML(compilado: compilado, identificador: ModelosOpcionais.identificadorDaGrade)
+        let modelo = try ModeloDeGradeCoreML(compilado: compilado, identificador: ModelosOpcionais.identificadorDaGradeSmall)
         let comeco = ContinuousClock.now
         let (beat, downbeat) = try AnalisadorDeGrade.logits(mel: mel, quadros: quadros, modelo: modelo)
         let tempo = comeco.duration(to: .now)
@@ -338,10 +338,10 @@ struct ModelosReaisTests {
     func refinoVocal() async throws {
         let compHT = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDaSeparacao + ".mlmodelc", isDirectory: true)
         // o v2 (GPU) quando a pasta o tem, como no app
-        let daGPU = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocalGPU + ".mlmodelc", isDirectory: true)
+        let daGPU = pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocal + ".mlmodelc", isDirectory: true)
         let naGPU = FileManager.default.fileExists(atPath: daGPU.path)
         let compRF = naGPU ? daGPU
-            : pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocal + ".mlmodelc", isDirectory: true)
+            : pastaDosModelos!.appendingPathComponent(ModelosOpcionais.identificadorDoRefinoVocalV1 + ".mlmodelc", isDirectory: true)
         let refVocalURL = Referencias.locais.appendingPathComponent("guess/roformer/vocals.wav")
         try #require(FileManager.default.fileExists(atPath: compHT.path))
         try #require(FileManager.default.fileExists(atPath: compRF.path))
