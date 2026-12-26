@@ -1,5 +1,6 @@
 import CoreML
 import Foundation
+import Synchronization
 import Testing
 @testable import RemixCore
 
@@ -68,6 +69,7 @@ private final class SeparadorObservado: ModeloDeSeparacao, @unchecked Sendable {
     let bloco: Int
     private let interno: any ModeloDeSeparacao
     private let rastreador: RastreadorDeVida
+    let previsoes = Mutex(0)
 
     init(interno: any ModeloDeSeparacao, rastreador: RastreadorDeVida) {
         self.interno = interno
@@ -78,7 +80,10 @@ private final class SeparadorObservado: ModeloDeSeparacao, @unchecked Sendable {
 
     deinit { rastreador.marcarSeparadorLiberado() }
 
-    func separar(mix: [Float]) async throws -> [Float] { try await interno.separar(mix: mix) }
+    func separar(mix: [Float]) async throws -> [Float] {
+        previsoes.withLock { $0 += 1 }
+        return try await interno.separar(mix: mix)
+    }
 }
 
 private final class Fracoes: @unchecked Sendable {
@@ -273,6 +278,48 @@ struct RefinadorVocalCoreMLTests {
         let emSequencia = try await separar("sequencia", memoria: MemoriaDoSistema(disponivel: 700_000_000, fisica: 16_000_000_000))
         #expect(emSequencia.liberadoAntes == true)
         #expect(juntos.stems == emSequencia.stems)
+    }
+
+    @Test("guardar a voz do HTDemucs não muda a base nem a voz do Pro e não faz inferência a mais, com os estágios juntos ou em sequência",
+          arguments: [true, false])
+    func vozDoDemucs(juntos: Bool) async throws {
+        let (l, r) = sinalRoformer(22_050)
+        let mix = try audioRoformer(l, r)
+        let compilado = Referencias.versionada("separacao-coreml/separacao-fp32.mlmodelc")
+        func estimar(comVoz: Bool) async throws -> (base: SeparadorCoreMLPro.BaseDoDemucs, vocal: [Float], daBase: Int, doRefino: Int) {
+            let demucs = SeparadorObservado(interno: try ModeloDeSeparacaoCoreML(compilado: compilado, identificador: "ht"), rastreador: RastreadorDeVida())
+            let roformer = ModeloRefinoFalso(bloco: 4096)
+            let pro = SeparadorCoreMLPro(
+                motor: MotorNativo(threads: 2, cacheDeCompassosMB: 64), caches: GerenciadorDeCaches(raiz: FileManager.default.temporaryDirectory),
+                refinadorNaGPU: juntos, memoria: { memoriaAlta }, carregarSeparador: { demucs }, carregarRefinador: { roformer })
+            let (base, vocal) = try await pro.estimar(mix, comVozDoDemucs: comVoz)
+            return (base, vocal, demucs.previsoes.withLock { $0 }, roformer.contagem)
+        }
+        let atual = try await estimar(comVoz: false), experiencia = try await estimar(comVoz: true)
+        #expect(atual.base.vocals == nil)
+        #expect(atual.daBase == experiencia.daBase && atual.doRefino == experiencia.doRefino && atual.daBase > 1)
+        #expect(atual.vocal == experiencia.vocal)
+        for canal in 0..<2 {
+            #expect(atual.base.drums.copiarCanal(canal) == experiencia.base.drums.copiarCanal(canal))
+            #expect(atual.base.bass.copiarCanal(canal) == experiencia.base.bass.copiarCanal(canal))
+        }
+        // a voz guardada é o quarto stem do HTDemucs no mesmo mix
+        let voz = try #require(experiencia.base.vocals), n = mix.amostras
+        let todos = try await SeparacaoEmBlocos.separar(mix, modelo: try ModeloDeSeparacaoCoreML(compilado: compilado, identificador: "ht"))
+        #expect(voz.copiarCanal(0) == Array(todos[(6 * n)..<(7 * n)]) && voz.copiarCanal(1) == Array(todos[(7 * n)..<(8 * n)]))
+    }
+
+    @Test("a voz guardada entra na conta da memória antes de abrir os modelos")
+    func memoriaDaVozDoDemucs() async throws {
+        let (l, r) = sinalRoformer(22_050)
+        let mix = try audioRoformer(l, r), justa = SeparacaoEmBlocos.memoriaNecessaria(amostras: 22_050)
+        let pro = SeparadorCoreMLPro(
+            motor: MotorNativo(threads: 2, cacheDeCompassosMB: 64), caches: GerenciadorDeCaches(raiz: FileManager.default.temporaryDirectory),
+            memoria: { MemoriaDoSistema(disponivel: justa, fisica: 16_000_000_000) },
+            carregarSeparador: { Issue.record("abriu o HTDemucs sem memória"); throw CancellationError() }, carregarRefinador: { ModeloRefinoFalso(bloco: 64) })
+        await #expect(throws: ErroDaSeparacaoCoreML.memoria(necessaria: justa + 8 * 22_050, limite: justa)) {
+            _ = try await pro.estimar(mix, comVozDoDemucs: true)
+        }
     }
 
     @Test("o refino da GPU é o usado quando está na pasta; sem ele, o v1; e só o da GPU abre fora da CPU")
