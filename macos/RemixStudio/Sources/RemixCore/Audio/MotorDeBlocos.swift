@@ -131,6 +131,9 @@ enum MotorDeBlocos {
         var desvio: Float = 1
         /// "o modelo", nas mensagens de erro.
         let nome: String
+        /// `faixasUteis` × `mix.amostras` valores subtraídos da saída de cada bloco antes da soma: o resultado passa a ser a diferença para eles, e
+        /// uma saída igual à referência dá zero exato, sem o arredondamento das janelas.
+        var referencia: [Float]?
     }
 
     /// Quantos blocos podem ser previstos ao mesmo tempo com a memória que sobra depois da `necessaria` (sempre ao menos um).
@@ -146,6 +149,7 @@ enum MotorDeBlocos {
         let n = mix.amostras, bloco = contrato.bloco, faixas = contrato.faixasUteis
         var soma = [Float](repeating: 0, count: faixas * n)
         guard n > 0 else { return soma }
+        if let referencia = contrato.referencia { precondition(referencia.count == soma.count, "a referência precisa do tamanho da saída") }
         let cruzamento = SeparacaoEmBlocos.sobreposicao(bloco: bloco)
         let inicios = Array(stride(from: 0, to: max(n - cruzamento, 1), by: max(bloco - cruzamento, 1)))
         let subida = (0..<cruzamento).map { Float(pow(sin(Double.pi / 2 * (Double($0) + 0.5) / Double(cruzamento)), 2)) }
@@ -173,6 +177,9 @@ enum MotorDeBlocos {
                         for faixa in 0..<faixas {
                             let origem = s.baseAddress! + faixa * bloco, alvo = destino.baseAddress! + faixa * n + inicio
                             vDSP_vsmsa(origem, 1, &desvio, &media, origem, 1, vDSP_Length(m))
+                            contrato.referencia?.withUnsafeBufferPointer {
+                                vDSP_vsub($0.baseAddress! + faixa * n + inicio, 1, origem, 1, origem, 1, vDSP_Length(m))
+                            }
                             vDSP_vma(origem, 1, janela, 1, alvo, 1, alvo, 1, vDSP_Length(m))
                         }
                     }

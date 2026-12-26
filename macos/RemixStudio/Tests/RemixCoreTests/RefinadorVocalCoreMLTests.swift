@@ -335,3 +335,145 @@ struct RefinadorVocalCoreMLTests {
         #expect(!ModelosOpcionais.refinoVocalNaGPU(raiz.appendingPathComponent("melband-roformer-vocals-fp16-v1.mlmodelc", isDirectory: true)))
     }
 }
+
+/// Devolve o próprio mix: a segunda estimativa igual à primeira.
+private struct ModeloIdentidade: ModeloDeRefinoVocal {
+    let identificador = "identidade"
+    let bloco: Int
+    func separarVocal(mix: [Float]) async throws -> [Float] { mix }
+}
+
+/// Guarda os blocos que recebeu e responde com `resposta`.
+private final class ModeloEspiao: ModeloDeRefinoVocal {
+    let identificador = "espiao"
+    let bloco: Int
+    let recebidos = Mutex<[[Float]]>([])
+    private let resposta: @Sendable (Int, [Float]) throws -> [Float]
+
+    init(bloco: Int, resposta: @escaping @Sendable (Int, [Float]) throws -> [Float] = { $1 }) {
+        self.bloco = bloco
+        self.resposta = resposta
+    }
+
+    func separarVocal(mix: [Float]) async throws -> [Float] {
+        try resposta(recebidos.withLock { $0.append(mix); return $0.count }, mix)
+    }
+}
+
+// Tarefa A3 do plano de 26/12/2026: a segunda passagem do RoFormer só nos trechos escolhidos.
+@Suite("Segunda passagem seletiva no vocal (A3)")
+struct RefinadorVocalCoreMLTestsDoSeletivo {
+    private let n = 3 * 44_100 + 777
+
+    /// O mix e uma voz da primeira passagem diferente dele.
+    private func cena(_ n: Int) throws -> (mix: AudioNativo, l: [Float], r: [Float], antes: [Float]) {
+        let (l, r) = sinalRoformer(n)
+        return (try audioRoformer(l, r), l, r, l.map { 0.5 * $0 } + r.map { 0.7 * $0 })
+    }
+
+    @Test("fora dos trechos a voz é a mesma, bit a bit, nos dois canais; dentro ela muda")
+    func foraDosTrechosEhIdentico() async throws {
+        let c = try cena(n), trecho = 44_100..<88_200
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [trecho], modelo: ModeloRefinoFalso(bloco: 4096))
+        #expect(c.antes.prefix(100) == depois.prefix(100))
+        for canal in 0..<2 {
+            let base = canal * n
+            #expect(c.antes[base..<(base + trecho.lowerBound)] == depois[base..<(base + trecho.lowerBound)])
+            #expect(c.antes[(base + trecho.upperBound)..<(base + n)] == depois[(base + trecho.upperBound)..<(base + n)])
+            #expect(c.antes[(base + 60_000)..<(base + 70_000)] != depois[(base + 60_000)..<(base + 70_000)])
+        }
+        #expect(try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [], modelo: ModeloRefinoFalso(bloco: 4096)) == c.antes)
+    }
+
+    @Test("se a segunda estimativa é igual à primeira, nada muda", arguments: [64, 4096, 200_000])
+    func identidade(bloco: Int) async throws {
+        let (l, r) = sinalRoformer(n), antes = l + r
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: try audioRoformer(l, r), vocal: antes, trechos: [0..<44_100, 88_200..<n],
+                                                           modelo: ModeloIdentidade(bloco: bloco))
+        #expect(depois == antes)
+    }
+
+    @Test("no centro as duas estimativas valem metade cada, e o peso é o mesmo nos dois canais")
+    func metadeNoCentro() async throws {
+        let c = try cena(n)
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [44_100..<88_200], modelo: ModeloRefinoFalso(bloco: 4096))
+        for i in [66_149, 66_150] {
+            let (vl, vr) = ModeloRefinoFalso.conta(c.l[i], c.r[i])
+            #expect(abs(depois[i] - (c.antes[i] + vl) / 2) < 1e-5 && abs(depois[n + i] - (c.antes[n + i] + vr) / 2) < 1e-5)
+        }
+    }
+
+    @Test("a troca entra e sai sem degrau, também na emenda de dois trechos vizinhos, que não volta a zero no meio")
+    func semCliqueNaFronteira() async throws {
+        let mudo = [Float](repeating: 0, count: n), antes = [Float](repeating: 0, count: 2 * n)
+        let modelo = ModeloEspiao(bloco: 4096) { $1.map { _ in 1 } }  // a maior discordância possível: 0 contra 1
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: try audioRoformer(mudo, mudo), vocal: antes, trechos: [88_200..<132_300, 44_100..<88_200],
+                                                           modelo: modelo)
+        for canal in 0..<2 {
+            let voz = Array(depois[(canal * n)..<((canal + 1) * n)])
+            #expect(zip(voz, voz.dropFirst()).allSatisfy { abs($1 - $0) < 1e-4 })
+            #expect(abs(voz[88_200] - 0.5) < 1e-6 && abs(voz.max()! - 0.5) < 1e-6)
+        }
+    }
+
+    @Test("a grade da segunda passagem fica a meio avanço da primeira, com o contexto da sobreposição dos dois lados")
+    func gradeDeslocada() async throws {
+        // cada amostra do mix vale a posição dela, então o bloco recebido diz onde começou
+        let n = 1000, posicoes = (0..<n).map { Float($0 + 1) }, modelo = ModeloEspiao(bloco: 64)
+        _ = try await RefinoVocalSeletivo.aplicar(mix: try audioRoformer(posicoes, posicoes), vocal: posicoes + posicoes, trechos: [400..<500],
+                                                  modelo: modelo)
+        let inicios = modelo.recebidos.withLock { $0.map { Int($0[0]) - 1 } }
+        // blocos de 64 com avanço de 48: a primeira grade começa em múltiplos de 48, e a segunda 24 antes
+        #expect(inicios == [360, 408, 456])
+    }
+
+    @Test("o trecho que encosta no começo ou no fim da música é completado com zeros, e o preenchimento não entra na voz")
+    func blocoFinalIncompleto() async throws {
+        let n = 1003, c = try cena(n), modelo = ModeloEspiao(bloco: 64)
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [0..<101, 903..<n], modelo: modelo)
+        #expect(depois.count == 2 * n)
+        let blocos = modelo.recebidos.withLock { $0 }
+        #expect(blocos.allSatisfy { $0.count == 128 })
+        #expect(blocos[0].prefix(24).allSatisfy { $0 == 0 } && blocos[0][24] == c.l[0])
+        for i in [50, 953] { #expect(abs(depois[i] - (c.antes[i] + c.l[i]) / 2) < 1e-3) }
+        #expect(depois[101..<903] == c.antes[101..<903])
+    }
+
+    @Test("cancelar durante a segunda passagem para no bloco seguinte e não devolve voz pela metade")
+    func cancelarNaSegundaPassagem() async throws {
+        let c = try cena(n), modelo = ModeloEspiao(bloco: 4096) { chamada, mix in
+            if chamada == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            return mix
+        }
+        let tarefa = Task { try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [0..<44_100], modelo: modelo) }
+        await #expect(throws: CancellationError.self) { _ = try await tarefa.value }
+        #expect(modelo.recebidos.withLock { $0.count } == 2)
+    }
+
+    @Test("o other refeito devolve a soma dos quatro stems ao mix, com a bateria e o baixo da primeira passagem")
+    func somaDosQuatroStems() async throws {
+        let c = try cena(n)
+        let drums = try audioRoformer(c.l.map { 0.1 * $0 }, c.r.map { 0.2 * $0 }), bass = try audioRoformer(c.l.map { 0.05 * $0 }, c.r.map { 0.1 * $0 })
+        let depois = try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: c.antes, trechos: [30_000..<100_000], modelo: ModeloRefinoFalso(bloco: 4096))
+        let other = try RefinoVocalEmBlocos.reconstruirOther(mix: c.mix, vocalsRefinado: depois, drums: drums, bass: bass)
+        for canal in 0..<2 {
+            let m = c.mix.copiarCanal(canal), d = drums.copiarCanal(canal), b = bass.copiarCanal(canal), o = other.copiarCanal(canal)
+            // nada chega a ±1 aqui, então a soma tem de fechar em todas as amostras
+            #expect(o.allSatisfy { abs($0) < 1 })
+            #expect((0..<n).allSatisfy { abs(d[$0] + b[$0] + o[$0] + depois[canal * n + $0] - m[$0]) < 1e-6 })
+        }
+    }
+
+    @Test("NaN do modelo ou da voz anterior, tamanho trocado e trecho fora da música são erro, e não uma troca")
+    func entradaInvalida() async throws {
+        let c = try cena(1000)
+        var comNaN = c.antes
+        comNaN[700] = .nan
+        for (voz, trecho, modelo) in [(c.antes, 0..<500, ModeloEspiao(bloco: 64) { $1.map { _ in .nan } }), (comNaN, 0..<500, ModeloEspiao(bloco: 64)),
+                                      (Array(c.antes.dropLast()), 0..<500, ModeloEspiao(bloco: 64)), (c.antes, 900..<1001, ModeloEspiao(bloco: 64))] {
+            await #expect(throws: ErroDaSeparacaoCoreML.self) {
+                _ = try await RefinoVocalSeletivo.aplicar(mix: c.mix, vocal: voz, trechos: [trecho], modelo: modelo)
+            }
+        }
+    }
+}
