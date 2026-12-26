@@ -2,6 +2,7 @@
 // (`secoes[].batidas`).
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,10 +22,15 @@ enum class PapelDoLoop { percussao, bateria, baixo, harmonico, textura };
 std::optional<PapelDoLoop> parsearPapelDoLoop(std::string_view texto) noexcept;
 std::string_view nomeDoPapelDoLoop(PapelDoLoop papel) noexcept;
 
+/// Quantos loops uma seção cita; o mesmo número de `LimitesDoPlano.maximoDeLoops`, no núcleo.
+inline constexpr std::size_t MAXIMO_DE_LOOPS_POR_SECAO = 6;
+
 struct LoopCitadoNaSecao {
     std::string id;
     double volume = 1.0;
     std::optional<PapelDoLoop> papel;  // vazio: usa o papel padrão da tabela ABI 9
+    int entra = 1;                     // o primeiro compasso da seção em que o loop toca, a partir de 1
+    int sai = 0;                       // o último, inclusive; sem o campo, o último da seção
 };
 
 struct LoopsDaSecao {

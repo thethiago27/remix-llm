@@ -38,7 +38,7 @@ public final class ReviewStorage: @unchecked Sendable {
     }
 }
 
-/// Quem responde às sessões de DJ (montar, revisar e compor o set): a conversa do planejador v2 de cada provedor (o histórico no formato da
+/// Quem responde às sessões de DJ (montar, revisar e compor o set) e ao chat do editor do remix: a conversa do planejador v2 de cada provedor (o histórico no formato da
 /// API e o transporte do remix-llm), com o modelo do catálogo e a chave do Keychain.
 public struct ProvedorDJ: Sendable {
     /// `gemini`, `meta` ou `claude-code`, no histórico das revisões.
@@ -46,11 +46,15 @@ public struct ProvedorDJ: Sendable {
     /// O modelo e o nível ou esforço, para o status.
     public let rotulo: String
     let executar: @Sendable (SessaoDJ) async throws -> ReviewReport
+    /// Uma mensagem do chat do editor; devolve o último texto do modelo.
+    let conversar: @Sendable (SessaoDaConversa) async throws -> String
 
-    init(nome: String, rotulo: String, executar: @escaping @Sendable (SessaoDJ) async throws -> ReviewReport) {
+    init(nome: String, rotulo: String, executar: @escaping @Sendable (SessaoDJ) async throws -> ReviewReport,
+         conversar: @escaping @Sendable (SessaoDaConversa) async throws -> String) {
         self.nome = nome
         self.rotulo = rotulo
         self.executar = executar
+        self.conversar = conversar
     }
 
     /// O Gemini pela Interactions API, sem guardar no servidor. `nil` usa o modelo e o nível padrão do catálogo.
@@ -58,11 +62,11 @@ public struct ProvedorDJ: Sendable {
                               cofre: any CofreDeChaves = CofreDeChavesKeychain()) throws -> ProvedorDJ {
         let resolvido = try CatalogoGemini.resolver(modelo)
         let nivelEnviado = try CatalogoGemini.nivelParaEnviar(solicitado: nivel, para: resolvido)
-        return ProvedorDJ(nome: "gemini", rotulo: resolvido.id + (nivelEnviado.map { " [thinking=\($0.rawValue)]" } ?? "")) { sessao in
-            let conversa = ConversaGeminiV2(transporte: transporte, modelo: resolvido.id, nivel: nivelEnviado,
-                                            historico: HistoricoDaSessao(guardarNoServidor: false))
-            return try await sessao.executar(conversa, chave: try cofre.chaveGemini())
-        }
+        let conversa = ConversaGeminiV2(transporte: transporte, modelo: resolvido.id, nivel: nivelEnviado,
+                                        historico: HistoricoDaSessao(guardarNoServidor: false))
+        return ProvedorDJ(nome: "gemini", rotulo: resolvido.id + (nivelEnviado.map { " [thinking=\($0.rawValue)]" } ?? ""),
+                          executar: { try await $0.executar(conversa, chave: try cofre.chaveGemini()) },
+                          conversar: { try await $0.executar(conversa, chave: try cofre.chaveGemini()) })
     }
 
     /// A Meta pela Responses API em modo stateless. `nil` usa o modelo principal padrão do catálogo.
@@ -70,10 +74,13 @@ public struct ProvedorDJ: Sendable {
                             cofre: any CofreDeChavesMeta = CofreDeChavesMetaKeychain()) throws -> ProvedorDJ {
         let resolvido = try CatalogoMeta.resolver(modelo, padrao: CatalogoMeta.modeloPadraoPrincipal)
         let esforcoEnviado = try CatalogoMeta.esforcoParaEnviar(solicitado: esforco, para: resolvido)
-        return ProvedorDJ(nome: PlanejadorMeta.provedor, rotulo: resolvido.id + (esforcoEnviado.map { " [effort=\($0.rawValue)]" } ?? "")) { sessao in
-            let conversa = ConversaMetaV2(transporte: transporte, modelo: resolvido.id, esforco: esforcoEnviado, papel: "sessão DJ")
-            return try await sessao.executar(conversa, chave: try cofre.chaveMeta())
+        func conversa(_ papel: String) -> ConversaMetaV2 {
+            ConversaMetaV2(transporte: transporte, modelo: resolvido.id, esforco: esforcoEnviado, papel: papel)
         }
+        let (doSet, doChat) = (conversa("sessão DJ"), conversa("chat do remix"))
+        return ProvedorDJ(nome: PlanejadorMeta.provedor, rotulo: resolvido.id + (esforcoEnviado.map { " [effort=\($0.rawValue)]" } ?? ""),
+                          executar: { try await $0.executar(doSet, chave: try cofre.chaveMeta()) },
+                          conversar: { try await $0.executar(doChat, chave: try cofre.chaveMeta()) })
     }
 
     /// O Claude pelo Claude Code do usuário (a assinatura), sem áudio: as ferramentas de DJ atrás do servidor MCP local do app, com as mesmas
@@ -85,11 +92,17 @@ public struct ProvedorDJ: Sendable {
                                   conferirAntes: (@Sendable () async throws -> Void)? = nil) -> ProvedorDJ {
         let rotulo = "claude \(modelo.rawValue)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "")"
         let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
-        return ProvedorDJ(nome: PlanejadorClaudeCode.provedor, rotulo: rotulo) { sessao in
+        let conferir: @Sendable () async throws -> Void = {
             try Task.checkCancellation()
             try await conferirAntes?()
-            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
         }
+        return ProvedorDJ(nome: PlanejadorClaudeCode.provedor, rotulo: rotulo, executar: { sessao in
+            try await conferir()
+            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
+        }, conversar: { sessao in
+            try await conferir()
+            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
+        })
     }
 }
 

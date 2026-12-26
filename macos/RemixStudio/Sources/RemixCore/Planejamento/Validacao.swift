@@ -25,7 +25,12 @@ public enum LimitesDoPlano {
     public static let razaoDoBPM = (minimo: 0.8, maximo: 1.25)
     public static let razaoConfortavelDoBPM = (minimo: 0.9, maximo: 1.12)
     public static let maximoDeCompassos = 160
+    /// O tamanho de uma seção, sempre múltiplo de `passoDaSecao`.
+    public static let compassosDaSecao = 4...32
+    public static let passoDaSecao = 4
     public static let transposicaoMaxima = 3
+    /// Quantos loops uma seção cita (`MAXIMO_DE_LOOPS_POR_SECAO`, no motor). Uns três soando juntos já enchem a seção (`L-LOOP-CAMADAS`).
+    public static let maximoDeLoops = 6
     public static let stemsDeHarmonia: Set<String> = ["harmonia", "other", "instrumental"]
 
     /// A paleta 2 (`F-PALETA-2`, tarefa 46.8): os valores novos de cada enum, que só valem com a flag (D23). As listas de cima ficam como estão,
@@ -192,7 +197,7 @@ private struct Validador {
 
         var compassos = 0
         let bruto = s["compassos"]
-        if case .inteiro(let c)? = bruto, (4...32).contains(c), c % 4 == 0 {
+        if case .inteiro(let c)? = bruto, LimitesDoPlano.compassosDaSecao.contains(Int(clamping: c)), c % Int64(LimitesDoPlano.passoDaSecao) == 0 {
             compassos = Int(c)
         } else {
             erro("\(prefixo): 'compassos' deve ser múltiplo de 4 entre 4 e 32 (recebi \(bruto.map(reprDoValor) ?? "None")).")
@@ -507,30 +512,48 @@ extension CampoDoFormato2 {
         return valido ? [] : ["\(prefixo): bateria_pecas deve ser uma lista não vazia, sem repetição, de kick, snare, toms e cymbals."]
     }
 
-    /// `secoes[].loops` (Requisito 10.1, 10.7): até 3 itens `{id, volume?, papel?}` sem repetição na seção.
-    public static let loops = CampoDoFormato2(nome: "loops", flag: "F-SONS-DO-CATALOGO") { valor, _, prefixo in
+    /// `secoes[].loops` (Requisito 10.1, 10.7): até 6 itens `{id, volume?, papel?, entra?, sai?}`. O mesmo loop pode voltar na seção, desde que
+    /// os compassos não se cruzem.
+    public static let loops = CampoDoFormato2(nome: "loops", flag: "F-SONS-DO-CATALOGO") { valor, secao, prefixo in
+        let maximo = LimitesDoPlano.maximoDeLoops
+        let formato = "{id, volume?, papel?, entra?, sai?}"
         guard case .lista(let itens) = valor else {
-            return ["\(prefixo): loops deve ser uma lista com até 3 itens {id, volume?, papel?}."]
+            return ["\(prefixo): loops deve ser uma lista com até \(maximo) itens \(formato)."]
         }
-        if itens.count > 3 {
-            return ["\(prefixo): loops aceita no máximo 3 itens por seção (recebi \(itens.count))."]
+        if itens.count > maximo {
+            return ["\(prefixo): loops aceita no máximo \(maximo) itens por seção (recebi \(itens.count))."]
         }
+        // sem um número de compassos válido (que já é outro erro), o intervalo só é conferido por baixo
+        let compassos: Int64 = if case .inteiro(let n)? = secao["compassos"] { n } else { .max }
+        let ateOnde = compassos == .max ? "ao último compasso da seção" : "a \(compassos), um compasso da seção"
         var erros: [String] = []
-        var vistos: Set<String> = []
+        var usados: [String: [ClosedRange<Int64>]] = [:]
         let papeis = PapelDoLoop.allCases.map(\.rawValue)
         for (j, item) in itens.enumerated() {
             let p = "\(prefixo).loops[\(j)]"
             guard case .objeto(let obj) = item else {
-                erros.append("\(p): deve ser um objeto {id, volume?, papel?}.")
+                erros.append("\(p): deve ser um objeto \(formato).")
                 continue
             }
-            let desconhecidas = obj.chaves.filter { !["id", "volume", "papel"].contains($0) }
+            let desconhecidas = obj.chaves.filter { !["id", "volume", "papel", "entra", "sai"].contains($0) }
             if !desconhecidas.isEmpty {
-                erros.append("\(p): só aceita 'id', 'volume' e 'papel' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
+                erros.append("\(p): só aceita 'id', 'volume', 'papel', 'entra' e 'sai' (recebi \(desconhecidas.map { "'\($0)'" }.joined(separator: ", "))).")
             }
+            /// O compasso do campo, o padrão sem ele, ou `nil` com o erro anotado.
+            func compasso(_ chave: String, padrao: Int64, minimo: Int64) -> Int64? {
+                guard let v = obj[chave], v != .nulo else { return padrao }
+                if case .inteiro(let n) = v, n >= minimo, n <= compassos { return n }
+                erros.append("\(p).\(chave): deve ser um inteiro de \(minimo) \(ateOnde).")
+                return nil
+            }
+            let entra = compasso("entra", padrao: 1, minimo: 1)
+            let sai = compasso("sai", padrao: Swift.max(compassos, entra ?? 1), minimo: entra ?? 1)
             if case .texto(let id)? = obj["id"], !id.isEmpty {
-                if !vistos.insert(id).inserted {
-                    erros.append("\(p).id: loop repetido na seção ('\(id)').")
+                if let entra, let sai {
+                    if usados[id, default: []].contains(where: { $0.overlaps(entra...sai) }) {
+                        erros.append("\(p).id: loop repetido nos mesmos compassos da seção ('\(id)').")
+                    }
+                    usados[id, default: []].append(entra...sai)
                 }
             } else {
                 erros.append("\(p).id: deve ser um texto não vazio.")

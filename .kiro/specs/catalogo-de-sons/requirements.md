@@ -230,13 +230,13 @@ Convenções deste documento, as mesmas das specs `app-nativo-macos` e `letra-da
 
 #### Acceptance Criteria
 
-1. THE Validador do Plano SHALL aceitar no campo `secoes[].loops` uma lista de até 3 itens `{id, volume?, papel?}`, com `volume` de 0,2 a 1,5 (padrão 1,0) e `papel` opcional (padrão: o papel padrão do loop).
+1. THE Validador do Plano SHALL aceitar no campo `secoes[].loops` uma lista de até 6 itens `{id, volume?, papel?, entra?, sai?}`, com `volume` de 0,2 a 1,5 (padrão 1,0), `papel` opcional (padrão: o papel padrão do loop) e `entra` e `sai`, o primeiro e o último compasso da seção em que o loop toca, a partir de 1 (padrão: a seção inteira). _(Até 2026-12-26 eram 3 itens, sem `entra` e `sai`; ver `editor-de-remix`, Requisito 18.)_
 2. THE Validador do Plano SHALL aceitar no campo da raiz `timbres` as chaves opcionais `sintes` (instrumento para ID `inst` ou `gm`, ou `"sintese"`), `baixo` (timbre do baixo para ID `inst` ou `gm`, ou `"sintese"`) e `bateria` (ID `kit` ou `"sintese"`).
 3. WHERE a Flag dos Sons está ligada, THE Ferramentas do v2 SHALL incluir `loops` e `timbres` no schema de `obter_schema_plano`, com a descrição de cada chave e, para cada chave de `timbres`, até 5 IDs candidatos do Ranqueador de Sons.
 4. WHERE a Flag dos Sons está ligada, IF um ID citado em `loops` ou `timbres` não está no Retrato do Catálogo, THEN THE Validador do Plano SHALL devolver um erro com o caminho do campo, o ID e até 3 IDs do Recurso do mesmo tipo com o nome mais parecido.
 5. WHERE a Flag dos Sons está ligada, IF um ID citado é de um tipo que o campo não aceita, THEN THE Validador do Plano SHALL devolver um erro com os tipos aceitos.
 6. WHERE a Flag dos Sons está ligada, IF o Esticamento de um loop citado para o BPM do plano fica fora de 0,8 a 1,25, THEN THE Validador do Plano SHALL devolver um erro com a faixa de BPM do plano em que o loop cabe.
-7. IF uma seção cita o mesmo ID do Recurso duas vezes em `loops`, THEN THE Validador do Plano SHALL devolver um erro.
+7. IF uma seção cita o mesmo ID do Recurso duas vezes em `loops` com intervalos de compassos que se cruzam, THEN THE Validador do Plano SHALL devolver um erro.
 8. WHERE a Flag dos Sons está ligada, IF o `papel` de um item de `loops` não está entre os papéis permitidos do loop, THEN THE Validador do Plano SHALL devolver um erro com os papéis permitidos.
 9. WHERE a Flag dos Sons está desligada, THE Validador do Plano SHALL conferir só o formato de `loops` e `timbres`, como faz com os outros campos do formato 2 sem a flag.
 

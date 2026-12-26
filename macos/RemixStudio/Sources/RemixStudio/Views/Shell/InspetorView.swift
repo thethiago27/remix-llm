@@ -8,6 +8,8 @@ struct InspetorView: View {
 
     var body: some View {
         switch navegacao.contexto {
+        case .remix where navegacao.noEditor:
+            if let editor = navegacao.editor { InspetorDoEditor(editor: editor) }
         case .remix: InspetorDoRemix()
         case .set: InspetorDoSet()
         case .nenhum:
@@ -22,6 +24,8 @@ private struct MolduraDoInspetor<Conteudo: View>: View {
     let abas: [AbaDoInspetor]
     @Binding var aba: AbaDoInspetor
     var rola = true
+    /// Sem margem em volta: a aba traz a própria (um `Form`, a conversa do chat).
+    var cheia = false
     @ViewBuilder var conteudo: () -> Conteudo
 
     var body: some View {
@@ -33,7 +37,10 @@ private struct MolduraDoInspetor<Conteudo: View>: View {
             .padding(.horizontal, Tema.espaco)
             .padding(.vertical, Tema.espacoPequeno)
             Divider()
-            if rola {
+            if cheia {
+                // com o mínimo em zero, a aba nunca pede mais altura do que tem: um texto medido na coluna estreita esticava a janela inteira
+                conteudo().frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            } else if rola {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Tema.grande) { conteudo() }
                         .padding(Tema.medio)
@@ -51,7 +58,6 @@ private struct MolduraDoInspetor<Conteudo: View>: View {
 // MARK: - Remix
 
 private struct InspetorDoRemix: View {
-    @Environment(EstudioStore.self) private var estudio
     @Environment(NavegacaoDoEstudio.self) private var navegacao
 
     var body: some View {
@@ -62,17 +68,48 @@ private struct InspetorDoRemix: View {
             case .plano:
                 EditorDoPlanoView()
             case .qualidade:
-                if estudio.relatorio == nil && estudio.diagnostico == nil && estudio.sessoesV2.isEmpty {
-                    Vazio(texto: "A crítica, o diagnóstico e o verificador aparecem depois do primeiro render.")
-                }
-                CriticaView()
-                DiagnosticoView()
+                QualidadeDoRemix()
             case .registro:
                 RegistroDoJob()
             default:
                 EmptyView()
             }
         }
+    }
+}
+
+/// O inspetor do modo Editor: o chat, os campos da seção escolhida e do plano, e as abas técnicas do remix.
+private struct InspetorDoEditor: View {
+    @Environment(NavegacaoDoEstudio.self) private var navegacao
+    let editor: EditorDoRemix
+
+    var body: some View {
+        @Bindable var navegacao = navegacao
+        let aba = navegacao.abaDoInspetorEditor
+        MolduraDoInspetor(abas: AbaDoInspetor.doEditor, aba: $navegacao.abaDoInspetorEditor, rola: aba != .registro,
+                          cheia: aba == .chat || aba == .secao || aba == .plano) {
+            switch aba {
+            case .chat: ChatDoEditorView(editor: editor)
+            case .secao: SecaoDoEditorView(editor: editor)
+            case .plano: PlanoDoEditorView(editor: editor)
+            case .qualidade: QualidadeDoRemix()
+            case .registro: RegistroDoJob()
+            default: EmptyView()
+            }
+        }
+    }
+}
+
+/// A crítica, o diagnóstico e o verificador do render aberto.
+private struct QualidadeDoRemix: View {
+    @Environment(EstudioStore.self) private var estudio
+
+    var body: some View {
+        if estudio.relatorio == nil && estudio.diagnostico == nil && estudio.sessoesV2.isEmpty {
+            Vazio(texto: "A crítica, o diagnóstico e o verificador aparecem depois do primeiro render.")
+        }
+        CriticaView()
+        DiagnosticoView()
     }
 }
 

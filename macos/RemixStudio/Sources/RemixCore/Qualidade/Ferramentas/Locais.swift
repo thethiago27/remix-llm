@@ -357,17 +357,20 @@ public enum SchemaDoFormato2 {
 
     static func loopsSchema() -> JSONValor {
         [
-            "type": "array", "maxItems": 3,
+            "type": "array", "maxItems": .inteiro(Int64(LimitesDoPlano.maximoDeLoops)),
             "items": [
                 "type": "object", "additionalProperties": false,
                 "properties": [
                     "id": ["type": "string", "description": "ID retornado por buscar_sons."],
                     "volume": ["type": "number", "minimum": 0.2, "maximum": 1.5],
                     "papel": ["type": "string", "enum": .textos(PapelDoLoop.allCases.map(\.rawValue))],
+                    "entra": ["type": "integer", "minimum": 1, "description": "O compasso da seção em que o loop entra, a partir de 1 (padrão 1)."],
+                    "sai": ["type": "integer", "minimum": 1, "description": "O último compasso da seção em que ele toca, inclusive (padrão: o último da seção)."],
                 ],
                 "required": ["id"],
             ],
-            "description": "Só com a flag F-SONS-DO-CATALOGO: até 3 loops explícitos que tocam só nesta seção, repetidos e cortados no fim dela.",
+            "description": .texto("Só com a flag F-SONS-DO-CATALOGO: até \(LimitesDoPlano.maximoDeLoops) loops explícitos que tocam só nesta seção, repetidos e cortados no fim dela "
+                + "ou no intervalo de 'entra' a 'sai'. Uns 3 soando juntos já enchem a seção; o mesmo loop pode voltar em compassos que não se cruzam."),
         ]
     }
 

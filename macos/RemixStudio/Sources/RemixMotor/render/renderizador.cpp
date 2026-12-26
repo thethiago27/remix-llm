@@ -714,8 +714,8 @@ ResultadoDoRender Renderizador::executar() {
             auto [inserido, ok] = loopsFiltrados.emplace(chave, std::move(filtrado));
             return &inserido->second;
         };
-        // Soma um loop repetido a cada `compassosDoLoop` dentro da seção, com fade de 5 ms só no início do primeiro bloco
-        // e no corte do fim da seção (Requisitos 14.4, 14.7 e 14.8).
+        // Soma um loop repetido a cada `compassosDoLoop` dentro da seção (ou do intervalo `entra`–`sai` dela), com fade de 5 ms só no início do
+        // primeiro bloco e no corte do fim (Requisitos 14.4, 14.7 e 14.8).
         const auto colocarLoopNaSecao = [&](const Audio &loopPronto, int compassosDoLoop, int inicioCompasso, int compassosDaSecao,
                                             Audio &destino, double ganhoTotal, Audio *espelho) {
             const int passo = std::max(1, compassosDoLoop);
@@ -786,9 +786,12 @@ ResultadoDoRender Renderizador::executar() {
                     const flags::PapelDoLoop papel = item.papel.value_or(info.papel);
                     const Audio *audioLoop = obterLoopFiltrado(item.id, papel);
                     if (!audioLoop) continue;
+                    // `entra` e `sai` recortam a seção; sem eles, o intervalo é a seção inteira
+                    const int inicioDoLoop = inicio + item.entra - 1;
+                    const int compassosDoLoop = item.sai - item.entra + 1;
                     const auto colocar = [&](Audio &referencia, Audio &comVolumes, Audio *espelho) {
-                        if (temVolumes) colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, referencia, info.ganho, nullptr);
-                        colocarLoopNaSecao(*audioLoop, info.compassos, inicio, secao.compassos, temVolumes ? comVolumes : referencia,
+                        if (temVolumes) colocarLoopNaSecao(*audioLoop, info.compassos, inicioDoLoop, compassosDoLoop, referencia, info.ganho, nullptr);
+                        colocarLoopNaSecao(*audioLoop, info.compassos, inicioDoLoop, compassosDoLoop, temVolumes ? comVolumes : referencia,
                                            info.ganho * item.volume, espelho);
                     };
                     switch (papel) {

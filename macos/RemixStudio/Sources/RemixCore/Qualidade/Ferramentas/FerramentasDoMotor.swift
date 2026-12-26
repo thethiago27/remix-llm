@@ -109,7 +109,7 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
                                 pesosDeSaturacao: pesosDeSaturacao)
     }
 
-    private func stemsComSons(_ plano: Plano) throws -> StemsDoRender {
+    func stemsComSons(_ plano: Plano) throws -> StemsDoRender {
         guard let sessaoDeSons else { return stems }
         return try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes).stems
     }

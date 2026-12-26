@@ -1,36 +1,48 @@
+import RemixCore
 import SwiftUI
 
-extension FocusedValues {
-    /// O `EditorDoRemix` da janela ativa, publicado pela `AreaDoEditorView`, para o menu Editor (R1-M7); a 6.3 e a 9.2 usam o mesmo.
-    @Entry var editorDoRemix: EditorDoRemix?
-}
-
-/// Os menus do editor (R1-I6), com uma linha só no `RemixStudioApp.swift`: Visualização ▸ Tema (Requisito 14.3) e o menu Editor, com
-/// "Salvar versão" (⌘S), "Restaurar edições" e "Descartar edições guardadas" (Requisitos 17.2 e 17.7). Nenhum atalho de letra sem
-/// modificador, para não pegar teclas da janela do A/B (Requisito 10.5).
+/// O menu Editor (R1-I6): alternar o modo da janela, ouvir e mexer na seção escolhida, salvar a versão e o rascunho (Requisitos 17.2 e 17.7).
+/// Nenhum atalho de letra sem modificador, para não pegar teclas dos campos de texto nem da janela do A/B (Requisito 10.5).
 struct ComandosDoEditor: Commands {
-    @AppStorage(TemaDoEditor.chave) private var tema = TemaDoEditor.sistema
-    @FocusedValue(\.editorDoRemix) private var editor
-    @Environment(\.openWindow) private var abrirJanela
+    let estudio: EstudioStore
+    let navegacao: NavegacaoDoEstudio
+
+    private var editor: EditorDoRemix? { navegacao.noEditor ? navegacao.editor : nil }
+    private var podeEditar: Bool { editor.map { $0.motivoDeSoLeitura == nil } ?? false }
 
     var body: some Commands {
-        CommandGroup(after: .toolbar) {
-            Picker("Tema", selection: $tema) {
-                ForEach(TemaDoEditor.allCases) { Text($0.nome).tag($0) }
-            }
-        }
         CommandMenu("Editor") {
-            Button("Abrir o editor do remix") { abrirJanela(id: JanelaDoEditor.id) }
-                .keyboardShortcut("e", modifiers: [.command, .option])
+            Button(navegacao.noEditor ? "Voltar ao remix" : "Abrir o editor do remix") {
+                navegacao.modoDoRemix = navegacao.modoDoRemix == .editor ? .remix : .editor
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(navegacao.contexto != .remix || estudio.projeto == nil)
+            Divider()
+            Button("Ouvir seção") { editor?.ouvirASecaoEscolhida() }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(editor?.secao == nil || editor?.motivoDeNaoOuvir != nil)
+            Button("Duplicar seção") { if let secao = editor?.secaoEscolhida { editor?.aplicar(.duplicarSecao(secao)) } }
+                .keyboardShortcut("d")
+                .disabled(!podeEditar || editor?.secao.map { $0.compassos > GestosDaTimeline.compassosLivres(editor?.documento.secoes ?? []) } ?? true)
+            Button(editor?.loopEscolhido == nil ? "Apagar seção" : "Tirar loop") { editor?.apagarOEscolhido() }
+                .disabled(!podeEditar || editor?.secao == nil)
             Divider()
             Button("Salvar versão") { Task { await editor?.salvarVersao() } }
                 .keyboardShortcut("s")
                 .disabled(!(editor?.podeSalvar ?? false))
-            Divider()
             Button("Restaurar edições") { editor?.restaurarEdicoes() }
-                .disabled(!(editor?.guarda.oferecendo ?? false) || editor?.estudio?.ocupado == true)
+                .disabled(!(editor?.guarda.oferecendo ?? false) || estudio.ocupado)
             Button("Descartar edições guardadas") { editor?.descartarEdicoes() }
                 .disabled(!(editor?.guarda.oferecendo ?? false))
+            Divider()
+            Button("Conversar com o modelo") { navegacao.mostrarNoInspetor(.chat) }
+                .keyboardShortcut("j", modifiers: [.command, .option])
+                .disabled(editor == nil)
+            Button(navegacao.bibliotecaAberta ? "Ocultar biblioteca de loops" : "Mostrar biblioteca de loops") { navegacao.bibliotecaAberta.toggle() }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+                .disabled(editor == nil)
+            Button(navegacao.mixerAberto ? "Ocultar mixer" : "Mostrar mixer") { navegacao.mixerAberto.toggle() }
+                .disabled(editor == nil)
         }
     }
 }

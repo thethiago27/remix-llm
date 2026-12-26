@@ -50,9 +50,29 @@ struct ComandosDoEstudio: Commands {
     private var acoes: AcoesDoEstudio { AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
     private var noRemix: Bool { navegacao.contexto == .remix && estudio.projeto != nil }
     private var noSet: Bool { navegacao.contexto == .set && autoMix.setAtivo != nil }
-    private var tocando: Bool { noSet ? autoMix.player.isPlaying : estudio.player.tocando }
+    /// A escuta do editor, quando ele está na tela: é ela que o transporte comanda.
+    private var escuta: EscutaDoEditor? { navegacao.noEditor ? navegacao.editor?.escuta : nil }
+    private var tocando: Bool { noSet ? autoMix.player.isPlaying : escuta?.tocando ?? estudio.player.tocando }
+
+    private func tocarOuPausar() {
+        if noSet { autoMix.player.togglePlay() } else if let escuta { escuta.alternarTocar() } else { estudio.player.alternarTocar() }
+    }
+
+    private func andar(_ segundos: Double) {
+        if noSet {
+            autoMix.player.seek(to: min(autoMix.player.durationS, max(0, autoMix.player.playheadS + segundos)))
+        } else if let escuta {
+            escuta.buscar(escuta.posicao + segundos)
+        } else {
+            estudio.player.avancar(segundos)
+        }
+    }
 
     private func irParaSecao(proxima: Bool) {
+        if navegacao.noEditor {
+            _ = navegacao.editor?.irParaSecao(proxima: proxima)
+            return
+        }
         let player = estudio.player
         guard let inicio = AtalhosDoTransporte.inicioDaSecao(proxima: proxima, posicao: player.posicao, inicios: estudio.marcos.map(\.inicioS))
         else { return }
@@ -119,29 +139,26 @@ struct ComandosDoEstudio: Commands {
             // Espaço, ← e → (e ⇧← e ⇧→) ficam com o monitor de teclado da janela (`AtalhosDoTransporte`): como tecla de menu, roubariam os
             // espaços e as setas dos campos de texto
             let player = estudio.player
-            let temRemix = noRemix && player.duracao > 0
+            let temRemix = noRemix && (escuta.map { $0.duracao > 0 } ?? (player.duracao > 0))
+            let semSecoes = !temRemix || (escuta == nil && (estudio.marcos.isEmpty || player.faixa != .remix))
             let temSet = noSet && autoMix.player.durationS > 0
             Button(tocando ? "Pausar  (Espaço)" : "Tocar  (Espaço)") {
-                if noSet { autoMix.player.togglePlay() } else { player.alternarTocar() }
+                tocarOuPausar()
             }
             .disabled(!temRemix && !temSet)
             Button(player.faixa == .remix ? "Ouvir a original" : "Ouvir o remix") { player.alternarFaixa() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
-                .disabled(!temRemix || !player.tem(.remix) || !player.tem(.original))
+                .disabled(navegacao.noEditor || !temRemix || !player.tem(.remix) || !player.tem(.original))
             Divider()
-            Button("Voltar 5 segundos  (←)") {
-                if noSet { autoMix.player.seek(to: max(0, autoMix.player.playheadS - 5)) } else { player.avancar(-5) }
-            }
+            Button("Voltar 5 segundos  (←)") { andar(-5) }
             .disabled(!temRemix && !temSet)
-            Button("Avançar 5 segundos  (→)") {
-                if noSet { autoMix.player.seek(to: min(autoMix.player.durationS, autoMix.player.playheadS + 5)) } else { player.avancar(5) }
-            }
+            Button("Avançar 5 segundos  (→)") { andar(5) }
             .disabled(!temRemix && !temSet)
             Divider()
             Button("Seção anterior  (⇧←)") { irParaSecao(proxima: false) }
-                .disabled(!temRemix || estudio.marcos.isEmpty || player.faixa != .remix)
+                .disabled(semSecoes)
             Button("Próxima seção  (⇧→)") { irParaSecao(proxima: true) }
-                .disabled(!temRemix || estudio.marcos.isEmpty || player.faixa != .remix)
+                .disabled(semSecoes)
         }
         CommandGroup(after: .sidebar) {
             Button(navegacao.inspetorAberto ? "Ocultar inspetor" : "Mostrar inspetor") { navegacao.inspetorAberto.toggle() }

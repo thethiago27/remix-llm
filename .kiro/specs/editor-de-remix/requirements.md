@@ -2,6 +2,11 @@
 
 ## Introduction
 
+> **Situação em 2026-12-26.** O editor completo (Requisitos 18 a 23, no fim) substitui parte do nível A. Onde os dois divergem, valem os novos:
+> o editor é um modo da janela principal, e não uma janela nem uma área com painel de baixo; não há grade de passos nem tema "Escuro fixo"; as
+> seções se movem e se redimensionam; os volumes do mixer vão para o plano; e a prévia não cria versão nem pasta de render. O que segue valendo
+> do nível A: o texto do plano como fonte, desfazer, rascunho, "Salvar versão", só leitura com job e a proteção das sessões A/B.
+
 Esta feature dá ao Remix Studio um editor de remix de nível A. O projeto aberto vira uma área de trabalho no estilo da Adobe (Audition, Premiere): transporte na barra de cima, a timeline do arranjo no centro, um painel de baixo com abas, um inspector à direita e uma barra de status com o job. Dentro dela o usuário edita a bateria de cada seção numa grade de passos, edita os campos do formato do plano num inspector, salva a versão, ouve só a seção que mudou e escuta os buses do render num mixer. Desfazer, atalhos, acessibilidade, limpeza dos previews e tema completam o nível A.
 
 O motor C++ (`Sources/RemixMotor/`) e o formato do plano (`schema_plano.json`) não mudam. O editor lê e escreve o texto do plano que o app já tem, salva versões pelo repositório de hoje e usa o job `renderizar` que já existe. Nenhuma capacidade de hoje sai do app, e nenhuma edição some sem aviso.
@@ -338,7 +343,79 @@ _Deriva de: R1-B1, R2-I4 e R2-M4, com as decisões do condutor; `EstudioStore.sw
 12. WHEN o projeto abre (também depois de trocar de projeto ou de reabrir o app) e o rascunho existe e difere do Texto do Plano, THE Editor SHALL oferecer "Restaurar edições"; IF o rascunho é igual ao texto, THEN o Editor SHALL apagá-lo sem perguntar.
 13. THE limpeza de previews SHALL NOT apagar o rascunho.
 
+### Requirement 18: Loops com entrada e saída
+
+**User Story:** Como usuário, quero dizer em que compassos da seção cada loop toca, para montar o arranjo em camadas.
+
+#### Acceptance Criteria
+
+1. THE Plano SHALL aceitar em `secoes[].loops[]` os campos opcionais `entra` e `sai`, compassos da seção a partir de 1, inclusivos; sem eles, o loop toca a seção inteira.
+2. THE Validador do Plano SHALL aceitar até 6 loops por seção e o mesmo loop mais de uma vez, se os intervalos não se cruzam.
+3. THE Motor SHALL tocar o loop só no intervalo pedido, e SHALL gerar os mesmos bits de antes para um plano sem `entra` e `sai`.
+4. IF mais de 3 loops soam no mesmo compasso, THEN o lint SHALL avisar com `L-LOOP-CAMADAS`.
+
+### Requirement 19: Modo Editor e operações
+
+**User Story:** Como usuário, quero editar o remix na mesma janela em que o ouço.
+
+#### Acceptance Criteria
+
+1. THE App SHALL ter o seletor "Remix | Editor" na barra do remix e ⌥⌘E para alternar; o modo Remix SHALL ficar como era.
+2. THE Editor SHALL mudar o plano só por `OperacaoDoPlano`, o mesmo vocabulário para a tela e para o chat, preservando as chaves desconhecidas e a ordem do JSON.
+3. WHEN um gesto termina, THE Editor SHALL criar um passo só de desfazer; desfazer tudo SHALL devolver o mesmo texto.
+4. THE Editor SHALL validar com as flags do projeto e com o Catálogo de Sons.
+
+### Requirement 20: Biblioteca de loops
+
+**User Story:** Como usuário, quero achar e ouvir loops que combinam com a seção, e pô-los na timeline.
+
+#### Acceptance Criteria
+
+1. THE Biblioteca SHALL listar os loops e as batidas avulsas, com busca por texto, filtros e a ordem do `RanqueadorDeSons` para a seção escolhida.
+2. THE Biblioteca SHALL tocar um loop no original, no BPM e tom do remix ou por cima do que está tocando.
+3. THE usuário SHALL pôr um loop na seção por arrasto, "Adicionar" ou "Trocar"; IF o loop não cabe no BPM, THEN a linha SHALL aparecer apagada, com o motivo.
+
+### Requirement 21: Timeline e inspetor
+
+**User Story:** Como usuário, quero montar o arranjo arrastando.
+
+#### Acceptance Criteria
+
+1. THE Timeline SHALL mover e redimensionar loops em passos de 1 compasso, e seções em passos de 4, dentro dos limites do validador.
+2. THE Timeline SHALL criar, duplicar, dividir, reordenar, renomear e apagar seções; IF o corte de uma seção recomeça a voz no meio da fonte, THEN o menu SHALL avisar antes.
+3. THE Inspetor SHALL editar os campos da seção e os do plano, e mostrar o JSON no modo avançado.
+
+### Requirement 22: Ouvir seção e mixer
+
+**User Story:** Como usuário, quero ouvir a mudança sem renderizar a música inteira.
+
+#### Acceptance Criteria
+
+1. WHEN o usuário pede "Ouvir seção", THE Editor SHALL renderizar só ela, com as edições, sem criar versão nem pasta de render e sem disparar separação.
+2. WHILE um job roda, THE Editor SHALL soltar a mesa de prévias e ficar só para leitura.
+3. THE Mixer SHALL gravar no plano os volumes de voz, bateria, harmonia, chops e de cada loop, na seção ou na música toda; mudo e solo SHALL valer só na escuta.
+4. THE tela SHALL dizer que bateria e loops só mudam na próxima prévia, porque dividem o mesmo bus.
+
+### Requirement 23: Chat
+
+**User Story:** Como usuário, quero pedir mudanças e loops por escrito, e decidir o que entra.
+
+#### Acceptance Criteria
+
+1. THE Chat SHALL funcionar com Gemini, Meta e Claude Code; cada mensagem SHALL ser uma sessão curta, com o plano atual, a seção escolhida e o resumo da conversa.
+2. THE Chat SHALL devolver as mudanças como proposta, com o que muda, os avisos e os botões "Aplicar", "Ouvir" e "Descartar"; nada SHALL entrar no plano antes de "Aplicar", que é um passo só de desfazer.
+3. IF o plano mudou depois do pedido, THEN a proposta SHALL NOT ser aplicada, e o Chat SHALL oferecer "Pedir de novo".
+4. THE Chat SHALL listar loops na conversa, com "Ouvir" e "Adicionar".
+5. THE Chat SHALL NOT enviar áudio nem caminhos de arquivo, e SHALL poder ser interrompido.
+6. THE conversa SHALL ficar em `editor/conversa.json`, no projeto, com "Limpar conversa".
+
+## Fora do editor completo
+
+- Automação de volume dentro da seção, loops cortados fora do compasso, texto do chat chegando aos poucos e render incremental.
+
 ## Fora do nível A
+
+_(Lista de 2026-12-01. Os três primeiros itens e o preview sem versão entraram nos Requisitos 19, 21 e 22.)_
 
 - Arrastar, redimensionar, criar, apagar, renomear ou reordenar seções.
 - Editar `chops`, `sintes`, `baixo.graus`, `tom` e `justificativa` fora do JSON (avançado).

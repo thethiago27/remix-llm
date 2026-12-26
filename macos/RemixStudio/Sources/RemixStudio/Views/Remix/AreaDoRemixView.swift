@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A área de trabalho de um remix: o preparo à esquerda (um Form agrupado: música, direção, planejador, saída) e a música à direita (a faixa,
 /// a forma de onda do remix com o arranjo, a qualidade, a justificativa e a letra). Aberto a partir de uma faixa de um set, ganha a volta para
-/// o set e o "Devolver ao set".
+/// o set e o "Devolver ao set". No modo Editor (⌥⌘E), o lugar dos dois é da timeline, da biblioteca de loops e do mixer.
 struct AreaDoRemixView: View {
     @Environment(EstudioStore.self) private var estudio
     @Environment(AutoMixStore.self) private var autoMix
@@ -12,12 +12,18 @@ struct AreaDoRemixView: View {
     var body: some View {
         let acoes = AcoesDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao)
         let origem = acoes.setDeOrigem
-        HStack(spacing: 0) {
-            PreparoDoRemixView()
-                .frame(width: Tema.colunaDePreparo)
-            Divider()
-            ResultadoDoRemixView()
-                .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if navegacao.modoDoRemix == .editor {
+                AreaDoEditorView()
+            } else {
+                HStack(spacing: 0) {
+                    PreparoDoRemixView()
+                        .frame(width: Tema.colunaDePreparo)
+                    Divider()
+                    ResultadoDoRemixView()
+                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .navigationTitle(estudio.projeto?.nome ?? "Remix")
         .navigationSubtitle(origem.map { "Do set \($0.nome)" } ?? subtitulo)
@@ -52,6 +58,13 @@ private struct BarraDoRemix: ToolbarContent {
                 }
                 .help("Voltar ao set \(origem.nome)")
             }
+        }
+        ToolbarItem(placement: .principal) {
+            Picker("Modo", selection: Bindable(navegacao).modoDoRemix) {
+                ForEach(ModoDoRemix.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help("Alterna entre o remix e o editor do arranjo (⌥⌘E)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if let origem {

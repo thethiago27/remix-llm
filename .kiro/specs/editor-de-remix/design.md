@@ -1,5 +1,16 @@
 # Design Document: editor de remix (nível A)
 
+> **Situação em 2026-12-26.** Este desenho é do nível A. O editor completo (Requisitos 18 a 23) mudou a estrutura:
+>
+> - **Tela:** `AreaDoEditorView` na janela principal, com `BibliotecaDeLoopsView`, `TimelineDoArranjoView` e `MixerDoEditorView`; o inspetor da
+>   janela mostra `ChatDoEditorView`, `SecaoDoEditorView` e `PlanoDoEditorView`. Saíram `AreaDeTrabalhoView`, `InspectorDoEditorView`,
+>   `PainelDeBaixoView` e `TemaDoEditor`. O `LigacaoDoEditor` cria e solta o `EditorDoRemix`.
+> - **Núcleo:** `OperacaoDoPlano` é o vocabulário da tela e do chat, sobre o `EdicaoDoPlano`. `GestosDaTimeline` prende os gestos ao compasso,
+>   `BibliotecaDeLoops` busca e ordena, e `MixagemDaEscuta` tem os ganhos e o mapa da cabeça de leitura.
+> - **Áudio:** `MesaDoEditor` abre stems, análise e sons uma vez e renderiza trechos sem versão nem pasta; `EscutaDoEditor` toca com
+>   `AVAudioEngine` (master, buses ou loop, uma fonte por vez).
+> - **Chat:** `Editor/Conversa/` reusa o laço do v2 e a sessão do Claude Code. `editar_plano` trabalha numa cópia; só "Aplicar" muda o plano.
+
 ## Respostas à R1
 
 A revisão da spec (R1, `/Users/thiagosouza/remix-llm-gemini/.kiro/reports/editor-r1-revisao-da-spec.md`) e a decisão do condutor sobre cada ponto (2026-12-01, 15:47) mudaram estes documentos:

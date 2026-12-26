@@ -975,6 +975,15 @@
       "status": "a validar",
       "origem": "skill camadas-e-loops, lint L-LOOP-HARMONIA-DUPLA e L-LOOP-BATERIA-DUPLA (Catálogo de Sons, Requisitos 12.3 e 12.4)",
       "data": "2026-12-19"
+    },
+    {
+      "id": "L-LOOP-CAMADAS-MAX",
+      "tipo": "skill",
+      "valor": 3,
+      "unidade": "loops tocando no mesmo compasso de uma seção",
+      "status": "a validar",
+      "origem": "skill camadas-e-loops, lint L-LOOP-CAMADAS (editor de remix): o limite antigo de loops por seção, de quando todos tocavam a seção inteira",
+      "data": "2026-12-26"
     }
   ]
 }

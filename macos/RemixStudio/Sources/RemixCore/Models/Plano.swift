@@ -94,11 +94,23 @@ public struct LoopDoPlano: Sendable, Hashable, Codable {
     public var id: String
     public var volume: Double
     public var papel: PapelDoLoop?
+    /// O primeiro e o último compasso da seção em que o loop toca, a partir de 1 e inclusivos; `nil` é o começo e o fim da seção.
+    public var entra: Int?
+    public var sai: Int?
 
-    public init(id: String, volume: Double = 1.0, papel: PapelDoLoop? = nil) {
+    public init(id: String, volume: Double = 1.0, papel: PapelDoLoop? = nil, entra: Int? = nil, sai: Int? = nil) {
         self.id = id
         self.volume = volume
         self.papel = papel
+        self.entra = entra
+        self.sai = sai
+    }
+
+    /// Os compassos em que o loop toca numa seção de `compassos`, sempre dentro dela.
+    public func intervalo(naSecaoDe compassos: Int) -> ClosedRange<Int> {
+        let fim = max(1, compassos)
+        let inicio = min(max(1, entra ?? 1), fim)
+        return inicio...max(inicio, min(sai ?? fim, fim))
     }
 }
 
@@ -277,7 +289,11 @@ extension SecaoDoPlano {
                     }
                     papel = parsed
                 }
-                loops.append(LoopDoPlano(id: id, volume: volume, papel: papel))
+                func compasso(_ chave: String) throws -> Int? {
+                    guard let valor = o[chave], valor != .nulo else { return nil }
+                    return try Leitura.inteiro(valor, padrao: nil, "\(rotulo): loops[\(j)].\(chave)")
+                }
+                loops.append(LoopDoPlano(id: id, volume: volume, papel: papel, entra: try compasso("entra"), sai: try compasso("sai")))
             }
         }
         if let e = s["espacial"], e != .nulo { espacial = try EspacialDoPlano(json: e, rotulo: "\(rotulo): 'espacial'") }
@@ -355,6 +371,8 @@ extension Plano {
                 let loopsJSON = JSONValor.lista(s.loops.map { loop in
                     var lp: [(String, JSONValor)] = [("id", .texto(loop.id)), ("volume", .real(loop.volume))]
                     if let p = loop.papel { lp.append(("papel", .texto(p.rawValue))) }
+                    if let entra = loop.entra { lp.append(("entra", .inteiro(Int64(entra)))) }
+                    if let sai = loop.sai { lp.append(("sai", .inteiro(Int64(sai)))) }
                     return .objeto(ObjetoJSON(lp))
                 })
                 pares.append(("loops", loopsJSON))

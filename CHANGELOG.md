@@ -22,6 +22,8 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
   - O MIDI exportado tem a estrutura do remix e a melodia dos chops. No set, saíram os efeitos `noise_riser` e `sub_drop`.
   - Saíram as flags `F-GRAVE-DUCK`, `F-GROOVE-SIMBOLICO`, `F-BAIXO-ROBUSTO` e `F-HARMONIA-VITERBI`, e a ferramenta `sugerir_variacoes`.
   - Motor na ABI 14; as 17 skills, os exemplos e os prompts foram reescritos para loops.
+- **Janela separada do editor e tema "Escuro fixo"** (`Editor/`, `Theme/Tema.swift`): o editor virou um modo da janela principal e segue o
+  tema do sistema.
 
 ### Alterado
 
@@ -53,6 +55,20 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **Editor completo do remix** (`Editor/`, `RemixCore/Editor/`, `State/EscutaDoEditor.swift`): o seletor **Remix | Editor** (⌥⌘E) troca o
+  conteúdo da janela principal.
+  - **Biblioteca de loops** com busca, filtros e a combinação com a seção escolhida. Toca no original, no tom do remix ou por cima dele, e
+    os loops entram por arrasto, **Adicionar** ou **Trocar**.
+  - **Timeline editável**: mover, esticar, criar, duplicar, dividir, reordenar e apagar, com os limites do validador e um passo de ⌘Z por
+    gesto. O inspetor tem os campos da seção e do plano.
+  - **Ouvir seção** renderiza só o trecho, sem versão nem pasta de render. O **mixer** grava os volumes no plano; mudo e solo são só da escuta.
+  - **Chat** com o Gemini, a Meta ou o Claude Code (`Editor/Conversa/`, `Recursos/Prompts/chat_do_remix.txt`): lista loops para ouvir e
+    propõe edições, que só entram com **Aplicar**. Uma proposta feita sobre um plano que mudou não se aplica. A conversa fica em
+    `editor/conversa.json`.
+  - A validação do editor passa a usar as flags do projeto e o Catálogo, e aponta loop inexistente ou esticado demais.
+- **Loops com entrada e saída** (`render/flags/sons_do_catalogo.cpp`, `Planejamento/Validacao.swift`): `secoes[].loops[]` ganhou `entra` e
+  `sai`, compassos da seção a partir de 1, e o limite foi de 3 para 6 por seção. O mesmo loop pode repetir se os trechos não se cruzam.
+  - Sem os campos novos, o render sai com os mesmos bits. O aviso `L-LOOP-CAMADAS` aponta mais de 3 loops soando no mesmo compasso.
 - **Saturação neural v3, experimental** (`render/flags/sat_neural_v3.cpp`, `State/Pipeline+Saturacao.swift`, `tools/treino-bnns/`): a flag
   `F-SAT-NEURAL-V3` usa os pesos `sat-bnns-v3` na `F-SAT-NEURAL`, de que ela depende. Ainda não há pesos treinados nem publicados: o app não a
   liga, e o som de hoje não muda.

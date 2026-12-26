@@ -34,6 +34,7 @@ macos/RemixStudio/
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
       Catalogo/  Timbres/      Catálogo de Sons, Apple Loops e decodificação dos loops
+      Editor/                  regras do editor do remix: OperacaoDoPlano, gestos, biblioteca, mesa de prévias, Conversa/ (chat)
       Espacial/                master Dolby Atmos (ADM BWF)
       Letra/                   transcrição (Whisper, Apple) e alinhamento da letra
       Models/                  Plano (Formato 2), Analise, Projeto, Partitura, JSONValor
@@ -46,6 +47,7 @@ macos/RemixStudio/
       Store/AppStore.swift     cria o único MotorNativo
       State/                   EstudioStore, AutoMixStore, controladores de Ajustes, navegação
       Theme/Tema.swift         grade de 4 pt, papéis de tipo, cores de estado
+      Editor/                  modo Editor do remix: timeline, biblioteca, mixer, inspetor e chat
       Views/<Tela>/            Shell, Remix, Fonte, Analise, Direcao, Plano, Critica, Diagnostico, Skills, AB, Ajustes, AutoMix
   Tests/
     RemixMotorTests/           o C++, testado pela ABI
@@ -62,7 +64,7 @@ docs/                          decisões, spikes e superpowers/{specs,plans}/AAA
 - **Função nova na ABI:** `include/remix_motor.h`, `ponte/<modulo>.cpp`, `MotorNativo+<Modulo>.swift` e teste em `RemixMotorTests`.
 - **Flag nova do motor:** `render/flags/<flag>.{hpp,cpp}` e `catalogo.cpp`; com campo no plano, também `CampoDoFormato2` e `SchemaDoFormato2`; testes nos dois alvos.
 - **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code a recebe pelo `ServidorMCPLocal`.
-- **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos.
+- **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos. No `ForEach`, passe os itens por valor, nunca por posição (`indices`): uma lista que encolhe derruba o app. Rode a captura (`REMIX_CAPTURA=<pasta>` com `REMIX_ESTUDIO_RAIZ` de teste) também nos estados vazios; um `estouros.txt` na pasta quer dizer conteúdo maior que a janela.
 
 ## Regras de pasta
 - `Vendor/` é código de terceiros copiado sem edições. Um patch só entra com o motivo registrado antes em `Vendor/VENDOR.md`.

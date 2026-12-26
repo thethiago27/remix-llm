@@ -8,8 +8,8 @@
 - **Teste A/B e ABX às cegas**: ferramenta interna para aprovar flags, separadores e planejadores pelo ouvido.
 
 ## Princípios
-- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico.
-- **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops). Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
+- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico. No chat do editor, o modelo só propõe: a edição entra no plano quando o usuário aplica.
+- **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops), mais as batidas avulsas dos patches de kit do Logic (`secoes[].batidas`), só para impactos, viradas e reforços: os limites do validador existem para ninguém programar uma bateria com elas. Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
 - **Offline-first.** Sem chave de API, o planejador por regras monta o plano localmente. A rede serve só para as dependências do SwiftPM, para baixar modelos (sempre com confirmação e conferência de SHA-256) e para o LLM escolhido. O áudio não sai da máquina; a única exceção é a `ouvir_previa`, experimental e opt-in.
 - **Degradar sem falhar.** Sem modelo opcional, sem letra ou sem chave, o job segue com um aviso no log e no `render.json`.
 - **Aprovação objetiva.** Som novo entra atrás de uma flag `experimental` e só vira padrão depois do A/B cego. Validação, lint e métricas do verificador decidem a aprovação; o veredito de um LLM é só informativo.

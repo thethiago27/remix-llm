@@ -2,6 +2,9 @@
 
 ## Overview
 
+> **Situação em 2026-12-26.** As tasks 5 a 7 e a 10 não serão feitas como estão escritas: a task 12, no fim, as substitui. Da 4, a grade de
+> passos saiu do app com os sons sintetizados. A 8, a 9 e a 11 eram do nível A em janela própria e ficam só como registro.
+
 O plano entrega o editor de nível A em fatias que se podem ver: primeiro a área de trabalho com a timeline só de leitura, o tema e uma parada para o usuário; depois a grade com "Salvar versão" e o rascunho, o inspector, o preview, o mixer, os atalhos, a limpeza e o fecho. Cada fatia começa pelos tipos puros do RemixCore, com teste vermelho antes do verde, e termina na tela, conferida à mão.
 
 Os comandos rodam em `/Users/thiagosouza/remix-llm-ui/macos/RemixStudio`. Caminhos que começam por `Sources/`, `Tests/` ou `Package.swift` são relativos a essa pasta. A base é o `main` em `aee2b40` (rebase da task 4, 2026-12-02, 15:53; depois de `1995c30`, o `main` só trouxe docs: `b275d45` e a spec da home page em `aee2b40`), no branch `ui/editor-nivel-a` (R5-M3). Tasks da outra spec são citadas pelo número.
@@ -445,6 +448,31 @@ echo $! > /Users/thiagosouza/remix-llm-ui/.build/tmp/editor/app.pid
   - [ ] 11.3 **Parada para o usuário:** aprovação e integração
     - O agente reporta `done` com o `relatorios/task-11.md` e os commits. O condutor e o usuário decidem a integração no `main`; a conferência da 27.3 da outra spec acontece na UI que fica
     - _Requirements: 13.3_
+
+- [ ] 12. Editor completo na janela principal (Requisitos 18 a 23; plano aprovado em 2026-12-26)
+  - [x] 12.1 Loops com `entra` e `sai`, até 6 por seção, no motor, no validador, no schema, no lint e na skill
+    - `GoldenRendersTests` passou sem regravar; `LoopsDoPlanoTests`, `SonsDoCatalogoMotorTests` e `LintTests` cobrem os campos novos
+    - _Requirements: 18.1, 18.2, 18.3, 18.4_
+  - [x] 12.2 `OperacaoDoPlano` e o modo Editor na janela principal
+    - _Requirements: 19.1, 19.2, 19.3, 19.4_
+  - [x] 12.3 Biblioteca de loops
+    - _Requirements: 20.1, 20.2, 20.3_
+  - [x] 12.4 Timeline e inspetor editáveis
+    - _Requirements: 21.1, 21.2, 21.3_
+  - [x] 12.5 Mesa de prévias, escuta e mixer
+    - Medida: prévia de 16 compassos em 1,8 s com a mesa aberta; no app, a primeira de 8 compassos levou 3,5 s, com a mesa abrindo
+    - _Requirements: 22.1, 22.2, 22.3, 22.4_
+  - [x] 12.6 Chat, com `editar_plano` e `mostrar_loops`, testado com provedores simulados
+    - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6_
+  - [x] 12.7 Conferência no app, num estúdio isolado
+    - Clique, arrasto, soltar um loop, apagar, desfazer e refazer; ouvir seção; mudo e solo; loop por cima do remix; salvar e renderizar
+    - No WAV renderizado, o loop pedido nos compassos 3 a 6 toca só neles; depois sobra a cauda do reverb, que cai abaixo de -75 dB
+    - Defeitos achados pelo usuário e corrigidos no mesmo dia:
+      - Com o chat vazio, a janela inteira ficava com 1.793 pontos de altura: um texto de altura fixa era medido na coluna mínima. O estado vazio
+        rola, a aba do inspetor não pede mais altura do que tem, e a captura anota qualquer estouro em `estouros.txt`
+      - O app caía quando o plano perdia uma seção (desfazer uma duplicação): um `ForEach` por posição lia a lista já menor. Os itens vão por valor
+      - Com o inspetor aberto, a largura mínima da janela cresce, em vez de cortar as colunas das pontas
+  - [ ] 12.8 **Parada para o usuário:** chat com um provedor real (gasta cota) e escuta do resultado
 
 ## Ordem e dependências
 

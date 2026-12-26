@@ -164,12 +164,12 @@ public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: Detalhes
 }
 
 public enum RegrasDoLint {
-    /// As 10 regras do Algoritmo 9, a da voz na harmonia (26/12/2026) e as 5 do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por
+    /// As 10 regras do Algoritmo 9, a da voz na harmonia (26/12/2026) e as 6 do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por
     /// identificador.
     public static let todas: [RegraDoLint] = [
         fonteSemTrava, buildsIguais, dropCurto, empilhamento, esticamento, fonteRepetida, frase8, harmoniaEmTudo,
         swingVozReta, tomSemMargem, vozNaHarmonia,
-        loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido,
+        loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido, loopCamadas,
     ].sorted { $0.id < $1.id }
 
     // MARK: Regras dos sons (Requisitos 12.1–12.7)
@@ -279,6 +279,23 @@ public enum RegrasDoLint {
             }
         }
         return achados
+    }
+
+    /// Uma seção cita até 6 loops, com entrada e saída; o que pesa é quantos soam no mesmo compasso.
+    static let loopCamadas = RegraDoLint(
+        id: "L-LOOP-CAMADAS", severidade: .aviso, skill: "camadas-e-loops", ancora: "entrada-e-saida",
+        evidencia: "heurística", limiares: ["L-LOOP-CAMADAS-MAX"], usaDetalhes: false
+    ) { c in
+        guard c.flags.contains(LimitesDoPlano.flagDosSons), let maximo = c.valor("L-LOOP-CAMADAS-MAX") else { return [] }
+        return c.secoes.compactMap { item in
+            let s = item.secao
+            let juntos = s.compassos < 1 ? 0 : (1...s.compassos).map { compasso in
+                s.loops.count { $0.intervalo(naSecaoDe: s.compassos).contains(compasso) }
+            }.max() ?? 0
+            guard Double(juntos) > maximo else { return nil }
+            return ([item.numero], "A seção \(s.nome) tem \(juntos) loops tocando no mesmo compasso (o confortável é até \(TextoDoLint.numero(maximo))); "
+                    + "alterne as camadas com 'entra' e 'sai' ou tire uma.", "L-LOOP-CAMADAS-MAX")
+        }
     }
 
     /// Os efeitos de tensão de um build ou breque (os da skill `tensao-e-drop`); o campo `breque` do formato 2 conta como a pausa.

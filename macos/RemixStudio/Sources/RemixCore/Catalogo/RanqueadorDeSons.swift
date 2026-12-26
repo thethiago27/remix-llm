@@ -84,11 +84,11 @@ public enum RanqueadorDeSons {
     /// Os recursos que passam nos filtros duros, sem pontuar: tipo, papel e Esticamento de 0,8 a 1,25
     /// (Requisitos 7.1, 7.2 e 21.2). Tags e palavras da consulta não entram aqui: elas só reordenam (Property 24).
     public static func candidatos(_ c: ConsultaDeSons, no retrato: RetratoDoCatalogo) -> [RecursoDeSom] {
-        filtrar(c, no: retrato).map(\.recurso)
+        filtrar(c, em: retrato.recursos).map(\.recurso)
     }
 
-    private static func filtrar(_ c: ConsultaDeSons, no retrato: RetratoDoCatalogo) -> [(recurso: RecursoDeSom, esticamento: Double?)] {
-        return retrato.recursos.compactMap { r -> (recurso: RecursoDeSom, esticamento: Double?)? in
+    private static func filtrar(_ c: ConsultaDeSons, em recursos: [RecursoDeSom]) -> [(recurso: RecursoDeSom, esticamento: Double?)] {
+        return recursos.compactMap { r -> (recurso: RecursoDeSom, esticamento: Double?)? in
             if let tipo = c.tipo, r.tipo != tipo { return nil }
             if let papel = c.papel, !r.papeisPermitidos.contains(papel) { return nil }
             if r.tipo == .batida { return (recurso: r, esticamento: nil) }  // toca uma vez: não tem BPM nem esticamento
@@ -106,12 +106,22 @@ public enum RanqueadorDeSons {
         indice: IndiceDoCatalogo? = nil,
         provedorDePerfil: ((RecursoDeSom) -> [[Double]]?)? = nil
     ) -> [ResultadoDeSom] {
+        buscar(c, em: retrato.recursos, indice: indice, provedorDePerfil: provedorDePerfil)
+    }
+
+    /// O mesmo, numa lista já filtrada (a biblioteca de loops do editor), sem montar um retrato novo a cada busca.
+    static func buscar(
+        _ c: ConsultaDeSons,
+        em recursos: [RecursoDeSom],
+        indice: IndiceDoCatalogo? = nil,
+        provedorDePerfil: ((RecursoDeSom) -> [[Double]]?)? = nil
+    ) -> [ResultadoDeSom] {
         let pedidas = PedidasDaConsulta(c)
         let consideraSecoes = !c.secoes.isEmpty
 
         // A compatibilidade harmônica por seção vale para os loops tonais, e só com seções pedidas.
         func pedePerfil(_ r: RecursoDeSom) -> Bool { consideraSecoes && r.tipo == .loop && (c.papel ?? r.papelPadrao ?? .textura).ehTonal }
-        let filtrados = filtrar(c, no: retrato)
+        let filtrados = filtrar(c, em: recursos)
         let tonais = filtrados.map(\.recurso).filter(pedePerfil)
         let perfis = Dictionary(zip(tonais.map(\.id), provedorDePerfil.map { tonais.map($0) }
             ?? PerfilHarmonico.obterOuCalcular(recursos: tonais, indice: indice)), uniquingKeysWith: { a, _ in a })

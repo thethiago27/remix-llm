@@ -90,7 +90,7 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
         for secao in plano.secoes {
             let citados = secao.sonsCitados
             guard !citados.isEmpty else { continue }
-            loopsPorSecao[secao.nome] = citados.map(\.id)
+            loopsPorSecao[secao.nome] = PedidasDaConsulta.semRepetir(citados.map(\.id))
             for citado in citados {
                 if loopsPorID[citado.id] != nil { continue }
                 let itemTrava = trava?.item(id: citado.id)
@@ -192,10 +192,7 @@ public final class SessaoDeSonsDoJob: @unchecked Sendable {
 
     private func decodificarLoopEmCache(id: String, url: URL) -> AudioNativo? {
         if let cached = lock.withLock({ cacheLoopsDecodificados[id] }) { return cached }
-        let decodificado = url.pathExtension.lowercased() == "patch"
-            ? LeitorDePatch.decodificar(patch: url)
-            : DecodificadorDeLoops.decodificar(url, duracaoMaximaS: 32.0, forcarEstereo: true)
-        guard let audio = decodificado else {
+        guard let audio = DecodificadorDeLoops.som(url) else {
             return nil
         }
         return lock.withLock {

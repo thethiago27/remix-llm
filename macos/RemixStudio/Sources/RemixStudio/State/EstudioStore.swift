@@ -19,6 +19,8 @@ final class EstudioStore {
     /// O pipeline do estúdio; o AutoMix usa os mesmos stems, análise e grade neural (com os mesmos caches).
     let pipeline: Pipeline
     private let exportador: ExportadorDoRender
+    private let cofreGemini: any CofreDeChaves
+    private let cofreMeta: any CofreDeChavesMeta
 
     private(set) var projetos: [Projeto] = []
     private(set) var projeto: Projeto?
@@ -45,6 +47,8 @@ final class EstudioStore {
     private(set) var progressoCatalogo = 0.0
     private(set) var etapaCatalogo = ""
     private(set) var ignoradosCatalogo = 0
+    /// Os sons do catálogo das fontes ligadas, para a biblioteca do editor e para a validação do plano; `nil` até a primeira leitura.
+    private(set) var sonsDoCatalogo: SonsDoCatalogoAberto?
     /// O planejador v2 do render aberto (`lint.json` e os resumos de `sessao-llm.jsonl`) ou do último "Só planejar" com ele (tarefa 40.6).
     private(set) var lint: [AchadoDoLint] = []
     private(set) var sessoesV2: [ResumoDaSessaoV2] = []
@@ -108,6 +112,8 @@ final class EstudioStore {
         self.pesos = ambiente.pesos
         self.pipeline = pipeline
         self.exportador = exportador
+        cofreGemini = ambiente.cofre
+        cofreMeta = ambiente.cofreMeta
         self.fila = FilaDeJobs { job, eventos in
             try await pipeline.executar(job.acao, projeto: job.projeto, opcoes: job.opcoes, eventos: eventos)
         }
@@ -757,7 +763,7 @@ final class EstudioStore {
     // MARK: Plano
 
     func formatarPlano() {
-        do { textoDoPlano = try EditorDoPlano.formatar(textoDoPlano) } catch { verificacao = EditorDoPlano.verificar(textoDoPlano, analise: analiseOuVazia, stems: nil, flags: opcoes.flags) }
+        do { textoDoPlano = try EditorDoPlano.formatar(textoDoPlano) } catch { verificacao = EditorDoPlano.verificar(textoDoPlano, analise: analiseOuVazia, stems: nil, flags: opcoes.flags, sons: contextoDosSons) }
     }
 
     @discardableResult
@@ -766,7 +772,7 @@ final class EstudioStore {
             mensagem = "Analise a música antes de validar o plano (Só analisar)."
             return nil
         }
-        let resultado = EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis, flags: opcoes.flags)
+        let resultado = EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis, flags: opcoes.flags, sons: contextoDosSons)
         verificacao = resultado
         if case .aprovado(_, let avisos) = resultado { self.avisos = avisos }
         return resultado
@@ -925,9 +931,80 @@ final class EstudioStore {
         }
     }
 
+    /// O catálogo em memória, para a validação saber que um loop não existe ou não cabe no BPM.
+    var contextoDosSons: ContextoDeValidacaoDeSons? {
+        sonsDoCatalogo.flatMap { $0.retrato.recursos.isEmpty ? nil : ContextoDeValidacaoDeSons(retrato: $0.retrato) }
+    }
+
+    /// Lê o índice do catálogo com as fontes ligadas em Ajustes ▸ Timbres. Sem índice ainda, o catálogo fica vazio.
+    func carregarSonsDoCatalogo() async {
+        let url = caches.arquivoIndiceCatalogo, fontes = ajustesDaQualidade.timbres.fontesLigadas
+        sonsDoCatalogo = await foraDaTela {
+            let indice = try? IndiceDoCatalogo(url: url)
+            let retrato = (try? CatalogoDeSons(indice: indice).retrato(fontesLigadas: fontes)) ?? .vazio
+            return SonsDoCatalogoAberto(retrato: retrato, indice: indice)
+        }
+    }
+
+    /// As opções da mesa do editor: as do projeto, com os Ajustes, como num job.
+    func opcoesDaMesa() -> OpcoesDoJob {
+        var o = opcoes
+        o.separacao = PadroesDaSeparacao.opcoes()
+        ajustesDaQualidade.aplicar(em: &o)
+        return o
+    }
+
+    /// O provedor de uma sessão de ferramentas (o set e o chat do editor), com o Automático resolvido pelas chaves no Keychain; `nil` é nenhum
+    /// provedor configurado. A Meta e o Claude usam o modelo e o esforço dos Ajustes. `uso` completa a frase do que falta ("montar o set").
+    func provedor(_ planejador: PlanejadorDoSet, uso: String, modeloGemini: String?, nivelGemini: NivelDeRaciocinio?) throws -> ProvedorDJ? {
+        // o Keychain só é lido para o provedor escolhido (no Automático, a Meta só sem chave do Gemini)
+        let temGemini = { !((try? self.cofreGemini.chave()) ?? "").isEmpty }
+        let temMeta = { !((try? self.cofreMeta.chave()) ?? "").isEmpty }
+        let escolhido: PlanejadorDoSet
+        // no Automático, a chave do resolvido já foi conferida
+        var conferida = false
+        if planejador == .automatico {
+            let gemini = temGemini()
+            guard let resolvido = planejador.resolvido(temChaveGemini: gemini, temChaveMeta: !gemini && temMeta()) else { return nil }
+            escolhido = resolvido
+            conferida = true
+        } else {
+            escolhido = planejador
+        }
+        let ajustes = ajustesDaQualidade
+        switch escolhido {
+        case .geminiV2:
+            guard conferida || temGemini() else { throw ProvedorIndisponivel("Configure a chave do Gemini em Ajustes ▸ Gemini para \(uso) com o Gemini v2.") }
+            return try .gemini(modelo: modeloGemini, nivel: nivelGemini, cofre: cofreGemini)
+        case .meta:
+            guard conferida || temMeta() else { throw ProvedorIndisponivel("Configure a chave da Meta em Ajustes ▸ Meta para \(uso) com a Meta.") }
+            return try .meta(modelo: ajustes.modeloMeta, esforco: ajustes.esforcoMeta, cofre: cofreMeta)
+        case .claudeCode:
+            let caminho = ajustes.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
+            let localizador = LocalizadorDoClaudeCode(configurado: caminho.isEmpty ? nil : caminho)
+            let executavel = try localizador.localizarOuFalhar()
+            return .claudeCode(modelo: ajustes.modeloClaude, esforco: ajustes.esforcoClaude, executavel: executavel,
+                               conferirAntes: { _ = try await localizador.conferir(executavel) })
+        case .automatico:
+            return nil
+        }
+    }
+
     func mostrar(_ erro: any Error) {
         mensagem = (erro as? LocalizedError)?.errorDescription ?? String(describing: erro)
     }
+}
+
+/// O catálogo de sons lido para a tela: os sons e o índice, que guarda a combinação de cada loop com os acordes.
+nonisolated struct SonsDoCatalogoAberto: Sendable {
+    let retrato: RetratoDoCatalogo
+    let indice: IndiceDoCatalogo?
+}
+
+/// Por que o provedor escolhido não pode rodar.
+struct ProvedorIndisponivel: LocalizedError {
+    let errorDescription: String?
+    init(_ motivo: String) { errorDescription = motivo }
 }
 
 /// A skill e o título que o visualizador de skills abre.

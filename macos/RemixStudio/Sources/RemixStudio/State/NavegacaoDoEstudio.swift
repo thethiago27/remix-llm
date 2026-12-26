@@ -15,12 +15,23 @@ enum ContextoDaJanela: Equatable {
     case set
 }
 
+/// As duas visões de um remix: o preparo com o resultado, ou o editor do plano.
+enum ModoDoRemix: String, CaseIterable, Identifiable {
+    case remix = "Remix"
+    case editor = "Editor"
+
+    var id: String { rawValue }
+}
+
 /// As abas do inspetor, por contexto.
 enum AbaDoInspetor: String, CaseIterable, Identifiable {
     // Remix
     case plano = "Plano"
     case qualidade = "Qualidade"
     case registro = "Registro"
+    // Editor do remix
+    case chat = "Chat"
+    case secao = "Seção"
     // Set
     case roteiro = "Roteiro"
     case master = "Master"
@@ -29,6 +40,7 @@ enum AbaDoInspetor: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let doRemix: [AbaDoInspetor] = [.plano, .qualidade, .registro]
+    static let doEditor: [AbaDoInspetor] = [.chat, .secao, .plano, .qualidade, .registro]
     static let doSet: [AbaDoInspetor] = [.revisor, .master, .roteiro]
 }
 
@@ -42,7 +54,13 @@ final class NavegacaoDoEstudio {
     var remixDentroDoSet: Projeto.ID?
     var inspetorAberto = false
     var abaDoInspetorRemix: AbaDoInspetor = .plano
+    var abaDoInspetorEditor: AbaDoInspetor = .chat
     var abaDoInspetorSet: AbaDoInspetor = .revisor
+    var modoDoRemix = ModoDoRemix.remix
+    /// O editor do remix aberto, criado na primeira entrada no modo Editor (`LigacaoDoEditor`).
+    var editor: EditorDoRemix?
+    var bibliotecaAberta = true
+    var mixerAberto = true
 
     let vinculos: VinculosRemixSet
 
@@ -58,13 +76,28 @@ final class NavegacaoDoEstudio {
         }
     }
 
+    /// O editor está na tela: o transporte, os atalhos e o inspetor são os dele.
+    var noEditor: Bool { contexto == .remix && modoDoRemix == .editor }
+
+    /// A menor largura da janela em que as colunas abertas cabem. Num remix com o inspetor aberto, a janela cresce em vez de cortar as pontas.
+    var larguraMinima: CGFloat {
+        guard contexto == .remix, inspetorAberto else { return 1040 }
+        return noEditor ? 1290 : 1330
+    }
+
     var setSelecionado: AutoMixSetProject.ID? {
         if case .set(let id) = selecao { id } else { nil }
     }
 
     /// Abre o inspetor numa aba do contexto atual.
     func mostrarNoInspetor(_ aba: AbaDoInspetor) {
-        if AbaDoInspetor.doSet.contains(aba) { abaDoInspetorSet = aba } else { abaDoInspetorRemix = aba }
+        if AbaDoInspetor.doSet.contains(aba) {
+            abaDoInspetorSet = aba
+        } else if noEditor {
+            abaDoInspetorEditor = aba
+        } else {
+            abaDoInspetorRemix = aba
+        }
         inspetorAberto = true
     }
 }

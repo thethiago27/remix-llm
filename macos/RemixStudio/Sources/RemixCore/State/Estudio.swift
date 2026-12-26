@@ -58,14 +58,16 @@ public enum EditorDoPlano {
         case aprovado(JSONValor, avisos: [String])
     }
 
-    /// `flags` são as da Saída do projeto: com a `F-PALETA-2`, a paleta 2 vale (tarefa 46.8).
-    public static func verificar(_ texto: String, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = []) -> Verificacao {
+    /// `flags` são as da Saída do projeto: com a `F-PALETA-2`, a paleta 2 vale (tarefa 46.8). Com `sons`, um loop que não está no catálogo ou
+    /// que estica demais neste BPM também reprova.
+    public static func verificar(_ texto: String, analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = [],
+                                 sons: ContextoDeValidacaoDeSons? = nil) -> Verificacao {
         let plano: JSONValor
         do { plano = try LeitorJSON.ler(texto) } catch {
             return .jsonInvalido(mensagem: "JSON do plano inválido: \(error.motivo) (linha \(error.linha), coluna \(error.coluna))",
                                  linha: error.linha, coluna: error.coluna)
         }
-        let validacao = validarPlano(plano, analise: analise, stems: stems, flags: flags)
+        let validacao = validarPlano(plano, analise: analise, stems: stems, flags: flags, sons: sons)
         return validacao.ok ? .aprovado(plano, avisos: validacao.avisos) : .reprovado(validacao.erros)
     }
 

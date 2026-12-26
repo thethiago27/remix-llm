@@ -214,7 +214,7 @@ Orçamento: `OrcamentoV2.buscasDeSons = 12` (novo campo com decode tolerante, pa
 
 - `Plano`: `SecaoDoPlano.loops: [LoopDoPlano]` (`id`, `volume`, `papel?`) e `Plano.timbres: TimbresDoPlano?` (`sintes`, `baixo`, `bateria`). Entram como campos do formato 2 (`CampoDoFormato2`: `loops` nível seção, `timbres` nível raiz), ligados à flag `F-SONS-DO-CATALOGO`.
 - `Validacao`: com a flag, confere ID existe no retrato (ou na trava), tipo e papel aceitos, esticamento na faixa, sem repetição (10.4–10.8). Sem a flag, só o formato (10.9), como os outros campos.
-- `LintMusical`: regras `L-LOOP-CHOQUE` (forte), `L-LOOP-ESTICAMENTO` (aviso), `L-LOOP-HARMONIA-DUPLA` (aviso), `L-LOOP-BATERIA-DUPLA` (aviso), `L-LOOP-REPETIDO` (sugestão), `L-TIMBRE-INCOERENTE` (sugestão), todas na skill `camadas-e-loops`.
+- `LintMusical`: regras `L-LOOP-CHOQUE` (forte), `L-LOOP-ESTICAMENTO` (aviso), `L-LOOP-HARMONIA-DUPLA` (aviso), `L-LOOP-BATERIA-DUPLA` (aviso), `L-LOOP-REPETIDO` (sugestão), `L-LOOP-CAMADAS` (aviso, mais de 3 loops no mesmo compasso), `L-TIMBRE-INCOERENTE` (sugestão), todas na skill `camadas-e-loops`.
 - `Regras`: com a flag, cita o primeiro loop `percussao` nas seções com `kick` e o primeiro `harmonico` só onde a compatibilidade ≥ 0,7. Sem a flag, planos idênticos.
 - `Reparos`: `V-CHOQUE` numa seção com loop tonal tira o de menor compatibilidade antes do reparo antigo.
 

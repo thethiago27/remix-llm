@@ -150,6 +150,34 @@ struct LoopsDoPlanoTests {
         #expect(!ruim.ok)
     }
 
+    @Test("entra e sai: vão e voltam no JSON só quando existem, e o intervalo efetivo cobre a seção sem eles")
+    func entradaESaidaNoJSON() throws {
+        var secao = SecaoDoPlano(nome: "drop", compassos: 8)
+        secao.loops = [LoopDoPlano(id: "loop:a", entra: 3, sai: 6), LoopDoPlano(id: "loop:b", entra: 5), LoopDoPlano(id: "loop:c")]
+        let dict = Plano(bpm: 120, secoes: [secao]).paraDict()
+        #expect(try Plano(json: dict).secoes[0].loops == secao.loops)
+        guard case .lista(let secoes)? = dict.campo("secoes"), case .lista(let loops)? = secoes.first?.campo("loops") else {
+            Issue.record("esperava a lista de loops"); return
+        }
+        #expect(loops[0].campo("entra") == .inteiro(3) && loops[0].campo("sai") == .inteiro(6))
+        #expect(loops[1].campo("sai") == nil && loops[2].campo("entra") == nil)
+        #expect(secao.loops.map { $0.intervalo(naSecaoDe: 8) } == [3...6, 5...8, 1...8])
+    }
+
+    @Test("a validação aceita até 6 loops e o mesmo loop em intervalos separados; recusa o resto dizendo o campo")
+    func validacaoDoIntervalo() throws {
+        let analise = try criarAnalise()
+        func erros(_ loops: JSONValor) -> [String] { validarPlano(planoBaseJSON(loops: loops), analise: analise, stems: nil).erros }
+        #expect(erros(.lista((1...6).map { ["id": .texto("loop:\($0)")] })).isEmpty)
+        #expect(erros([["id": "loop:a", "entra": 1, "sai": 2], ["id": "loop:a", "entra": 3]]).isEmpty)
+        #expect(erros(.lista((1...7).map { ["id": .texto("loop:\($0)")] })).contains { $0.contains("no máximo 6") })
+        #expect(erros([["id": "loop:a", "entra": 0]]).contains { $0.contains(".entra") })
+        #expect(erros([["id": "loop:a", "entra": 1.5]]).contains { $0.contains(".entra") })
+        #expect(erros([["id": "loop:a", "sai": 5]]).contains { $0.contains(".sai") })
+        #expect(erros([["id": "loop:a", "entra": 3, "sai": 2]]).contains { $0.contains(".sai") })
+        #expect(erros([["id": "loop:a", "entra": 1, "sai": 3], ["id": "loop:a", "entra": 3]]).contains { $0.contains("repetido") })
+    }
+
     @Test("um plano antigo, com sons sintetizados, abre e é regravado como veio, e a validação o recusa dizendo o que saiu")
     func planoAntigo() throws {
         guard case .objeto(var raiz) = planoBaseJSON(), case .lista(let secoes)? = raiz["secoes"], case .objeto(var secao) = secoes[0] else {

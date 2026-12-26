@@ -148,7 +148,7 @@ extension Pipeline {
         for secao in plano.secoes {
             let citados = secao.sonsCitados
             guard !citados.isEmpty else { continue }
-            loopsPorSecao[secao.nome] = citados.map(\.id)
+            loopsPorSecao[secao.nome] = PedidasDaConsulta.semRepetir(citados.map(\.id))
             for l in citados {
                 guard let r = retrato.porID[l.id] else { continue }
                 let papel = l.papel ?? r.papelPadrao ?? .textura

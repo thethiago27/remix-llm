@@ -179,6 +179,87 @@ struct SonsDoCatalogoMotorTests {
         } catch is ErroDoMotor {}
     }
 
+    @Test("entra e sai: o loop toca só nos compassos pedidos, com fade nas duas bordas, e o mesmo loop pode voltar na seção")
+    func entradaESaida() async throws {
+        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 32)
+        let analise = try analiseDuasSecoes(n: 8)
+        let loop = try senoEstereo(segundos: 4.0, freq: 880.0, amp: 0.5)
+        var secao = SecaoDoPlano(nome: "drop", compassos: 8)
+        secao.fonte = "S1"
+        secao.loops = [LoopDoPlano(id: "loop:test/perc", volume: 0.8, papel: .percussao, entra: 3, sai: 4),
+                       LoopDoPlano(id: "loop:test/perc", volume: 0.8, papel: .percussao, entra: 7)]
+        let render = try await motor.renderizar(
+            analise: analise, plano: Plano(bpm: 120, secoes: [secao]),
+            stems: StemsDoRender(vocal: try silencioEstereo(segundos: 32), loops: [
+                LoopDoCatalogoDoRender(id: "loop:test/perc", audio: loop, compassos: 2, semitons: 0, ganho: 0.5, papel: .percussao)]),
+            opcoes: OpcoesDeRender(buses: ["bateria"], flags: [LimitesDoPlano.flagDosSons])
+        )
+        let bateria = try #require(render.buses["bateria"]).copiarCanal(0)
+        // percussão, e não harmônico: o reverb dos harmônicos deixa cauda depois do `sai`
+        let compasso = 2 * 44100
+        let margem = 4410
+        for c in 0..<8 {
+            let nivel = rms(bateria, de: c * compasso + margem, ate: (c + 1) * compasso - margem)
+            if [2, 3, 6, 7].contains(c) {
+                #expect(nivel > 0.01, "compasso \(c + 1) deveria tocar, RMS \(nivel)")
+            } else {
+                #expect(nivel < 1e-4, "compasso \(c + 1) deveria ficar em silêncio, RMS \(nivel)")
+            }
+        }
+        #expect(abs(bateria[2 * compasso]) < 0.01 && abs(bateria[4 * compasso - 1]) < 0.01)
+    }
+
+    @Test("entra 1 e sai no fim dão os mesmos bits do loop sem os campos")
+    func intervaloInteiroNaoMudaBits() async throws {
+        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 32)
+        let analise = try analiseDuasSecoes(n: 4)
+        let loop = try senoEstereo(segundos: 4.0, freq: 740.0, amp: 0.5)
+        func render(_ citado: LoopDoPlano) async throws -> [UInt32] {
+            var secao = SecaoDoPlano(nome: "drop", compassos: 4)
+            secao.fonte = "S1"
+            secao.loops = [citado]
+            return try await motor.renderizar(
+                analise: analise, plano: Plano(bpm: 120, secoes: [secao]),
+                stems: StemsDoRender(vocal: try silencioEstereo(), loops: [
+                    LoopDoCatalogoDoRender(id: "loop:test/x", audio: loop, compassos: 2, semitons: 0, ganho: 0.5, papel: .percussao)]),
+                opcoes: OpcoesDeRender(flags: [LimitesDoPlano.flagDosSons])
+            ).master.copiarCanal(0).map(\.bitPattern)
+        }
+        let semCampos = try await render(LoopDoPlano(id: "loop:test/x", volume: 0.7))
+        let inteiro = try await render(LoopDoPlano(id: "loop:test/x", volume: 0.7, entra: 1, sai: 4))
+        #expect(semCampos == inteiro)
+    }
+
+    @Test("seis loops na seção entram; sete, intervalo invertido, fora da seção ou cruzado com o mesmo loop são erro de entrada")
+    func limitesDoIntervalo() async throws {
+        let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 32)
+        let analise = try analiseDuasSecoes(n: 4)
+        let loop = try senoEstereo(segundos: 4.0, freq: 500.0, amp: 0.2)
+        let tabela = (1...7).map { LoopDoCatalogoDoRender(id: "loop:test/\($0)", audio: loop, compassos: 2, semitons: 0, ganho: 0.3, papel: .percussao) }
+        let vocal = try silencioEstereo()
+        func rodar(_ loops: [LoopDoPlano]) async throws {
+            var secao = SecaoDoPlano(nome: "drop", compassos: 4)
+            secao.fonte = "S1"
+            secao.loops = loops
+            _ = try await motor.renderizar(analise: analise, plano: Plano(bpm: 120, secoes: [secao]), stems: StemsDoRender(vocal: vocal, loops: tabela),
+                                           opcoes: OpcoesDeRender(flags: [LimitesDoPlano.flagDosSons]))
+        }
+        try await rodar((1...6).map { LoopDoPlano(id: "loop:test/\($0)", volume: 0.5) })
+        let ruins: [[LoopDoPlano]] = [
+            (1...7).map { LoopDoPlano(id: "loop:test/\($0)", volume: 0.5) },
+            [LoopDoPlano(id: "loop:test/1", entra: 3, sai: 2)],
+            [LoopDoPlano(id: "loop:test/1", entra: 5)],
+            [LoopDoPlano(id: "loop:test/1", sai: 5)],
+            [LoopDoPlano(id: "loop:test/1", entra: 1, sai: 2), LoopDoPlano(id: "loop:test/1", entra: 2)],
+        ]
+        for loops in ruins {
+            do {
+                try await rodar(loops)
+                Issue.record("esperava erro de entrada para \(loops)")
+            } catch ErroDoMotor.entrada {}
+        }
+    }
+
     @Test("Propriedade 23: sem F-SONS-DO-CATALOGO os bits do render são idênticos mesmo com loops no plano e na tabela")
     func bitsIdenticosSemFlag() async throws {
         let motor = MotorNativo(threads: 1, cacheDeCompassosMB: 32)

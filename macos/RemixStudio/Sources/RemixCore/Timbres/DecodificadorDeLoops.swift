@@ -6,6 +6,12 @@ import Foundation
 public enum DecodificadorDeLoops {
     public static let taxaPadrao = 44_100.0
 
+    /// O som como o render o recebe: um loop de áudio ou uma batida, que vem do patch do Logic.
+    public static func som(_ url: URL) -> AudioNativo? {
+        url.pathExtension.lowercased() == "patch" ? LeitorDePatch.decodificar(patch: url)
+            : decodificar(url, duracaoMaximaS: 32, forcarEstereo: true)
+    }
+
     /// `trecho` (em quadros do arquivo) e `semitons` (como um sampler: muda a altura e a duração juntas) servem às batidas avulsas; um trecho
     /// termina com 3 ms de fade.
     /// `nil` quando o arquivo não abre, está vazio, tem amostra não finita ou só silêncio.

@@ -454,9 +454,21 @@ struct SonsFerramentasTests {
         #expect(ids.contains("L-LOOP-HARMONIA-DUPLA"), "harmonia_original + loop harmonico deveria avisar: \(ids)")
         #expect(ids.contains("L-LOOP-REPETIDO"), "perc-house em 100% das seções deveria sugerir: \(ids)")
 
+        // L-LOOP-CAMADAS conta os loops que soam no mesmo compasso, e não os citados
+        func camadas(_ loops: [LoopDoPlano]) -> Bool {
+            var secao = SecaoDoPlano(nome: "s1", compassos: 8)
+            secao.fonte = "S1"
+            secao.loops = loops
+            return lintMusical(Plano(bpm: 120, secoes: [secao]).paraDict(), analise: analise, detalhes: nil, stems: nil,
+                               flags: [LimitesDoPlano.flagDosSons], limiares: limiares).contains { $0.regra == "L-LOOP-CAMADAS" }
+        }
+        let tres = (1...3).map { LoopDoPlano(id: "loop:x/\($0)", entra: 1, sai: 4) }
+        #expect(!camadas(tres + (4...6).map { LoopDoPlano(id: "loop:x/\($0)", entra: 5) }))
+        #expect(camadas(tres + [LoopDoPlano(id: "loop:x/4", entra: 4)]))
+
         // Todas as âncoras das regras L-LOOP-* devem existir no SKILL.md de camadas-e-loops
         let regrasDosSons = RegrasDoLint.todas.filter { $0.id.hasPrefix("L-LOOP-") }
-        #expect(regrasDosSons.count == 5)
+        #expect(regrasDosSons.count == 6)
         let ancoraSlugs = Set(
             skill.corpo.split(separator: "\n")
                 .filter { $0.hasPrefix("#") }

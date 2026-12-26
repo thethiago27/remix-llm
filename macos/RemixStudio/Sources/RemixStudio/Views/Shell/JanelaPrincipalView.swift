@@ -53,6 +53,7 @@ struct JanelaPrincipalView: View {
             }
             navegacao.selecao = .set(novo)
         }
+        .modifier(LigacaoDoEditor())
         .background(AcessoAJanela { atalhos.janela = $0 })
         .onAppear { atalhos.instalar { executar($0) } }
         .onDisappear { atalhos.remover() }
@@ -93,6 +94,14 @@ extension JanelaPrincipalView {
     /// Um atalho de transporte no player do contexto da janela; devolve se havia o que tocar.
     private func executar(_ comando: AtalhosDoTransporte.Comando) -> Bool {
         switch navegacao.contexto {
+        case .remix where navegacao.noEditor:
+            guard let editor = navegacao.editor, editor.escuta.material != nil else { return false }
+            switch comando {
+            case .tocarOuPausar: editor.escuta.alternarTocar()
+            case .andar(let segundos): editor.escuta.buscar(editor.escuta.posicao + segundos)
+            case .secao(let proxima): return editor.irParaSecao(proxima: proxima)
+            }
+            return true
         case .remix:
             let player = estudio.player
             guard player.duracao > 0 else { return false }

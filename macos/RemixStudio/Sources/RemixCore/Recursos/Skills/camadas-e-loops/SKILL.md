@@ -3,8 +3,8 @@ name: camadas-e-loops
 description: Referência central para pesquisar e citar loops do Catálogo de Sons, a base de todo remix. Cobre papéis, volume, esticamento, compatibilidade por seção, variedade, IDs e Ficha de Sons. Use em todo plano com loops e nos lints L-LOOP-*.
 license: uso pessoal
 metadata:
-  versao: "0.4.0"
-  revisado_em: "2026-12-25"
+  versao: "0.5.0"
+  revisado_em: "2026-12-26"
   sintomas: "arranjo-repetitivo choque-harmonico grave-embolado voz-escondida"
   ferramentas: "obter_schema_plano buscar_sons lint_musical registrar_plano previa_secoes verificar_plano"
 ---
@@ -15,7 +15,7 @@ metadata:
 
 - Em todo plano com `buscar_sons` declarado: a bateria, o baixo e a harmonia novos vêm só de `secoes[].loops`.
 - Ao decidir se um loop entra numa seção ou qual papel ele cumpre.
-- Quando o lint apontar `L-LOOP-CHOQUE`, `L-LOOP-ESTICAMENTO`, `L-LOOP-HARMONIA-DUPLA`, `L-LOOP-BATERIA-DUPLA` ou `L-LOOP-REPETIDO`.
+- Quando o lint apontar `L-LOOP-CHOQUE`, `L-LOOP-ESTICAMENTO`, `L-LOOP-HARMONIA-DUPLA`, `L-LOOP-BATERIA-DUPLA`, `L-LOOP-REPETIDO` ou `L-LOOP-CAMADAS`.
 
 ## O que fazer
 
@@ -26,11 +26,16 @@ metadata:
 
 ### Papéis e volumes
 
-- Cada seção aceita até `3` loops; cada item usa `id`, `volume` de `0,2` a `1,5` e `papel` opcional. O papel deve estar entre os permitidos para o recurso [manual · direta · F113]
+- Cada seção aceita até `6` loops; cada item usa `id`, `volume` de `0,2` a `1,5` e, opcionais, `papel`, `entra` e `sai`. O papel deve estar entre os permitidos para o recurso [manual · direta · F113]
 - O remix não toca bateria, baixo nem sintetizador programados: o que não vier de loop vem da voz, dos chops e dos stems originais [manual · direta · F113]
 - Monte a base de um drop com um loop de `bateria`, um de `baixo` e um `harmonico`; troque um deles por `percussao` ou `textura` quando a seção pedir outra cor [heurística · F103]
 - Use `bateria` para o kit completo, `percussao` para top loops, shaker e tamborim, `baixo` para a linha grave, `harmonico` para acordes e riffs e `textura` para cama tonal ou atmosférica [heurística · F103]
 - Comece camadas de fundo com `harmonico` e `textura` entre `0,4` e `0,8`, e `percussao` entre `0,6` e `1`; ajuste pela prévia, sem usar o volume para esconder incompatibilidade [heurística · F103 · calibrável: L-LOOP-COMPAT-MIN]
+
+### Entrada e saída
+
+- `entra` e `sai` são o primeiro e o último compasso da seção em que o loop toca, a partir de `1` e inclusivos; sem eles, o loop toca a seção inteira, e o mesmo loop pode voltar em compassos que não se cruzam [manual · direta · F113]
+- Mantenha até `3` loops soando no mesmo compasso; para mais variedade, faça um sair quando outro entra, em pontos de `4` compassos [heurística · F103 · calibrável: L-LOOP-CAMADAS-MAX]
 
 ### Esticamento confortável
 

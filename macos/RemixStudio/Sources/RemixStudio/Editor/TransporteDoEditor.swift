@@ -1,76 +1,58 @@
 import RemixCore
 import SwiftUI
 
-/// O transporte na barra (corte 1, R1-M18): voltar ao início, tocar e parar, a posição em compasso.tempo e mm:ss, e a fonte Arranjo. Ele
-/// toca o `PlayerDoEstudio` de hoje (`estudio.player`, faixa Remix), o mesmo da aba Player; nada de `AVAudioEngine` antes da task 7. A
-/// fonte Preview fica desligada até a task 6.
-struct TransporteDoEditor: ToolbarContent {
-    enum Fonte: String, CaseIterable, Identifiable {
-        case arranjo = "Arranjo"
-        case preview = "Preview"
-
-        var id: String { rawValue }
-    }
-
+/// O transporte no modo Editor: toca a escuta (o último render ou a prévia de seções), com a posição em compasso e tempo. Fica na mesma faixa de
+/// baixo da janela que o do Remix e o do Set.
+struct TransporteDoEditor: View {
     @Environment(EstudioStore.self) private var estudio
     let editor: EditorDoRemix
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .principal) {
-            Button { editor.voltarAoInicio(estudio.player) } label: { Label("Voltar ao início", systemImage: "backward.end.fill") }
-                .help("Voltar ao início")
-                .disabled(!editor.temRemix)
-            Button { editor.tocarOuParar(estudio.player) } label: {
-                Label(editor.tocando ? "Parar" : "Tocar", systemImage: editor.tocando ? "pause.fill" : "play.fill")
+    var body: some View {
+        let escuta = editor.escuta
+        HStack(spacing: Tema.espaco) {
+            BotaoTocar(tocando: escuta.tocando, desligado: escuta.material == nil) { escuta.alternarTocar() }
+            Picker("O que tocar", selection: Binding(get: { escuta.fonte }, set: { editor.escolherFonte($0) })) {
+                ForEach(EscutaDoEditor.Fonte.allCases) { fonte in Text(fonte.rawValue).tag(fonte).disabled(!escuta.tem(fonte)) }
             }
-            .help(editor.temRemix ? (editor.tocando ? "Parar" : "Tocar o remix do render do estúdio") : "Sem render ainda: gere o remix primeiro")
-            .disabled(!editor.temRemix)
-            Text(posicao)
-                .font(Tema.numero)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Posição do transporte")
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            .help("Remix é o último render inteiro; Prévia são as seções do último Ouvir seção")
+            Toggle(isOn: Bindable(escuta).repetir) { Image(systemName: "repeat") }
+                .toggleStyle(.button).buttonStyle(.borderless).controlSize(.small)
+                .help("Repetir a prévia")
+                .accessibilityLabel("Repetir a prévia")
+                .disabled(escuta.fonte != .previa)
+            Text(compassoETempo)
+                .font(Tema.numero).frame(width: 52, alignment: .trailing)
+                .help("Compasso e tempo no arranjo")
+                .accessibilityLabel("Posição no arranjo")
                 .accessibilityValue(valorDeAcessibilidade)
-            Picker("Fonte do transporte", selection: .constant(Fonte.arranjo)) {
-                Text(Fonte.arranjo.rawValue).tag(Fonte.arranjo)
-                Text(Fonte.preview.rawValue).tag(Fonte.preview).disabled(true)
+            Text(Formato.tempo(escuta.posicao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+            RegiaoDeOnda(picos: picos, progresso: escuta.duracao > 0 ? escuta.posicao / escuta.duracao : nil) { fracao in
+                escuta.buscar(fracao * escuta.duracao)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("O preview de uma seção chega com o Ouvir seção")
+            .frame(height: 26)
+            .disabled(escuta.material == nil)
+            Text(Formato.tempo(escuta.duracao)).font(Tema.numeroPequeno).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
         }
     }
 
-    /// "13.2  0:26 / 2:42 · 120 BPM"; sem a cabeça no arranjo (preview no estúdio, faixa Original ou sem render), o compasso vira "–.–".
-    private var posicao: String {
-        let bpm = editor.tocado?.bpm.map { " · \(Int($0.rounded())) BPM" } ?? ""
-        return "\(compassoETempo ?? "–.–")  \(tempo(editor.posicao)) / \(tempo(editor.duracao))\(bpm)"
-    }
-
-    private var compassoETempo: String? {
-        guard let compasso = editor.cabeca else { return nil }
-        let (numero, tempo) = Self.compassoETempo(compasso)
-        return "\(numero).\(tempo)"
-    }
-
-    private var valorDeAcessibilidade: String {
-        let total = Int(editor.posicao.rounded(.down))
-        let segundos = "\(total / 60) minutos e \(total % 60) segundos"
-        guard let compasso = editor.cabeca else { return segundos }
-        let (numero, tempo) = Self.compassoETempo(compasso)
-        return "compasso \(numero), tempo \(tempo), \(segundos)"
+    /// A onda do remix é a que o estúdio já leu, quando o render aberto é o mesmo que a escuta toca.
+    private var picos: [Float] {
+        if editor.escuta.fonte == .previa { return editor.escuta.material?.picos ?? [] }
+        return estudio.renderAtual?.job == editor.referencia?.render.job ? estudio.formaDeOnda : []
     }
 
     /// O compasso (a partir de 1) e o tempo dentro dele (1 a 4).
-    private static func compassoETempo(_ compasso: Double) -> (Int, Int) {
-        let inteiro = compasso.rounded(.down)
-        return (Int(inteiro) + 1, min(4, Int(((compasso - inteiro) * 4).rounded(.down)) + 1))
+    private var posicao: (compasso: Int, tempo: Int)? {
+        editor.cabeca.map { compasso in
+            let inteiro = compasso.rounded(.down)
+            return (Int(inteiro) + 1, min(4, Int(((compasso - inteiro) * 4).rounded(.down)) + 1))
+        }
     }
 
-    private func tempo(_ segundos: Double) -> String {
-        let total = Int(max(0, segundos).rounded(.down))
-        return String(format: "%d:%02d", total / 60, total % 60)
+    private var compassoETempo: String { posicao.map { "\($0.compasso).\($0.tempo)" } ?? "–.–" }
+
+    private var valorDeAcessibilidade: String {
+        posicao.map { "compasso \($0.compasso), tempo \($0.tempo)" } ?? "fora do arranjo"
     }
 }

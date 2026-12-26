@@ -29,17 +29,7 @@ private let planoDoFormato2 = """
 }
 """
 
-private func chave(_ campo: CampoDaSecao) -> String {
-    switch campo {
-    case .fonte: "fonte"
-    case .vocal: "vocal"
-    case .loopCompassos: "loop_compassos"
-    case .bateriaOriginal: "bateria_original"
-    case .harmoniaOriginal: "harmonia_original"
-    case .fx: "fx"
-    case .loops: "loops"
-    }
-}
+private func chave(_ campo: CampoDaSecao) -> String { campo.chave }
 
 /// As edições da propriedade: cada campo da seção, com um valor válido.
 private let edicoesDaSecao: [(CampoDaSecao, JSONValor)] = [

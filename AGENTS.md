@@ -12,7 +12,7 @@ Instruções para agentes de código no RemixStudio. Este arquivo reúne o steer
 - **Teste A/B e ABX às cegas**: ferramenta interna para aprovar flags, separadores e planejadores pelo ouvido.
 
 ### Princípios
-- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico.
+- **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico. No chat do editor, o modelo só propõe: a edição entra no plano quando o usuário aplica.
 - **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops), mais as batidas avulsas dos patches de kit do Logic (`secoes[].batidas`), só para impactos, viradas e reforços: os limites do validador existem para ninguém programar uma bateria com elas. Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
 - **Offline-first.** Sem chave de API, o planejador por regras monta o plano localmente. A rede serve só para as dependências do SwiftPM, para baixar modelos (sempre com confirmação e conferência de SHA-256) e para o LLM escolhido. O áudio não sai da máquina; a única exceção é a `ouvir_previa`, experimental e opt-in.
 - **Degradar sem falhar.** Sem modelo opcional, sem letra ou sem chave, o job segue com um aviso no log e no `render.json`.
@@ -136,6 +136,7 @@ macos/RemixStudio/
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
       Catalogo/  Timbres/      Catálogo de Sons, Apple Loops e decodificação dos loops
+      Editor/                  regras do editor do remix: OperacaoDoPlano, gestos, biblioteca, mesa de prévias, Conversa/ (chat)
       Espacial/                master Dolby Atmos (ADM BWF)
       Letra/                   transcrição (Whisper, Apple) e alinhamento da letra
       Models/                  Plano (Formato 2), Analise, Projeto, Partitura, JSONValor
@@ -148,6 +149,7 @@ macos/RemixStudio/
       Store/AppStore.swift     cria o único MotorNativo
       State/                   EstudioStore, AutoMixStore, controladores de Ajustes, navegação
       Theme/Tema.swift         grade de 4 pt, papéis de tipo, cores de estado
+      Editor/                  modo Editor do remix: timeline, biblioteca, mixer, inspetor e chat
       Views/<Tela>/            Shell, Remix, Fonte, Analise, Direcao, Plano, Critica, Diagnostico, Skills, AB, Ajustes, AutoMix
   Tests/
     RemixMotorTests/           o C++, testado pela ABI
@@ -164,7 +166,7 @@ docs/                          decisões, spikes e superpowers/{specs,plans}/AAA
 - **Função nova na ABI:** `include/remix_motor.h`, `ponte/<modulo>.cpp`, `MotorNativo+<Modulo>.swift` e teste em `RemixMotorTests`.
 - **Flag nova do motor:** `render/flags/<flag>.{hpp,cpp}` e `catalogo.cpp`; com campo no plano, também `CampoDoFormato2` e `SchemaDoFormato2`; testes nos dois alvos.
 - **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code a recebe pelo `ServidorMCPLocal`.
-- **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos.
+- **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos. No `ForEach`, passe os itens por valor, nunca por posição (`indices`): uma lista que encolhe derruba o app. Rode a captura (`REMIX_CAPTURA=<pasta>` com `REMIX_ESTUDIO_RAIZ` de teste) também nos estados vazios; um `estouros.txt` na pasta quer dizer conteúdo maior que a janela.
 
 ### Regras de pasta
 - `Vendor/` é código de terceiros copiado sem edições. Um patch só entra com o motivo registrado antes em `Vendor/VENDOR.md`.

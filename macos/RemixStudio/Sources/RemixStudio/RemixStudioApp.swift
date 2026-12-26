@@ -30,8 +30,7 @@ struct RemixStudioApp: App {
         let estudio = EstudioStore(motor: store.motor, ambiente: ambiente)  // um motor só: um job do motor por vez no app inteiro
         _estudio = State(initialValue: estudio)
         let navegacao = NavegacaoDoEstudio(arquivoDosVinculos: ambiente.arquivoDosVinculos)
-        let autoMix = AutoMixStore(motor: store.motor, estudio: estudio, raizSets: ambiente.raizDosSets, cofreGemini: ambiente.cofre,
-                                   cofreMeta: ambiente.cofreMeta)
+        let autoMix = AutoMixStore(motor: store.motor, estudio: estudio, raizSets: ambiente.raizDosSets, cofreGemini: ambiente.cofre)
         autoMix.aoCriarRemix = { projeto, set, faixa in
             navegacao.vinculos.vincular(projeto, a: .init(setID: set, itemID: faixa.id, faixa: faixa.filename))
         }
@@ -52,7 +51,7 @@ struct RemixStudioApp: App {
                 .environment(chaves)
                 .environment(modelos)
                 .environment(navegacao)
-                .frame(minWidth: 1040, minHeight: 660)
+                .frame(minWidth: navegacao.larguraMinima, minHeight: 660)
                 .task {
                     await estudio.atualizarStatusDoCatalogo()
                     estudio.indexarCatalogoEmSegundoPlano()
@@ -60,18 +59,7 @@ struct RemixStudioApp: App {
         }
         .defaultSize(width: 1360, height: 860)
         .commands { ComandosDoEstudio(estudio: estudio, autoMix: autoMix, navegacao: navegacao) }
-        .commands { ComandosDoEditor() }
-        Window("Editor do remix", id: JanelaDoEditor.id) {
-            JanelaDoEditorView()
-                .environment(store)
-                .environment(estudio)
-                .environment(autoMix)
-                .environment(chaves)
-                .environment(modelos)
-                .environment(navegacao)
-                .frame(minWidth: 1040, minHeight: 660)
-        }
-        .defaultSize(width: 1360, height: 860)
+        .commands { ComandosDoEditor(estudio: estudio, navegacao: navegacao) }
         Window("Teste A/B", id: JanelaAB.id) {
             ABView()
                 .environment(store)

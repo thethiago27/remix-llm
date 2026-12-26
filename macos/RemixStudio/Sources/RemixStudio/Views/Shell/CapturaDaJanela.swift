@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Ferramenta de desenvolvimento: com `REMIX_CAPTURA=<pasta>`, o app passa pelos estados principais da janela e grava um PNG de cada um, pelo
 /// próprio processo (não precisa da permissão de Gravação de Tela). Usar junto com `REMIX_ESTUDIO_RAIZ`, para não tocar nos dados de verdade.
-/// `REMIX_CAPTURA_APARENCIA=escuro` força o modo escuro; `REMIX_CAPTURA_FLUXO=1` também abre o remix de uma faixa do set. Nada aqui roda um
+/// `REMIX_CAPTURA_APARENCIA=escuro` ou `claro` força a aparência; `REMIX_CAPTURA_FLUXO=1` também abre o remix de uma faixa do set. Nada aqui roda um
 /// planejador nem um job do motor.
 @MainActor
 struct CapturaDaJanela {
@@ -17,7 +17,7 @@ struct CapturaDaJanela {
 
     func rodar() async {
         try? FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
-        if ambiente["REMIX_CAPTURA_APARENCIA"] == "escuro" { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if let aparencia = ambiente["REMIX_CAPTURA_APARENCIA"] { NSApp.appearance = NSAppearance(named: aparencia == "escuro" ? .darkAqua : .aqua) }
         let sufixo = ambiente["REMIX_CAPTURA_APARENCIA"] == "escuro" ? "-escuro" : ""
         await esperar(2.5)
         janela?.setContentSize(NSSize(width: 1440, height: 900))
@@ -37,6 +37,7 @@ struct CapturaDaJanela {
             await esperar(1.2)
             capturar("04-remix-inspetor-qualidade\(sufixo)")
             navegacao.inspetorAberto = false
+            await capturarEditor(sufixo)
         }
 
         if let set = autoMix.sets.first(where: { !$0.library.isEmpty }) ?? autoMix.sets.first {
@@ -68,6 +69,60 @@ struct CapturaDaJanela {
         NSApp.terminate(nil)
     }
 
+    /// O modo Editor: vazio de conversa, com a seção e um loop escolhidos, o plano, o chat com uma proposta e a prévia de uma seção tocando (sem
+    /// som: a escuta fica muda na captura). A conversa é de exemplo e só é gravada num estúdio à parte.
+    private func capturarEditor(_ sufixo: String) async {
+        if ambiente["REMIX_ESTUDIO_RAIZ"] != nil, let pasta = estudio.pastaDoProjeto {
+            // o chat vazio, sem seção escolhida: é como o editor abre da primeira vez
+            try? FileManager.default.removeItem(at: pasta.appendingPathComponent(ConversaDoEditor.arquivo))
+            navegacao.modoDoRemix = .editor
+            await esperar(3)
+            capturar("05-editor-aberto\(sufixo)")
+            janela?.setContentSize(NSSize(width: 1040, height: 712))
+            await esperar(1)
+            capturar("05-editor-minimo\(sufixo)")
+            janela?.setContentSize(NSSize(width: 1440, height: 900))
+            navegacao.modoDoRemix = .remix
+            await esperar(0.5)
+            navegacao.editor?.desligar()
+            navegacao.editor = nil
+        }
+        if ambiente["REMIX_ESTUDIO_RAIZ"] != nil { gravarConversaDeExemplo() }
+        navegacao.modoDoRemix = .editor
+        await esperar(3)
+        guard let editor = navegacao.editor else { return }
+        let bloco = editor.blocos.first
+        editor.escolher(secao: bloco?.secao ?? editor.documento.secoes.first?.indice, loop: bloco?.id)
+        for (nome, aba) in [("05-editor-chat", AbaDoInspetor.chat), ("06-editor-secao", .secao), ("07-editor-plano", .plano)] {
+            navegacao.mostrarNoInspetor(aba)
+            await esperar(1.5)
+            capturar("\(nome)\(sufixo)")
+        }
+        editor.ouvirASecaoEscolhida()
+        for _ in 0..<60 where !editor.escuta.tocando && editor.mensagem == nil { await esperar(0.5) }
+        await esperar(1)
+        capturar("08-editor-previa\(sufixo)")
+        navegacao.modoDoRemix = .remix
+        navegacao.inspetorAberto = false
+        await esperar(1)
+    }
+
+    private func gravarConversaDeExemplo() {
+        guard let pasta = estudio.pastaDoProjeto else { return }
+        let plano = estudio.textoDoPlano
+        let documento = DocumentoDoPlano(texto: plano)
+        let loops = GestosDaTimeline.blocos(documento.secoes).map(\.recurso)
+        guard let secao = documento.secoes.first,
+              let editado = try? EdicaoDoPlano.aplicar([.volumeDoCanal(secao: secao.indice, .voz, 1.2)], em: plano) else { return }
+        var conversa = ConversaDoEditor()
+        conversa.anexar(MensagemDaConversa(autor: .usuario, texto: "Quais loops já tocam no remix? E suba um pouco a voz na \(secao.nome)."))
+        conversa.anexar(MensagemDaConversa(autor: .assistente, texto: "Estes são os loops do plano. Na **\(secao.nome)**, proponho a voz 1,6 dB acima.",
+                                           proposta: PropostaDoEditor(base: PropostaDoEditor.impressao(plano), plano: editado.texto,
+                                                                      mudancas: ["\(secao.nome): voz a +1,6 dB"], avisos: [], secoesTocadas: [secao.indice]),
+                                           loops: Array(loops.prefix(3)), modelo: "exemplo"))
+        try? conversa.gravar(pastaDoProjeto: pasta)
+    }
+
     private var janela: NSWindow? {
         NSApp.windows.filter { $0.isVisible && $0.contentView != nil && $0.title != "Teste A/B" && $0.title != "Skills" }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
@@ -84,10 +139,24 @@ struct CapturaDaJanela {
         achatarVidro(alvo)
         alvo.layoutSubtreeIfNeeded()
         alvo.display()
+        anotarEstouro(nome, em: conteudo)
         guard let rep = alvo.bitmapImageRepForCachingDisplay(in: alvo.bounds) else { return }
         alvo.cacheDisplay(in: alvo.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: pasta.appendingPathComponent("\(nome).png"))
+    }
+
+    /// Uma divisão maior que a janela quer dizer que algum conteúdo pediu mais espaço do que há, e as pontas saem cortadas: vai para o
+    /// `estouros.txt`, que só existe quando há algum.
+    private func anotarEstouro(_ nome: String, em conteudo: NSView) {
+        func divisoes(_ vista: NSView) -> [NSSplitView] { (vista as? NSSplitView).map { [$0] } ?? vista.subviews.flatMap(divisoes) }
+        let limite = conteudo.bounds.size
+        let maiores = divisoes(conteudo).map(\.frame.size).filter { $0.width > limite.width + 1 || $0.height > limite.height + 1 }
+        guard !maiores.isEmpty else { return }
+        let arquivo = pasta.appendingPathComponent("estouros.txt")
+        let antes = (try? String(contentsOf: arquivo, encoding: .utf8)) ?? ""
+        let linhas = maiores.map { "\(nome): \(Int($0.width))x\(Int($0.height)) numa janela de \(Int(limite.width))x\(Int(limite.height))\n" }
+        try? (antes + linhas.joined()).write(to: arquivo, atomically: true, encoding: .utf8)
     }
 
     /// A barra lateral numa janela comum, só com a lista: dentro da divisão da janela principal ela é vidro do sistema e não sai na captura.

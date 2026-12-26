@@ -1,7 +1,10 @@
-/// Os campos de uma seção que o painel de loops e o inspector editam (Requisitos 4 e 5.1).
-public enum CampoDaSecao: Sendable, Equatable {
+import Foundation
+
+/// Os campos de uma seção que o painel de loops, o inspector e o chat editam (Requisitos 4 e 5.1).
+public enum CampoDaSecao: Sendable, Equatable, CaseIterable {
     case fonte, vocal, loopCompassos, bateriaOriginal, harmoniaOriginal
     case fx, loops
+    case nome, compassos, chops, breque, bateriaPecas, batidas, volumes
 }
 
 /// Os campos do plano inteiro que o inspector edita (Requisito 5.3).
@@ -13,6 +16,8 @@ public enum TipoNumerico: Sendable { case inteiro, real }
 public enum ErroDeEdicao: Error, Equatable, Sendable {
     case jsonInvalido(mensagem: String, linha: Int, coluna: Int)
     case secaoInexistente(Int)
+    /// Um loop ou uma batida que a seção não tem: o nome do item e a posição.
+    case itemInexistente(String, Int)
     case valorInvalido(String)
 }
 
@@ -48,7 +53,7 @@ public enum EdicaoDoPlano {
         }
     }
 
-    private static func objetoDoPlano(_ texto: String) throws(ErroDeEdicao) -> ObjetoJSON {
+    static func objetoDoPlano(_ texto: String) throws(ErroDeEdicao) -> ObjetoJSON {
         let lido: JSONValor
         do { lido = try LeitorJSON.ler(texto) } catch { throw .jsonInvalido(mensagem: error.motivo, linha: error.linha, coluna: error.coluna) }
         guard case .objeto(let plano) = lido else { throw .valorInvalido("O plano precisa ser um objeto JSON.") }
@@ -56,21 +61,22 @@ public enum EdicaoDoPlano {
     }
 
     /// O valor no tipo do campo; os números passam por `numero(_:como:tipoDoSchema:)`. O limite de cada valor é da validação (`validarPlano`).
-    private static func conferido(_ valor: JSONValor, _ tipo: TipoDoCampo, nome: String, antigo: JSONValor?) throws(ErroDeEdicao) -> JSONValor {
+    static func conferido(_ valor: JSONValor, _ tipo: TipoDoCampo, nome: String, antigo: JSONValor?) throws(ErroDeEdicao) -> JSONValor {
         switch (tipo, valor) {
         case (.texto, .texto), (.booleano, .booleano): return valor
         case (.numero(let doSchema), .inteiro(let inteiro)): return numero(Double(inteiro), como: antigo, tipoDoSchema: doSchema)
         case (.numero(let doSchema), .real(let real)) where real.isFinite: return numero(real, como: antigo, tipoDoSchema: doSchema)
         case (.listaDeTextos, .lista(let itens)) where itens.allSatisfy({ if case .texto = $0 { true } else { false } }): return valor
         case (.listaDeObjetos, .lista(let itens)) where itens.allSatisfy({ if case .objeto = $0 { true } else { false } }): return valor
+        case (.objeto, .objeto): return valor
         default: throw .valorInvalido("'\(nome)' não aceita \(reprDoValor(valor)).")
         }
     }
 }
 
-private enum TipoDoCampo { case texto, booleano, numero(TipoNumerico), listaDeTextos, listaDeObjetos }
+enum TipoDoCampo { case texto, booleano, numero(TipoNumerico), listaDeTextos, listaDeObjetos, objeto }
 
-private extension CampoDaSecao {
+extension CampoDaSecao {
     /// A chave no objeto da seção.
     var chave: String {
         switch self {
@@ -81,26 +87,47 @@ private extension CampoDaSecao {
         case .harmoniaOriginal: "harmonia_original"
         case .fx: "fx"
         case .loops: "loops"
+        case .nome: "nome"
+        case .compassos: "compassos"
+        case .chops: "chops"
+        case .breque: "breque"
+        case .bateriaPecas: "bateria_pecas"
+        case .batidas: "batidas"
+        case .volumes: "volumes"
         }
     }
 
+    var obrigatorio: Bool { self == .nome || self == .compassos }
+
     var tipo: TipoDoCampo {
         switch self {
-        case .fonte, .vocal: .texto
+        case .fonte, .vocal, .nome: .texto
         case .bateriaOriginal, .harmoniaOriginal: .booleano
-        case .loopCompassos: .numero(.inteiro)
-        case .fx: .listaDeTextos
-        case .loops: .listaDeObjetos
+        case .loopCompassos, .compassos: .numero(.inteiro)
+        case .fx, .bateriaPecas: .listaDeTextos
+        case .loops, .batidas: .listaDeObjetos
+        case .chops, .breque, .volumes: .objeto
         }
     }
 }
 
-private extension CampoDoPlano {
+extension CampoDoPlano {
     var tipo: TipoDoCampo {
         switch self {
         case .kit: .texto
         case .bpm, .transporSemitons: .numero(.inteiro)
         case .swing: .numero(.real)
+        }
+    }
+}
+
+extension ErroDeEdicao: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .jsonInvalido(let mensagem, let linha, let coluna): "JSON do plano inválido: \(mensagem) (linha \(linha), coluna \(coluna))"
+        case .secaoInexistente(let indice): "A seção \(indice + 1) não existe no plano."
+        case .itemInexistente(let item, let indice): "A seção não tem o item \(indice + 1) (\(item))."
+        case .valorInvalido(let mensagem): mensagem
         }
     }
 }

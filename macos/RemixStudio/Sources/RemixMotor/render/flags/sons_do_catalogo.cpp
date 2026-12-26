@@ -1,7 +1,9 @@
 // F-SONS-DO-CATALOGO (Catálogo de Sons, ABI 9): validação de `secoes[].loops` e registro da flag no catálogo.
 #include "render/flags/sons_do_catalogo.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <unordered_set>
 
 #include "comum/erros.hpp"
@@ -53,10 +55,11 @@ std::vector<LoopsDaSecao> lerLoopsDoPlano(const json &plano, const std::unordere
             continue;
         }
         const auto &lista = secao.at("loops");
-        if (!lista.is_array() || lista.size() > 3) {
-            throw ErroDeEntrada(prefixo + ".loops: deve ser uma lista com até 3 itens {id, volume?, papel?}.");
+        if (!lista.is_array() || lista.size() > MAXIMO_DE_LOOPS_POR_SECAO) {
+            throw ErroDeEntrada(prefixo + ".loops: deve ser uma lista com até " + std::to_string(MAXIMO_DE_LOOPS_POR_SECAO) +
+                                " itens {id, volume?, papel?, entra?, sai?}.");
         }
-        std::unordered_set<std::string> vistos;
+        const int compassos = secao.contains("compassos") && secao.at("compassos").is_number_integer() ? secao.at("compassos").get<int>() : 0;
         for (std::size_t j = 0; j < lista.size(); ++j) {
             const std::string caminho = prefixo + ".loops[" + std::to_string(j) + "]";
             const auto &item = lista[j];
@@ -67,9 +70,6 @@ std::vector<LoopsDaSecao> lerLoopsDoPlano(const json &plano, const std::unordere
                 throw ErroDeEntrada(caminho + ".id: deve ser um texto não vazio.");
             }
             const std::string id = item.at("id").get<std::string>();
-            if (!vistos.insert(id).second) {
-                throw ErroDeEntrada(caminho + ".id: loop repetido na seção ('" + id + "').");
-            }
             if (tabelaIDs.find(id) == tabelaIDs.end()) {
                 throw ErroDeEntrada(caminho + ".id: loop '" + id + "' não está na tabela de loops.");
             }
@@ -93,7 +93,20 @@ std::vector<LoopsDaSecao> lerLoopsDoPlano(const json &plano, const std::unordere
                     throw ErroDeEntrada(caminho + ".papel: deve ser um de percussao, bateria, baixo, harmonico, textura.");
                 }
             }
-            daSecao.itens.push_back(LoopCitadoNaSecao{id, volume, papel});
+            const auto compassoDaSecao = [&](const char *chave, int padrao, int minimo) {
+                if (!item.contains(chave) || item.at(chave).is_null()) return padrao;
+                if (!item.at(chave).is_number_integer() || item.at(chave).get<std::int64_t>() < minimo || item.at(chave).get<std::int64_t>() > compassos) {
+                    throw ErroDeEntrada(caminho + "." + chave + ": deve ser um inteiro de " + std::to_string(minimo) + " a " + std::to_string(compassos) +
+                                        ", um compasso da seção.");
+                }
+                return item.at(chave).get<int>();
+            };
+            const int entra = compassoDaSecao("entra", 1, 1);
+            const int sai = compassoDaSecao("sai", compassos, entra);
+            // o mesmo loop pode voltar na seção, desde que não toque por cima dele mesmo
+            const bool cruza = std::ranges::any_of(daSecao.itens, [&](const LoopCitadoNaSecao &o) { return o.id == id && o.entra <= sai && entra <= o.sai; });
+            if (cruza) throw ErroDeEntrada(caminho + ".id: loop repetido nos mesmos compassos da seção ('" + id + "').");
+            daSecao.itens.push_back(LoopCitadoNaSecao{id, volume, papel, entra, sai});
         }
         saida.push_back(std::move(daSecao));
     }

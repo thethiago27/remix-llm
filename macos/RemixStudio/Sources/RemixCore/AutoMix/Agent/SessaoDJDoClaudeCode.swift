@@ -1,12 +1,31 @@
 import Foundation
 
-/// As ferramentas de DJ atrás do servidor MCP local, numa sessão do Claude Code: uma chamada de cada vez sobre a cópia do plano, dentro do
-/// orçamento do v2. `propose_plan` fecha a sessão; sem orçamento de modelo, o processo é encerrado.
-actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
-    static let linhaDoPrefixo = "As ferramentas desta sessão aparecem para você com o prefixo \(SessaoDoClaudeCode.prefixo) (por exemplo, "
-        + "\(SessaoDoClaudeCode.prefixo)propose_plan). Não há outras ferramentas: nada de arquivos, terminal ou web."
+/// Quem executa as ferramentas de uma sessão, uma chamada de cada vez sobre uma cópia do plano: as de DJ no set e as do chat no editor do remix.
+protocol ExecutorDeSessao: AnyObject, Sendable {
+    var declaracoes: [DeclaracaoDeFerramenta] { get }
+    /// O modelo encerrou a sessão por uma ferramenta; sem isso, ela acaba quando ele responde só com texto.
+    var terminou: Bool { get }
+    /// O texto do resultado; uma recusa começa com `{"error"`.
+    func execute(_ chamada: ChamadaDeFuncao) async -> String
+    /// O fim da sessão, com ou sem erro: nada mais roda depois.
+    func encerrarTrabalho() async
+}
 
-    let executor: AutoMixDJToolExecutor
+extension AutoMixDJToolExecutor: ExecutorDeSessao {
+    var terminou: Bool { finalSummary != nil }
+}
+
+/// As ferramentas de uma sessão atrás do servidor MCP local, no Claude Code: uma chamada de cada vez, dentro do orçamento do v2. No set,
+/// `propose_plan` fecha a sessão; sem orçamento de modelo, o processo é encerrado.
+actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
+    static let linhaDoPrefixo = linhaDoPrefixo(exemplo: "propose_plan")
+
+    static func linhaDoPrefixo(exemplo: String) -> String {
+        "As ferramentas desta sessão aparecem para você com o prefixo \(SessaoDoClaudeCode.prefixo) (por exemplo, "
+            + "\(SessaoDoClaudeCode.prefixo)\(exemplo)). Não há outras ferramentas: nada de arquivos, terminal ou web."
+    }
+
+    let executor: any ExecutorDeSessao
     private(set) var consumo: ConsumoDoOrcamento
     /// O último texto do modelo, o resumo quando ele termina sem `propose_plan`.
     private(set) var textoFinal = ""
@@ -27,7 +46,7 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
     /// De quanto em quanto tempo uma ferramenta em curso conta como atividade: uma prévia ou um remix demoram, e a sessão não está parada.
     private let pulso: Duration
 
-    init(executor: AutoMixDJToolExecutor, limites: OrcamentoV2, pulso: Duration = .seconds(15), aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
+    init(executor: any ExecutorDeSessao, limites: OrcamentoV2, pulso: Duration = .seconds(15), aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void,
          aoAtivar: @escaping @Sendable () -> Void, aoInformar: @escaping @Sendable (String) -> Void,
          aoChamarModelo: @escaping @Sendable () -> Void = {}) {
         self.executor = executor
@@ -69,7 +88,7 @@ actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
         let texto = await withTaskCancellationHandler { await tarefa.value } onCancel: { tarefa.cancel() }
         ferramenta = nil
         aoAtivar()
-        if executor.finalSummary != nil { parar(.verificado) }
+        if executor.terminou { parar(.verificado) }
         return .resultado(texto: texto, erro: texto.hasPrefix(#"{"error""#))
     }
 

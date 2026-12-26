@@ -35,7 +35,6 @@ final class AutoMixStore {
     let console = DJConsoleEngine()
     let player = StudioAudioEngine()
     private let cofreGemini: any CofreDeChaves
-    private let cofreMeta: any CofreDeChavesMeta
 
     var sets: [AutoMixSetProject] = []
     var setAtivo: AutoMixSetProject?
@@ -92,15 +91,13 @@ final class AutoMixStore {
         motor: MotorNativo,
         estudio: EstudioStore,
         raizSets: URL = RepositorioDeSetsEmDisco.raizPadrao,
-        cofreGemini: any CofreDeChaves = CofreDeChavesKeychain(),
-        cofreMeta: any CofreDeChavesMeta = CofreDeChavesMetaKeychain()
+        cofreGemini: any CofreDeChaves = CofreDeChavesKeychain()
     ) {
         self.motor = motor
         self.estudio = estudio
         self.pipeline = estudio.pipeline
         self.repositorio = RepositorioDeSetsEmDisco(raiz: raizSets)
         self.cofreGemini = cofreGemini
-        self.cofreMeta = cofreMeta
     }
 
     // MARK: - Projetos .set
@@ -665,48 +662,12 @@ final class AutoMixStore {
         estudio.ajustesDaQualidade.confirmarClaudeNoSet()
     }
 
-    /// Por que o planejador escolhido não pode rodar.
-    private struct PlanejadorIndisponivel: LocalizedError {
-        let errorDescription: String?
-    }
-
-    /// O provedor das sessões de DJ para o planejador escolhido no set (o Automático resolvido pelas chaves no Keychain); `nil` é só as regras.
-    /// A Meta usa o modelo e o esforço dos Ajustes, como no remix.
+    /// O provedor das sessões de DJ para o planejador escolhido no set; `nil` é só as regras.
     private func provedorDJ() throws -> ProvedorDJ? {
-        // o Keychain só é lido para o provedor escolhido (no Automático, a Meta só sem chave do Gemini)
-        let temGemini = { !((try? self.cofreGemini.chave()) ?? "").isEmpty }
-        let temMeta = { !((try? self.cofreMeta.chave()) ?? "").isEmpty }
-        let escolhido: PlanejadorDoSet
-        // no Automático, a chave do resolvido já foi conferida
-        var conferida = false
-        if planejador == .automatico {
-            let gemini = temGemini()
-            guard let resolvido = planejador.resolvido(temChaveGemini: gemini, temChaveMeta: !gemini && temMeta()) else { return nil }
-            escolhido = resolvido
-            conferida = true
-        } else {
-            escolhido = planejador
+        if planejador == .claudeCode, !estudio.ajustesDaQualidade.claudeNoSetConfirmado {
+            throw ProvedorIndisponivel("Confirme o aviso do Claude Code em Opções… (Planejador) antes de usá-lo no set.")
         }
-        let ajustes = estudio.ajustesDaQualidade
-        switch escolhido {
-        case .geminiV2:
-            guard conferida || temGemini() else { throw PlanejadorIndisponivel(errorDescription: "Configure a chave do Gemini em Ajustes ▸ Gemini para montar o set com o Gemini v2.") }
-            return try .gemini(modelo: modeloGemini, nivel: nivelGemini, cofre: cofreGemini)
-        case .meta:
-            guard conferida || temMeta() else { throw PlanejadorIndisponivel(errorDescription: "Configure a chave da Meta em Ajustes ▸ Meta para montar o set com a Meta.") }
-            return try .meta(modelo: ajustes.modeloMeta, esforco: ajustes.esforcoMeta, cofre: cofreMeta)
-        case .claudeCode:
-            guard ajustes.claudeNoSetConfirmado else {
-                throw PlanejadorIndisponivel(errorDescription: "Confirme o aviso do Claude Code em Opções… (Planejador) antes de usá-lo no set.")
-            }
-            let caminho = ajustes.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
-            let localizador = LocalizadorDoClaudeCode(configurado: caminho.isEmpty ? nil : caminho)
-            let executavel = try localizador.localizarOuFalhar()
-            return .claudeCode(modelo: ajustes.modeloClaude, esforco: ajustes.esforcoClaude, executavel: executavel,
-                               conferirAntes: { _ = try await localizador.conferir(executavel) })
-        case .automatico:
-            return nil
-        }
+        return try estudio.provedor(planejador, uso: "montar o set", modeloGemini: modeloGemini, nivelGemini: nivelGemini)
     }
 
     /// O que a sessão do modelo recebe além do plano: a biblioteca e, com os remixes permitidos, quem os cria. Sem o separador instalado, a sessão

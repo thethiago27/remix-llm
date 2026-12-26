@@ -39,7 +39,7 @@ extension EstudioStore {
         guard let id = projeto?.id else { return .failure(.semProjeto) }
         guard let analise else { return .failure(.semAnalise) }
         let plano: JSONValor
-        switch EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis) {
+        switch EditorDoPlano.verificar(textoDoPlano, analise: analise, stems: stemsDisponiveis, flags: opcoes.flags, sons: contextoDosSons) {
         case .jsonInvalido(let mensagem, _, _): return .failure(.reprovado([mensagem]))
         case .reprovado(let erros): return .failure(.reprovado(erros))
         case .aprovado(let aprovado, _): plano = aprovado

@@ -67,6 +67,8 @@ struct TransporteView: View {
     var body: some View {
         HStack(spacing: Tema.medio) {
             switch navegacao.contexto {
+            case .remix where navegacao.noEditor:
+                if let editor = navegacao.editor { TransporteDoEditor(editor: editor) } else { TransporteParado() }
             case .remix: TransporteDoRemix()
             case .set: TransporteDoSet()
             case .nenhum: TransporteParado()
@@ -160,7 +162,7 @@ private struct TransporteDoSet: View {
     }
 }
 
-private struct BotaoTocar: View {
+struct BotaoTocar: View {
     let tocando: Bool
     let desligado: Bool
     let acao: () -> Void

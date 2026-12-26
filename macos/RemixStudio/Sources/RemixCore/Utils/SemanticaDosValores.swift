@@ -40,7 +40,7 @@ extension JSONValor {
     }
 
     /// O valor numérico como double (inteiros enormes viram o double mais próximo). `nil` se não for número.
-    var comoNumero: Double? {
+    public var comoNumero: Double? {
         switch self {
         case .inteiro(let i): Double(i)
         case .inteiroGrande(let t): Double(t)
