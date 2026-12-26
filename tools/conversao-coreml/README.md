@@ -118,6 +118,11 @@ tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/converter_beat_this
 - **O alinhamento do MP3.** Os dois conversores leem a música como o app: o Core Audio (`afconvert`) descarta o atraso do decodificador de MP3,
   e o app põe 529 amostras de silêncio no começo (`MotorNativo.atrasoDoDecodificadorMP3`), para ficar no alinhamento do libsndfile do Python
   antigo, que é o da análise. Sem isso, a referência fica 12 ms adiantada e 5 dos 96 downbeats mudam.
+- **O `final0`, só para comparar.** `--variante final0 --manifesto final0.json` converte a rede maior para `saida/final0`, com a mesma conferência
+  (diferença de logit até 1e-3 em FP32 e nenhum quadro mudando de lado). O manifesto fica ao lado do checkpoint, fora do git:
+  `{"variante": "final0", "arquivo": "final0.ckpt", "bytes": …, "sha256": "…", "origem": "…", "licenca": "…"}`. O script não baixa pesos e
+  recusa o arquivo com outro tamanho, outro hash ou o número de parâmetros de outra variante. Os testes, sem rede e sem checkpoint, são
+  `tools/treino-bnns/.venv/bin/python -I tools/conversao-coreml/test_variantes_grade.py`.
 
 ## `ModelosReaisTests` (no SwiftPM)
 
