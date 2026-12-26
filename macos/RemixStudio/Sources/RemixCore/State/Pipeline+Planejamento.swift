@@ -244,7 +244,7 @@ extension Pipeline {
                                              pesosDeSaturacao: try await pesosDeSaturacaoDoJob(opcoes.flags, log: nil),
                                              sessaoDeSons: sessaoDeSons),
             skills: catalogo, audioExperimental: audioExperimental, rag: rag, letra: letra,
-            retratoDeSons: retratoSons)
+            retratoDeSons: retratoSons, indiceDeSons: retratoSons == nil ? nil : sessaoDeSons?.indiceDeCatalogo)
         return PreparoDasFerramentasV2(ferramentas: ferramentas, detalhes: detalhes, limiares: limiares, stems: stemsDoRender)
     }
 }

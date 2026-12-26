@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 
@@ -84,13 +85,12 @@ public enum DecodificadorDeLoops {
 
         var pico: Float = 0
         for c in 0..<canaisSaida {
-            let ptr = canaisPtr[c]
-            for i in 0..<frames {
-                let v = ptr[i]
-                if !v.isFinite { return nil }
-                let a = abs(v)
-                if a > pico { pico = a }
-            }
+            // a soma dos módulos acusa a amostra não finita, que a busca do maior pode deixar passar
+            var (soma, maior) = (Float(0), Float(0))
+            vDSP_svemg(canaisPtr[c], 1, &soma, vDSP_Length(frames))
+            guard soma.isFinite else { return nil }
+            vDSP_maxmgv(canaisPtr[c], 1, &maior, vDSP_Length(frames))
+            pico = max(pico, maior)
         }
         guard pico > 1e-5 else { return nil }
 

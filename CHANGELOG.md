@@ -111,6 +111,10 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **Busca de sons parada por minutos** (`Catalogo/PerfilHarmonico.swift`, `Catalogo/RanqueadorDeSons.swift`,
+  `Qualidade/Ferramentas/FerramentasV2.swift`): os planejadores montavam a sessão sem o índice do Catálogo de Sons, então cada `buscar_sons` com
+  seções analisava de novo o áudio de todos os loops tonais e jogava o resultado fora. Agora o perfil de cada loop fica guardado, a conta é
+  feita pelo Accelerate em vários núcleos, e a busca responde em poucos segundos na primeira vez e em menos de um segundo nas seguintes.
 - **Grade fora do lugar com confiança alta** (`Audio/AlinhamentoDaGradeNeural.swift`): quando a análise começava todos os compassos adiantados ou
   atrasados pelo mesmo tanto (100 ms, por exemplo), o remix e o set tocavam fora da batida, e a grade neural dizia ter 100% de confiança. Agora a
   grade inteira anda até os primeiros tempos que o modelo ouviu, e a confiança cai quando eles não batem com a grade. As grades em cache são

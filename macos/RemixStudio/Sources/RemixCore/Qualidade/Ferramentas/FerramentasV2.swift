@@ -203,10 +203,12 @@ public struct FerramentasV2: Sendable {
     public let letra: LetraAlinhada?
     /// Retrato do Catálogo de Sons (presente só quando `F-SONS-DO-CATALOGO` está ligada e o índice tem recursos; Property 14).
     public let retratoDeSons: RetratoDoCatalogo?
+    /// O índice do Catálogo de Sons, onde `buscar_sons` guarda o Perfil Harmônico de cada loop: sem ele, cada busca decodifica tudo de novo.
+    public let indiceDeSons: IndiceDoCatalogo?
 
     public init(motor: (any MotorDasFerramentasV2)? = nil, skills: CatalogoDeSkills, audioExperimental: Bool = false,
                 bloquearLeituraDuplicada: Bool = false, rag: ServicoRAGLocal? = nil, letra: LetraAlinhada? = nil,
-                retratoDeSons: RetratoDoCatalogo? = nil) {
+                retratoDeSons: RetratoDoCatalogo? = nil, indiceDeSons: IndiceDoCatalogo? = nil) {
         self.motor = motor
         self.skills = skills
         self.audioExperimental = audioExperimental
@@ -214,6 +216,15 @@ public struct FerramentasV2: Sendable {
         self.rag = rag
         self.letra = letra
         self.retratoDeSons = retratoDeSons
+        self.indiceDeSons = indiceDeSons
+    }
+
+    /// O contexto de uma sessão destas ferramentas. O Catálogo de Sons vai inteiro (retrato e índice) quando a flag dele está ligada.
+    func contextoDaSessao(analise: Analise, detalhes: DetalhesDaAnalise?, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
+                          limiares: Limiares) -> ContextoDaSessaoV2 {
+        let comSons = flags.contains(LimitesDoPlano.flagDosSons)
+        return ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares,
+                                  retrato: comSons ? retratoDeSons : nil, indiceDeCatalogo: comSons ? indiceDeSons : nil)
     }
 
     /// As mesmas ferramentas sem o áudio experimental. É uma cópia inteira: o resto (letra, RAG, Catálogo de Sons) segue junto.

@@ -109,7 +109,14 @@ public enum RanqueadorDeSons {
         let pedidas = PedidasDaConsulta(c)
         let consideraSecoes = !c.secoes.isEmpty
 
-        let candidatos = filtrar(c, no: retrato).map { r, esticamento -> ResultadoDeSom in
+        // A compatibilidade harmônica por seção vale para os loops tonais, e só com seções pedidas.
+        func pedePerfil(_ r: RecursoDeSom) -> Bool { consideraSecoes && r.tipo == .loop && (c.papel ?? r.papelPadrao ?? .textura).ehTonal }
+        let filtrados = filtrar(c, no: retrato)
+        let tonais = filtrados.map(\.recurso).filter(pedePerfil)
+        let perfis = Dictionary(zip(tonais.map(\.id), provedorDePerfil.map { tonais.map($0) }
+            ?? PerfilHarmonico.obterOuCalcular(recursos: tonais, indice: indice)), uniquingKeysWith: { a, _ in a })
+
+        let candidatos = filtrados.map { r, esticamento -> ResultadoDeSom in
             // Compatibilidade harmônica por seção e melhor transposição (para loops tonais com seções).
             let papelEfetivo = c.papel ?? r.papelPadrao ?? .textura
             var transposicao = 0
@@ -117,9 +124,8 @@ public enum RanqueadorDeSons {
             var compatMedia: Double?
             var indisponivel = false
 
-            if consideraSecoes && papelEfetivo.ehTonal && r.tipo == .loop {
-                let perfil = provedorDePerfil.map { $0(r) } ?? PerfilHarmonico.obterOuCalcular(recurso: r, indice: indice)
-                if let perfil, !perfil.isEmpty {
+            if pedePerfil(r) {
+                if let perfil = perfis[r.id] ?? nil, !perfil.isEmpty {
                     let listas = c.secoes.map { c.acordesPorSecao[$0.id] ?? [] }
                     let melhor = PerfilHarmonico.melhorTransposicao(
                         perfil: perfil, acordesPorSecao: listas, tomEfetivo: c.tomEfetivo, papel: papelEfetivo

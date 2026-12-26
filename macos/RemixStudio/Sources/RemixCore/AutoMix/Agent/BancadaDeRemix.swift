@@ -84,8 +84,8 @@ extension Pipeline {
         let preparo = try await prepararFerramentasV2(analise: analise, musica: contexto.musica, stems: stems,
                                                       opcoes: opcoes, audioExperimental: false, projetoID: id,
                                                       idiomaDaLetra: projeto.opcoes.idiomaDaLetra, sessaoDeSons: sons, leitor: contexto.leitor, eventos)
-        let sessao = ContextoDaSessaoV2(analise: analise, detalhes: preparo.detalhes, stems: stems.disponiveis, flags: opcoes.flags,
-                                        limiares: preparo.limiares, retrato: preparo.ferramentas.retratoDeSons, indiceDeCatalogo: sons.indiceDeCatalogo)
+        let sessao = preparo.ferramentas.contextoDaSessao(analise: analise, detalhes: preparo.detalhes, stems: stems.disponiveis, flags: opcoes.flags,
+                                                          limiares: preparo.limiares)
         return BancadaDeRemix(projeto: id, faixa: faixa, pedido: pedido, opcoes: opcoes, ferramentas: preparo.ferramentas, contexto: sessao)
     }
 }

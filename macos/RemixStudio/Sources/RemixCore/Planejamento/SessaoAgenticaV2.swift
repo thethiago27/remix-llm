@@ -114,9 +114,8 @@ struct SessaoAgenticaV2: Sendable {
     /// `ErroDoProvedor` da conversa ou `CancellationError`.
     func planejar<C: ConversaV2>(_ conversa: C, chave: String, analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?,
                                  flags: Set<FlagDoMotor.ID>, limiares: Limiares, orcamento: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
-        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
+        let contexto = ferramentas.contextoDaSessao(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: contexto.retrato)
         let prompt = Prompts.planejarV2(analise: analise, pedido: pedido, stems: stems, flags: flags,
                                         resumoDaLetra: resumoDaLetra(analise), resumoDeSons: resumoSons)
         return try await executar(conversa, chave: chave, contexto: contexto, prompt: prompt, pedido: pedido, portoes: [], orcamento: orcamento)
@@ -126,10 +125,9 @@ struct SessaoAgenticaV2: Sendable {
     func revisar<C: ConversaV2>(_ conversa: C, chave: String, analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, planoAtual: JSONValor,
                                 relatorio: RelatorioDoVerificador, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, limiares: Limiares,
                                 restante: OrcamentoV2) async throws -> ResultadoDoPlanejamentoV2 {
-        let retrato = flags.contains(LimitesDoPlano.flagDosSons) ? ferramentas.retratoDeSons : nil
-        let contexto = ContextoDaSessaoV2(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares, retrato: retrato)
-        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: retrato)
-        let fichaSons: String? = (retrato != nil && flags.contains(LimitesDoPlano.flagDosSons))
+        let contexto = ferramentas.contextoDaSessao(analise: analise, detalhes: detalhes, stems: stems, flags: flags, limiares: limiares)
+        let resumoSons = resumoDeSons(analise: analise, flags: flags, retrato: contexto.retrato)
+        let fichaSons: String? = (contexto.retrato != nil)
             ? (try? Plano(json: planoAtual)).map { FerramentasV2.fichaDeSonsEmTexto(plano: $0, contexto: contexto) }
             : nil
         let prompt = Prompts.revisarV2(analise: analise, pedido: pedido, planoAtual: planoAtual, relatorio: relatorio.paraDict(), stems: stems, flags: flags,

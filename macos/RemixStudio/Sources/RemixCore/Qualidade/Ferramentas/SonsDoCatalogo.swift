@@ -282,7 +282,7 @@ extension FerramentasV2 {
 
         // Requisito 8.11: diagnóstico quando nenhum resultado bate com os filtros.
         if resultados.isEmpty {
-            if let diag = Self.diagnosticarFiltroVazio(consulta, no: retrato, indice: contexto.indiceDeCatalogo) {
+            if let diag = Self.diagnosticarFiltroVazio(consulta, no: retrato) {
                 pares.append(("diagnostico_filtro_vazio", .objeto(ObjetoJSON([
                     ("filtro", .texto(diag.filtro)),
                     ("resultados_sem_ele", .inteiro(Int64(diag.quantidade))),
@@ -358,12 +358,12 @@ extension FerramentasV2 {
     }
 
     private static func diagnosticarFiltroVazio(
-        _ consulta: ConsultaDeSons, no retrato: RetratoDoCatalogo, indice: IndiceDoCatalogo?
+        _ consulta: ConsultaDeSons, no retrato: RetratoDoCatalogo
     ) -> (filtro: String, quantidade: Int)? {
         var candidatos: [(String, Int)] = []
         if consulta.papel != nil {
-            var c = consulta; c.papel = nil; c.limite = 0
-            candidatos.append(("papel", RanqueadorDeSons.buscar(c, no: retrato, indice: indice).count))
+            var c = consulta; c.papel = nil
+            candidatos.append(("papel", RanqueadorDeSons.candidatos(c, no: retrato).count))  // só a contagem: não precisa abrir os áudios
         }
         return candidatos
             .filter { $0.1 > 0 }

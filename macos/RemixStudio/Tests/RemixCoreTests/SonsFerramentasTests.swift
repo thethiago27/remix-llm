@@ -111,16 +111,69 @@ struct SonsFerramentasTests {
         let letra = LetraAlinhada(origem: .transcrita, transcritor: "", idioma: "", comoEscolhido: .unico, semTempos: true,
                                   alinhamentoFraco: false, numeroDePalavras: 0, linhas: [], ganchos: [])
         let originais = FerramentasV2(skills: try CatalogoDeSkills.carregarDoBundle(), audioExperimental: true, bloquearLeituraDuplicada: true,
-                                      rag: try ServicoRAGLocal(bancoURL: nil), letra: letra, retratoDeSons: retrato)
+                                      rag: try ServicoRAGLocal(bancoURL: nil), letra: letra, retratoDeSons: retrato,
+                                      indiceDeSons: try IndiceDoCatalogo(url: nil))
         let planejador = PlanejadorClaudeCode(ferramentas: originais, executavel: URL(fileURLWithPath: "/usr/bin/false"))
 
         #expect(!planejador.ferramentas.audioExperimental)
         #expect(planejador.ferramentas.bloquearLeituraDuplicada)
         #expect(planejador.ferramentas.retratoDeSons == retrato)
+        #expect(planejador.ferramentas.indiceDeSons === originais.indiceDeSons)
         let flags: Set<FlagDoMotor.ID> = [LimitesDoPlano.flagDosSons]
         let nomes = planejador.ferramentas.declaracoes(flags: flags, analise: analise).map(\.nome)
         #expect(nomes.contains(FerramentasV2.buscarSons))
         #expect(nomes == originais.declaracoes(flags: flags, analise: analise).map(\.nome))
+    }
+
+    /// O defeito de 26/12/2026: os planejadores montavam a sessão sem o índice, e cada `buscar_sons` decodificava os loops todos de novo.
+    @Test("a sessão do planejador guarda no índice o perfil dos loops que a busca analisou")
+    func sessaoGuardaOsPerfis() async throws {
+        let analise = try criarAnalise()
+        let (pasta, retrato) = try criarPastaERetrato()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let indice = try IndiceDoCatalogo(url: nil)
+        let transporte = TransporteRoteirizado { _, n in
+            n == 0 ? Turnos.chamadas([("buscar_sons", ["papel": "harmonico", "secoes": ["S1"]])], numero: 1) : Turnos.texto("fim", numero: n + 1)
+        }
+        let planejador = try PlanejadorGeminiV2(
+            transporte: transporte, cofre: CofreDeChavesEmMemoria(chaveInicial: "chave-de-teste"),
+            ferramentas: FerramentasV2(skills: try CatalogoDeSkills.carregarDoBundle(), retratoDeSons: retrato, indiceDeSons: indice))
+        await #expect(throws: PlanoInvalido.self) {  // a sessão acaba sem plano; aqui só interessa a busca
+            try await planejador.planejarV2(analise, detalhes: nil, pedido: "house", stems: nil, flags: [LimitesDoPlano.flagDosSons],
+                                            limiares: try Limiares.doBundle())
+        }
+        for nome in ["pad-c", "pad-fs"] {
+            let loop = try #require(retrato.porID["loop:apple-loops/\(nome)"])
+            #expect(try indice.lerPerfil(chaveArquivo: loop.assinaturaDoArquivo)?.isEmpty == false, "\(nome) ficou sem perfil guardado")
+        }
+    }
+
+    @Test("os perfis de vários loops saem na ordem pedida: o guardado não é refeito, o arquivo que falta fica sem perfil e o novo é guardado")
+    func perfisDeVariosLoops() throws {
+        let (pasta, retrato) = try criarPastaERetrato()
+        defer { try? FileManager.default.removeItem(at: pasta) }
+        let indice = try IndiceDoCatalogo(url: nil)
+        let padC = try #require(retrato.porID["loop:apple-loops/pad-c"]), padFs = try #require(retrato.porID["loop:apple-loops/pad-fs"])
+        func sumido(_ i: Int) -> RecursoDeSom {
+            RecursoDeSom(id: "loop:apple-loops/sumido-\(i)", tipo: .loop, fonte: .appleLoops, fonteID: "apple-loops", raiz: pasta,
+                         caminhoRelativo: "sumido-\(i).wav", nome: "Sumido", pacote: "Keys", categoria: "Synths", subcategoria: "Pad", genero: "house",
+                         descritores: [], beatCount: 4, compassos: 1, bpmOriginal: 120, papelPadrao: .harmonico, papeisPermitidos: [.harmonico],
+                         tamanhoArquivo: 1)
+        }
+        // 200 loops sem arquivo, alguns com o perfil já guardado: só a leitura do índice explica o perfil deles
+        let sumidos = (0..<200).map(sumido)
+        for i in stride(from: 0, to: 200, by: 3) {
+            var croma = [Double](repeating: 0, count: 12)
+            croma[i % 12] = 1
+            try indice.gravarPerfil(chaveArquivo: sumidos[i].assinaturaDoArquivo, croma: [croma])
+        }
+        let perfis = PerfilHarmonico.obterOuCalcular(recursos: [padC] + sumidos + [padFs], indice: indice)
+        try #require(perfis.count == 202)
+        func classeMaisForte(_ p: [[Double]]?) -> Int? { p?.first.flatMap { c in c.indices.max { c[$0] < c[$1] } } }
+        #expect(classeMaisForte(perfis[0]) == 0, "Dó")
+        #expect(classeMaisForte(perfis[201]) == 6, "Fá sustenido")
+        for i in 0..<200 { #expect(classeMaisForte(perfis[i + 1]) == (i % 3 == 0 ? i % 12 : nil)) }
+        #expect(try indice.lerPerfil(chaveArquivo: padFs.assinaturaDoArquivo) == perfis[201])
     }
 
     @Test("Propriedade 15: argumentos inválidos de buscar_sons sempre geram recusa legível")

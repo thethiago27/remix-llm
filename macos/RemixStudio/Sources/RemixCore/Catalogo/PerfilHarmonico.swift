@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Análise de croma por compasso, compatibilidade harmônica por seção, busca de transposição
@@ -19,45 +20,34 @@ public enum PerfilHarmonico {
             return Array(repeating: [Double](repeating: 0, count: 12), count: nCompassos)
         }
 
-        // Mixagem mono plana.
+        // Mixagem mono plana. As contas são do Accelerate: num build de debug, os mesmos laços em Swift levavam 0,3 s por loop.
+        let n = vDSP_Length(total)
         var mono = [Double](repeating: 0, count: total)
-        if audio.canais == 1 {
-            audio.comCanal(0) { ptr in
-                for i in 0..<total { mono[i] = Double(ptr[i]) }
-            }
-        } else {
-            audio.comCanal(0) { l in
-                audio.comCanal(1) { r in
-                    for i in 0..<total { mono[i] = 0.5 * (Double(l[i]) + Double(r[i])) }
-                }
-            }
+        audio.comCanal(0) { vDSP_vspdp($0.baseAddress!, 1, &mono, 1, n) }
+        if audio.canais > 1 {
+            var direito = [Double](repeating: 0, count: total)
+            audio.comCanal(1) { vDSP_vspdp($0.baseAddress!, 1, &direito, 1, n) }
+            var metade = 0.5
+            vDSP_vasmD(mono, 1, direito, 1, &metade, &mono, 1, n)
         }
 
-        // Subamostragem simples (~4.410 Hz para F = 44.100 Hz) para manter o cálculo leve e suficiente para croma até B6.
+        // Subamostragem pela média de cada bloco (5.512,5 Hz para 44.100 Hz), leve e suficiente para o croma até B5.
         let fator = max(1, Int((audio.taxa / 5512.5).rounded()))
         let taxaEfetiva = audio.taxa / Double(fator)
         let nSub = max(1, total / fator)
         var sinal = [Double](repeating: 0, count: nSub)
         if fator == 1 {
             sinal = mono
+        } else if total < fator {
+            vDSP_meanvD(mono, 1, &sinal, n)
         } else {
-            for i in 0..<nSub {
-                var soma = 0.0
-                let base = i * fator
-                let fim = min(total, base + fator)
-                for j in base..<fim { soma += mono[j] }
-                sinal[i] = soma / Double(fim - base)
-            }
+            vDSP_desampD(mono, vDSP_Stride(fator), [Double](repeating: 1 / Double(fator), count: fator), &sinal, vDSP_Length(nSub), vDSP_Length(fator))
         }
 
         // Frequências MIDI 36..83 (C2..B5) abaixo de Nyquist.
-        let maxFreq = taxaEfetiva * 0.45
-        var bins: [(pc: Int, omega: Double, cosW: Double)] = []
-        for midi in 36...83 {
+        let notas: [(classe: Int, omega: Double)] = (36...83).compactMap { midi in
             let freq = 440.0 * pow(2.0, Double(midi - 69) / 12.0)
-            guard freq < maxFreq else { continue }
-            let omega = 2.0 * Double.pi * freq / taxaEfetiva
-            bins.append((midi % 12, omega, 2.0 * cos(omega)))
+            return freq < taxaEfetiva * 0.45 ? (midi % 12, 2.0 * Double.pi * freq / taxaEfetiva) : nil
         }
 
         var resultado: [[Double]] = []
@@ -75,20 +65,10 @@ public enum PerfilHarmonico {
                 continue
             }
 
-            if len <= tamJanela {
-                acumularGoertzel(sinal, inicio: inicio, count: len, bins: bins, em: &croma)
-            } else {
-                var pos = inicio
-                var janelas = 0
-                while pos + tamJanela <= fim && janelas < 16 {
-                    acumularGoertzel(sinal, inicio: pos, count: tamJanela, bins: bins, em: &croma)
-                    pos += max(hop, (len - tamJanela) / 16)
-                    janelas += 1
-                }
-                if janelas == 0 {
-                    acumularGoertzel(sinal, inicio: inicio, count: min(tamJanela, len), bins: bins, em: &croma)
-                }
-            }
+            // até 16 janelas por compasso; um compasso menor que a janela entra inteiro
+            let passo = max(hop, (len - tamJanela) / 16)
+            let janelas = len <= tamJanela ? 1 : min(16, (len - tamJanela) / passo + 1)
+            acumular(sinal, inicio: inicio, tamanho: min(len, tamJanela), passo: passo, janelas: janelas, notas: notas, em: &croma)
 
             let soma = croma.reduce(0, +)
             if soma > 1e-12 && soma.isFinite {
@@ -102,29 +82,47 @@ public enum PerfilHarmonico {
         return resultado
     }
 
-    private static func acumularGoertzel(
-        _ sinal: [Double], inicio: Int, count: Int,
-        bins: [(pc: Int, omega: Double, cosW: Double)], em croma: inout [Double]
-    ) {
-        guard count >= 8 else { return }
-        let denom = Double(count - 1)
-        // A janela de Hann é a mesma para todas as frequências deste trecho.
-        var trecho = [Double](repeating: 0, count: count)
-        for i in 0..<count {
-            let win = 0.5 - 0.5 * cos(2.0 * Double.pi * Double(i) / denom)
-            trecho[i] = sinal[inicio + i] * win
-        }
-        for bin in bins {
-            let coeff = bin.cosW
-            var s0 = 0.0, s1 = 0.0, s2 = 0.0
-            for i in 0..<count {
-                s0 = trecho[i] + coeff * s1 - s2
-                s2 = s1
-                s1 = s0
+    /// Soma em `croma` a amplitude de cada nota em cada janela de Hann: um produto de matrizes entre as senoides das notas e as janelas.
+    private static func acumular(_ sinal: [Double], inicio: Int, tamanho: Int, passo: Int, janelas: Int,
+                                 notas: [(classe: Int, omega: Double)], em croma: inout [Double]) {
+        guard tamanho >= 8, !notas.isEmpty else { return }
+        let n = vDSP_Length(tamanho)
+        // cada linha é uma nota: primeiro os cossenos de todas, depois os senos
+        var senoides = [Double](repeating: 0, count: 2 * notas.count * tamanho)
+        var fases = [Double](repeating: 0, count: tamanho)
+        senoides.withUnsafeMutableBufferPointer { s in
+            var quantos = Int32(tamanho)
+            for (k, nota) in notas.enumerated() {
+                var (zero, omega) = (0.0, nota.omega)
+                vDSP_vrampD(&zero, &omega, &fases, 1, n)
+                vvsincos(s.baseAddress! + (notas.count + k) * tamanho, s.baseAddress! + k * tamanho, fases, &quantos)
             }
-            let power = s1 * s1 + s2 * s2 - coeff * s1 * s2
-            if power > 0 && power.isFinite {
-                croma[bin.pc] += sqrt(power)
+        }
+        // cada coluna é uma janela do sinal
+        var hann = [Double](repeating: 0, count: tamanho)
+        var (zero, omega) = (0.0, 2.0 * Double.pi / Double(tamanho - 1))
+        vDSP_vrampD(&zero, &omega, &fases, 1, n)
+        var quantos = Int32(tamanho)
+        vvcos(&hann, fases, &quantos)
+        var (menosMeio, meio) = (-0.5, 0.5)
+        vDSP_vsmsaD(hann, 1, &menosMeio, &meio, &hann, 1, n)
+        var trechos = [Double](repeating: 0, count: tamanho * janelas)
+        sinal.withUnsafeBufferPointer { x in
+            trechos.withUnsafeMutableBufferPointer { t in
+                for j in 0..<janelas {
+                    vDSP_vmulD(x.baseAddress! + inicio + j * passo, 1, hann, 1, t.baseAddress! + j, vDSP_Stride(janelas), n)
+                }
+            }
+        }
+        var partes = [Double](repeating: 0, count: 2 * notas.count * janelas)
+        vDSP_mmulD(senoides, 1, trechos, 1, &partes, 1, vDSP_Length(2 * notas.count), vDSP_Length(janelas), n)
+        partes.withUnsafeBufferPointer { p in
+            var amplitudes = [Double](repeating: 0, count: janelas)
+            for (k, nota) in notas.enumerated() {
+                var soma = 0.0
+                vDSP_vdistD(p.baseAddress! + k * janelas, 1, p.baseAddress! + (notas.count + k) * janelas, 1, &amplitudes, 1, vDSP_Length(janelas))
+                vDSP_sveD(amplitudes, 1, &soma, vDSP_Length(janelas))
+                croma[nota.classe] += soma
             }
         }
     }
@@ -146,6 +144,22 @@ public enum PerfilHarmonico {
         let croma = cromaPorCompasso(audio: audio, compassos: compassos)
         try? indice?.gravarPerfil(chaveArquivo: chave, croma: croma, versao: versaoAlgoritmo)
         return croma
+    }
+
+    /// Os perfis de vários loops, na ordem pedida, calculados em vários núcleos. Cada perfil novo vai para o índice assim que sai, então uma
+    /// busca cancelada no meio não perde o que já fez; os loops que ela não chegou a analisar ficam `nil`.
+    public static func obterOuCalcular(recursos: [RecursoDeSom], indice: IndiceDoCatalogo?) -> [[[Double]]?] {
+        var perfis = [[[Double]]?](repeating: nil, count: recursos.count)
+        let bloco = 64  // entre um bloco e outro, a busca confere o cancelamento
+        perfis.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let saida = buffer  // cada iteração escreve só a posição dela
+            for inicio in stride(from: 0, to: recursos.count, by: bloco) where !Task.isCancelled {
+                DispatchQueue.concurrentPerform(iterations: min(bloco, recursos.count - inicio)) { k in
+                    saida[inicio + k] = obterOuCalcular(recurso: recursos[inicio + k], indice: indice)
+                }
+            }
+        }
+        return perfis
     }
 
     // MARK: Compatibilidade harmônica, alinhamento e transposição (6.3–6.10)
