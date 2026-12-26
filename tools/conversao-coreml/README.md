@@ -159,6 +159,25 @@ insumos locais e autorizados, fora do git, em `.stems/avaliacao-ml/<frente>/` (o
   nome da pasta em `<frente>/resultados/<execucao>/relatorio.json`. Uma execução nunca escreve por cima de outra.
 - Teste pulado por falta de material não aprova nenhum modelo.
 
+### A frente `separacao`
+
+Os arquivos de cada faixa são o `mix` e os quatro stems de referência (`drums`, `bass`, `other` e `vocals`), alinhados e somando o mix. A saída
+de outro separador não é referência: só serve de comparação. As anotações:
+
+```json
+{"material": "seco", "trechos": {"voz": [[30.0, 52.5]], "instrumental": [[0.0, 12.0]], "coro": [], "caudas": [[52.5, 56.0]]}}
+```
+
+`material` é `seco` ou `com_ambiencia`, e os trechos são `[início, fim]` em segundos. Para medir a linha de base do Pro instalado:
+
+```
+REMIX_ML_REAL=1 REMIX_ML_EXECUCAO=linha-de-base swift test --filter LinhaDeBaseDaSeparacaoTests
+```
+
+O relatório traz, por trecho, o SDR de cada stem, o vazamento (a projeção do erro de `other` na voz de referência, em dB), a voz inventada onde a
+referência cala, o erro da soma e as amostras limitadas, sempre no pior canal. `erroDeSomaDaReferencia` alto diz que o mix foi masterizado
+depois dos stems, e aí o SDR não vale. `pesos` guarda qual RoFormer rodou: use o mesmo nos dois lados de uma comparação.
+
 ## `modelos_sinteticos.py`
 
 Gera os modelos CoreML pequenos dos testes, sem pesos treinados e com a interface dos de verdade:
