@@ -62,8 +62,14 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
     comparação A/B é recusada.
   - Os scripts conferem pares gravados (alinhamento, ganho, canais e partições), treinam com alvos reais ou simulados e com mais contexto, e
     comparam v2 e v3 pelos mesmos pares.
+- **Juiz local para o Claude Code**. No planejamento e na revisão de remixes, o app pode pedir uma correção se o Claude alegar que concluiu o
+  trabalho sem registrar um plano ou recusar o pedido por falta de uma ferramenta que o estúdio oferece. A correção usa o saldo da sessão.
+  O juiz usa o Foundation Models da Apple no Mac quando necessário e mantém as regras locais sem Apple Intelligence.
 - **Volume dos sons da original** (`render/flags/volumes.cpp`, `Planejamento/Validacao.swift`): `secoes[].volumes` ajusta, por seção, `voz`,
   `bateria` e `harmonia`, e as peças de `bateria_pecas` (`kick`, `snare`, `toms`, `cymbals`), de 0,2 a 1,5. Campo da `F-VOZ-POR-SECAO`.
+- **Aviso `L-VOZ-NA-HARMONIA`** (`Qualidade/Lint/LintMusical.swift`): o lint aponta a seção sem voz que toca só a `harmonia_original` de um
+  trecho cantado. O stem da harmonia guarda um resto da voz, que aparece sem outra camada por cima; o aviso indica as fontes com pouca voz.
+  O limiar (`L-VOZ-NA-HARMONIA-FRAC`, 0,5) está a validar.
 - **Batidas avulsas do Logic** (`Catalogo/LeitorDePatch.swift`, `Planejamento/Validacao.swift`, `render/renderizador.cpp`): o Catálogo lê
   as peças de kit do Logic Pro que são uma amostra simples, sem efeitos, e o plano as toca em `secoes[].batidas`
   (`{id, compasso, tempo?, volume?}`), com a flag `F-SONS-DO-CATALOGO`.
@@ -128,6 +134,11 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
   atrasados pelo mesmo tanto (100 ms, por exemplo), o remix e o set tocavam fora da batida, e a grade neural dizia ter 100% de confiança. Agora a
   grade inteira anda até os primeiros tempos que o modelo ouviu, e a confiança cai quando eles não batem com a grade. As grades em cache são
   refeitas; num set já analisado, use **Analisar** na biblioteca do set e monte o set de novo.
+- **Voz cortada no meio na seção sem voz** (`render/renderizador.cpp`): quando a frase acabava logo antes da virada e a seguinte começava em
+  cima dela, o motor tomava a nova pela anterior e deixava entrar até 1 compasso dela. No remix de "Housewife", 1,5 s de "go into my car"
+  tocava no build sem voz e parava no meio. Agora a voz que começou até um tempo antes da virada e segue por mais de um tempo depois é
+  cortada antes de entrar; a última palavra que cai no tempo 1 continua inteira. Vale com e sem flags: um remix com esse caso soa diferente
+  ao ser renderizado de novo.
 - **Remix do Claude sem Apple Loops** (`Planejamento/PlanejadorClaudeCode.swift`, `Qualidade/Ferramentas/FerramentasV2.swift`): o
   planejador do Claude Code perdia o Catálogo de Sons ao desligar o áudio experimental, então `buscar_sons` nunca chegava ao modelo e o
   remix saía só com voz e stems. O Gemini v2 e a Meta não tinham o problema.

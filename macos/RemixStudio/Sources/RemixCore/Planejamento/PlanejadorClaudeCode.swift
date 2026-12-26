@@ -42,13 +42,13 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
         var uso: JSONValor?
     }
 
-    init(contexto: ContextoDaSessaoV2, ferramentas: FerramentasV2, estado: EstadoDaSessaoV2, limites: OrcamentoV2, esperaPeloBloco: Duration,
+    init(contexto: ContextoDaSessaoV2, ferramentas: FerramentasV2, estado: EstadoDaSessaoV2, consumo: ConsumoDoOrcamento, esperaPeloBloco: Duration,
          aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void, aoAtivar: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
          aoProgredir: (@Sendable (Double) -> Void)?) {
         self.contexto = contexto
         self.ferramentas = ferramentas
         self.estado = estado
-        self.consumo = ConsumoDoOrcamento(limites: limites)
+        self.consumo = consumo
         self.esperaPeloBloco = esperaPeloBloco
         self.aoParar = aoParar
         self.aoAtivar = aoAtivar
@@ -131,6 +131,13 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
         return true
     }
 
+    /// O juiz só recebe o texto da última resposta, sem misturar blocos de ferramentas ou raciocínio.
+    var textoFinal: String? {
+        guard let mensagem, mensagem.chamadas.isEmpty else { return nil }
+        let texto = mensagem.texto.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return texto.isEmpty ? nil : estado.limpar(texto)
+    }
+
     /// O fim da sessão: com `cancelar`, interrompe a ferramenta em curso; sem, espera ela terminar. Nenhuma chamada roda depois.
     func encerrar(cancelar: Bool) async {
         encerrada = true
@@ -211,6 +218,8 @@ public struct PlanejadorClaudeCode: Sendable {
     public let construtorDeInstrucoes: ConstrutorDeInstrucoes
     public let executavel: URL
     public let executor: any ExecutorDoClaudeCode
+    public let juiz: (any JuizDeResposta)?
+    public let maxRejeicoesDoJuiz: Int
     let ambiente: [String: String]
     let conferirAntes: Conferencia?
     let inatividade: Duration
@@ -222,6 +231,7 @@ public struct PlanejadorClaudeCode: Sendable {
     public init(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2,
                 construtorDeInstrucoes: ConstrutorDeInstrucoes = ConstrutorDeInstrucoes(),
                 executavel: URL, executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
+                juiz: (any JuizDeResposta)? = nil, maxRejeicoesDoJuiz: Int = 1,
                 ambiente: [String: String] = ProcessInfo.processInfo.environment, conferirAntes: Conferencia? = nil,
                 inatividade: Duration = .seconds(300), esperaPeloBloco: Duration = .seconds(10),
                 aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) {
@@ -232,6 +242,8 @@ public struct PlanejadorClaudeCode: Sendable {
         self.construtorDeInstrucoes = construtorDeInstrucoes
         self.executavel = executavel
         self.executor = executor
+        self.juiz = juiz
+        self.maxRejeicoesDoJuiz = max(0, maxRejeicoesDoJuiz)
         self.ambiente = ambiente
         self.conferirAntes = conferirAntes
         self.inatividade = inatividade
@@ -281,47 +293,67 @@ public struct PlanejadorClaudeCode: Sendable {
         try Task.checkCancellation()
         try await conferirAntes?()
         let limites = orcamento.limitado
-        let token = ServidorMCPLocal.novoToken()
         var estado = EstadoDaSessaoV2()
-        estado.sanitizador = { $0.replacingOccurrences(of: token, with: "[token]") }
         if let fluxo = ferramentas.skills.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
         guard limites.chamadasDeModelo > 0 else {
             throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
         }
 
-        let registrar: @Sendable (String) -> Void = { [aoRegistrarLog] in aoRegistrarLog?($0.replacingOccurrences(of: token, with: "[token]")) }
         var contextoRAG: String?
         if let rag = ferramentas.rag,
            let recuperado = try? await rag.contextoParaSessao(pedido: pedido, analise: contexto.analise, flags: contexto.flags, portoes: portoes) {
             contextoRAG = recuperado.texto
-            registrar("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).")
+            aoRegistrarLog?("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).")
         }
         let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
-        let planoDeInstrucoes = construtorDeInstrucoes.planejar(
-            orcamento: limites, audio: false, catalogo: ferramentas.skills,
-            comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
-        )
-        let sistema = planoDeInstrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
         let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
-        let (ferramentas, esperaPeloBloco, aoProgredir, estadoInicial) = (self.ferramentas, self.esperaPeloBloco, self.aoProgredir, estado)
-        let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: prompt, modelo: modelo, esforco: esforco, maxTurnos: limites.chamadasDeModelo,
-                                                   token: token, rotulo: rotuloDoModelo, log: registrar) { aoParar, aoAtivar in
-            SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estadoInicial, limites: limites, esperaPeloBloco: esperaPeloBloco,
-                               aoParar: aoParar, aoAtivar: aoAtivar, log: registrar, aoProgredir: aoProgredir)
+        var consumo = ConsumoDoOrcamento(limites: limites)
+        var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
+        var pedidoDaRodada = prompt
+        var motivo: MotivoDaParadaV2
+        while true {
+            try Task.checkCancellation()
+            let saldo = limites.restante(depois: consumo)
+            let instrucoes = construtorDeInstrucoes.planejar(
+                orcamento: saldo, audio: false, catalogo: ferramentas.skills,
+                comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
+            )
+            let sistema = instrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
+            let token = ServidorMCPLocal.novoToken()
+            let limpar: @Sendable (String) -> String = { $0.replacingOccurrences(of: token, with: "[token]") }
+            let registrar: @Sendable (String) -> Void = { [aoRegistrarLog] in aoRegistrarLog?(limpar($0)) }
+            estado.sanitizador = limpar
+            let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: pedidoDaRodada, modelo: modelo, esforco: esforco,
+                                                       maxTurnos: saldo.chamadasDeModelo, token: token, rotulo: rotuloDoModelo, log: registrar) { aoParar, aoAtivar in
+                SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estado, consumo: consumo, esperaPeloBloco: esperaPeloBloco,
+                                   aoParar: aoParar, aoAtivar: aoAtivar, log: registrar, aoProgredir: aoProgredir)
+            }
+            motivo = try RodadaDoClaudeCode.motivo(de: fim, log: registrar)
+            estado = await sessao.estado
+            consumo = await sessao.consumo
+            estado.anotar(Self.linhaDoFim(motivo: motivo, fim: fim.supervisao.fim))
+            guard motivo == .semChamada, fim.codigo == 0, estado.registros.isEmpty,
+                  let juiz, rejeicoes.podeRejeitar, consumo.podeChamarModelo, consumo.podeExecutarFerramenta,
+                  let texto = await sessao.textoFinal, let rejeicao = try await juiz.motivoDeRejeicao(texto),
+                  rejeicoes.registrar(rejeicao) else { break }
+
+            // O `claude -p` não preserva histórico. A nova rodada pode reler as skills e a análise,
+            // mas o consumo e o registro continuam sendo os da mesma sessão do remix.
+            estado.anotar(rejeicao.linha(rejeicao: rejeicoes.total))
+            registrar(rejeicao.aviso)
+            estado.itensCarregados.removeAll()
+            estado.detectorDeLeitura = DetectorDeLeituraSemAvanco()
+            pedidoDaRodada = prompt + "\n\n" + rejeicao.correcao(prefixo: SessaoDoClaudeCode.prefixo)
         }
-        let s = fim.supervisao
-        let motivo = try RodadaDoClaudeCode.motivo(de: fim, log: registrar)
-        await sessao.anotar(Self.linhaDoFim(motivo: motivo, fim: s.fim))
-        var final = await sessao.estado
-        let consumo = await sessao.consumo
-        final.linhas = final.linhas.map { $0.comChave("provedor", .texto(Self.provedor)) }
-        guard let melhor = final.melhorPlano() else {
-            throw PlanoInvalido(erros: final.ultimosErros.isEmpty ? ["O Claude encerrou sem registrar um plano válido via registrar_plano."] : final.ultimosErros)
+        try Task.checkCancellation()
+        guard let melhor = estado.melhorPlano() else {
+            throw PlanoInvalido(erros: estado.ultimosErros.isEmpty ? ["O Claude encerrou sem registrar um plano válido via registrar_plano."] : estado.ultimosErros)
         }
-        registrar("Claude Code: sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(final.registros.count).")
+        estado.linhas = estado.linhas.map { $0.comChave("provedor", .texto(Self.provedor)) }
+        aoRegistrarLog?("Claude Code: sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(estado.registros.count).")
         return ResultadoDoPlanejamentoV2(
-            plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: final.skillsUsadas, consumo: consumo,
-            motivoDaParada: motivo, jsonl: final.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: final.registros,
+            plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: estado.skillsUsadas, consumo: consumo,
+            motivoDaParada: motivo, jsonl: estado.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: estado.registros,
             provedor: Self.provedor)
     }
 

@@ -788,6 +788,15 @@
       "data": "2026-12-03"
     },
     {
+      "id": "L-VOZ-NA-HARMONIA-FRAC",
+      "tipo": "skill",
+      "valor": 0.5,
+      "unidade": "fração cantada da fonte, no mínimo, para a harmonia_original sozinha deixar aparecer o resto da voz",
+      "status": "a validar",
+      "origem": "skill espaco-da-voz e o lint L-VOZ-NA-HARMONIA: no remix de \"Housewife\" de 25/12, o build_2 tocava só a harmonia do S6 (vocal 1,0), com 21 a 25% da energia coerente com a voz; no S4 (vocal 0,25) a voz está uns 17 dB mais baixa. Metade é o ponto de partida, medido numa música só",
+      "data": "2026-12-26"
+    },
+    {
       "id": "L-SWING-MAX",
       "tipo": "skill",
       "valor": 0.1,

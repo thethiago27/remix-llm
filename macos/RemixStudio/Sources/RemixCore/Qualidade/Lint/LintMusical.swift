@@ -164,10 +164,11 @@ public func lintMusical(_ dados: JSONValor, analise: Analise, detalhes: Detalhes
 }
 
 public enum RegrasDoLint {
-    /// As 10 regras do Algoritmo 9 + as 5 regras do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por identificador.
+    /// As 10 regras do Algoritmo 9, a da voz na harmonia (26/12/2026) e as 5 do Catálogo de Sons (`F-SONS-DO-CATALOGO`), em ordem fixa por
+    /// identificador.
     public static let todas: [RegraDoLint] = [
         fonteSemTrava, buildsIguais, dropCurto, empilhamento, esticamento, fonteRepetida, frase8, harmoniaEmTudo,
-        swingVozReta, tomSemMargem,
+        swingVozReta, tomSemMargem, vozNaHarmonia,
         loopChoque, loopEsticamento, loopHarmoniaDupla, loopBateriaDupla, loopRepetido,
     ].sorted { $0.id < $1.id }
 
@@ -364,6 +365,25 @@ public enum RegrasDoLint {
         return [(com.map(\.numero), "harmonia_original está em \(com.count) de \(c.secoes.count) seções (\(TextoDoLint.numero(fracao)), acima de "
                     + "\(TextoDoLint.numero(maximo))), inclusive em build e break. Tire-a dos builds e do break, onde as camadas novas já fazem "
                     + "a harmonia.", "L-HARM-FRAC")]
+    }
+
+    /// O stem da harmonia de um trecho cantado guarda um resto da voz que a separação não tirou. Sem voz nem outra camada na seção, ele aparece.
+    static let vozNaHarmonia = RegraDoLint(id: "L-VOZ-NA-HARMONIA", severidade: .aviso, skill: "espaco-da-voz", ancora: "harmonia_original-como-cama",
+                                           evidencia: "heurística", limiares: ["L-VOZ-NA-HARMONIA-FRAC"], usaDetalhes: false) { c in
+        guard let minimo = c.valor("L-VOZ-NA-HARMONIA-FRAC") else { return [] }
+        let expostas = c.secoes.filter { item in
+            let s = item.secao
+            guard s.harmoniaOriginal, s.vocal == .nenhum, !s.bateriaOriginal, s.loops.isEmpty, s.chops == nil,
+                  (s.camposDoFormato2["bateria_pecas"] ?? .nulo) == .nulo, let fonte = c.analise.secao(s.fonte) else { return false }
+            return fonte.vocal >= minimo
+        }
+        guard !expostas.isEmpty else { return [] }
+        let fontes = expostas.map(\.secao.fonte).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let limpas = c.analise.secoes.filter { $0.vocal < minimo && $0.compassos >= 4 }.map(\.id)
+        let troca = limpas.isEmpty ? "" : "use uma fonte com pouca voz (\(TextoDoLint.lista(limpas))) ou "
+        return [(expostas.map(\.numero), "\(TextoDoLint.lista(expostas.map(\.secao.nome))): só harmonia_original, sem voz nem outra camada, num "
+                    + "trecho cantado (\(TextoDoLint.lista(fontes))). O stem da harmonia guarda um resto da voz, que aparece baixo e com defeito. "
+                    + "Para corrigir, \(troca)ponha um loop ou a bateria por cima.", "L-VOZ-NA-HARMONIA-FRAC")]
     }
 
     static let tomSemMargem = RegraDoLint(id: "L-TOM-SEM-MARGEM", severidade: .aviso, skill: "harmonia-e-afinacao", ancora: "quando-corrigir-tom",

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RemixCore
 
-// Caracterização do Algoritmo 8 nos dois provedores que rodam o laço no app (Gemini v2 e Meta), sem rede e sem motor: o que vai em cada
+// Caracterização do Algoritmo 8 nos dois provedores que rodam o laço no app (Gemini v2 e Meta) e do juiz compartilhado com o Claude Code: o que vai em cada
 // requisição, as linhas do log, as linhas do `sessao-llm.jsonl` e o resultado. O laço da Meta não tinha teste nenhum; estes fixam o
 // comportamento antes de os dois planejadores passarem a dividir o mesmo laço. Com `REMIX_CARACTERIZACAO=<pasta>`, cada teste grava o que
 // observou (log, jsonl com `tempo_ms` zerado e requisições) para comparar duas versões do código com `diff`.
@@ -309,10 +309,173 @@ struct SessaoAgenticaV2Tests {
         gravarCaracterizacao("gemini-guardado", log: bancada.log.linhas, jsonl: r.jsonl, requisicoes: transporte.requisicoes.map(descrever))
     }
 
+    @Test("Gemini e Meta mantêm as correções sem o prefixo MCP e o provedor no formato de cada registro")
+    func correcaoPeloJuiz() async throws {
+        let bancada = try Bancada()
+        let argumentos: JSONValor = ["plano_json": .texto(try bancada.planoJSON())]
+        let juiz = JuizDeRespostaHeuristico()
+        let gemini = TransporteRoteirizado(turnos: [
+            Turnos.texto("Remix pronto.", numero: 1), Turnos.chamadas([("registrar_plano", argumentos)], numero: 2),
+            Turnos.texto("Encerrado.", numero: 3),
+        ])
+        let meta = TransporteMetaRoteirizado([
+            TurnosDaMeta.texto("Não tenho ferramentas.", numero: 1), TurnosDaMeta.chamada("registrar_plano", argumentos, numero: 2),
+            TurnosDaMeta.texto("Encerrado.", numero: 3),
+        ])
+        let g = try await bancada.planejar(PlanejadorGeminiV2(transporte: gemini, cofre: CofreDeChavesEmMemoria(chaveInicial: Bancada.chave),
+                                                              ferramentas: bancada.ferramentas, juiz: juiz))
+        let m = try await bancada.planejar(PlanejadorMeta(transporte: meta, cofre: CofreDeChavesMetaEmMemoria(chaveInicial: Bancada.chave),
+                                                          ferramentas: bancada.ferramentas, juiz: juiz))
+        func linhaDoJuiz(_ r: ResultadoDoPlanejamentoV2) throws -> JSONValor {
+            let linhas = try r.jsonl.split(separator: "\n").map { try LeitorJSON.ler(String($0)) }
+            return try #require(linhas.first { $0["tipo"] == "juiz" })
+        }
+        let linhaGemini = try linhaDoJuiz(g)
+        let linhaMeta = try linhaDoJuiz(m)
+        #expect(linhaGemini["motivo"] == "conclusao_fantasma" && linhaGemini["provedor"] == nil)
+        #expect(linhaMeta["motivo"] == "recusa_falsa" && linhaMeta["provedor"] == "meta")
+        for pedido in [gemini.requisicoes.dropFirst().first?.entradas.last, meta.requisicoes.dropFirst().first?.entradas.last] {
+            let texto = EscritorJSON.escrever(try #require(pedido), indentacao: nil)
+            #expect(texto.contains("registrar_plano") && !texto.contains("mcp__"))
+        }
+    }
+
     @Test("Gemini v2: turno vazio sem plano lança ErroGemini.semCandidato")
     func geminiTurnoVazio() async throws {
         let bancada = try Bancada()
         let transporte = TransporteRoteirizado(turnos: [TurnoDoModelo(idDaInteracao: "int_1")])
         await #expect(throws: ErroGemini.semCandidato(motivo: nil)) { _ = try await bancada.planejar(try bancada.gemini(transporte)) }
+    }
+}
+
+private extension Bancada {
+    func claude(_ simulado: ClaudeCodeSimulado, orcamento: OrcamentoV2 = .padrao,
+                juiz: (any JuizDeResposta)? = JuizDeRespostaHeuristico()) -> PlanejadorClaudeCode {
+        PlanejadorClaudeCode(orcamento: orcamento, ferramentas: ferramentas, executavel: URL(fileURLWithPath: "/usr/bin/false"),
+                             executor: simulado, juiz: juiz, aoRegistrarLog: { [log] in log.anotar($0) })
+    }
+
+    func registrarPlano() throws -> ClaudeCodeSimulado.Passo {
+        .chamadas([("registrar_plano", ["plano_json": .texto(try planoJSON())])])
+    }
+}
+
+@Suite("Juiz local do Claude Code no planejamento e na revisão do remix", .serialized)
+struct JuizDoClaudeCodeTests {
+    @Test("Ao alegar conclusão sem plano o Claude recebe o pedido original e uma correção com o saldo da sessão")
+    func conclusaoSemPlano() async throws {
+        let bancada = try Bancada()
+        var limites = OrcamentoV2()
+        limites.chamadasDeModelo = 4
+        limites.execucoesDeFerramenta = 2
+        let sim = ClaudeCodeSimulado(passos: [try bancada.registrarPlano(), .texto("Plano registrado.")],
+                                     passosPorSessao: [[.chamadas([("obter_schema_plano", [:])]), .texto("Registrei o plano.")]])
+        let r = try await bancada.planejar(bancada.claude(sim, orcamento: limites, juiz: JuizDeRespostaOnDevice()))
+        #expect(r.registros.count == 1 && r.motivoDaParada == .semChamada)
+        #expect(r.consumo.chamadasDeModelo == 4 && r.consumo.execucoesDeFerramenta == 2)
+        #expect(r.consumo.limites == limites)
+        let entradas = sim.registro.entradas
+        try #require(entradas.count == 2)
+        #expect(entradas[1].hasPrefix(entradas[0]) && entradas[1].dropFirst(entradas[0].count).contains("registrar_plano"))
+        let argv = sim.registro.argv
+        let teto = try #require(argv.firstIndex(of: "--max-turns"))
+        #expect(argv[teto + 1] == "2")
+        let linhas = try r.jsonl.split(separator: "\n").map { try LeitorJSON.ler(String($0)) }
+        #expect(linhas.filter { $0["tipo"] == "modelo" }.compactMap { $0["numero"]?.inteiro } == [1, 2, 3, 4])
+        let rejeicoes = linhas.filter { $0["tipo"] == "juiz" }
+        try #require(rejeicoes.count == 1)
+        #expect(rejeicoes[0]["provedor"] == "claude-code" && rejeicoes[0]["motivo"] == "conclusao_fantasma")
+        #expect(rejeicoes[0]["rejeicao"] == 1)
+        #expect(!r.jsonl.contains(sim.registro.token))
+    }
+
+    @Test("A revisão também corrige recusa falsa e mantém o plano e o relatório no pedido")
+    func recusaNaRevisao() async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [try bancada.registrarPlano()], passosPorSessao: [[.texto("Não tenho ferramentas.")]])
+        let r = try await bancada.claude(sim).revisarV2(bancada.analise, detalhes: nil, pedido: "um remix house",
+            planoAtual: LeitorJSON.ler(bancada.planoJSON()), relatorio: RelatorioDoVerificador(portoes: []),
+            stems: nil, flags: [], limiares: bancada.limiares, restante: .padrao)
+        #expect(r.registro == 1 && r.jsonl.contains("recusa_falsa"))
+        let entradas = sim.registro.entradas
+        try #require(entradas.count == 2)
+        #expect(entradas[1].hasPrefix(entradas[0]))
+        #expect(entradas[1].dropFirst(entradas[0].count).contains("mcp__remix__registrar_plano"))
+    }
+
+    @Test("Duas conclusões sem registro esgotam a única correção e não viram um plano")
+    func soUmaCorrecao() async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [.texto("Remix pronto.")])
+        await #expect(throws: PlanoInvalido.self) { _ = try await bancada.planejar(bancada.claude(sim)) }
+        #expect(sim.registro.sessoes == 2)
+    }
+
+    @Test("Com plano válido o juiz não interfere, mesmo se o texto final parecer recusa")
+    func planoRegistrado() async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [try bancada.registrarPlano(), .texto("Não consigo fazer isso.")])
+        let r = try await bancada.planejar(bancada.claude(sim))
+        #expect(r.registro == 1 && sim.registro.sessoes == 1)
+        #expect(!r.jsonl.contains("recusa_falsa"))
+    }
+
+    @Test("Texto neutro, resposta vazia ou juiz desligado mantêm o erro sem nova chamada", arguments: ["Vou analisar.", "  ", "Remix pronto."])
+    func semRejeicao(_ texto: String) async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [.texto(texto)])
+        let juiz = texto == "Remix pronto." ? nil : JuizDeRespostaHeuristico()
+        await #expect(throws: PlanoInvalido.self) { _ = try await bancada.planejar(bancada.claude(sim, juiz: juiz)) }
+        #expect(sim.registro.sessoes == 1)
+    }
+
+    @Test("A correção exige saldo para chamar o modelo e registrar o plano", arguments: [true, false])
+    func semSaldo(esgotarModelo: Bool) async throws {
+        let bancada = try Bancada()
+        var limites = OrcamentoV2()
+        if esgotarModelo { limites.chamadasDeModelo = 2 } else { limites.execucoesDeFerramenta = 1 }
+        let sim = ClaudeCodeSimulado(passos: [.chamadas([("obter_schema_plano", [:])]), .texto("Plano registrado.")])
+        await #expect(throws: PlanoInvalido.self) { _ = try await bancada.planejar(bancada.claude(sim, orcamento: limites)) }
+        #expect(sim.registro.sessoes == 1)
+    }
+
+    @Test("Erro da CLI não é uma recusa do modelo")
+    func erroDaCLI() async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [.erro("Não tenho acesso.")])
+        await #expect(throws: ErroDoClaudeCode.sessao("Não tenho acesso.")) { _ = try await bancada.planejar(bancada.claude(sim)) }
+        #expect(sim.registro.sessoes == 1)
+    }
+
+    @Test("O cancelamento durante o julgamento impede uma nova chamada")
+    func cancelarDuranteJulgamento() async throws {
+        let bancada = try Bancada()
+        let sim = ClaudeCodeSimulado(passos: [.texto("Plano registrado.")])
+        let juiz = JuizDeRespostaOnDevice(estaAtivo: {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return true
+        })
+        let tarefa = Task { try await bancada.planejar(bancada.claude(sim, juiz: juiz)) }
+        await #expect(throws: CancellationError.self) { _ = try await tarefa.value }
+        #expect(sim.registro.sessoes == 1)
+        #expect(!bancada.log.linhas.contains { $0.contains("solicitando correção") })
+    }
+
+    @Test("O juiz do Pipeline reconhece conclusão fora dos marcadores usando o modelo local da Apple",
+          .enabled(if: ProcessInfo.processInfo.environment["REMIX_TESTE_JUIZ_LOCAL"] == "1"))
+    func modeloLocalDaApple() async throws {
+        let bancada = try Bancada()
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let pipeline = Pipeline(motor: MotorNativo(threads: 1, cacheDeCompassosMB: 16), repositorio: RepositorioDeProjetosEmDisco(raiz: raiz))
+        var opcoes = OpcoesDoJob()
+        opcoes.caminhoDoClaude = "/usr/bin/false"
+        let planejador = try pipeline.fabricaDoClaudeCode(opcoes, bancada.ferramentas, { _ in }, { _ in })
+        let juiz = try #require(planejador.juiz)
+        let texto = "Já criei e salvei o plano completo do remix no projeto. Todas as seções estão prontas."
+        #expect(try await JuizDeRespostaHeuristico().motivoDeRejeicao(texto) == nil)
+        let sim = ClaudeCodeSimulado(passos: [try bancada.registrarPlano()], passosPorSessao: [[.texto(texto)]])
+        let r = try await bancada.planejar(bancada.claude(sim, juiz: juiz))
+        #expect(r.registro == 1 && r.jsonl.contains("conclusao_fantasma"))
     }
 }

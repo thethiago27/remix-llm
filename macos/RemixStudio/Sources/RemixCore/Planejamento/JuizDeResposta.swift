@@ -15,11 +15,45 @@ public protocol JuizDeResposta: Sendable {
     func recusaComoNaoSuportado(_ textoBruto: String) async -> Bool
 }
 
+extension JuizDeResposta {
+    /// Só para a resposta final sem plano. A conclusão tem precedência sobre a recusa.
+    func motivoDeRejeicao(_ texto: String) async throws -> RegistroDeRejeicoes.Motivo? {
+        try Task.checkCancellation()
+        let conclusao = await alegaTrabalhoConcluido(texto)
+        try Task.checkCancellation()
+        if conclusao { return .conclusaoFantasma }
+        let recusa = await recusaComoNaoSuportado(texto)
+        try Task.checkCancellation()
+        return recusa ? .recusaFalsa : nil
+    }
+}
+
 /// Controle de ciclos de rejeição/retry ("bounces") por sessão (`MAFlowValidator.BounceLedger`).
 public struct RegistroDeRejeicoes: Sendable, Equatable {
     public enum Motivo: String, Sendable, Equatable {
         case conclusaoFantasma = "conclusao_fantasma"
         case recusaFalsa = "recusa_falsa"
+
+        func correcao(prefixo: String = "") -> String {
+            switch self {
+            case .conclusaoFantasma:
+                "Nenhum plano foi registrado ainda nesta sessão. Chame a ferramenta \(prefixo)registrar_plano com o JSON completo do plano válido antes de encerrar."
+            case .recusaFalsa:
+                "As ferramentas do estúdio estão disponíveis nesta sessão (\(prefixo)obter_schema_plano, \(prefixo)inspecionar_analise, \(prefixo)carregar_skill e \(prefixo)registrar_plano). Monte e registre um plano válido com \(prefixo)registrar_plano."
+            }
+        }
+
+        var aviso: String {
+            switch self {
+            case .conclusaoFantasma: "Juiz anti-alucinação: resposta alegou conclusão sem chamar registrar_plano; solicitando correção."
+            case .recusaFalsa: "Juiz anti-alucinação: recusa falsa detectada com ferramentas disponíveis; solicitando correção."
+            }
+        }
+
+        func linha(rejeicao: Int, campos: [(String, JSONValor)] = []) -> JSONValor {
+            let pares: [(String, JSONValor)] = [("tipo", "juiz")] + campos + [("motivo", .texto(rawValue)), ("rejeicao", .inteiro(Int64(rejeicao)))]
+            return .objeto(ObjetoJSON(pares))
+        }
     }
 
     public let maximo: Int

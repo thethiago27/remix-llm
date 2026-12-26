@@ -229,19 +229,12 @@ struct SessaoAgenticaV2: Sendable {
                 }
                 // Juiz anti-alucinação (inspirado em OnDeviceResponseJudge + BounceLedger):
                 // se o modelo encerrou sem registrar nenhum plano alegando conclusão fantasma ou recusa falsa, pede correção dentro do orçamento.
-                if let juiz, estado.registros.isEmpty, rejeicoes.podeRejeitar, consumo.podeChamarModelo, !turno.texto.isEmpty {
-                    if await juiz.alegaTrabalhoConcluido(turno.texto), rejeicoes.registrar(.conclusaoFantasma) {
-                        estado.anotar(Self.linhaDoJuiz(motivo: "conclusao_fantasma", rejeicao: rejeicoes.total, rotulos: rotulos))
-                        log("Juiz anti-alucinação: resposta alegou conclusão sem chamar registrar_plano; solicitando correção.", chave)
-                        conversa.anexarUsuario("Nenhum plano foi registrado ainda nesta sessão. Chame a ferramenta registrar_plano com o JSON completo do plano válido antes de encerrar.")
-                        continue laco
-                    }
-                    if await juiz.recusaComoNaoSuportado(turno.texto), rejeicoes.registrar(.recusaFalsa) {
-                        estado.anotar(Self.linhaDoJuiz(motivo: "recusa_falsa", rejeicao: rejeicoes.total, rotulos: rotulos))
-                        log("Juiz anti-alucinação: recusa falsa detectada com ferramentas disponíveis; solicitando correção.", chave)
-                        conversa.anexarUsuario("As ferramentas do estúdio estão disponíveis nesta sessão (obter_schema_plano, inspecionar_analise, carregar_skill e registrar_plano). Monte e registre um plano válido com registrar_plano.")
-                        continue laco
-                    }
+                if let juiz, estado.registros.isEmpty, rejeicoes.podeRejeitar, consumo.podeChamarModelo, !turno.texto.isEmpty,
+                   let rejeicao = try await juiz.motivoDeRejeicao(turno.texto), rejeicoes.registrar(rejeicao) {
+                    estado.anotar(rejeicao.linha(rejeicao: rejeicoes.total, campos: rotulos.camposDoJuiz))
+                    log(rejeicao.aviso, chave)
+                    conversa.anexarUsuario(rejeicao.correcao())
+                    continue laco
                 }
                 motivo = .semChamada
                 break laco
@@ -359,9 +352,4 @@ struct SessaoAgenticaV2: Sendable {
         return .objeto(o)
     }
 
-    /// A linha de uma rejeição do juiz no `sessao-llm.jsonl`.
-    static func linhaDoJuiz(motivo: String, rejeicao: Int, rotulos: RotulosDaSessaoV2) -> JSONValor {
-        let pares: [(String, JSONValor)] = [("tipo", "juiz")] + rotulos.camposDoJuiz + [("motivo", .texto(motivo)), ("rejeicao", .inteiro(Int64(rejeicao)))]
-        return .objeto(ObjetoJSON(pares))
-    }
 }

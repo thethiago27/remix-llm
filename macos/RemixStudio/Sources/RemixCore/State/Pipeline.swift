@@ -164,10 +164,12 @@ public struct Pipeline: Sendable {
                                    aoRegistrarLog: log, aoProgredir: progresso)
         }
         self.fabricaDoClaudeCode = fabricaDoClaudeCode ?? { opcoes, ferramentas, log, progresso in
-            // a conferência do login já rodou no começo do job; aqui só o caminho do `claude`
+            // A conferência do login já rodou no começo do job. O juiz só roda no fim sem plano,
+            // quando a primeira consulta ainda pode ter de carregar o modelo local.
             let executavel = try LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude).localizarOuFalhar()
             return PlanejadorClaudeCode(modelo: opcoes.modeloClaude, esforco: opcoes.esforcoClaude, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
-                                        executavel: executavel, aoRegistrarLog: log, aoProgredir: progresso)
+                                        executavel: executavel, juiz: JuizDeRespostaOnDevice(orcamentoDeLatencia: .seconds(2)),
+                                        aoRegistrarLog: log, aoProgredir: progresso)
         }
         self.fabricaDoMeta = fabricaDoMeta ?? { opcoes, ferramentas, log, progresso in
             try PlanejadorMeta(
