@@ -389,6 +389,31 @@ public enum SchemaDoFormato2 {
         "description": "Só com a flag F-SONS-DO-CATALOGO: até 8 batidas avulsas que tocam uma vez cada, em até 2 compassos da seção (1 nas de menos de 4 compassos). Só para impactos, viradas e reforços; a bateria da seção vem de loops.",
     ]
 
+    /// Os músicos que o app toca. O `memento` fica de fora: é a tela que gera de novo.
+    static func instrumentos() -> JSONValor {
+        func de0a100(_ descricao: String) -> JSONValor { ["type": "integer", "minimum": 0, "maximum": 100, "description": .texto(descricao)] }
+        let tipos = TipoDeInstrumento.disponiveis
+        return [
+            "type": "array", "maxItems": .inteiro(Int64(tipos.count)),
+            "items": [
+                "type": "object", "additionalProperties": false,
+                "properties": [
+                    "tipo": ["type": "string", "enum": .textos(tipos.map(\.rawValue))],
+                    "timbre": ["type": "string", "enum": .textos(tipos.flatMap(\.timbres).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }),
+                               "description": .texto("Opcional: " + tipos.map { "\($0.rawValue): \($0.timbres.joined(separator: ", "))" }.joined(separator: "; ") + ". Sem ele, o do estilo.")],
+                    "estilo": ["type": "string", "enum": .textos(EstilosMusicais.ids), "description": "Opcional: de onde vêm os padrões; sem ele, o do kit."],
+                    "complexidade": de0a100("Opcional: do mais simples ao mais cheio de notas; sem ela, sai do papel da seção."),
+                    "intensidade": de0a100("Opcional: do mais contido ao mais forte; sem ela, sai do papel e da energia da seção."),
+                    "viradas": de0a100("Opcional: o quanto o músico varia no fim das frases (padrão 45)."),
+                    "segue": ["type": "string", "enum": .textos(FonteDoRitmo.allCases.map(\.rawValue)), "description": "Opcional: encaixa o ritmo no da voz ou no da bateria da original."],
+                    "volume": ["type": "number", "minimum": 0.2, "maximum": 1.5],
+                ],
+                "required": ["tipo"],
+            ],
+            "description": "Só com a flag F-INSTRUMENTOS: os músicos da seção, no máximo um de cada tipo. O app compõe a parte nos acordes da seção e a toca; não escreva notas.",
+        ]
+    }
+
     public static func para(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID>, retrato: RetratoDoCatalogo? = nil) -> JSONValor {
         var schema = schemaParaAnalise(analise, stems: stems)
         schema = schema.atualizando(["properties"]) {
@@ -409,6 +434,7 @@ public enum SchemaDoFormato2 {
         if flags.contains(LimitesDoPlano.flagDosSons) {
             schema = schema.atualizando(secao) { $0.comChave("loops", loopsSchema()).comChave("batidas", batidas) }
         }
+        if ligados.contains("instrumentos") { schema = schema.atualizando(secao) { $0.comChave("instrumentos", instrumentos()) } }
         if flags.contains(LimitesDoPlano.flagDaPaleta2) { schema = comAPaleta2(schema, secao: secao) }
         return schema
     }

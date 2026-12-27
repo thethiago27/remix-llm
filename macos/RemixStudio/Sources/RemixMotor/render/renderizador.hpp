@@ -21,6 +21,7 @@
 #include "ponte/dominio.hpp"
 #include "render/esticamento.hpp"
 #include "render/flags/flags.hpp"
+#include "render/flags/instrumentos.hpp"
 #include "render/flags/bateria_pecas.hpp"
 #include "render/flags/breque_com_cauda.hpp"
 #include "render/flags/master_estudio.hpp"
@@ -132,10 +133,19 @@ struct LoopDoCatalogo {
     flags::PapelDoLoop papel = flags::PapelDoLoop::percussao;
 };
 
+// O som pronto de um instrumentista numa seção (ABI 17)
+struct ParteDoRender {
+    int secao = 0;
+    flags::BusDoInstrumento bus = flags::BusDoInstrumento::sintes;
+    const Audio *audio = nullptr;
+    double volume = 1.0;
+};
+
 struct EntradaDoRender {
     const Analise *analise = nullptr;
     StemsParaEsticar stems;
     std::vector<LoopDoCatalogo> loops;       // opcional (ABI 9): tabela de loops do Catálogo de Sons
+    std::vector<ParteDoRender> partes;       // opcional (ABI 17): tocadas só com a F-INSTRUMENTOS
 };
 
 struct ResultadoDoRender {

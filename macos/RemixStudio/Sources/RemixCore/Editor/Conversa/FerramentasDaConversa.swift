@@ -120,7 +120,7 @@ actor FerramentasDaConversa: ExecutorDeSessao {
     static func resumo(_ documento: DocumentoDoPlano) -> [JSONValor] {
         documento.secoes.map { secao in
             var o = ObjetoJSON([("secao", .inteiro(Int64(secao.indice + 1))), ("nome", .texto(secao.nome)), ("compassos", .inteiro(Int64(secao.compassos)))])
-            for chave in ["fonte", "vocal", "loops", "batidas"] { o[chave] = secao.objeto[chave] }
+            for chave in ["fonte", "vocal", "loops", "batidas", "instrumentos"] { o[chave] = secao.objeto[chave] }
             return .objeto(o)
         }
     }

@@ -97,12 +97,15 @@ struct PreparoDosSons: Sendable, Hashable {
     var flags: Set<FlagDoMotor.ID>
     /// O campo `reverb` do plano, que a `F-REVERB-ESTUDIO` lê.
     var reverb: JSONValor?
+    /// O som é a seção inteira de um músico, e não um loop.
+    var parte = false
 
     var opcoesJSON: String {
         var o = ObjetoJSON([("bpm", .real(bpm)), ("funk", .booleano(funk)), ("na_grade", .booleano(flags.contains("F-ESTICAR-NA-GRADE"))),
                             ("comp_estudio", .booleano(flags.contains("F-COMP-ESTUDIO"))), ("fx_sem_sub", .booleano(flags.contains("F-FX-SEM-SUB"))),
                             ("reverb_estudio", .booleano(flags.contains("F-REVERB-ESTUDIO")))])
         if let reverb { o["reverb"] = reverb }
+        if parte { o["parte"] = true }
         return EscritorJSON.escrever(.objeto(o), indentacao: nil)
     }
 }

@@ -14,7 +14,7 @@ final class ChatDoEditor {
     var texto = ""
     /// O que o modelo está fazendo; `nil` sem pedido em andamento.
     private(set) var etapa: String?
-    /// O aviso do Claude está na tela, antes da primeira mensagem a ele.
+    /// O aviso do Claude ou do Codex está na tela, antes da primeira mensagem a ele.
     var pedindoConfirmacao = false
     @ObservationIgnored private var pedidoEmEspera: String?
     @ObservationIgnored private var tarefa: Task<Void, Never>?
@@ -35,7 +35,8 @@ final class ChatDoEditor {
     func enviar(_ pedido: String? = nil, editor: EditorDoRemix) {
         let mensagem = (pedido ?? texto).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !mensagem.isEmpty, !respondendo, let estudio = editor.estudio else { return }
-        if provedor == .claudeCode, !estudio.ajustesDaQualidade.claudeConfirmado {
+        let ajustes = estudio.ajustesDaQualidade
+        if (provedor == .claudeCode && !ajustes.claudeConfirmado) || (provedor == .codex && !ajustes.codexConfirmado) {
             pedidoEmEspera = pedido
             pedindoConfirmacao = true
             return
@@ -50,7 +51,7 @@ final class ChatDoEditor {
             do {
                 guard let provedor = try estudio.provedor(escolhido, uso: "conversar no editor", modeloGemini: estudio.opcoes.modelo,
                                                           nivelGemini: estudio.opcoes.nivel) else {
-                    throw ProvedorIndisponivel("O chat precisa de um modelo: guarde uma chave em Ajustes ▸ Gemini ou Ajustes ▸ Meta, ou escolha o Claude Code no menu do chat.")
+                    throw ProvedorIndisponivel("O chat precisa de um modelo: guarde uma chave em Ajustes ▸ Gemini ou Ajustes ▸ Meta, ou escolha o Claude Code ou o Codex no menu do chat.")
                 }
                 let mesa = try await editor.mesaAberta()
                 try Task.checkCancellation()
@@ -65,9 +66,9 @@ final class ChatDoEditor {
         }
     }
 
-    /// O usuário leu o aviso do Claude e aceitou: a mensagem que esperava vai.
-    func confirmarClaude(editor: EditorDoRemix) {
-        editor.estudio?.ajustesDaQualidade.confirmarClaude()
+    /// O usuário leu o aviso do provedor e aceitou: a mensagem que esperava vai.
+    func confirmarProvedor(editor: EditorDoRemix) {
+        if provedor == .codex { editor.estudio?.ajustesDaQualidade.confirmarCodex() } else { editor.estudio?.ajustesDaQualidade.confirmarClaude() }
         enviar(pedidoEmEspera, editor: editor)
         pedidoEmEspera = nil
     }

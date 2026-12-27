@@ -33,13 +33,16 @@ extension StemsEncontrados {
 
 extension Pipeline {
     /// O contexto do job, com as conferências que vêm antes de qualquer trabalho: as flags no catálogo do motor (33.2: uma flag fora dele só
-    /// falharia no render), o Claude Code (sem o `claude` ou sem o login da assinatura o job falha logo, e nada é renderizado) e a música.
+    /// falharia no render), o Claude Code ou o Codex (sem o programa ou sem o login da assinatura o job falha logo, e nada é renderizado) e a música.
     func contextoDoJob(_ acao: AcaoDoJob, id: Projeto.ID, projeto: Projeto, opcoes: OpcoesDoJob,
                        eventos: AsyncStream<EventoDoJob>.Continuation) async throws -> ContextoDoJob {
         let usaFlags = acao == .completo || acao == .planejar || acao == .renderizar
         let flagsDaVersao = try usaFlags ? FlagDoMotor.efetivas(opcoes.flags, catalogo: MotorNativo.catalogoDeFlags()) : []
         if opcoes.planejador == .claudeCode, opcoes.planeja(acao, versaoAtual: projeto.versaoAtual) {
             try await conferenciaDoClaudeCode(opcoes)
+        }
+        if opcoes.planejador == .codex, opcoes.planeja(acao, versaoAtual: projeto.versaoAtual) {
+            try await conferenciaDoCodex(opcoes)
         }
         guard let musicaDoProjeto = projeto.musica else { throw ErroDoPipeline.semMusica }
         let musica = try repositorio.resolverCaminho(musicaDoProjeto.arquivo, campo: "musica.arquivo", em: id)

@@ -86,7 +86,7 @@ public struct CampoDoFormato2: Sendable {
     /// Os campos do formato 2, na ordem em que o escritor os grava. Um campo só entra junto da flag que o usa (D23): `breque` com a
     /// F-BREQUE-COM-CAUDA (34.12), e o primeiro da raiz, `saturacao`, com a F-SAT-NEURAL (47.9). O motor tem a mesma lista, nos
     /// `camposDoPlano` e `camposDaRaiz` de cada flag (render/flags/catalogo.cpp).
-    public static let catalogo: [CampoDoFormato2] = [.breque, .saturacao, .master, .bateriaPecas, .reverb, .loops, .batidas, .volumes]
+    public static let catalogo: [CampoDoFormato2] = [.breque, .saturacao, .master, .bateriaPecas, .reverb, .loops, .batidas, .volumes, .instrumentos, .memento]
 }
 
 /// Um loop do Catálogo de Sons citado em `secoes[].loops` (Requisito 10.1, F-SONS-DO-CATALOGO).
@@ -205,13 +205,7 @@ extension Plano {
         guard case .lista(let itens)? = dados["secoes"] else { throw ErroDeModelo("Plano: 'secoes' precisa ser uma lista.") }
         var secoes: [SecaoDoPlano] = []
         for (i, item) in itens.enumerated() {
-            var secao = try SecaoDoPlano(json: item, rotulo: "Plano: secoes[\(i)]")
-            if case .objeto(let s) = item {
-                for campo in campos where campo.nivel == .secao {
-                    if let valor = s[campo.nome], valor != .nulo { secao.camposDoFormato2[campo.nome] = valor }
-                }
-            }
-            secoes.append(secao)
+            secoes.append(try SecaoDoPlano(json: item, rotulo: "Plano: secoes[\(i)]", camposDoFormato2: campos))
         }
         self.init(bpm: bpm, secoes: secoes)
         transporSemitons = try Leitura.inteiro(dados["transpor_semitons"], padrao: 0, "Plano: 'transpor_semitons'")
@@ -238,7 +232,7 @@ extension Plano {
 }
 
 extension SecaoDoPlano {
-    init(json: JSONValor, rotulo: String) throws {
+    init(json: JSONValor, rotulo: String, camposDoFormato2 campos: [CampoDoFormato2] = CampoDoFormato2.catalogo) throws {
         guard case .objeto(let s) = json else { throw ErroDeModelo("\(rotulo) precisa ser um objeto.") }
         guard case .texto(let nome)? = s["nome"] else { throw ErroDeModelo("\(rotulo): 'nome' precisa ser um texto.") }
         self.init(nome: nome, compassos: try Leitura.inteiro(s["compassos"], padrao: nil, "\(rotulo): 'compassos'"))
@@ -251,6 +245,9 @@ extension SecaoDoPlano {
             loopCompassos = try Leitura.inteiro(s["loop_compassos"], padrao: 2, "\(rotulo): 'loop_compassos'")
         } else {
             loopCompassos = (try? Leitura.inteiro(s["loop_compassos"], padrao: 2, "\(rotulo): 'loop_compassos'")) ?? 2
+        }
+        for campo in campos where campo.nivel == .secao {
+            if let valor = s[campo.nome], valor != .nulo { camposDoFormato2[campo.nome] = valor }
         }
         bateriaOriginal = s["bateria_original"]?.ehVerdadeiro ?? false
         harmoniaOriginal = s["harmonia_original"]?.ehVerdadeiro ?? false

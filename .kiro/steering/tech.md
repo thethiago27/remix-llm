@@ -6,7 +6,7 @@
 - **RemixCore**: biblioteca Swift 6 com concorrência estrita. Usa CoreML, WhisperKit, SQLite3 (FTS5), CryptoKit, AVFoundation, Speech e Keychain.
 - **RemixStudio**: app SwiftUI + AppKit com `@Observable` e isolamento padrão `MainActor`.
 - Dependências pinadas com `exact:`: `swift-property-based` 2.1.0 e `WhisperKit` 0.13.1. Não suba o WhisperKit: da 0.15 em diante ele puxa Vapor e OpenAPI.
-- Provedores de LLM: Gemini (Interactions API), Meta Model API (Responses API com `store: false`) e Claude Code (CLI `claude` ligada ao `ServidorMCPLocal`, um servidor MCP HTTP dentro do app).
+- Provedores de LLM: Gemini (Interactions API), Meta Model API (Responses API com `store: false`), Claude Code e Codex (CLIs `claude` e `codex`, com a assinatura do usuário, ligadas ao `ServidorMCPLocal`, um servidor MCP HTTP dentro do app).
 - `tools/`: Python 3.11, PyTorch 2.7.0 e coremltools 9.0 (numpy abaixo de 2.4) num venv `uv` em `tools/treino-bnns/.venv`, fora do git e do build. Os scripts convertem e treinam os modelos CoreML/BNNS.
 
 ## Comandos
@@ -26,7 +26,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 
 ### Suítes ligadas por variável de ambiente
 - `REMIX_TESTES_LENTOS=1` (separação real e testes longos), `REMIX_MEDIR=1` (tempo e memória), `REMIX_MODELOS_REAIS=<pasta>` (modelos CoreML reais).
-- `REMIX_TESTE_GEMINI=1`, `REMIX_TESTE_META=1` e `REMIX_TESTE_CLAUDE=1` chamam os serviços reais e gastam créditos. Ligue só com autorização do usuário.
+- `REMIX_TESTE_GEMINI=1`, `REMIX_TESTE_META=1`, `REMIX_TESTE_CLAUDE=1` e `REMIX_TESTE_CODEX=1` chamam os serviços reais e gastam créditos. Ligue só com autorização do usuário.
 - `REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ` apontam o armazém e as sessões A/B para pastas isoladas. Use-as em vez de tocar nos dados reais em `~/Library`.
 - Suítes com músicas reais leem `.stems/referencias/` (fora do git) ou `REMIX_REFERENCIAS_LOCAIS` e ficam puladas sem a pasta.
 - A tabela completa está no `README.md`.
@@ -35,7 +35,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 - Swift Testing (`@Suite`, `@Test("descrição em português")`, `#expect`, `#require`); não há XCTest. Testes de propriedade usam `PropertyBased` (`propertyCheck`, `Gen`).
 - O C++ é testado pelo Swift através da ABI: `RemixMotorTests` importa `RemixMotor`. Não há framework de teste em C++.
 - Fixtures versionadas ficam em `Tests/Referencias/`, e cada arquivo tem entrada no `manifesto.json` (SHA-256, bytes, origem e tolerância).
-- Testes novos não usam rede nem créditos: use os dublês de `Tests/*/Suporte/` (`ClaudeCodeSimulado`, `TransporteRoteirizado`…).
+- Testes novos não usam rede nem créditos: use os dublês de `Tests/*/Suporte/` (`ClaudeCodeSimulado`, `CodexSimulado`, `TransporteRoteirizado`…).
 
 ## Convenções de código
 - **Idioma:** identificadores, comentários, mensagens de erro, textos da interface, docs e CHANGELOG em português (pt-BR). O AutoMix (`RemixCore/AutoMix/`, `RemixMotor/automix/` e as ferramentas de DJ como `propose_plan`) usa muito inglês: siga o idioma do arquivo que está editando. As chaves do plano JSON são em português, em `snake_case` (`secoes`, `bateria_pecas`).
@@ -49,7 +49,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 ## Regras do motor e da ABI
 - Nenhuma exceção atravessa a fronteira C: toda função da ABI é `RM_NOEXCEPT` e roda dentro de `proteger` (`ponte/protecao.hpp`). Todo handle tem `*_destruir`, e destruir nulo é seguro. Dados estruturados trafegam como JSON UTF-8.
 - Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 16) e os testes que conferem a versão.
-- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental`, no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
+- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental` (a `F-INSTRUMENTOS` nasceu fixa por decisão do usuário, em 26/12/2026), no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
 - Campo novo do Formato 2 entra junto da flag que o honra, nos dois lados: em Swift, o `CampoDoFormato2` (lista em `Models/Plano.swift`, validação em `Planejamento/Validacao.swift`) e o `SchemaDoFormato2` (`Qualidade/Ferramentas/Locais.swift`); em C++, `camposDoPlano` ou `camposDaRaiz` da flag. Flag fora do catálogo é erro de entrada; campo sem a flag ligada é ignorado com aviso.
 - Aleatoriedade no motor e no A/B só pelo `PCG64` com semente (compatível com o NumPy).
 - Limiar da análise só muda com entrada em `docs/decisoes-limiares.md` e aprovação do usuário por audição. Os limiares do lint e do verificador ficam em `Recursos/Skills/limiares.json`.

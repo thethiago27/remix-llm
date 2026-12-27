@@ -45,6 +45,8 @@ public actor MesaDoEditor {
     nonisolated let motor: MotorDasFerramentasNativo
     private var preparoDosSons: PreparoDosSons?
     private var sonsPreparados: [ChaveDoSom: SomPreparado] = [:]
+    private var preparoDosMusicos: PreparoDosSons?
+    private var musicosPreparados: [ChaveDoSom: SomDaEscuta] = [:]
 
     init(projeto: Projeto.ID, ferramentas: FerramentasV2, contexto: ContextoDaSessaoV2, motor: MotorDasFerramentasNativo) {
         self.projeto = projeto
@@ -83,10 +85,10 @@ public actor MesaDoEditor {
 
     // MARK: Escuta ao vivo
 
-    /// Os loops e as batidas do plano, prontos para tocar. Cada um é preparado uma vez por andamento, tom e papel.
+    /// Os loops, as batidas e os músicos do plano, prontos para tocar. Cada loop é preparado uma vez por andamento, tom e papel.
     public func sonsDaEscuta(_ texto: String) async throws -> [ChaveDoSom: SomDaEscuta] {
         let plano = try aprovado(texto)
-        let tabela = Dictionary(try await motor.stemsComSons(plano).loops.map { ($0.id, $0) }) { a, _ in a }
+        let tabela = Dictionary(try await motor.stemsComLoops(plano).loops.map { ($0.id, $0) }) { a, _ in a }
         let reverb: JSONValor? = if case .objeto(let raiz)? = try? LeitorJSON.ler(texto) { raiz["reverb"] } else { nil }
         let preparo = PreparoDosSons(bpm: plano.bpm, funk: plano.kit == .funk, flags: motor.opcoes.flags, reverb: reverb)
         if preparo != preparoDosSons {
@@ -114,7 +116,51 @@ public actor MesaDoEditor {
         }
         // outra chamada pode ter trocado o andamento durante a espera
         if preparo == preparoDosSons { sonsPreparados.merge(novos) { _, novo in novo } }
-        return pedidos.reduce(into: [:]) { saida, pedido in saida[pedido.key] = (novos[pedido.key] ?? sonsPreparados[pedido.key])?.som }
+        return pedidos.reduce(into: try await musicosDaEscuta(texto, plano, preparo)) { saida, pedido in
+            saida[pedido.key] = (novos[pedido.key] ?? sonsPreparados[pedido.key])?.som
+        }
+    }
+
+    /// A parte de cada músico do plano, com o tratamento do bus dela. Só as do plano de agora ficam guardadas: uma seção inteira pesa, e a sessão de
+    /// instrumentos já guarda o som seco das últimas.
+    private func musicosDaEscuta(_ texto: String, _ plano: Plano, _ preparo: PreparoDosSons) async throws -> [ChaveDoSom: SomDaEscuta] {
+        guard let instrumentos = motor.instrumentos, plano.temInstrumentos else {
+            musicosPreparados = [:]
+            return [:]
+        }
+        var preparo = preparo
+        preparo.parte = true
+        if preparo != preparoDosMusicos {
+            preparoDosMusicos = preparo
+            musicosPreparados = [:]
+        }
+        let documento = DocumentoDoPlano(texto: texto), raiz = ChaveDaEscuta.raiz(documento.json)
+        let geracao = instrumentos.preparo(plano)
+        var lugares: [(chave: ChaveDoSom, ultimo: ChaveDoSom)] = [], faltam: [(ChaveDoSom, ParteGerada)] = []
+        for (i, secao) in plano.secoes.enumerated() {
+            guard let noDocumento = documento.secoes.first(where: { $0.indice == i }) else { continue }
+            for musico in secao.instrumentos {
+                let chave = ChaveDoSom.musico(musico, na: noDocumento.objeto, raiz: raiz)
+                lugares.append((chave, .ultimo(musico.tipo, secao: i, compassos: secao.compassos)))
+                guard musicosPreparados[chave] == nil, !faltam.contains(where: { $0.0 == chave }), let parte = geracao.parte(musico, naSecao: i),
+                      !parte.notas.isEmpty else { continue }
+                faltam.append((chave, parte))
+            }
+        }
+        let tocadas = try await instrumentos.tocar(faltam.map(\.1), bpm: plano.bpm)
+        let novos = try await withThrowingTaskGroup(of: (ChaveDoSom, SomDaEscuta)?.self) { grupo in
+            for ((chave, _), parte) in zip(faltam, tocadas) {
+                let papel = SomDaEscuta.papel(parte.tipo), seco = LoopDoCatalogoDoRender(id: "musico", audio: parte.audio, compassos: 0, semitons: 0, ganho: 1, papel: papel)
+                grupo.addTask { [preparo] in
+                    guard let audio = try await MotorNativo.prepararSom(seco, preparo) else { return nil }
+                    return (chave, SomDaEscuta(audio: audio, compassos: 0, bus: SomDaEscuta.bus(papel), rms: NivelDaEscuta.rmsDoQueSoa(audio)))
+                }
+            }
+            return try await grupo.reduce(into: [ChaveDoSom: SomDaEscuta]()) { if let (chave, som) = $1 { $0[chave] = som } }
+        }
+        let todos = musicosPreparados.merging(novos) { _, novo in novo }.filter { par in lugares.contains { $0.chave == par.key } }
+        if preparo == preparoDosMusicos { musicosPreparados = todos }
+        return lugares.reduce(into: todos) { saida, lugar in saida[lugar.ultimo] = todos[lugar.chave] }
     }
 
     /// Renderiza as camadas de uma seção sozinha: chega em menos de um segundo, antes do render completo.
@@ -171,7 +217,7 @@ extension MotorDasFerramentasNativo {
         opcoes.buses = buses
         opcoes.metricas = false
         opcoes.metricasV2 = false
-        return try await motor.renderizar(analise: analise, plano: plano, stems: try stemsComSons(plano), opcoes: opcoes)
+        return try await motor.renderizar(analise: analise, plano: plano, stems: try await stemsComSons(plano), opcoes: opcoes)
     }
 }
 

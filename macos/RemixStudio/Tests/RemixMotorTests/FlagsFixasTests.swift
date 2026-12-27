@@ -18,6 +18,7 @@ private let fixasEsperadas: Set<FlagDoMotor.ID> = [
     "F-REVERB-ESTUDIO", "F-COMP-ESTUDIO", "F-MASTER-ESTUDIO", "F-MASTER-DINAMICO", "F-VOZ-ESTUDIO", "F-SAT-NEURAL",
     "F-SWING-VOCAL", "F-VOZ-POR-SECAO", "F-FX-SEM-SUB",
     "F-BREQUE-COM-CAUDA", "F-ESTICAR-CONTINUO", "F-CHOPS-LIMITE",
+    "F-INSTRUMENTOS",  // fixa desde o primeiro dia, por decisão do usuário (26/12/2026)
 ]
 
 /// O app não as liga nos jobs: a F-ESTICAR-NA-GRADE e a F-SAT-NEURAL-V3 ainda não passaram pelo A/B, e a F-VOZ-MICRO-QUANT deixou de ser fixa em
@@ -26,7 +27,7 @@ private let experimentais: Set<FlagDoMotor.ID> = ["F-ESTICAR-NA-GRADE", "F-SAT-N
 
 @Suite("Flags fixas do motor (22/12/2026)")
 struct FlagsFixasTests {
-    @Test("o catálogo tem as 19 flags fixas no estado padrão do v2, as três experimentais e nenhuma das que saíram")
+    @Test("o catálogo tem as 20 flags fixas no estado padrão do v2, as três experimentais e nenhuma das que saíram")
     func catalogo() throws {
         let catalogo = try MotorNativo.catalogoDeFlags()
         #expect(Set(catalogo.map(\.id)) == fixasEsperadas.union(experimentais))

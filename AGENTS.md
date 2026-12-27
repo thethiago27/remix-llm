@@ -13,14 +13,14 @@ Instruções para agentes de código no RemixStudio. Este arquivo reúne o steer
 
 ### Princípios
 - **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico. No chat do editor, o modelo só propõe: a edição entra no plano quando o usuário aplica.
-- **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops), mais as batidas avulsas dos patches de kit do Logic (`secoes[].batidas`), só para impactos, viradas e reforços: os limites do validador existem para ninguém programar uma bateria com elas. Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
+- **Som sintetizado, só pelos instrumentistas.** O remix toca a voz, os stems originais, loops do Catálogo de Sons (Apple Loops) e os músicos do app (`secoes[].instrumentos`, `F-INSTRUMENTOS`): o Swift compõe as notas (`GeracaoMusical/`) e o motor as interpreta e gera o som (`RemixMotor/instrumentos/`). O plano escolhe o músico e a intenção, nunca as notas. As batidas avulsas dos patches de kit do Logic (`secoes[].batidas`) seguem só para impactos, viradas e reforços. Não reintroduza os instrumentos e efeitos removidos em 24/12/2026 (`PartesRemovidas`), nem o código deles.
 - **Offline-first.** Sem chave de API, o planejador por regras monta o plano localmente. A rede serve só para as dependências do SwiftPM, para baixar modelos (sempre com confirmação e conferência de SHA-256) e para o LLM escolhido. O áudio não sai da máquina; a única exceção é a `ouvir_previa`, experimental e opt-in.
 - **Degradar sem falhar.** Sem modelo opcional, sem letra ou sem chave, o job segue com um aviso no log e no `render.json`.
 - **Aprovação objetiva.** Som novo entra atrás de uma flag `experimental` e só vira padrão depois do A/B cego. Validação, lint e métricas do verificador decidem a aprovação; o veredito de um LLM é só informativo.
 - **Visual "macOS puro"** (decisão de 20/12/2026): sem identidade de marca, com cores e controles do sistema, no padrão de acabamento do Logic Pro, do Música e do inspetor do Xcode. Remix e Set dividem a mesma janela; os painéis técnicos ficam no inspetor recolhível.
 
 ### Planejadores (`TipoDePlanejador`)
-`automatico` (Gemini quando há chave, senão regras), `gemini-v2` (agêntico pela Interactions API), `meta` (Meta Model API), `claude-code` (CLI `claude` ligada ao servidor MCP local do app), `gemini` (clássico) e `regras` (offline e determinístico).
+`automatico` (Gemini quando há chave, senão regras), `gemini-v2` (agêntico pela Interactions API), `meta` (Meta Model API), `claude-code` e `codex` (CLIs `claude` e `codex` ligadas ao servidor MCP local do app), `gemini` (clássico) e `regras` (offline e determinístico).
 
 ### Restrições
 - Uso pessoal: o binário é GPL (Rubber Band e código portado do pedalboard e do JUCE) e roda sem App Sandbox nem hardened runtime.
@@ -38,7 +38,7 @@ Instruções para agentes de código no RemixStudio. Este arquivo reúne o steer
 - **RemixCore**: biblioteca Swift 6 com concorrência estrita. Usa CoreML, WhisperKit, SQLite3 (FTS5), CryptoKit, AVFoundation, Speech e Keychain.
 - **RemixStudio**: app SwiftUI + AppKit com `@Observable` e isolamento padrão `MainActor`.
 - Dependências pinadas com `exact:`: `swift-property-based` 2.1.0 e `WhisperKit` 0.13.1. Não suba o WhisperKit: da 0.15 em diante ele puxa Vapor e OpenAPI.
-- Provedores de LLM: Gemini (Interactions API), Meta Model API (Responses API com `store: false`) e Claude Code (CLI `claude` ligada ao `ServidorMCPLocal`, um servidor MCP HTTP dentro do app).
+- Provedores de LLM: Gemini (Interactions API), Meta Model API (Responses API com `store: false`), Claude Code e Codex (CLIs `claude` e `codex`, com a assinatura do usuário, ligadas ao `ServidorMCPLocal`, um servidor MCP HTTP dentro do app).
 - `tools/`: Python 3.11, PyTorch 2.7.0 e coremltools 9.0 (numpy abaixo de 2.4) num venv `uv` em `tools/treino-bnns/.venv`, fora do git e do build. Os scripts convertem e treinam os modelos CoreML/BNNS.
 
 ### Comandos
@@ -58,7 +58,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 
 #### Suítes ligadas por variável de ambiente
 - `REMIX_TESTES_LENTOS=1` (separação real e testes longos), `REMIX_MEDIR=1` (tempo e memória), `REMIX_MODELOS_REAIS=<pasta>` (modelos CoreML reais).
-- `REMIX_TESTE_GEMINI=1`, `REMIX_TESTE_META=1` e `REMIX_TESTE_CLAUDE=1` chamam os serviços reais e gastam créditos. Ligue só com autorização do usuário.
+- `REMIX_TESTE_GEMINI=1`, `REMIX_TESTE_META=1`, `REMIX_TESTE_CLAUDE=1` e `REMIX_TESTE_CODEX=1` chamam os serviços reais e gastam créditos. Ligue só com autorização do usuário.
 - `REMIX_ESTUDIO_RAIZ` e `REMIX_AB_RAIZ` apontam o armazém e as sessões A/B para pastas isoladas. Use-as em vez de tocar nos dados reais em `~/Library`.
 - Suítes com músicas reais leem `.stems/referencias/` (fora do git) ou `REMIX_REFERENCIAS_LOCAIS` e ficam puladas sem a pasta.
 - A tabela completa está no `README.md`.
@@ -67,7 +67,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 - Swift Testing (`@Suite`, `@Test("descrição em português")`, `#expect`, `#require`); não há XCTest. Testes de propriedade usam `PropertyBased` (`propertyCheck`, `Gen`).
 - O C++ é testado pelo Swift através da ABI: `RemixMotorTests` importa `RemixMotor`. Não há framework de teste em C++.
 - Fixtures versionadas ficam em `Tests/Referencias/`, e cada arquivo tem entrada no `manifesto.json` (SHA-256, bytes, origem e tolerância).
-- Testes novos não usam rede nem créditos: use os dublês de `Tests/*/Suporte/` (`ClaudeCodeSimulado`, `TransporteRoteirizado`…).
+- Testes novos não usam rede nem créditos: use os dublês de `Tests/*/Suporte/` (`ClaudeCodeSimulado`, `CodexSimulado`, `TransporteRoteirizado`…).
 
 ### Convenções de código
 - **Idioma:** identificadores, comentários, mensagens de erro, textos da interface, docs e CHANGELOG em português (pt-BR). O AutoMix (`RemixCore/AutoMix/`, `RemixMotor/automix/` e as ferramentas de DJ como `propose_plan`) usa muito inglês: siga o idioma do arquivo que está editando. As chaves do plano JSON são em português, em `snake_case` (`secoes`, `bateria_pecas`).
@@ -81,7 +81,7 @@ REMIX_GOLDEN_GRAVAR=1 swift test --disable-sandbox --filter GoldenRendersTests  
 ### Regras do motor e da ABI
 - Nenhuma exceção atravessa a fronteira C: toda função da ABI é `RM_NOEXCEPT` e roda dentro de `proteger` (`ponte/protecao.hpp`). Todo handle tem `*_destruir`, e destruir nulo é seguro. Dados estruturados trafegam como JSON UTF-8.
 - Mudou a assinatura de uma função ou o formato de um JSON da ABI: suba `rm_versao_abi()` (`ponte/motor.cpp`, hoje 16) e os testes que conferem a versão.
-- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental`, no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
+- Renderizar sem flags reproduz bit a bit a linha de base, conferida por impressões SHA-256. Comportamento novo de DSP ou análise entra numa `FlagDoMotor` nova, `experimental` (a `F-INSTRUMENTOS` nasceu fixa por decisão do usuário, em 26/12/2026), no arquivo `render/flags/<flag>.cpp`, com um `registrar_<flag>` chamado por `catalogo.cpp`.
 - Campo novo do Formato 2 entra junto da flag que o honra, nos dois lados: em Swift, o `CampoDoFormato2` (lista em `Models/Plano.swift`, validação em `Planejamento/Validacao.swift`) e o `SchemaDoFormato2` (`Qualidade/Ferramentas/Locais.swift`); em C++, `camposDoPlano` ou `camposDaRaiz` da flag. Flag fora do catálogo é erro de entrada; campo sem a flag ligada é ignorado com aviso.
 - Aleatoriedade no motor e no A/B só pelo `PCG64` com semente (compatível com o NumPy).
 - Limiar da análise só muda com entrada em `docs/decisoes-limiares.md` e aprovação do usuário por audição. Os limiares do lint e do verificador ficam em `Recursos/Skills/limiares.json`.
@@ -129,9 +129,9 @@ macos/RemixStudio/
     RemixCore/                 núcleo Swift (biblioteca)
       Motor/                   MotorNativo e extensões por módulo da ABI
       State/                   Pipeline, FilaDeJobs (TipoDePlanejador, TipoDeSeparador), regras das telas
-      Planejamento/            planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), prompts, schema, validação
+      Planejamento/            planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code, Codex), prompts, schema, validação
       API/                     transportes HTTP e modelos de cada provedor de LLM
-      Platform/                CLI do Claude Code, Keychain (CofreDeChaves), sessões
+      Platform/                CLIs do Claude Code e do Codex, Keychain (CofreDeChaves), sessões
       Qualidade/               AB, Ferramentas (FerramentasV2, ServidorMCPLocal), Lint, RAG, Skills, Verificador, Limiares
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
@@ -165,7 +165,7 @@ docs/                          decisões, spikes e superpowers/{specs,plans}/AAA
 ### Onde mexer
 - **Função nova na ABI:** `include/remix_motor.h`, `ponte/<modulo>.cpp`, `MotorNativo+<Modulo>.swift` e teste em `RemixMotorTests`.
 - **Flag nova do motor:** `render/flags/<flag>.{hpp,cpp}` e `catalogo.cpp`; com campo no plano, também `CampoDoFormato2` e `SchemaDoFormato2`; testes nos dois alvos.
-- **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code a recebe pelo `ServidorMCPLocal`.
+- **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code e o Codex a recebem pelo `ServidorMCPLocal`.
 - **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos. No `ForEach`, passe os itens por valor, nunca por posição (`indices`): uma lista que encolhe derruba o app. Rode a captura (`REMIX_CAPTURA=<pasta>` com `REMIX_ESTUDIO_RAIZ` de teste) também nos estados vazios; um `estouros.txt` na pasta quer dizer conteúdo maior que a janela.
 
 ### Regras de pasta

@@ -77,7 +77,7 @@ struct DiagnosticoView: View {
         var body: some View {
             Divider()
             if estudio.sessoesV2.isEmpty {
-                Text("Lint, skills e orçamento do LLM: só com o planejador Gemini v2 ou Claude.").font(.callout).foregroundStyle(.secondary)
+                Text("Lint, skills e orçamento do LLM: só com o planejador Gemini v2, Claude, GPT ou Meta.").font(.callout).foregroundStyle(.secondary)
             } else {
                 HStack {
                     Text("Lint musical")

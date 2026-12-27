@@ -14,9 +14,9 @@ public enum NaipeDaPartitura: String, Sendable, Hashable, CaseIterable {
     /// confere ao registrá-la.
     public var vocabulario: [String] {
         switch self {
-        case .bateria: ["loop_bateria", "loop_percussao", "bateria_original"]
-        case .grave: ["loop_baixo"]
-        case .harmonia: ["loop_harmonico", "loop_textura", "harmonia_original"]
+        case .bateria: ["loop_bateria", "loop_percussao", "bateria_original", "musico_bateria"]
+        case .grave: ["loop_baixo", "musico_baixo"]
+        case .harmonia: ["loop_harmonico", "loop_textura", "harmonia_original", "musico_teclas", "musico_pad"]
         case .voz: ["voz", "chops"]
         case .transicao: LimitesDoPlano.efeitos + LimitesDoPlano.efeitosDaPaleta2
         }
@@ -201,12 +201,13 @@ public struct Partitura: Sendable, Hashable {
         func loops(_ papeis: PapelDoLoop...) -> [String] {
             semRepeticao(s.loops.map { $0.papel ?? .textura }.filter(papeis.contains).map { "loop_\($0.rawValue)" })
         }
-        let bateria = loops(.bateria, .percussao) + (s.bateriaOriginal ? ["bateria_original"] : [])
-        let harmonia = loops(.harmonico, .textura) + (s.harmoniaOriginal ? ["harmonia_original"] : [])
+        func musicos(_ tipos: TipoDeInstrumento...) -> [String] { s.instrumentos.map(\.tipo).filter(tipos.contains).map { "musico_\($0.rawValue)" } }
+        let bateria = loops(.bateria, .percussao) + (s.bateriaOriginal ? ["bateria_original"] : []) + musicos(.bateria)
+        let harmonia = loops(.harmonico, .textura) + (s.harmoniaOriginal ? ["harmonia_original"] : []) + musicos(.teclas, .pad)
         var voz: [String] = []
         if s.vocal != .nenhum { voz.append("voz") }
         if let chops = s.chops, chops.padrao.contains(where: { $0 == "x" || $0 == "o" }) { voz.append("chops") }
-        return [.bateria: bateria, .grave: loops(.baixo), .harmonia: harmonia, .voz: voz, .transicao: semRepeticao(s.fx.map(\.rawValue)) + (s.batidas.isEmpty ? [] : ["batidas"])]
+        return [.bateria: bateria, .grave: loops(.baixo) + musicos(.baixo), .harmonia: harmonia, .voz: voz, .transicao: semRepeticao(s.fx.map(\.rawValue)) + (s.batidas.isEmpty ? [] : ["batidas"])]
     }
 
     // MARK: Comparação com o plano

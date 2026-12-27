@@ -1,8 +1,8 @@
 import RemixCore
 import SwiftUI
 
-/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta e Claude Code (com o modelo e o
-/// esforço, os mesmos dos Ajustes).
+/// O seletor de quem monta o set: Automático, Gemini v2 (com modelo e raciocínio), Meta, Claude Code e Codex (com o
+/// modelo e o esforço, os mesmos dos Ajustes).
 struct PlanejadorDoSetView: View {
     @Environment(AutoMixStore.self) private var store
     @Environment(ChavesDosProvedores.self) private var chaves
@@ -23,6 +23,7 @@ struct PlanejadorDoSetView: View {
             if store.planejador == .meta { temChaveMeta = chaves.meta.temChave() }
             // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
             if store.planejador == .claudeCode, store.estudio.situacaoDoClaude == nil { await store.estudio.verificarOClaude() }
+            if store.planejador == .codex, store.estudio.situacaoDoCodex == nil { await store.estudio.verificarOCodex() }
         }
         Group {
             switch store.planejador {
@@ -36,6 +37,8 @@ struct PlanejadorDoSetView: View {
                      + "(\(ajustes.esforcoMeta?.rawValue ?? "padrão")). Troque em Ajustes ▸ Meta.")
             case .claudeCode:
                 Text("Claude pelo seu Claude Code (assinatura), sem áudio. O modelo e o esforço são os mesmos de Ajustes ▸ Qualidade e do Remix.")
+            case .codex:
+                Text("GPT pelo seu Codex (assinatura do ChatGPT), sem áudio. O modelo e o esforço são os mesmos de Ajustes ▸ Qualidade e do Remix.")
             }
         }
         .font(Tema.legenda).foregroundStyle(.secondary)
@@ -55,6 +58,16 @@ struct PlanejadorDoSetView: View {
             if !ajustes.claudeNoSetConfirmado {
                 Text(AutoMixStore.avisoDoClaude).font(Tema.legenda)
                 Button("Usar o Claude") { store.confirmarAvisoDoClaude() }
+            }
+        }
+        if store.planejador == .codex {
+            if let situacao = store.estudio.situacaoDoCodex, !situacao.pronto {
+                Aviso(texto: situacao.linhaDoLogin)
+            }
+            SeletorDoModeloCodex(modelo: $estudio.ajustesDaQualidade.modeloCodex, esforco: $estudio.ajustesDaQualidade.esforcoCodex)
+            if !ajustes.codexNoSetConfirmado {
+                Text(AutoMixStore.avisoDoCodex).font(Tema.legenda)
+                Button("Usar o GPT") { store.confirmarAvisoDoCodex() }
             }
         }
     }

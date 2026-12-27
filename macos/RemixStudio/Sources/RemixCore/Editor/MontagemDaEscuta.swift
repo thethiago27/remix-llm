@@ -32,9 +32,9 @@ public struct MontagemDaEscuta: Sendable {
                       toca: (String) -> Bool) -> MontagemDaEscuta {
         var obra = Obra(bpm: completas.bpm)
         var pendentes: [Int] = []
-        let raiz = ChaveDaEscuta.raiz(documento.json)
+        let raizInteira = ChaveDaEscuta.raiz(documento.json), raiz = ChaveDaEscuta.raizDasCamadas(raizInteira)
         // as avulsas são mais novas que o render completo, mas ele emenda melhor uma seção na outra: vem primeiro
-        let prontas = ([completas] + avulsas.reversed()).map { $0.raiz == raiz && $0.bpm == completas.bpm ? $0 : nil }
+        let prontas = ([completas] + avulsas.reversed()).map { $0.raizDasCamadas == raiz && $0.bpm == completas.bpm ? $0 : nil }
         var anterior: (camadas: Int, secao: Int)?
         for secao in documento.secoes {
             let (camada, volumes) = (ChaveDaEscuta.camada(secao.objeto), ChaveDaEscuta.volumes(secao.objeto))
@@ -65,7 +65,7 @@ public struct MontagemDaEscuta: Sendable {
                 }
             }
             anterior = achada
-            obra.sons(da: secao, sons) { som in
+            obra.sons(da: secao, sons, raiz: raizInteira) { som in
                 guard toca(som.bus) else { return 0 }
                 guard som.bus == "sintes" else { return completas.nivelamento }
                 // sem loop harmônico no render, o nível é o do motor: 2 dB abaixo da bateria com o baixo
@@ -181,7 +181,7 @@ public struct MontagemDaEscuta: Sendable {
             trechos.removeAll { $0.duracao <= 0 || $0.ganho == 0 }
         }
 
-        mutating func sons(da secao: DocumentoDoPlano.Secao, _ prontos: [ChaveDoSom: SomDaEscuta], ganho: (SomDaEscuta) -> Double) {
+        mutating func sons(da secao: DocumentoDoPlano.Secao, _ prontos: [ChaveDoSom: SomDaEscuta], raiz: ObjetoJSON, ganho: (SomDaEscuta) -> Double) {
             guard let lida = try? SecaoDoPlano(json: .objeto(secao.objeto), rotulo: secao.nome) else { return }
             // no breque e na pausa antes do drop, a base para
             let corte = Self.tempoDoCorte(secao.objeto, lida).map { GradeDaEscuta.amostra(Double(secao.inicio + secao.compassos) - $0 / 4, bpm) }
@@ -197,6 +197,15 @@ public struct MontagemDaEscuta: Sendable {
                     trechos.append(TrechoDaEscuta(audio: som.audio, posicao: posicao, duracao: duracao, ganho: Float(ganho(som) * loop.volume),
                                                   fadeEntrada: compasso == primeiro ? saida : 0, fadeSaida: posicao + duracao == fim ? saida : 0))
                 }
+            }
+            for musico in lida.instrumentos {
+                guard let som = prontos[.musico(musico, na: secao.objeto, raiz: raiz)]
+                    ?? prontos[.ultimo(musico.tipo, secao: secao.indice, compassos: secao.compassos)] else { continue }
+                // a cauda passa do fim da seção; na pausa e no breque, a base para com os loops
+                let posicao = amostra(secao.inicio), duracao = min(som.audio.amostras, (corte ?? .max) - posicao)
+                guard duracao > 0 else { continue }
+                trechos.append(TrechoDaEscuta(audio: som.audio, posicao: posicao, duracao: duracao, ganho: Float(ganho(som) * musico.volume),
+                                              fadeSaida: duracao < som.audio.amostras ? saida : 0))
             }
             for batida in lida.batidas {
                 guard let som = prontos[ChaveDoSom(id: batida.id, papel: nil)], som.compassos == 0 else { continue }

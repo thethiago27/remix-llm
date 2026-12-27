@@ -657,6 +657,16 @@ final class AutoMixStore {
         + "“Deixar o modelo criar remixes” ligado, a sessão do set pode abrir outras sessões do Claude, uma por remix, sem limite de quantidade: isso "
         + "gasta bem mais da sua cota."
 
+    /// O mesmo aviso, para o Codex.
+    static let avisoDoCodex = AjustesDaQualidade.avisoDoCodex
+        + " No AutoMix, vão a análise das faixas do set (sem áudio), os nomes dos arquivos, a Direção, o set e os nomes dos sons do Catálogo. Com "
+        + "“Deixar o modelo criar remixes” ligado, a sessão do set pode abrir outras sessões do Codex, uma por remix, sem limite de quantidade: isso "
+        + "gasta bem mais da sua cota."
+
+    func confirmarAvisoDoCodex() {
+        estudio.ajustesDaQualidade.confirmarCodexNoSet()
+    }
+
     /// O "sim" ao aviso do Claude Code, no seletor do planejador do set; vale também para o remix (o sim dado no remix não vale para o set).
     func confirmarAvisoDoClaude() {
         estudio.ajustesDaQualidade.confirmarClaudeNoSet()
@@ -666,6 +676,9 @@ final class AutoMixStore {
     private func provedorDJ() throws -> ProvedorDJ? {
         if planejador == .claudeCode, !estudio.ajustesDaQualidade.claudeNoSetConfirmado {
             throw ProvedorIndisponivel("Confirme o aviso do Claude Code em Opções… (Planejador) antes de usá-lo no set.")
+        }
+        if planejador == .codex, !estudio.ajustesDaQualidade.codexNoSetConfirmado {
+            throw ProvedorIndisponivel("Confirme o aviso do Codex em Opções… (Planejador) antes de usá-lo no set.")
         }
         return try estudio.provedor(planejador, uso: "montar o set", modeloGemini: modeloGemini, nivelGemini: nivelGemini)
     }
@@ -686,6 +699,7 @@ final class AutoMixStore {
         var opcoes = estudio.opcoesParaOSet(separador: separador)
         opcoes.planejador = switch planejador {
         case .claudeCode: .claudeCode
+        case .codex: .codex
         case .meta: .meta
         case .geminiV2: .geminiV2
         // o Automático usa a Meta só sem a chave do Gemini, como em `provedorDJ`

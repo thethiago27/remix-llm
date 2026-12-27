@@ -3,7 +3,7 @@ name: camadas-e-loops
 description: Referência central para pesquisar e citar loops do Catálogo de Sons, a base de todo remix. Cobre papéis, volume, esticamento, compatibilidade por seção, variedade, IDs e Ficha de Sons. Use em todo plano com loops e nos lints L-LOOP-*.
 license: uso pessoal
 metadata:
-  versao: "0.5.0"
+  versao: "0.6.0"
   revisado_em: "2026-12-26"
   sintomas: "arranjo-repetitivo choque-harmonico grave-embolado voz-escondida"
   ferramentas: "obter_schema_plano buscar_sons lint_musical registrar_plano previa_secoes verificar_plano"
@@ -13,7 +13,7 @@ metadata:
 
 ## Quando usar
 
-- Em todo plano com `buscar_sons` declarado: a bateria, o baixo e a harmonia novos vêm só de `secoes[].loops`.
+- Em todo plano com `buscar_sons` declarado: a bateria, o baixo e a harmonia novos vêm de `secoes[].loops` e, com a `F-INSTRUMENTOS`, dos músicos de `secoes[].instrumentos`.
 - Ao decidir se um loop entra numa seção ou qual papel ele cumpre.
 - Quando o lint apontar `L-LOOP-CHOQUE`, `L-LOOP-ESTICAMENTO`, `L-LOOP-HARMONIA-DUPLA`, `L-LOOP-BATERIA-DUPLA`, `L-LOOP-REPETIDO` ou `L-LOOP-CAMADAS`.
 
@@ -27,7 +27,7 @@ metadata:
 ### Papéis e volumes
 
 - Cada seção aceita até `6` loops; cada item usa `id`, `volume` de `0,2` a `1,5` e, opcionais, `papel`, `entra` e `sai`. O papel deve estar entre os permitidos para o recurso [manual · direta · F113]
-- O remix não toca bateria, baixo nem sintetizador programados: o que não vier de loop vem da voz, dos chops e dos stems originais [manual · direta · F113]
+- O que não vier de loop vem da voz, dos chops, dos stems originais ou, com a `F-INSTRUMENTOS`, de um músico do app; o plano nunca escreve notas [manual · direta · F113]
 - Monte a base de um drop com um loop de `bateria`, um de `baixo` e um `harmonico`; troque um deles por `percussao` ou `textura` quando a seção pedir outra cor [heurística · F103]
 - Use `bateria` para o kit completo, `percussao` para top loops, shaker e tamborim, `baixo` para a linha grave, `harmonico` para acordes e riffs e `textura` para cama tonal ou atmosférica [heurística · F103]
 - Comece camadas de fundo com `harmonico` e `textura` entre `0,4` e `0,8`, e `percussao` entre `0,6` e `1`; ajuste pela prévia, sem usar o volume para esconder incompatibilidade [heurística · F103 · calibrável: L-LOOP-COMPAT-MIN]
@@ -68,8 +68,15 @@ metadata:
 - O plano aceita até `8` batidas por seção, em até `2` compassos dela (`1` nas de menos de `4` compassos): elas não substituem o loop de `bateria` [manual · direta · F113]
 - Ponha o impacto no tempo `1` do compasso `1` do drop e a virada no último compasso da seção anterior; use poucas peças e confira na prévia [heurística · F103]
 
+### Músicos do app
+
+- Com a `F-INSTRUMENTOS`, `secoes[].instrumentos` aceita um músico de cada `tipo` listado em `obter_schema_plano`; você dá `timbre`, `estilo`, `complexidade`, `intensidade` e `segue`, e o app compõe nos acordes da seção [manual · direta · F113]
+- Escale o músico quando nenhum loop do papel combinar com os acordes das fontes, ou quando a harmonia muda de seção para seção; com um loop compatível, prefira o loop [heurística · F103 · calibrável: L-LOOP-COMPAT-MIN]
+- Não ponha loop e músico no mesmo papel da mesma seção, e mantenha o mesmo músico, com o mesmo timbre, nos drops [heurística · F103 · calibrável: L-LOOP-DUPLO]
+
 ### Quando não há loop que sirva
 
+- Com a `F-INSTRUMENTOS`, escale o músico do papel que faltou, se ele existir [manual · direta · F113]
 - Use `bateria_original` ou `harmonia_original` no lugar do papel que faltou, se o stem existir, em vez de forçar um loop incompatível [manual · direta · F113]
 
 ### Confirmar o resultado

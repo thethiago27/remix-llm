@@ -31,6 +31,15 @@ public enum OperacaoDoPlano: Sendable, Equatable {
     case adicionarBatida(secao: Int, id: String, compasso: Int, tempo: Double? = nil, volume: Double? = nil)
     case tirarBatida(secao: Int, batida: Int)
 
+    // músicos (F-INSTRUMENTOS)
+    /// Põe o músico na seção, no lugar do que já houver do mesmo tipo.
+    case instrumento(secao: Int, InstrumentoDoPlano)
+    /// Muda só estes campos do músico; ele entra na seção se ainda não estiver.
+    case ajustarInstrumento(secao: Int, TipoDeInstrumento, ObjetoJSON)
+    case tirarInstrumento(secao: Int, TipoDeInstrumento)
+    /// Outra ideia para as camadas pedidas, nos músicos da seção ou, sem seção, no remix todo. O resto fica nota por nota igual.
+    case regenerar(secao: Int?, [CamadaDaGeracao])
+
     // o plano inteiro
     case campoDoPlano(CampoDoPlano, JSONValor?)
 }
@@ -249,6 +258,29 @@ private struct PlanoEmEdicao {
         case .tirarBatida(let indice, let batida):
             try tirar(batida, de: "batidas", rotulo: "batida", daSecao: indice)
 
+        case .instrumento(let indice, let musico):
+            var secao = try secao(indice)
+            var musicos = try Self.objetos("instrumentos", em: secao)
+            guard case .objeto(let novo) = musico.paraDict() else { return }
+            if let lugar = musicos.firstIndex(where: { $0["tipo"] == novo["tipo"] }) { musicos[lugar] = novo } else { musicos.append(novo) }
+            Self.por(musicos, em: "instrumentos", de: &secao)
+            try gravar(secao, em: indice)
+        case .ajustarInstrumento(let indice, let tipo, let ajustes):
+            var secao = try secao(indice)
+            var musicos = try Self.objetos("instrumentos", em: secao)
+            let lugar = musicos.firstIndex { $0["tipo"] == .texto(tipo.rawValue) } ?? musicos.endIndex
+            if lugar == musicos.endIndex { musicos.append(ObjetoJSON([("tipo", .texto(tipo.rawValue))])) }
+            for (chave, valor) in ajustes.pares { musicos[lugar][chave] = valor }
+            Self.por(musicos, em: "instrumentos", de: &secao)
+            try gravar(secao, em: indice)
+        case .tirarInstrumento(let indice, let tipo):
+            let musicos = try Self.objetos("instrumentos", em: try secao(indice))
+            guard let lugar = musicos.firstIndex(where: { $0["tipo"] == .texto(tipo.rawValue) }) else {
+                throw .valorInvalido("A seção \(Self.nome(try secao(indice))) não tem um músico de \(tipo.rotulo.lowercased()).")
+            }
+            try tirar(lugar, de: "instrumentos", rotulo: "músico", daSecao: indice)
+        case .regenerar(let indice, let camadas): try regenerar(camadas, naSecao: indice)
+
         case .campoDoPlano(let campo, let valor):
             guard let valor else {
                 guard campo != .bpm else { throw .valorInvalido("'bpm' é obrigatório no plano.") }
@@ -257,6 +289,33 @@ private struct PlanoEmEdicao {
             }
             plano[campo.rawValue] = try EdicaoDoPlano.conferido(valor, campo.tipo, nome: campo.rawValue, antigo: plano[campo.rawValue])
         }
+    }
+
+    // MARK: Músicos
+
+    private mutating func regenerar(_ camadas: [CamadaDaGeracao], naSecao indice: Int?) throws(ErroDeEdicao) {
+        guard !camadas.isEmpty else { throw .valorInvalido("Diga a camada para gerar de novo.") }
+        let daRaiz = MementoDeSementes(json: plano["memento"])
+        var mudou = false
+        let onde = if let indice { [indice] } else { Array(try secoes().indices) }
+        for i in onde {
+            var secao = try secao(i)
+            var musicos = try Self.objetos("instrumentos", em: secao)
+            for k in musicos.indices {
+                guard case .texto(let t)? = musicos[k]["tipo"], let tipo = TipoDeInstrumento(rawValue: t) else { continue }
+                let dele = camadas.filter { (tipo.camadas + [.toque]).contains($0) }
+                guard !dele.isEmpty else { continue }
+                let memento = MementoDeSementes(json: musicos[k]["memento"])
+                // no remix todo, a escolha da raiz volta a valer nas seções que tinham a própria
+                musicos[k]["memento"] = (indice == nil ? memento.sem(dele) : memento.sobrescrito(por: daRaiz.sobrescrito(por: memento).regenerando(dele))).paraDict()
+                mudou = true
+            }
+            guard !musicos.isEmpty else { continue }
+            Self.por(musicos, em: "instrumentos", de: &secao)
+            try gravar(secao, em: i)
+        }
+        guard mudou else { throw .valorInvalido("Nenhum músico \(indice == nil ? "do remix" : "desta seção") tem o que gerar de novo aí.") }
+        if indice == nil { plano["memento"] = daRaiz.sobrescrito(por: daRaiz.regenerando(camadas)).paraDict() }
     }
 
     // MARK: Loops

@@ -7,6 +7,7 @@ public enum PlanejadorDoSet: String, Codable, Sendable, CaseIterable {
     case geminiV2 = "gemini-v2"
     case meta
     case claudeCode = "claude-code"
+    case codex
 
     public var rotulo: String {
         switch self {
@@ -14,15 +15,16 @@ public enum PlanejadorDoSet: String, Codable, Sendable, CaseIterable {
         case .geminiV2: "Gemini v2"
         case .meta: "Meta"
         case .claudeCode: "Claude Code"
+        case .codex: "Codex (GPT)"
         }
     }
 
-    /// O planejador que roda de fato. O Automático usa o Gemini v2 com chave dele, senão a Meta com chave dela, e nunca o Claude Code;
+    /// O planejador que roda de fato. O Automático usa o Gemini v2 com chave dele, senão a Meta com chave dela, e nunca o Claude Code nem o Codex;
     /// `nil` é ficar só com as regras (Automático sem nenhuma chave).
     public func resolvido(temChaveGemini: Bool, temChaveMeta: Bool) -> PlanejadorDoSet? {
         switch self {
         case .automatico: temChaveGemini ? .geminiV2 : (temChaveMeta ? .meta : nil)
-        case .geminiV2, .meta, .claudeCode: self
+        case .geminiV2, .meta, .claudeCode, .codex: self
         }
     }
 }

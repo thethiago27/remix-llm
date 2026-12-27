@@ -59,7 +59,7 @@ let package = Package(
         .target(
             name: "RemixCore",
             dependencies: ["RemixMotor", .product(name: "WhisperKit", package: "WhisperKit")],
-            resources: [.copy("Recursos/Prompts"), .copy("Recursos/Skills")],
+            resources: [.copy("Recursos/Prompts"), .copy("Recursos/Skills"), .copy("Recursos/Estilos")],
             linkerSettings: [.linkedFramework("Accelerate"), .linkedLibrary("sqlite3")]),
         .executableTarget(
             name: "RemixStudio",

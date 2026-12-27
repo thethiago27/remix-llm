@@ -27,9 +27,9 @@ macos/RemixStudio/
     RemixCore/                 núcleo Swift (biblioteca)
       Motor/                   MotorNativo e extensões por módulo da ABI
       State/                   Pipeline, FilaDeJobs (TipoDePlanejador, TipoDeSeparador), regras das telas
-      Planejamento/            planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), prompts, schema, validação
+      Planejamento/            planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code, Codex), prompts, schema, validação
       API/                     transportes HTTP e modelos de cada provedor de LLM
-      Platform/                CLI do Claude Code, Keychain (CofreDeChaves), sessões
+      Platform/                CLIs do Claude Code e do Codex, Keychain (CofreDeChaves), sessões
       Qualidade/               AB, Ferramentas (FerramentasV2, ServidorMCPLocal), Lint, RAG, Skills, Verificador, Limiares
       Audio/                   separadores CoreML, grade neural, GerenciadorDePesos, ModelosOpcionais, player
       AutoMix/                 modo Set (em inglês): Agent, Analysis, Audio, Domain, Planner, Render, Storage
@@ -63,7 +63,7 @@ docs/                          decisões, spikes e superpowers/{specs,plans}/AAA
 ## Onde mexer
 - **Função nova na ABI:** `include/remix_motor.h`, `ponte/<modulo>.cpp`, `MotorNativo+<Modulo>.swift` e teste em `RemixMotorTests`.
 - **Flag nova do motor:** `render/flags/<flag>.{hpp,cpp}` e `catalogo.cpp`; com campo no plano, também `CampoDoFormato2` e `SchemaDoFormato2`; testes nos dois alvos.
-- **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code a recebe pelo `ServidorMCPLocal`.
+- **Ferramenta nova do produtor v2:** `Qualidade/Ferramentas/` (`FerramentasV2`); o Claude Code e o Codex a recebem pelo `ServidorMCPLocal`.
 - **Tela nova:** `Views/<Tela>/`, com o estado num store e as regras testáveis no `RemixCore`. Use o `Tema` e controles nativos. No `ForEach`, passe os itens por valor, nunca por posição (`indices`): uma lista que encolhe derruba o app. Rode a captura (`REMIX_CAPTURA=<pasta>` com `REMIX_ESTUDIO_RAIZ` de teste) também nos estados vazios; um `estouros.txt` na pasta quer dizer conteúdo maior que a janela.
 
 ## Regras de pasta

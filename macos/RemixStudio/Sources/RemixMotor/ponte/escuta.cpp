@@ -66,6 +66,7 @@ extern "C" RMStatus rm_escuta_preparar_som(const RMLoopDoCatalogo *som, const ch
             preparo.funk = j.value("funk", false);
             preparo.compEstudio = j.value("comp_estudio", false);
             preparo.fxSemSub = j.value("fx_sem_sub", false);
+            preparo.parte = j.value("parte", false);
             if (j.value("reverb_estudio", false)) preparo.reverbEstudio = remix::flags::lerReverb(j);
         } catch (const json::exception &e) {
             throw ErroDeEntrada(std::string("rm_escuta_preparar_som: opcoes_json inválido: ") + e.what());

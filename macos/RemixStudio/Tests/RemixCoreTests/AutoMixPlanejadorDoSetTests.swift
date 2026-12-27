@@ -106,15 +106,15 @@ struct AutoMixPlanejadorDoSetTests {
         #expect(salvo.lastRenderLUFS == nil && salvo.lastRenderTruePeakDB == nil)
     }
 
-    @Test("O Automático usa o Gemini v2 com chave dele, senão a Meta, nunca o Claude Code, e sem chave fica nas regras")
+    @Test("O Automático usa o Gemini v2 com chave dele, senão a Meta, nunca o Claude Code nem o Codex, e sem chave fica nas regras")
     func automatico() {
         #expect(PlanejadorDoSet.automatico.resolvido(temChaveGemini: true, temChaveMeta: true) == .geminiV2)
         #expect(PlanejadorDoSet.automatico.resolvido(temChaveGemini: false, temChaveMeta: true) == .meta)
         #expect(PlanejadorDoSet.automatico.resolvido(temChaveGemini: false, temChaveMeta: false) == nil)
-        for escolhido in [PlanejadorDoSet.geminiV2, .meta, .claudeCode] {
+        for escolhido in [PlanejadorDoSet.geminiV2, .meta, .claudeCode, .codex] {
             #expect(escolhido.resolvido(temChaveGemini: false, temChaveMeta: false) == escolhido)
         }
-        #expect(PlanejadorDoSet.allCases.map(\.rawValue) == ["automatico", "gemini-v2", "meta", "claude-code"])
+        #expect(PlanejadorDoSet.allCases.map(\.rawValue) == ["automatico", "gemini-v2", "meta", "claude-code", "codex"])
     }
 
     @Test("A escolha do planejador faz ida e volta no set.json, e um set antigo abre com o Automático e as opções do master")
@@ -260,6 +260,32 @@ struct AutoMixPlanejadorDoSetClaudeCodeTests {
         #expect(sim.registro.sistema.contains("set base") && sim.registro.sistema.contains(SessaoDoClaudeCode.prefixo + "propose_plan"))
         #expect(sim.registro.ambiente["ANTHROPIC_API_KEY"] == nil)
         #expect(sim.registro.argv.contains("--max-turns"))
+    }
+
+    @Test("O Codex monta o set pelas mesmas ferramentas, e as chamadas de modelo param no teto do app, que o codex não tem")
+    func montaPeloCodex() async throws {
+        let (lista, plano) = try await base()
+        func montar(_ sim: CodexSimulado, teto: Int = 8) async throws -> ReviewReport {
+            var orcamento = OrcamentoV2()
+            orcamento.chamadasDeModelo = teto
+            let provedor = ProvedorDJ.porCLI(CodexSimulado.cli(), executavel: URL(fileURLWithPath: "/opt/homebrew/bin/codex"), executor: sim,
+                                             ambiente: ["PATH": "/usr/bin", "OPENAI_API_KEY": "sk-nao-pode-ir"])
+            #expect(provedor.nome == "codex" && provedor.rotulo == "gpt-6.3-astra [effort=high]")
+            return try await AutoMixReviewerService(provedor: provedor, orcamento: orcamento)
+                .montar(base: plano, analyses: porArquivo(lista), opcoes: PlanOptions(), direcao: "terminar calmo")
+        }
+        let reordenar: CodexSimulado.Passo = .chamadas([("read_track_analysis", ["index": 0]), ("reorder_tracks", ["order": [2, 1, 0]])])
+        let sim = CodexSimulado(passos: [reordenar, .chamadas([("propose_plan", ["summary": "Invertido pelo GPT."])])])
+        let report = try await montar(sim)
+        #expect(report.pendingReview.provider == "codex" && report.summary == "Invertido pelo GPT.")
+        #expect(report.pendingReview.proposedPlan.tracks.map(\.file) == [2, 1, 0].map { plano.tracks[$0].file })
+        #expect(Set(sim.registro.ferramentas) == Set(AutoMixDJToolExecutor.declarations.map(\.nome)) && sim.registro.entrada.contains("Direção: terminar calmo"))
+        #expect(sim.registro.sistema.contains(SessaoDoClaudeCode.prefixo + "propose_plan") && sim.registro.ambiente["OPENAI_API_KEY"] == nil)
+
+        let curto = CodexSimulado(passos: [reordenar, .chamadas([("audit_mix", [:])]), .chamadas([("propose_plan", ["summary": "x"])])])
+        let noTeto = try await montar(curto, teto: 1)
+        #expect(noTeto.pendingReview.proposedPlan.tracks.map(\.file) == [2, 1, 0].map { plano.tracks[$0].file })
+        #expect(!curto.registro.chamadas.contains { $0.nome == "propose_plan" })
     }
 
     @Test("Fora da assinatura ou com ferramentas de fora do app, a sessão do set falha e não devolve set")

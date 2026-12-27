@@ -389,6 +389,36 @@ struct JuizDoClaudeCodeTests {
         #expect(!r.jsonl.contains(sim.registro.token))
     }
 
+    @Test("O Codex planeja com as mesmas ferramentas e o mesmo laço do juiz, e o registro diz codex e GPT")
+    func planejaPeloCodex() async throws {
+        let bancada = try Bancada()
+        let registrar: CodexSimulado.Passo = .chamadas([("registrar_plano", ["plano_json": .texto(try bancada.planoJSON())])])
+        for noExec in [true, false] {
+            let sim = CodexSimulado(passos: [.chamadas([("obter_schema_plano", [:])], noExec: noExec), registrar, .texto("Plano registrado.")])
+            let r = try await bancada.planejar(PlanejadorPorCLI(cli: CodexSimulado.cli(), ferramentas: bancada.ferramentas, executavel: URL(fileURLWithPath: "/usr/bin/false"),
+                                                                executor: sim, juiz: JuizDeRespostaHeuristico(), aoRegistrarLog: { [log = bancada.log] in log.anotar($0) }))
+            #expect(r.registros.count == 1 && r.motivoDaParada == .semChamada && r.provedor == "codex" && r.consumo.chamadasDeModelo == 3)
+            #expect(r.audioDesligado == CodexCLI().semAudio && !r.jsonl.contains(sim.registro.token))
+            #expect(!sim.registro.ferramentas.contains("ouvir_previa") && sim.registro.sistema.contains("AGENTS.md"))
+        }
+        #expect(bancada.log.linhas.contains { $0.hasPrefix("GPT chamada 1 de ") } && bancada.log.linhas.contains { $0.hasPrefix("Codex: sessão iniciada (gpt-6.3-astra") })
+    }
+
+    @Test("Com o Codex de verdade: o Astra lê as skills, registra um plano e a sessão termina dentro do orçamento", .enabled(if: CodexReal.ligado))
+    func planejaPeloCodexReal() async throws {
+        let bancada = try Bancada()
+        let localizador = LocalizadorDoCodex()
+        let executavel = try localizador.localizarOuFalhar()
+        try await localizador.conferir(executavel)
+        let inicio = ContinuousClock.now
+        let r = try await bancada.planejar(PlanejadorPorCLI(codex: .astra, esforco: .low, ferramentas: bancada.ferramentas, executavel: executavel,
+                                                            aoRegistrarLog: { [log = bancada.log] in log.anotar($0) }))
+        print("CODEX-REAL plano: \(ContinuousClock.now - inicio), \(r.registros.count) registros, \(r.motivoDaParada), "
+            + "\(r.consumo.chamadasDeModelo) chamadas de modelo e \(r.consumo.execucoesDeFerramenta) de ferramentas, skills \(r.skills)")
+        for linha in bancada.log.linhas { print("CODEX-REAL log: \(linha.prefix(220))") }
+        #expect(!r.registros.isEmpty && r.provedor == "codex" && r.consumo.chamadasDeModelo <= r.consumo.limites.chamadasDeModelo)
+    }
+
     @Test("A revisão também corrige recusa falsa e mantém o plano e o relatório no pedido")
     func recusaNaRevisao() async throws {
         let bancada = try Bancada()

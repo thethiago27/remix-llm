@@ -55,6 +55,21 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Adicionado
 
+- **GPT pelo Codex** (`Platform/Codex.swift`, `Platform/LeitorDoCodex.swift`, `Platform/CLIDoModelo.swift`; sonda em `docs/spikes-codex.md`): o
+  `codex` instalado no Mac, com a conta do ChatGPT, planeja e revisa remixes, monta e revisa sets e responde no chat do Editor, com as mesmas skills
+  e ferramentas do Claude Code. O padrão é o GPT-6.3 Astra com esforço `high`.
+  - O modelo, o esforço e o caminho do `codex` ficam em Ajustes ▸ Qualidade ▸ Codex; o modelo e o esforço, também no Preparo e em Montar Set.
+  - A sessão não tem terminal, web nem escrita de arquivos, e usar algo de fora do app a encerra. Sem o login do ChatGPT, ou com uma chave de
+    API, ela não abre. O primeiro uso pede confirmação, porque os dados vão à OpenAI e a sessão gasta a cota da assinatura.
+  - O Automático continua sem usar o Codex.
+- **Músicos do app, a começar pelo baixo** (`RemixCore/GeracaoMusical/`, `RemixMotor/instrumentos/`, flag `F-INSTRUMENTOS`): um baixista compõe a linha
+  nos acordes de cada seção e o motor a toca, com som de sintetizador ou de baixo elétrico. É código novo, sem nada da síntese removida em 24/12.
+  - Já nasce ligado: os planejadores escalam o baixista onde nenhum loop de baixo combina com os acordes. Um plano antigo soa como antes.
+  - No Editor, a seção ganhou **Músicos**: som, estilo, complexidade, intensidade, volume e **Gerar de novo**, que troca só a ideia daquela
+    seção. O chat faz o mesmo, sempre como proposta. A mudança soa ao vivo, sem render.
+  - Há seis estilos: house, tech house, afro house, funk, trap e pop.
+  - O `arranjo.mid` leva uma faixa por músico. Um plano sem músicos leva o baixo e os acordes como sugestão.
+  - Motor na ABI 17, com `rm_tocar_instrumento` e a tabela `partes`; a skill `camadas-e-loops` foi à versão 0.6.0.
 - **Escuta ao vivo no Editor** (`State/AoVivoDoEditor.swift`, `RemixCore/Editor/MontagemDaEscuta.swift`, `RemixMotor/escuta/`): as edições soam
   na hora, sem renderizar a cada mudança. O transporte ganhou a fonte **Ao vivo**, ao lado de Remix e Prévia.
   - Mover, trocar ou tirar loops, mudar volumes e mudar a ordem das seções só remonta o que já está pronto, com o som tocando. Mudar a voz,
@@ -151,6 +166,8 @@ versões numeradas, então as entradas ficam em **Não publicado** até a primei
 
 ### Corrigido
 
+- **As batidas avulsas soam na escuta ao vivo** (`Models/Plano.swift`): o Editor só as tocava depois do render completo, porque a leitura de uma
+  seção sozinha deixava de fora os campos do formato 2.
 - **Busca de sons parada por minutos** (`Catalogo/PerfilHarmonico.swift`, `Catalogo/RanqueadorDeSons.swift`,
   `Qualidade/Ferramentas/FerramentasV2.swift`): os planejadores montavam a sessão sem o índice do Catálogo de Sons, então cada `buscar_sons` com
   seções analisava de novo o áudio de todos os loops tonais e jogava o resultado fora. Agora o perfil de cada loop fica guardado, a conta é

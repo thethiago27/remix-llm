@@ -8,11 +8,20 @@ struct RenderGravado {
 }
 
 extension Pipeline {
+    /// Põe no MIDI uma faixa por músico do plano ou, sem nenhum, o baixo e os acordes de sugestão.
+    static func acrescentarInstrumentos(_ instrumentos: SessaoDeInstrumentos, plano: Plano, aoMIDI url: URL) throws {
+        let partes = plano.temInstrumentos ? instrumentos.partes(plano) : instrumentos.preparo(plano).sugestoes()
+        guard !partes.isEmpty else { return }
+        let novo = try MIDIDosInstrumentos.acrescentar(partes, a: Data(contentsOf: url), compassosPorSecao: plano.secoes.map(\.compassos),
+                                                       sugestao: !plano.temInstrumentos)
+        try novo.write(to: url, options: .atomic)
+    }
+
     /// Os arquivos do render (WAV, MIDI, stems, Atmos, plano, crítica, métricas, verificação e o registro do v2) numa pasta nova de `renders/`,
     /// e o render registrado no projeto.
     func gravarRender(_ estado: EstadoDoRender, contexto: ContextoDoJob, analise: Analise, planejado: PlanoDoJob, opcoesDeRender: OpcoesDeRender,
                       revisaoV2: ResultadoDoPlanejamentoV2?, stems: Set<String>, filtro: String,
-                      sessaoDeSons: SessaoDeSonsDoJob? = nil) async throws -> RenderGravado {
+                      sessaoDeSons: SessaoDeSonsDoJob? = nil, instrumentos: SessaoDeInstrumentos? = nil) async throws -> RenderGravado {
         let opcoes = contexto.opcoes, eventos = contexto.eventos, render = estado.render
         eventos.yield(.etapa("Salvando arquivos finais...", faixa: .gravacao))
         let job = String(UUID().uuidString.lowercased().filter { $0 != "-" }.prefix(16))
@@ -29,6 +38,13 @@ extension Pipeline {
             try await motor.exportarMIDI(analise: analise, plano: estado.plano, destino: pasta.appendingPathComponent("arranjo.mid"),
                                          flags: opcoesDeRender.flags, detalhes: opcoesDeRender.detalhes)
             arquivos.append("arranjo.mid")
+            if let instrumentos {
+                do {
+                    try Self.acrescentarInstrumentos(instrumentos, plano: estado.plano, aoMIDI: pasta.appendingPathComponent("arranjo.mid"))
+                } catch {  // o MIDI do motor continua inteiro no disco
+                    eventos.yield(.log("Aviso: o MIDI ficou sem as faixas dos instrumentos (\(Self.descrever(error)))."))
+                }
+            }
         }
         if opcoes.exportarStems, !render.buses.isEmpty {
             try criarPasta(pasta.appendingPathComponent("stems", isDirectory: true))

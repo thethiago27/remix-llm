@@ -34,13 +34,14 @@ public struct ResumoDaSessaoV2: Sendable, Equatable {
     public let skills: [SkillRegistrada]
     public let vereditosDeAudio: [VereditoDeAudio]
     public let audioDesligado: String?
-    /// `gemini` ou `claude-code`; a linha do registro só tem a chave quando não é o Gemini (o formato do Gemini não muda).
+    /// `gemini`, `meta`, `claude-code` ou `codex`; a linha do registro só tem a chave quando não é o Gemini (o formato do Gemini não muda).
     public let provedor: String
 
     /// Quem planejou, como a tela diz.
     public var nomeDoPlanejador: String {
         switch provedor {
         case "claude-code": "Claude"
+        case CodexCLI.provedor: "GPT (Codex)"
         case "meta": "Meta"
         default: "Gemini v2"
         }

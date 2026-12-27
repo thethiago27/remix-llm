@@ -8,12 +8,12 @@ música (MP3, WAV, AIFF…)
    ▼
    │  análise         grade, BPM, tom, seções, acordes, voz e letra alinhada + detalhes (Viterbi, Smart Tempo, Beat This! CoreML, Whisper on-device)
    ▼
-   │  planejamento    Gemini v2 (Interactions API) · Meta (Responses API) · Claude Code (MCP local) · Gemini clássico · Regras (8 estilos)
+   │  planejamento    Gemini v2 (Interactions API) · Meta (Responses API) · Claude Code e Codex (MCP local) · Gemini clássico · Regras (8 estilos)
    │                  ↳ 17 skills com SHA-256 · RAG híbrido on-device (SQLite3 FTS5 + Accelerate vDSP)
    ▼
    │  qualidade       validação estática · lint musical · verificador (portões duros/suaves + reparos)
    ▼
-   │  render C++20    perfil único + 22 flags, 19 sempre ligadas no app (voz/master de estúdio, loops do Catálogo, BNNS TCN, reverb FDN, compressor de estúdio…)
+   │  render C++20    perfil único + 23 flags, 20 sempre ligadas no app (voz/master de estúdio, loops do Catálogo, BNNS TCN, reverb FDN, compressor de estúdio…)
    ▼
 remix.wav · stems do remix · MIDI · master Atmos ADM BWF (atmos_adm.wav) · metricas-v2.json · verificador.json · sessões A/B e ABX às cegas
 ```
@@ -26,10 +26,10 @@ Além dos projetos **Remix** (faixa única, `projeto.json` retrocompatível), o 
 - **Análise com as ferramentas do remix-llm:** cada faixa do set usa a análise do motor (tom, seções, compassos), a grade neural *Beat This!* e os stems dos separadores do app, com os mesmos caches dos remixes (`Pipeline.insumosDaFaixaDoSet`). Sobre isso, o AutoMix acha drops, risers, cues, loops e highlights.
 - **Planejador `v2` (Swift 6):** sequenciador Held-Karp (≤ 12) + 2-opt/Or-opt (> 12), gramática dos 11 estilos, mashups vocais (com stems) e `MixPlanEditor` + undo/redo.
 - **Render, Exportação e Auditoria:** `MotorNativo.renderizarTransicao` e `MotorNativo.renderizarSet` (timeline e áudio no C++), `AutoMixExporter` (WAV 16/24-bit, AIFF 24-bit, M4A AAC + tracklist), `MixAuditor` determinístico para o plano e `AuditoriaDoRender` para o áudio pronto: o motor mede a batida, as emendas, o volume e o grave do render contra as faixas originais, e os defeitos aparecem na aba Mix e vão para o Revisor (`audit_mix` e `check_render`).
-- **Planejador do set:** como na Direção do remix, a folha **Montar Set** escolhe quem monta (Automático, Gemini v2 com modelo e raciocínio, Meta com o modelo de Ajustes ou Claude Code com modelo e esforço na própria folha) e aceita uma Direção em texto livre. As regras montam o set base e o modelo o refaz pelas ferramentas de DJ; o resultado entra com desfazer, e se o modelo falhar fica o set das regras.
+- **Planejador do set:** como na Direção do remix, a folha **Montar Set** escolhe quem monta (Automático, Gemini v2 com modelo e raciocínio, Meta com o modelo de Ajustes, ou Claude Code e Codex com modelo e esforço na própria folha) e aceita uma Direção em texto livre. As regras montam o set base e o modelo o refaz pelas ferramentas de DJ; o resultado entra com desfazer, e se o modelo falhar fica o set das regras.
 - **Set autônomo:** o modelo que monta ou revisa o set cria remixes sozinho quando uma faixa não casa (com um pedido próprio ou escrevendo o plano com as ferramentas do remix), escolhe as flags, troca faixas da biblioteca e põe loops do Catálogo sobre as transições (`MixPlan.layers`). Desliga em **Montar Set ▸ Deixar o modelo criar remixes**.
 - **Ajudantes do set:** ao montar o set, o modelo pode chamar até 3 ajudantes ao mesmo tempo, que são outras sessões dele: o **Remixador** faz um remix, **Transições** propõe mudanças em passagens e o **Crítico** compara o set com a Direção. Só o modelo principal muda o set. Todos dividem um limite de chamadas (160 por montagem, em **Ajustes ▸ Qualidade**), e **Set ▸ Faixas ▸ Ajudantes** mostra e cancela cada um. Desliga em **Deixar o modelo chamar ajudantes**.
-- **Revisor e Compositor DJ e UI Nativa:** `AutoMixReviewerService` com o planejador e o modelo do set (Gemini v2, Meta ou Claude Code; chave do Keychain e orçamento de Ajustes), numa cópia do plano com detecção de conflito e histórico JSON/MD; `DJConsoleEngine` dual-deck e `StudioAudioEngine` 100% `AVAudioEngine` in-process (abas Faixas, Mix, Harmonia, Decks e FX).
+- **Revisor e Compositor DJ e UI Nativa:** `AutoMixReviewerService` com o planejador e o modelo do set (Gemini v2, Meta, Claude Code ou Codex; chave do Keychain e orçamento de Ajustes), numa cópia do plano com detecção de conflito e histórico JSON/MD; `DJConsoleEngine` dual-deck e `StudioAudioEngine` 100% `AVAudioEngine` in-process (abas Faixas, Mix, Harmonia, Decks e FX).
 
 As ferramentas de DJ conferem campos obrigatórios, tipos, listas e opções antes de editar a cópia. Índices começam em zero e precisam ser inteiros. O ajuste de pitch segue a faixa do editor, de −2 a +2 semitons. Para remover um loop, envie somente `transition_index` e `deck`. Para defini-lo, informe também `at_beat` e `length_beats` juntos. A primeira chamada válida de `propose_plan` encerra o lote. Quando o plano muda, renderize novamente para exportar o áudio e a tracklist da nova versão: os tempos da tracklist vêm sempre do render.
 
@@ -46,7 +46,7 @@ Com as duas faixas analisadas, o DJ pode chamar `suggest_transitions(index)` par
 - **Offline-first:** rede é necessária apenas para:
   1. baixar `swift-property-based` e `WhisperKit` (0.13.1, pinado exato) no primeiro build;
   2. baixar os pesos de separação/modelos opcionais e o modelo Whisper de transcrição da letra (sempre com confirmação explícita; os pacotes das releases são conferidos por tamanho + SHA-256);
-  3. chamadas ao Gemini, à Meta Model API ou ao Claude Code quando um planejador por LLM estiver selecionado.
+  3. chamadas ao Gemini, à Meta Model API, ao Claude Code ou ao Codex quando um planejador por LLM estiver selecionado.
 
 ## Construir, testar e rodar
 
@@ -76,6 +76,7 @@ Algumas suítes são habilitadas explicitamente por variável de ambiente:
 | `REMIX_AB_FLAGS=1` | preparo em lote de sessões A/B de aprovação das flags |
 | `REMIX_TESTE_GEMINI=1` | testes integrados reais com a API do Gemini (consome créditos) |
 | `REMIX_TESTE_CLAUDE=1` | testes integrados reais via CLI `claude` + `ServidorMCPLocal` (`REMIX_TESTE_CLAUDE_MODELO` escolhe o modelo) |
+| `REMIX_TESTE_CODEX=1` | testes integrados reais via CLI `codex` + `ServidorMCPLocal`, com o GPT-6.3 Astra (gastam a cota da assinatura do ChatGPT) |
 | `REMIX_TESTE_JUIZ_LOCAL=1` | `swift test --filter JuizDoClaudeCodeTests` exercita o modelo local da Apple com uma frase sintética e o Claude simulado. Requer Apple Intelligence disponível no Mac e não consome créditos. |
 | `REMIX_Q1_PARTE2=1` | geração dos planos/renders da linha de base Q1 no armazém real |
 | `REMIX_TESTE_META=1` | testes integrados reais com a Meta Model API (consome créditos) |
@@ -109,16 +110,16 @@ Fora das releases, o modelo de transcrição da letra — **Whisper medium** (~1
 
 ## Motor de áudio e flags (`RemixMotor`)
 
-O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v16**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP ou análise entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. Das 22 do catálogo atual, 19 estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais. A `F-ESTICAR-NA-GRADE`, a `F-SAT-NEURAL-V3` e a `F-VOZ-MICRO-QUANT` são `experimental` e ficam desligadas: a primeira espera o A/B, a segunda espera pesos treinados com pares reais, e a terceira desfazia o fraseado do cantor.
+O motor em C++20 (fronteira C em [`remix_motor.h`](macos/RemixStudio/Sources/RemixMotor/include/remix_motor.h), **ABI v17**) opera em **perfil único**: renderizar **sem flags** reproduz bit a bit a linha de base histórica (garantido por testes de propriedade com impressões SHA-256). Cada evolução de DSP ou análise entra isolada atrás de uma `FlagDoMotor` registrada em [`catalogo.cpp`](macos/RemixStudio/Sources/RemixMotor/render/flags/catalogo.cpp), começando como `experimental`. Das 22 do catálogo atual, 19 estão no estado `padrao_do_v2`: todo job do app sai com elas, sem escolha na tela, e as flags gravadas em projetos antigos não valem mais. A `F-ESTICAR-NA-GRADE`, a `F-SAT-NEURAL-V3` e a `F-VOZ-MICRO-QUANT` são `experimental` e ficam desligadas: a primeira espera o A/B, a segunda espera pesos treinados com pares reais, e a terceira desfazia o fraseado do cantor.
 
-### Catálogo atual (22 flags)
+### Catálogo atual (23 flags)
 
 | Grupo | Flags | O que fazem |
 |---|---|---|
 | **Grave, dinâmica e masterização** | `F-MASTER-DINAMICO`, `F-MASTER-ESTUDIO`, `F-FX-SEM-SUB`, `F-BREQUE-COM-CAUDA`, `F-SAT-NEURAL`, `F-SAT-NEURAL-V3` (experimental), `F-REVERB-ESTUDIO`, `F-COMP-ESTUDIO` | Compressão/limiting dinâmico, cadeia de masterização de estúdio (mono-maker 4ª ordem, EQ mid/side, cola e true peak; com `F-COMP-ESTUDIO`, a cola multibanda usa o compressor de estúdio), limpeza de sub em FX, breques com cauda (`breque`), saturação causal em `Accelerate BNNS Graph` (`saturacao`: `calor`, `fita`, `clube`; contrato v1 overlap-save ou v2 stateful streaming autodetectado, `bypass_below_hz` opcional LR4 preserva o sub e DC blocker de 5 Hz nos modelos v2; a `F-SAT-NEURAL-V3` depende dela e troca só os pesos, pelos do pacote local `sat-bnns-v3`, ainda não publicado), reverb FDN (Feedback Delay Network) no lugar do Freeverb nos buses vocal, chops, sintes, fx e master (campo `reverb` da raiz, com presets musicais por bus) e compressores de estúdio Opto/VCA/FET no lugar do compressor comum nos buses bateria, chops, vocal e master; a cadeia de master de estúdio lê o campo `master` da raiz do plano |
 | **Voz, esticamento e chops** | `F-VOZ-POR-SECAO`, `F-VOZ-ESTUDIO`, `F-VOZ-MICRO-QUANT` (experimental), `F-SWING-VOCAL`, `F-CHOPS-LIMITE`, `F-CHOPS-PITCH-NEURAL`, `F-ESTICAR-CONTINUO`, `F-ESTICAR-NA-GRADE` (experimental) | Cadeia vocal de estúdio (de-esser adaptativo, presença, ar e controle dinâmico), ganho/tratamento vocal por seção, micro-quantização rítmica dos ataques vocais sobre a grade reta (WSOLA em C++20, sem mudar afinação nem formantes), swing na voz, limites seguros de transposição em chops, pitch neural (SwiftF0) na seleção e afinação de sílabas em chops sem erros de oitava, esticamento contínuo no Rubber Band (sempre o motor R3) e, com a `F-ESTICAR-NA-GRADE`, esse esticamento e o dos loops sem se afastar da grade |
 | **Análise, tempo e harmonia** | `F-GRADE-NEURAL`, `F-TOM-CONFIANCA`, `F-AFINACAO-REFERENCIA` | Grade/downbeat neural *Beat This!*, confiança/desempate de tom e compensação de afinação A4 |
-| **Arranjo** | `F-PALETA-2`, `F-BATERIA-PECAS`, `F-SONS-DO-CATALOGO` | O kit `rock` e os efeitos `parada_de_fita`, `eco_no_vocal` e `gate_ritmico`; peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep); e os loops do Catálogo de Sons (`secoes[].loops`), a única fonte de sons novos do remix |
+| **Arranjo** | `F-PALETA-2`, `F-BATERIA-PECAS`, `F-SONS-DO-CATALOGO`, `F-INSTRUMENTOS` | O kit `rock` e os efeitos `parada_de_fita`, `eco_no_vocal` e `gate_ritmico`; peças isoladas da bateria original por seção (`secoes[].bateria_pecas`: kick, snare, toms, cymbals via DrumSep); os loops do Catálogo de Sons (`secoes[].loops`); e os músicos do app (`secoes[].instrumentos`), que compõem nos acordes da seção e são sintetizados pelo motor (por enquanto, o baixo) |
 
 ## Dolby Atmos (ADM BWF)
 
@@ -137,6 +138,7 @@ O `RemixCore` suporta 6 modos de planejamento (`TipoDePlanejador`):
 - **`automatico`**: usa Gemini quando há chave no Keychain; caso contrário, cai nas regras locais.
 - **`gemini-v2`**: produtor agêntico pela **Interactions API** do Gemini (`gemini-4-hydrogen` por padrão), com instruções modulares (`ConstrutorDeInstrucoes`), orçamento por sessão (`OrcamentoV2`), delta compacto entre versões do plano (`DeltaDoPlano`), detecção de leituras duplicadas sem avanço (`DetectorDeLeituraSemAvanco`), auditoria de conteúdo carregado (`AuditoriaDeExecucao`) e juiz local (`JuizDeRespostaOnDevice`).
 - **`claude-code`**: executa a CLI `claude` conectada ao **`ServidorMCPLocal`** (servidor HTTP MCP in-process do próprio app), expondo as mesmas ferramentas do produtor v2 sem enviar o áudio a terceiros. O modelo é escolhido na tela: Opus, Sonnet, Haiku ou Fable na versão mais recente que o `claude` instalado conhece, uma versão fixa ou qualquer ID `claude-…`, com o esforço de raciocínio.
+- **`codex`**: o mesmo pela CLI `codex`, com o login do ChatGPT (a sessão gasta a cota da assinatura; uma chave de API é recusada). O padrão é o **GPT-6.3 Astra** com esforço `high`; a lista tem os outros modelos, e qualquer ID `gpt-…` vale. A sessão não tem terminal, web nem escrita de arquivos. O que foi conferido na CLI está em [`docs/spikes-codex.md`](docs/spikes-codex.md).
 - **`meta`**: produtor agêntico pela **Meta Model API** (Responses API stateless com `store: false` e replay criptografado de raciocínio): planejamento principal com `muse-wonder-1.0` e revisão pós-verificador com `muse-ember-1.1` por padrão (catálogo com `muse-ember-1.0`, esforço de raciocínio configurável para cada papel), reusando a mesma infraestrutura v2 de skills, ferramentas locais, RAG on-device, letra alinhada, orçamento e juiz anti-alucinação. Chave no Keychain (`RemixStudio.Meta`, ou `MODEL_API_KEY`/`META_API_KEY` do ambiente e do `.env`).
 - **`gemini`**: planejador clássico com loop de validação/crítica.
 - **`regras`**: gerador determinístico offline para 8 estilos (`house`, `brazilian_bass`, `piano_house`, `big_room`, `funk`, `garage`, `pop`, `synth_pop`).
@@ -145,9 +147,9 @@ Os presets de regras escolhem os loops com o mesmo ranqueador do `buscar_sons`: 
 
 ### Juiz local no planejamento e na revisão de remixes
 
-Quando Claude Code, Gemini v2 ou Meta encerram uma sessão sem registrar um plano válido, o app confere se a resposta alega que o plano foi salvo ou se o modelo recusou o pedido por falta de uma ferramenta que o estúdio oferece. O juiz verifica expressões conhecidas e, se precisar, consulta o [Foundation Models da Apple](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models) no Mac. Só o texto da resposta vai para o juiz. Se o modelo estiver indisponível ou demorar demais, continuam valendo as regras locais.
+Quando Claude Code, Codex, Gemini v2 ou Meta encerram uma sessão sem registrar um plano válido, o app confere se a resposta alega que o plano foi salvo ou se o modelo recusou o pedido por falta de uma ferramenta que o estúdio oferece. O juiz verifica expressões conhecidas e, se precisar, consulta o [Foundation Models da Apple](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models) no Mac. Só o texto da resposta vai para o juiz. Se o modelo estiver indisponível ou demorar demais, continuam valendo as regras locais.
 
-No Claude Code, o juiz pode pedir **uma correção por sessão** se ainda houver orçamento de modelo e de ferramentas. Como a [CLI roda sem persistência](https://code.claude.com/docs/en/cli-reference), o app abre uma nova rodada com o pedido original, a orientação de correção e o saldo da sessão. O log mostra o motivo e o `sessao-llm.jsonl` registra o evento `juiz`. O plano precisa passar pela validação de `registrar_plano` como de costume.
+No Claude Code e no Codex, o juiz pode pedir **uma correção por sessão** se ainda houver orçamento de modelo e de ferramentas. Como a [CLI roda sem persistência](https://code.claude.com/docs/en/cli-reference), o app abre uma nova rodada com o pedido original, a orientação de correção e o saldo da sessão. O log mostra o motivo e o `sessao-llm.jsonl` registra o evento `juiz`. O plano precisa passar pela validação de `registrar_plano` como de costume.
 
 ### Ferramentas do produtor (`FerramentasV2`)
 
@@ -177,7 +179,7 @@ A etapa da letra roda na análise e no planejamento: transcreve o vocal separado
 
 - **Transcrição on-device (padrão Whisper):** o `TranscritorWhisper` (WhisperKit/CoreML, medium) é o transcritor padrão do `Pipeline` e detecta o idioma sozinho; o `SpeechTranscriber` da Apple implementa o mesmo protocolo `TranscritorDeVoz` como alternativa. Nenhum áudio vai à rede.
 - **Letra colada:** no painel **Letra** da Tela de Análise, dá para colar, editar ou remover a letra oficial (até 20.000 caracteres); o alinhador ancora as linhas coladas nas palavras transcritas e, sem transcrição, devolve as linhas sem tempos.
-- **Entrega ao planejador:** a letra entra nas sessões v2 (`gemini-v2`, `claude-code` e `meta`) pela ferramenta `ler_letra` e por um resumo gravado na versão do plano; a chave em **Ajustes ▸ Qualidade** liga/desliga esse envio (ligada por padrão).
+- **Entrega ao planejador:** a letra entra nas sessões v2 (`gemini-v2`, `claude-code`, `codex` e `meta`) pela ferramenta `ler_letra` e por um resumo gravado na versão do plano; a chave em **Ajustes ▸ Qualidade** liga/desliga esse envio (ligada por padrão).
 - **Degradação sem erro:** sem modelo baixado, sem vocal ou sem idioma decidido, o job segue sem letra (só com a colada, se houver), com aviso no log — nunca falha por causa da letra. Transcrições e decisões de idioma ficam em cache na pasta de detalhes (`~/Library/Caches/RemixStudio/detalhes/`), com chave pela assinatura da voz separada.
 
 Especificação e tarefas em [`.kiro/specs/letra-da-musica/`](.kiro/specs/letra-da-musica/).
@@ -191,7 +193,7 @@ Especificação e tarefas em [`.kiro/specs/letra-da-musica/`](.kiro/specs/letra-
 ## Como usar
 
 1. Crie um remix (**Arquivo ▸ Novo remix**, `⌘N`) e solte uma música nele (ou **Arquivo ▸ Abrir música…**, `⌘O`). Para um set, use **Arquivo ▸ Novo set** (`⇧⌘N`) ou solte várias músicas na lista lateral. **Arquivo ▸ Remixar várias músicas…** cria um remix para cada uma, com a mesma direção, e põe todos na fila.
-2. No **Preparo**, escreva o pedido (ou escolha um dos chips de estilo) e o planejador (**Automático**, **Gemini**, **Gemini v2**, **Claude**, **Meta** ou **Regras**), com o modelo e o esforço quando houver. Em **Saída**, escolha o que exportar junto, se quer verificar o render e o **Preview parcial** de seções.
+2. No **Preparo**, escreva o pedido (ou escolha um dos chips de estilo) e o planejador (**Automático**, **Gemini**, **Gemini v2**, **Claude**, **GPT**, **Meta** ou **Regras**), com o modelo e o esforço quando houver. Em **Saída**, escolha o que exportar junto, se quer verificar o render e o **Preview parcial** de seções.
 3. **Projeto ▸ Gerar remix completo** (`⌘R`) executa separação, análise, planejamento, verificação e render. Também há etapas avulsas: **Só analisar**, **Só planejar** e **Renderizar** (`⇧⌘R`). **Cancelar** é `⌘.`.
 4. Ouça o remix e troque entre ele e a original (`⇧⌘O`); o **Histórico de renders** guarda as versões. No **inspetor** (`⌥⌘I`) ficam o plano em JSON e o diagnóstico (métricas v2, lint, verificador e registro da sessão). **Ajuda ▸ Skills…** mostra as skills.
 5. Para mexer no arranjo, passe a janela para o modo **Editor** (o seletor **Remix | Editor** da barra ou `⌥⌘E`):
@@ -213,7 +215,7 @@ Enquanto um projeto tem job na fila ou rodando, os arquivos dele não podem ser 
 - **Modelos opcionais**: baixar (com confirmação), verificar, usar arquivo local e apagar os pacotes CoreML/BNNS das releases `modelos-v1`, `modelos-v2` e `modelos-v3`, com o estado de cada um (instalado e verificado, ausente ou corrompido) — e, na mesma tela, o modelo Whisper de transcrição da letra (~1,6 GB).
 - **Sons**: as pastas dos Apple Loops, das batidas do Logic e dos seus loops no Catálogo de Sons.
 - **Armazenamento**: caminhos, tamanho e limpeza de caches, e a compactação dos renders antigos.
-- **Qualidade**: transporte e retenção (`store`) do Gemini (com exclusão de interações no servidor), detecção da CLI do **Claude Code** e escolha do modelo e do esforço (a mesma do Preparo e de **Montar Set**), orçamento por sessão do planejador v2, controle opt-in do áudio experimental (`ouvir_previa`) e a chave que liga/desliga o envio da letra ao planejador.
+- **Qualidade**: transporte e retenção (`store`) do Gemini (com exclusão de interações no servidor), detecção das CLIs do **Claude Code** e do **Codex** e escolha do modelo e do esforço (a mesma do Preparo e de **Montar Set**), orçamento por sessão do planejador v2, controle opt-in do áudio experimental (`ouvir_previa`) e a chave que liga/desliga o envio da letra ao planejador.
 
 ## Onde ficam os dados
 
@@ -267,8 +269,8 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 
 | Caminho | Papel |
 |---|---|
-| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / detalhes), render, 22 flags, chops, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, timeline e render de sets, via ABI C v14 |
-| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 17 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
+| `macos/RemixStudio/Sources/RemixMotor/` | motor em C++20: separação, análise (+ Viterbi / detalhes), render, 23 flags, chops, efeitos de estúdio (reverb FDN, compressor Opto/VCA/FET, + BNNS Graph v1/v2), métricas v1/v2 e exportação MIDI, timeline e render de sets, via ABI C v14 |
+| `macos/RemixStudio/Sources/RemixCore/` | núcleo Swift 6: ponte com o motor, separadores CoreML (HTDemucs, Pro em 2 estágios, DrumSep) e grade neural Beat This!, `GerenciadorDePesos` / `ModelosOpcionais`, master Dolby Atmos (ADM BWF), planejadores (Regras, Gemini, Gemini v2, Meta, Claude Code, Codex), `ServidorMCPLocal`, `FerramentasV2` (incl. `ler_letra`), transcrição e alinhamento da letra (Whisper on-device), 17 skills, RAG local (`SQLite3` + `vDSP`), lint, verificador/reparos, pipeline, caches e A/B |
 | `macos/RemixStudio/Sources/RemixStudio/` | interface nativa SwiftUI (`Shell`, `Remix`, `Fonte`, `Direcao`, `Analise` com painel `Letra`, `Plano`, `Critica`, `Diagnostico`, `AutoMix`, `Skills`, `AB`, `Ajustes` e o `Editor`, o modo de edição do remix na janela principal) |
 | `macos/RemixStudio/Vendor/` | Rubber Band 3.3.0, libsoxr e demucs.cpp (com Eigen) — versões e patches em [`Vendor/VENDOR.md`](macos/RemixStudio/Vendor/VENDOR.md) |
 | `macos/RemixStudio/Tests/` | `RemixMotorTests`, `RemixCoreTests` e fixtures versionadas |
@@ -289,5 +291,5 @@ O planejador recebe o resumo da análise e devolve um plano JSON ([exemplo compl
 ## Limitações atuais
 
 - **Compasso 4/4**: a grade e o fraseado estrutural assumem 4/4 com seções em múltiplos de 4 compassos.
-- **Flags ainda sem todas as escutas**: 19 das 22 flags estão ligadas no app, mas parte delas ainda não passou pelas sessões A/B cegas. Sem flags, o motor continua a linha de base dos testes de referência.
+- **Flags ainda sem todas as escutas**: 20 das 23 flags estão ligadas no app, mas parte delas ainda não passou pelas sessões A/B cegas. Sem flags, o motor continua a linha de base dos testes de referência.
 - **Audição por LLM**: o modo `ouvir_previa` é experimental e opt-in (apenas Gemini); todas as decisões de aprovação continuam baseadas em validação estática, lint e métricas objetivas v2.

@@ -30,6 +30,7 @@ void registrar_reverb_estudio(Catalogo &catalogo);       // render/flags/reverb_
 void registrar_comp_estudio(Catalogo &catalogo);         // render/flags/comp_estudio.cpp (MADSP Opto/VCA/FET)
 void registrar_sons_do_catalogo(Catalogo &catalogo);     // render/flags/sons_do_catalogo.cpp (Catálogo de Sons, ABI 9)
 void registrar_esticar_na_grade(Catalogo &catalogo);     // render/flags/esticar_na_grade.cpp
+void registrar_instrumentos(Catalogo &catalogo);         // render/flags/instrumentos.cpp (ABI 17)
 
 namespace {
 
@@ -69,6 +70,7 @@ const Catalogo &catalogo() {
         registrar_comp_estudio(registradas);
         registrar_sons_do_catalogo(registradas);
         registrar_esticar_na_grade(registradas);
+        registrar_instrumentos(registradas);
         return registradas;
     }();
     return tabela;

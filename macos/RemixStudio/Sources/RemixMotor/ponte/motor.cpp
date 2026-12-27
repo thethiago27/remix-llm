@@ -23,7 +23,8 @@ RMMotor::RMMotor(std::size_t threads, std::size_t cache_compassos_mb)
 // `contexto_sintetizador`, o plano com partes programadas é RM_ERRO_ENTRADA e o MIDI só traz a estrutura e os chops.
 // 15: `RMLoopDoCatalogo` com `compassos` 0 é uma batida avulsa, citada em `secoes[].batidas` (F-SONS-DO-CATALOGO).
 // 16: a escuta ao vivo do editor (`rm_escuta_*`) e os buses opcionais "escuta_*" do render.
-extern "C" int rm_versao_abi(void) noexcept { return 16; }
+// 17: os instrumentistas (`rm_tocar_instrumento`) e a tabela `partes` do RMStemsDoRender (F-INSTRUMENTOS).
+extern "C" int rm_versao_abi(void) noexcept { return 17; }
 
 extern "C" RMMotor *rm_motor_criar(const char *config_json) noexcept {
     try {

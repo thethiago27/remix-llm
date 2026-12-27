@@ -41,7 +41,7 @@ public final class ReviewStorage: @unchecked Sendable {
 /// Quem responde às sessões de DJ (montar, revisar e compor o set) e ao chat do editor do remix: a conversa do planejador v2 de cada provedor (o histórico no formato da
 /// API e o transporte do remix-llm), com o modelo do catálogo e a chave do Keychain.
 public struct ProvedorDJ: Sendable {
-    /// `gemini`, `meta` ou `claude-code`, no histórico das revisões.
+    /// `gemini`, `meta`, `claude-code` ou `codex`, no histórico das revisões.
     public let nome: String
     /// O modelo e o nível ou esforço, para o status.
     public let rotulo: String
@@ -88,20 +88,31 @@ public struct ProvedorDJ: Sendable {
     /// login antes de abrir a sessão.
     public static func claudeCode(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, executavel: URL,
                                   executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
-                                  ambiente: [String: String] = ProcessInfo.processInfo.environment, inatividade: Duration = .seconds(300),
+                                  ambiente: [String: String] = ProcessInfo.processInfo.environment,
                                   conferirAntes: (@Sendable () async throws -> Void)? = nil) -> ProvedorDJ {
-        let rotulo = "claude \(modelo.rawValue)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "")"
-        let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
+        porCLI(ClaudeCodeCLI(modelo: modelo, esforco: esforco), executavel: executavel, executor: executor, ambiente: ambiente, conferirAntes: conferirAntes)
+    }
+
+    /// O GPT pelo Codex do usuário (a assinatura do ChatGPT), nas mesmas condições do Claude Code.
+    public static func codex(modelo: ModeloDoCodex, esforco: EsforcoDoCodex, executavel: URL,
+                             conferirAntes: (@Sendable () async throws -> Void)? = nil) -> ProvedorDJ {
+        porCLI(CodexCLI(modelo: modelo, esforco: esforco), executavel: executavel, conferirAntes: conferirAntes)
+    }
+
+    static func porCLI(_ cli: any CLIDoModelo, executavel: URL, executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
+                       ambiente: [String: String] = ProcessInfo.processInfo.environment,
+                       conferirAntes: (@Sendable () async throws -> Void)? = nil) -> ProvedorDJ {
+        let rodada = RodadaDoClaudeCode(cli: cli, executavel: executavel, executor: executor, ambiente: ambiente, inatividade: cli.inatividade)
         let conferir: @Sendable () async throws -> Void = {
             try Task.checkCancellation()
             try await conferirAntes?()
         }
-        return ProvedorDJ(nome: PlanejadorClaudeCode.provedor, rotulo: rotulo, executar: { sessao in
+        return ProvedorDJ(nome: cli.provedor, rotulo: cli.rotulo, executar: { sessao in
             try await conferir()
-            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
+            return try await sessao.executar(rodada: rodada)
         }, conversar: { sessao in
             try await conferir()
-            return try await sessao.executar(rodada: rodada, modelo: modelo, esforco: esforco, rotulo: rotulo)
+            return try await sessao.executar(rodada: rodada)
         })
     }
 }
@@ -200,7 +211,7 @@ struct SessaoDJ: Sendable {
     var aoChamarModelo: @Sendable () -> Void = {}
     let aoInformar: @Sendable (String) -> Void
 
-    /// Quanto uma ferramenta espera um remix no Claude Code antes de devolver "ainda rodando": abaixo dos limites do cliente MCP.
+    /// Quanto uma ferramenta espera um remix no Claude Code e no Codex antes de devolver "ainda rodando": abaixo dos limites do cliente MCP.
     static let esperaNoClaudeCode: Duration = .seconds(240)
 
     /// O começo comum às sessões: a cópia do plano nas ferramentas, a nota do auditor, o pedido e a instrução com o conhecimento de DJ.
@@ -231,25 +242,24 @@ struct SessaoDJ: Sendable {
         return Preparo(baseRev: AutoMixPlanRevision.hash(of: plano), executor: executor, auditBefore: auditBefore, consulta: consulta, instrucao: instrucao)
     }
 
-    /// A sessão no Claude Code: o pedido vai pela entrada do `claude -p`, a instrução pelo arquivo de sistema, e as ferramentas pelo servidor
-    /// MCP local, com o teto de turnos igual ao orçamento de chamadas de modelo.
-    func executar(rodada: RodadaDoClaudeCode, modelo: ModeloDoClaudeCode, esforco: EsforcoDoClaudeCode?, rotulo: String) async throws -> ReviewReport {
+    /// A sessão no Claude Code ou no Codex: o pedido vai pela entrada do processo, a instrução pelo arquivo de sistema, e as ferramentas pelo
+    /// servidor MCP local, com o teto de turnos igual ao orçamento de chamadas de modelo.
+    func executar(rodada: RodadaDoClaudeCode) async throws -> ReviewReport {
         let p = await preparar(esperaMaxima: Self.esperaNoClaudeCode)
         guard orcamento.chamadasDeModelo > 0 else {
-            throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
+            throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o \(rodada.cli.nomeDoModelo) não foi chamado."])
         }
         let token = ServidorMCPLocal.novoToken()
         let (informar, aoChamarModelo) = (aoInformar, self.aoChamarModelo)
         let log: @Sendable (String) -> Void = { informar($0.replacingOccurrences(of: token, with: "[token]")) }
         let (orcamento, executor) = (self.orcamento, p.executor)
-        let (sessao, fim) = try await rodada.rodar(sistema: p.instrucao + "\n\n" + SessaoDJDoClaudeCode.linhaDoPrefixo, prompt: p.consulta,
-                                                   modelo: modelo, esforco: esforco, maxTurnos: orcamento.chamadasDeModelo, token: token,
-                                                   rotulo: rotulo, log: log) { aoParar, aoAtivar in
+        let (sessao, fim) = try await rodada.rodar(sistema: p.instrucao + "\n\n" + rodada.cli.linhaDoPrefixo(exemplo: "propose_plan"),
+                                                   prompt: p.consulta, maxTurnos: orcamento.chamadasDeModelo, token: token, log: log) { aoParar, aoAtivar in
             SessaoDJDoClaudeCode(executor: executor, limites: orcamento, aoParar: aoParar, aoAtivar: aoAtivar, aoInformar: informar,
                                  aoChamarModelo: aoChamarModelo)
         }
         _ = try RodadaDoClaudeCode.motivo(de: fim, log: log)
-        return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: PlanejadorClaudeCode.provedor, modo: modo,
+        return Self.relatorio(executor: executor, baseRev: p.baseRev, auditBefore: p.auditBefore, provedor: rodada.cli.provedor, modo: modo,
                               textoFinal: await sessao.textoFinal)
     }
 

@@ -82,6 +82,10 @@ struct OperacaoDoPlanoEmJSONTests {
             (["op": "volume_do_canal", "canal": "voz", "volume": 0.8], .volumeDoCanal(secao: nil, .voz, 0.8)),
             (["op": "adicionar_batida", "secao": 2, "id": "z", "compasso": 1, "tempo": 4.5], .adicionarBatida(secao: 1, id: "z", compasso: 1, tempo: 4.5)),
             (["op": "tirar_batida", "secao": 2, "batida": 1], .tirarBatida(secao: 1, batida: 0)),
+            (["op": "instrumento_da_secao", "secao": 2, "tipo": "baixo", "complexidade": 30.0],
+             .ajustarInstrumento(secao: 1, .baixo, ObjetoJSON([("complexidade", 30)]))),
+            (["op": "tirar_instrumento", "secao": 2, "tipo": "baixo"], .tirarInstrumento(secao: 1, .baixo)),
+            (["op": "regenerar_camada", "camada": "baixo", "secao": 1], .regenerar(secao: 0, [.baixo])),
             (["op": "campo_do_plano", "campo": "bpm", "valor": "124"], .campoDoPlano(.bpm, .inteiro(124))),
         ]
         for (json, esperada) in casos { #expect(try OperacaoDoPlano.ler(json) == esperada) }
@@ -217,6 +221,33 @@ struct RespostaDaConversaTests {
         #expect(Set(sim.registro.ferramentas) == Set(cenario.executor().declaracoes.map(\.nome)))
         #expect(sim.registro.sistema.contains(SessaoDoClaudeCode.prefixo + "editar_plano") && !sim.registro.sistema.contains("propose_plan"))
         #expect(sim.registro.ambiente["ANTHROPIC_API_KEY"] == nil)
+    }
+
+    @Test("pelo Codex: as mesmas ferramentas; um comando no meio encerra a sessão, e o erro diz Codex")
+    func peloCodex() async throws {
+        func provedor(_ sim: CodexSimulado) -> ProvedorDJ {
+            .porCLI(CodexSimulado.cli(), executavel: URL(fileURLWithPath: "/usr/local/bin/codex"), executor: sim, ambiente: [:])
+        }
+        let edicao: CodexSimulado.Passo = .chamadas([editar(["op": "campo_do_plano", "campo": "bpm", "valor": "124"])])
+        let sim = CodexSimulado(passos: [edicao, .texto("Subi para 124 BPM.")])
+        let cenario = try Cenario()
+        let resposta = try await cenario.responder("mais rápido", com: provedor(sim))
+        #expect(resposta.texto == "Subi para 124 BPM." && resposta.modelo == "gpt-6.3-astra [effort=high]" && resposta.proposta?.mudancas == ["BPM: 124"])
+        #expect(Set(sim.registro.ferramentas) == Set(cenario.executor().declaracoes.map(\.nome)))
+        let fora = CodexSimulado(passos: [.item(["id": "x", "type": "command_execution", "command": "ls"]), .mudo])
+        await #expect(throws: ErroDoCodex(.isolamento("um item `command_execution`"))) { _ = try await cenario.responder("oi", com: provedor(fora)) }
+        let recusado = CodexSimulado(passos: [.erro("model is not supported")])
+        await #expect(throws: ErroDoCodex(.sessao("model is not supported"))) { _ = try await cenario.responder("oi", com: provedor(recusado)) }
+    }
+
+    @Test("com o Codex de verdade: o Astra muda o BPM pela ferramenta do app", .enabled(if: CodexReal.ligado))
+    func peloCodexReal() async throws {
+        let localizador = LocalizadorDoCodex()
+        let executavel = try localizador.localizarOuFalhar()
+        let provedor = ProvedorDJ.codex(modelo: .astra, esforco: .low, executavel: executavel, conferirAntes: { try await localizador.conferir(executavel) })
+        let resposta = try await Cenario().responder("Muda só o BPM do remix para 124, mais nada.", com: provedor)
+        print("CODEX-REAL chat: \(resposta.modelo ?? "?") | \(resposta.proposta?.mudancas ?? []) | \(resposta.texto)")
+        #expect(resposta.proposta?.mudancas == ["BPM: 124"] && !resposta.texto.isEmpty)
     }
 
     @Test("sem chave, a resposta falha com o que configurar; cancelar não devolve mensagem")

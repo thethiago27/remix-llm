@@ -22,6 +22,9 @@ extension OperacaoDoPlano {
         ("volume_do_canal", "canal, volume, secao? (sem secao, em todas)"),
         ("adicionar_batida", "secao, id, compasso, tempo?, volume?"),
         ("tirar_batida", "secao, batida"),
+        ("instrumento_da_secao", "secao, tipo, timbre?, estilo?, complexidade?, intensidade?, viradas?, segue?, volume? (muda só o que vier; sem músico do tipo, ele entra)"),
+        ("tirar_instrumento", "secao, tipo"),
+        ("regenerar_camada", "camada, secao? (sem secao, no remix todo; o resto não muda)"),
         ("campo_do_plano", "campo, valor (sem valor, o campo sai)"),
     ]
 
@@ -69,6 +72,14 @@ extension OperacaoDoPlano {
             return .adicionarBatida(secao: try c.posicao("secao"), id: try c.texto("id"), compasso: try c.inteiro("compasso"),
                                     tempo: try c.numeroSeHouver("tempo"), volume: try c.numeroSeHouver("volume"))
         case "tirar_batida": return .tirarBatida(secao: try c.posicao("secao"), batida: try c.posicao("batida"))
+        case "instrumento_da_secao": return .ajustarInstrumento(secao: try c.posicao("secao"), try c.tipoDeInstrumento(), c.ajustesDoInstrumento())
+        case "tirar_instrumento": return .tirarInstrumento(secao: try c.posicao("secao"), try c.tipoDeInstrumento())
+        case "regenerar_camada":
+            let nome = try c.texto("camada")
+            guard let camada = CamadaDaGeracao(rawValue: nome) else {
+                throw .valorInvalido("'camada' é uma de \(CamadaDaGeracao.allCases.map(\.rawValue).joined(separator: ", ")) (recebi '\(nome)').")
+            }
+            return .regenerar(secao: try c.posicaoSeHouver("secao"), [camada])
         case "campo_do_plano":
             let nome = try c.texto("campo")
             guard let campo = CampoDoPlano(rawValue: nome) else {
@@ -99,6 +110,10 @@ extension OperacaoDoPlano {
         case .volumeDoCanal(_, let canal, _): "volume de \(canal.nome.lowercased())"
         case .adicionarBatida: "adicionar batida"
         case .tirarBatida: "tirar batida"
+        case .instrumento(_, let musico): musico.tipo.rotulo.lowercased()
+        case .ajustarInstrumento(_, let tipo, _): tipo.rotulo.lowercased()
+        case .tirarInstrumento(_, let tipo): "tirar \(tipo.rotulo.lowercased())"
+        case .regenerar(_, let camadas): "gerar de novo: \(camadas.map { $0.rotulo.lowercased() }.joined(separator: ", "))"
         case .campoDoPlano(let campo, _): campo.rotulo
         }
     }
@@ -156,6 +171,14 @@ extension OperacaoDoPlano {
         case .adicionarBatida(let indice, let id, let compasso, let tempo, _):
             return "\(secao(indice)): batida “\(nomeDoSom(id))” no compasso \(compasso), tempo \(TextoDoLint.numero(tempo ?? 1))"
         case .tirarBatida(let indice, let batida): return "\(secao(indice)): sai a batida \(som("batidas", indice, batida))"
+        case .instrumento(let indice, let musico):
+            return "\(secao(indice)): \(musico.tipo.rotulo.lowercased()) com \(musico.timbre.map { TipoDeInstrumento.rotulo(doTimbre: $0).lowercased() } ?? "o timbre do estilo")"
+        case .ajustarInstrumento(let indice, let tipo, let ajustes):
+            let mudancas = ajustes.pares.map { "\($0.chave) \(texto($0.valor))" }.joined(separator: ", ")
+            return "\(secao(indice)): \(tipo.rotulo.lowercased())" + (mudancas.isEmpty ? " tocando nos acordes da seção" : ": \(mudancas)")
+        case .tirarInstrumento(let indice, let tipo): return "\(secao(indice)): sai \(tipo.rotulo.lowercased())"
+        case .regenerar(let indice, let camadas):
+            return "\(indice.map { secao($0) } ?? "Remix todo"): outra ideia para \(camadas.map { $0.rotulo.lowercased() }.joined(separator: ", "))"
         case .campoDoPlano(let campo, let valor): return "\(campo.rotulo): \(texto(valor))"
         }
     }
@@ -266,6 +289,24 @@ private struct CamposDaOperacao {
             throw .valorInvalido("'papel' é um de \(PapelDoLoop.allCases.map(\.rawValue).joined(separator: ", ")) (recebi '\(nome)').")
         }
         return papel
+    }
+
+    func tipoDeInstrumento() throws(ErroDeEdicao) -> TipoDeInstrumento {
+        let nome = try texto("tipo")
+        guard let tipo = TipoDeInstrumento(rawValue: nome), TipoDeInstrumento.disponiveis.contains(tipo) else {
+            throw .valorInvalido("'tipo' é um de \(TipoDeInstrumento.disponiveis.map(\.rawValue).joined(separator: ", ")) (recebi '\(nome)').")
+        }
+        return tipo
+    }
+
+    /// Os campos do músico que vieram; a validação do plano confere os valores.
+    func ajustesDoInstrumento() -> ObjetoJSON {
+        ObjetoJSON(["timbre", "estilo", "complexidade", "intensidade", "viradas", "segue", "volume"].compactMap { chave in
+            guard let valor = campo(chave) else { return nil }
+            // o modelo às vezes manda 70.0 onde o plano pede 70
+            if chave != "volume", let numero = valor.comoNumero, let inteiro = Int64(exactly: numero) { return (chave, .inteiro(inteiro)) }
+            return (chave, valor)
+        })
     }
 
     /// `valor` vem como texto (os esquemas de ferramenta pedem um tipo só): um JSON dentro do texto vale por ele, e o resto é texto mesmo.

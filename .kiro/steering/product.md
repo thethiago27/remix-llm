@@ -9,14 +9,14 @@
 
 ## Princípios
 - **O LLM planeja e nunca toca no áudio.** O modelo age como produtor: lê a análise, consulta skills, monta e revisa um plano JSON declarativo (Formato 2) e confere prévias pelo verificador. Quem mixa é o motor C++ determinístico. No chat do editor, o modelo só propõe: a edição entra no plano quando o usuário aplica.
-- **Nada é sintetizado.** O remix toca só a voz, os stems originais e loops do Catálogo de Sons (Apple Loops), mais as batidas avulsas dos patches de kit do Logic (`secoes[].batidas`), só para impactos, viradas e reforços: os limites do validador existem para ninguém programar uma bateria com elas. Não reintroduza instrumentos, baterias ou efeitos gerados pelo motor.
+- **Som sintetizado, só pelos instrumentistas.** O remix toca a voz, os stems originais, loops do Catálogo de Sons (Apple Loops) e os músicos do app (`secoes[].instrumentos`, `F-INSTRUMENTOS`): o Swift compõe as notas (`GeracaoMusical/`) e o motor as interpreta e gera o som (`RemixMotor/instrumentos/`). O plano escolhe o músico e a intenção, nunca as notas. As batidas avulsas dos patches de kit do Logic (`secoes[].batidas`) seguem só para impactos, viradas e reforços. Não reintroduza os instrumentos e efeitos removidos em 24/12/2026 (`PartesRemovidas`), nem o código deles.
 - **Offline-first.** Sem chave de API, o planejador por regras monta o plano localmente. A rede serve só para as dependências do SwiftPM, para baixar modelos (sempre com confirmação e conferência de SHA-256) e para o LLM escolhido. O áudio não sai da máquina; a única exceção é a `ouvir_previa`, experimental e opt-in.
 - **Degradar sem falhar.** Sem modelo opcional, sem letra ou sem chave, o job segue com um aviso no log e no `render.json`.
 - **Aprovação objetiva.** Som novo entra atrás de uma flag `experimental` e só vira padrão depois do A/B cego. Validação, lint e métricas do verificador decidem a aprovação; o veredito de um LLM é só informativo.
 - **Visual "macOS puro"** (decisão de 20/12/2026): sem identidade de marca, com cores e controles do sistema, no padrão de acabamento do Logic Pro, do Música e do inspetor do Xcode. Remix e Set dividem a mesma janela; os painéis técnicos ficam no inspetor recolhível.
 
 ## Planejadores (`TipoDePlanejador`)
-`automatico` (Gemini quando há chave, senão regras), `gemini-v2` (agêntico pela Interactions API), `meta` (Meta Model API), `claude-code` (CLI `claude` ligada ao servidor MCP local do app), `gemini` (clássico) e `regras` (offline e determinístico).
+`automatico` (Gemini quando há chave, senão regras), `gemini-v2` (agêntico pela Interactions API), `meta` (Meta Model API), `claude-code` e `codex` (CLIs `claude` e `codex` ligadas ao servidor MCP local do app), `gemini` (clássico) e `regras` (offline e determinístico).
 
 ## Restrições
 - Uso pessoal: o binário é GPL (Rubber Band e código portado do pedalboard e do JUCE) e roda sem App Sandbox nem hardened runtime.

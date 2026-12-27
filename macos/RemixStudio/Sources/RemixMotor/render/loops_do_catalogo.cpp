@@ -96,6 +96,13 @@ Audio ultimaVolta(const Audio &audio, std::int64_t amostras) {
 Audio prepararSomDaEscuta(const LoopDoCatalogo &som, const PreparoDaEscuta &preparo) {
     constexpr double REGIME_S = 6.0;  // a cauda do reverb dos loops harmônicos já não se ouve depois disso
     const bool percussivo = som.papel == flags::PapelDoLoop::percussao || som.papel == flags::PapelDoLoop::bateria;
+    if (preparo.parte) {
+        if (percussivo) return preparo.funk ? pegadaDaBateriaDeFunk(*som.audio, preparo.compEstudio) : *som.audio;
+        if (som.papel == flags::PapelDoLoop::baixo) return *som.audio;
+        Audio semSub;
+        Audio tratado = tratarBusDosLoopsHarmonicos(*som.audio, preparo.fxSemSub ? &semSub : nullptr, preparo.reverbEstudio ? &*preparo.reverbEstudio : nullptr);
+        return preparo.fxSemSub ? semSub : tratado;
+    }
     if (som.compassos == 0) {
         Audio pronto = filtroPassaAltaDeQuartaOrdem(*som.audio, corteDaBatidaHz(som.papel), SR_MIX);
         multiplicarPorEscalar(pronto, static_cast<float>(som.ganho));

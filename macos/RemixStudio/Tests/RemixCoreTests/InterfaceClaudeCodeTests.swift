@@ -167,7 +167,7 @@ struct InterfaceClaudeCodeTests {
         let registros = [EstadoDaSessaoV2.Registro(numero: 1, plano: plano, lint: [], verificacao: nil)]
         if let provedor {
             return ResultadoDoPlanejamentoV2(plano: plano, registro: 1, lint: [], verificacao: nil, skills: [], consumo: consumo, motivoDaParada: .verificado,
-                                             jsonl: "", idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: PlanejadorClaudeCode.semAudio,
+                                             jsonl: "", idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: ClaudeCodeCLI().semAudio,
                                              registros: registros, provedor: provedor)
         }
         return ResultadoDoPlanejamentoV2(plano: plano, registro: 1, lint: [], verificacao: nil, skills: [], consumo: consumo, motivoDaParada: .verificado,
@@ -185,6 +185,6 @@ struct InterfaceClaudeCodeTests {
         #expect(!linhaDoGemini.contains("provedor"), "o resumo do Gemini segue byte a byte como antes")
         #expect(try LeitorJSON.ler(linhaDoClaude)["provedor"] == "claude-code" && LeitorJSON.ler(linhaDoGemini)["provedor"] == nil)
         #expect(ResumoDaSessaoV2.ler(jsonl: linhaDoGemini + "\n" + linhaDoClaude + "\n") == [gemini, claude])
-        #expect(claude.audioDesligado == PlanejadorClaudeCode.semAudio)
+        #expect(claude.audioDesligado == ClaudeCodeCLI().semAudio)
     }
 }

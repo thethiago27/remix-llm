@@ -8,7 +8,7 @@ import Testing
 /// As linhas de "Como o plano funciona" do PROMPT_SISTEMA que a v2 reescreve para tirar o que é receita de estilo: o swing de gênero. A v2 tem uma linha com o mesmo começo, sem o pedaço de gênero.
 private let linhasRevistas: [(comeco: String, tirado: String)] = [
     ("- \"swing\" (0 a 0.4)", "UK garage"),
-    ("- O remix é feito só de áudio que já existe:", "originais (bateria e harmonia)"),  // o v2 cita também os loops
+    ("- O remix é feito", "feito só de áudio que já existe"),  // o v2 cita também os loops e os músicos do app
 ]
 
 @Suite("Instrução de sistema do v2 (40.1)")

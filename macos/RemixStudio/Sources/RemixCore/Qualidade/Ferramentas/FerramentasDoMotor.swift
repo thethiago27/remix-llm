@@ -96,6 +96,8 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
     let stems: StemsDoRender
     let opcoes: OpcoesDeRender
     let sessaoDeSons: SessaoDeSonsDoJob?
+    /// Os músicos do plano; nula sem a `F-INSTRUMENTOS`.
+    let instrumentos: SessaoDeInstrumentos?
     private var audios: [String: AudioNativo] = [:]
 
     /// `pesosDeSaturacao` (tarefa 47.9): a pasta dos modelos da F-SAT-NEURAL, a mesma do render do job, para a prévia medir o mesmo som.
@@ -107,15 +109,23 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
         self.sessaoDeSons = sessaoDeSons
         opcoes = OpcoesDeRender(buses: [], metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB, flags: flags, detalhes: detalhes,
                                 pesosDeSaturacao: pesosDeSaturacao)
+        instrumentos = LimitesDoPlano.instrumentos(flags, stems: stems, analise: analise, detalhes: detalhes)
     }
 
-    func stemsComSons(_ plano: Plano) throws -> StemsDoRender {
+    /// Os stems com os loops e as batidas que o plano cita.
+    func stemsComLoops(_ plano: Plano) throws -> StemsDoRender {
         guard let sessaoDeSons else { return stems }
         return try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes).stems
     }
 
+    /// Os mesmos, com o som dos músicos.
+    func stemsComSons(_ plano: Plano) async throws -> StemsDoRender {
+        let comLoops = try stemsComLoops(plano)
+        return try await instrumentos?.aplicar(em: comLoops, plano: plano) ?? comLoops
+    }
+
     public func previa(_ plano: Plano, id: String, guardarAudio: Bool) async throws -> (metricas: MetricasV2, masterEstudio: RelatorioMasterEstudio?) {
-        let stemsEfetivos = try stemsComSons(plano)
+        let stemsEfetivos = try await stemsComSons(plano)
         let render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("A prévia não trouxe as métricas v2.") }
         if guardarAudio { audios[id] = render.master }
@@ -123,7 +133,7 @@ public actor MotorDasFerramentasNativo: MotorDasFerramentasV2 {
     }
 
     public func renderInteiro(_ plano: Plano) async throws -> (metricas: MetricasV2, master: SinalDoMaster, masterEstudio: RelatorioMasterEstudio?) {
-        let stemsEfetivos = try stemsComSons(plano)
+        let stemsEfetivos = try await stemsComSons(plano)
         let render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes)
         guard let metricas = render.metricasV2 else { throw ErroDoMotor.interno("O render da verificação não trouxe as métricas v2.") }
         return (metricas, SinalDoMaster(render.master), render.masterEstudio)

@@ -864,3 +864,462 @@ public struct SeletorDePosicaoNoBraco: Sendable {
     }
 }
 ```
+
+---
+
+## 10. Como o Som Nasce: Osciladores, Filtros ZDF, Cordas Físicas, Bateria/Percussão e Sampler
+
+> [!IMPORTANT]
+> **Alinhamento com o RemixStudio (`AGENTS.md`):** o motor `RemixMotor` segue o princípio **“Nada é sintetizado”** — ele toca apenas a voz, os stems originais, Apple Loops do Catálogo de Sons e batidas avulsas (`secoes[].batidas`). Esta seção documenta como o **Logic Pro** gera a forma de onda em `MADSP.framework` e `MAAudioEngine.framework` exclusivamente como referência técnica completa. **Ela não deve ser usada para reintroduzir instrumentos sintetizados no `RemixMotor`.**
+
+> **Base de evidências desta seção:** análise estática com **Kuna** (`kuna decompile`), `nm` e `otool` sobre o slice `arm64` de `MADSP.framework` e `MAAudioEngine.framework`. Comportamento dinâmico em runtime não foi capturado.
+
+---
+
+### 10.1. Osciladores (`MADSP.framework`)
+
+Os sintetizadores nativos do Logic combinam diversas famílias de osciladores, todas otimizadas em bloco com SIMD (NEON) ou `Accelerate` (`vDSP`):
+
+- **Virtual Analog *antialiased* por BLIT (`CBlitOsc`, `0x6b3ca8` e `0x6b47f4`):**
+  - Gera **Saw**, **Pulse**, **Triangle**, **Dirac**, **SawSync** e **PulseSync** a partir de uma tabela pré-calculada **BLIT** (*Band-Limited Impulse Train*, `m_pBlit`, `0x1000` = 4096 amostras) e janela de 8 pontos por voz para evitar *aliasing* acima de Nyquist.
+  - Em `CBlitOsc::Process` (`0x6b3ca8`), o motor agrupa **até 4 vozes simultâneas (`a1[0..3]`)** em layout *Structure-of-Arrays* (SoA) e despacha rotinas vetorizadas como `ProcessOptSaw`, `ProcessOptPulse`, `ProcessOptTriangle`, `Process_SawSync_GSIMD` e `Process_PulseSync_GSIMD`.
+- **RetroSynth (`CRetroSynthOscAnalog` `0xbef6c4`, `OscSync` `0xbf0664`, `OscDigi` `0xbf155c`, `OscFM` `0xbf2230`):**
+  - No `CRetroSynthOscFM::Process` (`0xbf2230`), a síntese **FM de 2 operadores** processa o bloco inteiro via `vDSP` (`vDSP_vmul`, `vDSP_vma`, `vDSP_vsma`, `vDSP_vadd`), usando mixagem quadrática $1 - x^2$ entre moduladores e `vDSP_vclip` com teto de índice em `1000.0f` (`0x447a0000`).
+- **Outros motores clássicos em `MADSP`:**
+  - `COscillator` (ES2, com `ProcessSyncOut`), `CDigiOsc` / `CDigiOsc2` (wavetables/digiwaves), `CPDOsc` (*Phase Distortion*), `CMiniFMVoice` (EFM1), `CDS1Voice` (Drum Synth / Ultrabeat) e `COrganBackplane` + `CLeslie` (tonewheels + caixa rotativa Doppler).
+- **Alchemy (`AlchemyAudioLib2`):** reúne 5 arquiteturas de voz combináveis:
+  - `VAVoice`: osciladores em tabela (`OscillatorTables`).
+  - `AdditiveVoice`: soma de parciais senoidais com `SineLutTemplate<2048u>` e efeitos diretamente sobre parciais (`AdditiveEffectEffComb`, `EffStrum`, `DissHarm`).
+  - `SpectralVoice`: ressíntese espectral STFT em tempo real (`SpectralEffectBlur`, `BinShift`, `PShift`, `Shimmer`, `Stretch`).
+  - `GranularVoice`: nuvens granulares com janelamento e dispersão.
+  - `FormantVoice`: modelagem de formantes vocais.
+
+---
+
+### 10.2. Filtros Virtuais Analógicos ZDF / TPT e Biquads SIMD
+
+Decompilando **`AlchemyAudioLib2::SVFTFilter::process` (`0x9416bc`)** e **`MoogTFilter::process` (`0xcc05fc`)** (mesma família de `CMoogTFilter`, `OTATFilter` e `MS20TFilter` em `MADSP`):
+
+1. **Frequência normalizada e pré-distorção bilinear exata (TPT / *Zero-Delay Feedback*):**
+   - Converte o cutoff em pitch para frequência normalizada $f_c = 2^{p - 5{,}75} \cdot 440 / f_s$, limitada a `0.48f` no SVF e `0.45f` no Moog Ladder.
+   - Calcula o ganho do integrador trapezoidal:
+     $$g = \tan(\pi f_c)$$
+   - No `MoogTFilter`, a ressonância é escalada até `4.4444447f` para permitir auto-oscilação estável.
+   - Para eliminar *zipper noise*, `(g, ressonância, drive)` são interpolados linearmente amostra a amostra ao longo do bloco (`(alvo - atual) / numFrames`).
+2. **Saturação não-linear por aproximação racional de Padé `[4/6]` de $\tanh(x)/x$:**
+   - Em vez de chamar `tanhf` caro dentro do loop ZDF, os filtros calculam o ganho de corda exato com uma aproximação racional de Padé em `float`:
+     $$\frac{\tanh(x)}{x} \approx \frac{21x^4 + 1260x^2 + 10395}{x^6 + 210x^4 + 4725x^2 + 10395} \quad (|x| \le 4{,}373126)$$
+   - Para $|x| > 4{,}373126$, satura suavemente com $\frac{0{,}9992816}{|x|}$.
+3. **Filtros lineares e EQs (`CBiquadChain`, `0x168284..0x170364`):**
+   - Implementados em *Transposed Direct Form II*, com caminhos vetorizados especializados para 1, 2, 4 e 8 biquads em cascata tanto em `float` quanto em `double` (`ProcessTransposedMono4_GSIMD`, `ProcessOptDouble`).
+
+---
+
+### 10.3. Modelagem Física de Cordas (FDTD e Waveguide)
+
+O `MADSP.framework` traz **dois modelos físicos completos de corda vibrante**:
+
+- **Diferenças Finitas no Domínio do Tempo — FDTD 1D/2D (`CFDString` `0x3a1e7c` e `CFDString2D` `0xb6238c`, Sculpture):**
+  - Discretiza a corda em $N$ massas (`SetNumElements`) vibrando em **2 planos ortogonais** (horizontal e vertical em `CFDString2D`).
+  - Resolve a EDP da corda rígida amortecida com:
+    - **Rigidez / inarmonicidade (`SetStiffness`):** termo de 4ª derivada espacial (stencil de 5 pontos com pesos `-v7` nos extremos e `+4*v7` no centro em `CalculateCoefficients`).
+    - **Perdas internas dependentes da frequência (`SetInnerLoss`)** e **amortecimento do meio (`SetMediaLoss`)**.
+    - **Guarda de estabilidade CFL em tempo real (`0x3a1e7c`):** verifica o discriminante numérico e reduz iterativamente rigidez/amortecimento (até 10 iterações com fator `-0.9f / v11`) caso os parâmetros do usuário ameacem violar o critério de Courant-Friedrichs-Lewy, evitando divergência para `NaN`/`Inf`.
+  - **Excitadores (`CFDExcite2D`):** arco, palheta, martelo ou ruído injetando força em `SetExcitePos` / `SetExciteWidth`.
+  - **Captadores (`CFDPickup2D`):** leem o deslocamento da corda em dois pontos independentes (`SetPickupPos`, `SetPickupPan`).
+- **Guia de Onda Digital — Digital Waveguide (`CWGString` `0x2abf28` + `CIntWriteWaveGuide` + `CClavinetExcite`):**
+  - Usado em cordas dedilhadas e percutidas (ex.: Clavinet): mantém duas linhas de atraso bidirecionais (ondas viajando para a esquerda e para a direita) com interpolação fracionária para afinação precisa e filtro passa-baixas de perda nas extremidades.
+  - Complementado por **`SympatheticStrings`** (ressonância simpática entre cordas abertas) e **`CModelledBassVoice`**.
+
+---
+
+### 10.4. Multi-Sampler e Disk Streaming RT (`MAAudioEngine.framework`)
+
+Para os Session Players acústicos (**Studio Bass**, **Studio Piano** e **Drum Kit Designer**), a forma de onda vem de multi-samples em **`MDSampler::CSamplerVoice::Render` (`0x1315a4`)**:
+
+- **Cabeçalho em RAM + streaming em páginas de 1 MiB (`CFileCacheManager::GetData`, `0xed8f0`):**
+  - O início de cada amostra permanece residente em RAM para disparo imediato.
+  - O restante é indexado por páginas de **1 MiB** (`a2 >> 0x14`).
+  - A thread de áudio consulta o cache com **`os_unfair_lock_trylock`** — se o lock estiver ocupado pela FIFO assíncrona de leitura de disco (`DoFiFo`), ela não bloqueia.
+- **Processamento por voz:**
+  - Interpolação de pitch (`SetPitchBend` / `CalculateTimeModFactor`) ou time-stretch integrado (`ChangeElasticAudioObject` usando os motores `CElasticAudio`).
+  - Loops de sustain com crossfade de potência constante (`SetSustainXFadeEQPower`), filtro individual por voz (`SetFilterType`) e envelope de amplitude (`CalcVolume`).
+
+---
+
+### 10.5. Bateria e Percussão: Drum Synth (`CMicrobeat`), Ultrabeat (`CDS1Voice`), `CPercNoise`, `MDAnimalSampler` e Vassourinhas
+
+Enquanto a seção 10.3 cobre cordas, a bateria e a percussão no Logic Pro nascem de **quatro motores complementares** distribuídos entre `MADSP.framework` e `MAAudioEngine.framework`:
+
+#### 10.5.1. Drum Synth (`CMicrobeat`) como fachada macro sobre o Ultrabeat (`CDS1Voice`)
+A inspeção das referências à string `"Drum Synth"` (`0xf212a4` → `CMicrobeatShell::CMicrobeatShell` em `0xc36a74`) mostra que o **Drum Synth moderno não é um motor de áudio separado**: `CMicrobeatShell` e `CMicrobeatMacro` (`0x6dc468`, `0x6dddc0`, `0x6de97c`) atuam como uma **camada de macros** que configura uma voz **`CDS1Voice`** (o motor do Ultrabeat) com **24 módulos organizados em 4 categorias**:
+
+| Categoria | Módulos (24 no total) |
+|---|---|
+| **Kicks (5)** | *Heavy Kick*, *Hard Kick*, *Punch Kick*, *Air Kick*, *Tight Kick* |
+| **Snares and Claps (8)** | *Snappy Snare*, *Air Snare*, *Electronic Snare*, *Gritty Snare*, *Mechanical Clap*, *Human Clap*, *Synthetic Side Stick*, *Silicon Side Stick* |
+| **Percussion (6)** | *Deep Tom*, *Tight Tom*, *Metal Machine*, *80s Cowbell*, *Membrane*, *Shaker* |
+| **Hats and Cymbals (5)** | *Crash Cymbal*, *Ride Cymbal*, *Bell Cymbal*, *Smooth Hi-Hat*, *Sharp Hi-Hat* |
+
+Os controles musicais expostos ao usuário (`Punch`, `Tension`, `Attack`, `Snap`, `Weight`, `Brightness`, `Low End`, `Color`, `Tone`, `Body`, `Shape`, `Size`, `Decay`, `Speed`, `Sweep`, `Harmonic`, `Saturation`, `Grind`, `Overdrive`, `Crush`, `Dirt`, `Material`, `Position`, `Noise`, `Bell`, `Character`, `Rattle`, `Cycles`, `Grain`, `Side`, `Edge`, `Tuning`, `Wooden`) são traduzidos por `CMicrobeatMacro` para parâmetros brutos da voz `CDS1Voice` e para referências de ROM metálica (`RegisterNewSampleRomFromSettingData`, `0xc38248`).
+
+#### 10.5.2. Anatomia de uma voz de bateria/percussão (`CDS1Voice::CDS1Voice` `0x50a2d4` e `CDS1Voice::Process` `0x50f69c`)
+Cada voz `CDS1Voice` é um sintetizador percussivo híbrido completo:
+- **3 × `COscillator`:** osciladores de áudio/PM/FM e *pitch drop* para corpo tonal de bumbos, tons e timbres sintéticos.
+- **1 × `CSampleOsc`:** reprodutor de amostras com até **16 camadas** (`0x10`, `CFileRef` para transientes e ROM embutida como `Complex/Metallic 01..10.raw` para pratos e chimbais).
+- **1 × `CFDString` + `CFDOsc` (128 massas FDTD):** a mesma física de diferenças finitas do Sculpture (`0x80` elementos) reaproveitada dentro da voz de bateria para simular **pele, membrana e ressonância metálica** (*Membrane*, *Tom*, *Side Stick*).
+- **1 × `CPercNoise` (`0x143d64`) — gerador de ruído percussivo granulado:**
+  - Gera ruído via LCG (`state = state * 0x19660d + 0x3c6ef35f`), escalado por `4.656613e-10f` ($2^{-31}$).
+  - Em vez de ruído branco contínuo, aplica ***sample-and-hold* com período aleatório (jitter)**: a contagem de amostras mantidas escala com $\text{dirt}^2 \cdot 0{,}005 \cdot f_s$, produzindo textura granulada de esteira de caixa, *shaker* e chiado metálico antes do filtro ressonante multimodo (`SetFilterMode`, `SetCutoff`, `SetResonance`).
+- **Ring Modulator (`vDSP_vmul`):** multiplica Osc 1 e Osc 2 em bloco para criar **parciais inarmônicos metálicos** (cowbells, sinos, chimbais).
+- **4 × `CBezierEnv`:** envelopes com curvatura Bézier por segmento — essenciais para o *pitch drop* exponencial de bumbos e para rajadas (*multi-burst*) de *claps* — combinados com suavização exponencial $1 - e^{-2300 / (t \cdot f_s)}$ nos transientes.
+- **2 × `CPolyLfo`**, **1 × `CWaveShaper`** (saturação/overdrive) e **2 × `CBiquadChain`** (filtragem/EQ da peça).
+
+#### 10.5.3. Bateria Acústica (`MDAnimalSampler` = Drum Kit Designer, `MAAudioEngine.framework`)
+Para os kits acústicos dos Session Players, `MDAnimalSampler` (`0x22874c..0x2311f4`) orquestra múltiplos `CSamplerInst` modulares sobre o `MDSampler`/`CFileCacheManager`:
+- Montagem dinâmica por peça (**`AddKitpiece`** / **`RemoveKitpiece`** / **`KitpieceName`**), permitindo trocar bumbo, caixa ou pratos sem recarregar o kit inteiro.
+- Suporte a kits estéreo e *multi-mic* (**`UsesStereoKit`**), ajuste de envelopes por peça (**`EnvelopeScale`**), compilação de tabelas de mapeamento MIDI (**`CompileTables`**) e despacho em **`InputMidiEvent`**.
+
+#### 10.5.4. Bateria com Vassourinhas (`CMidiProcessorBrushDrums`, `0x97d218..0x986f1c` em `MADSP.framework`)
+Como tocar com vassourinhas (*brushes*) não se comporta como baquetas simples, o Logic aplica um processador MIDI dedicado:
+- **`HandPicker`:** rastreia estado independente de mão esquerda e direita (`SetByChannel`).
+- **`LinearSweep`:** calcula articulação, pitch e velocity de varreduras lineares contínuas conforme velocidade/duração.
+- **`BrushLoop`:** gerencia loops de vassourinha sincronizados ao andamento e ao compasso (`LayDownBrush`, `TempoWatchCallback`, `LoopBarCallbackStatic`, `GetTempoBoundariesForPitch`).
+- **Abafamento e *ducking* dinâmicos:** escolhe o estado de abafamento por velocidade e tempo (`DetermineMuteStateForTap`, `DetermineMuteStateForFlex`) e atenua caudas anteriores quando uma nova batida entra (`DuckAccordingToProperty`).
+
+---
+
+### 10.6. Amostras de Código Clean-Room (C++20 de Referência DSP)
+
+> [!NOTE]
+> Trechos didáticos *clean-room* em C++20 que ilustram os seis blocos DSP fundamentais acima (sem código proprietário da Apple). São apenas referência de estudo — não fazem parte do `RemixMotor`.
+
+#### 10.6.1. Oscilador dente-de-serra *antialiased* (PolyBLEP)
+
+```cpp
+#include <cmath>
+
+struct OsciladorSerraPolyBLEP {
+    float fase = 0.0f;       // [0, 1)
+    float incremento = 0.0f; // frequencia / taxaAmostragem
+
+    void definirFrequencia(float freqHz, float taxaAmostragem) {
+        incremento = freqHz / taxaAmostragem;
+    }
+
+    static float polyBLEP(float t, float dt) {
+        if (t < dt) {
+            t /= dt;
+            return t + t - t * t - 1.0f;
+        }
+        if (t > 1.0f - dt) {
+            t = (t - 1.0f) / dt;
+            return t * t + t + t + 1.0f;
+        }
+        return 0.0f;
+    }
+
+    float proximo() {
+        float valor = 2.0f * fase - 1.0f; // serra ingênua
+        valor -= polyBLEP(fase, incremento); // suaviza a descontinuidade
+        fase += incremento;
+        if (fase >= 1.0f) fase -= 1.0f;
+        return valor;
+    }
+};
+```
+
+#### 10.6.2. Filtro SVF Zero-Delay Feedback (TPT) com Padé `[4/6]` de $\tanh(x)/x$
+
+```cpp
+#include <cmath>
+#include <numbers>
+
+struct FiltroSVFZDF {
+    float s1 = 0.0f;
+    float s2 = 0.0f;
+    float gAtual = 0.1f;
+    float kAtual = 1.0f; // amortecimento: 2 * (1 - ressonancia)
+
+    static float padeTanhSobreX(float x) {
+        const float ax = std::abs(x);
+        if (ax > 4.373126f) return 0.9992816f / ax;
+        const float x2 = x * x;
+        const float num = x2 * (x2 * 21.0f + 1260.0f) + 10395.0f;
+        const float den = x2 * (x2 * (x2 + 210.0f) + 4725.0f) + 10395.0f;
+        return num / den;
+    }
+
+    void processarBloco(
+        float* amostras,
+        int n,
+        float freqHz,
+        float ressonancia, // [0, 1]
+        float drive,
+        float taxaAmostragem
+    ) {
+        if (n <= 0) return;
+        const float fcNorm = std::min(freqHz / taxaAmostragem, 0.48f);
+        const float gAlvo = std::tan(fcNorm * std::numbers::pi_v<float>);
+        const float kAlvo = 2.0f * (1.0f - ressonancia);
+        const float passoG = (gAlvo - gAtual) / static_cast<float>(n);
+        const float passoK = (kAlvo - kAtual) / static_cast<float>(n);
+
+        for (int i = 0; i < n; ++i) {
+            const float x = amostras[i] * drive;
+            const float ganhoNL = padeTanhSobreX(x);
+            const float g = gAtual * ganhoNL;
+
+            // Resolução analítica do loop TPT/ZDF sem atraso de 1 amostra
+            const float a1 = 1.0f / (1.0f + g * (g + kAtual));
+            const float a2 = g * a1;
+            const float a3 = g * a2;
+
+            const float v3 = x - s2;
+            const float v1 = a1 * s1 + a2 * v3;
+            const float v2 = s2 + a2 * s1 + a3 * v3;
+
+            s1 = 2.0f * v1 - s1;
+            s2 = 2.0f * v2 - s2;
+            amostras[i] = v2; // saída passa-baixas (passa-banda = v1)
+
+            gAtual += passoG;
+            kAtual += passoK;
+        }
+    }
+};
+```
+
+#### 10.6.3. Corda rígida amortecida por Diferenças Finitas (FDTD 1D com guarda CFL)
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+struct CordaFDTD1D {
+    std::vector<float> uAnt, uAtual, uProx;
+    float c2 = 0.25f;     // número de Courant ao quadrado
+    float rigidez = 0.0f; // termo de 4ª derivada espacial (inarmonicidade)
+    float perda = 0.0005f;
+
+    explicit CordaFDTD1D(int numElementos)
+        : uAnt(numElementos, 0.0f), uAtual(numElementos, 0.0f), uProx(numElementos, 0.0f) {}
+
+    void configurar(float courant, float rigidezDesejada, float perdaMedia) {
+        c2 = std::clamp(courant * courant, 0.01f, 0.85f);
+        perda = std::max(0.0f, perdaMedia);
+        rigidez = std::max(0.0f, rigidezDesejada);
+
+        // Guarda de estabilidade CFL: reduz rigidez até satisfazer c2 + 16*rigidez <= 0.95
+        for (int iter = 0; iter < 10 && (c2 + 16.0f * rigidez) > 0.95f; ++iter) {
+            rigidez *= 0.5f;
+        }
+    }
+
+    void excitar(int idx, float forca) {
+        if (idx >= 2 && idx + 2 < static_cast<int>(uAtual.size())) {
+            uAtual[idx] += forca;
+        }
+    }
+
+    float proximo(int idxCaptador) {
+        const int n = static_cast<int>(uAtual.size());
+        const float invAmort = 1.0f / (1.0f + perda);
+
+        for (int i = 2; i < n - 2; ++i) {
+            const float laplaciano2 = uAtual[i + 1] - 2.0f * uAtual[i] + uAtual[i - 1];
+            const float laplaciano4 =
+                uAtual[i + 2] - 4.0f * uAtual[i + 1] + 6.0f * uAtual[i] -
+                4.0f * uAtual[i - 1] + uAtual[i - 2];
+
+            uProx[i] = (2.0f * uAtual[i] - (1.0f - perda) * uAnt[i] +
+                        c2 * laplaciano2 - rigidez * laplaciano4) * invAmort;
+        }
+
+        uAnt.swap(uAtual);
+        uAtual.swap(uProx);
+        return uAtual[std::clamp(idxCaptador, 2, n - 3)];
+    }
+};
+```
+
+#### 10.6.4. Corda por Guia de Onda Digital bidirecional (Waveguide)
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+struct CordaWaveguide {
+    std::vector<float> atraso;
+    int escrita = 0;
+    float atrasoFracionario = 100.0f;
+    float estadoLPF = 0.0f;
+    float amortecimento = 0.996f;
+    float brilho = 0.5f; // coeficiente do filtro passa-baixas da ponte
+
+    explicit CordaWaveguide(int capacidadeMax) : atraso(capacidadeMax, 0.0f) {}
+
+    void definirFrequencia(float freqHz, float taxaAmostragem) {
+        // -0.5 compensa o atraso de fase do filtro passa-baixas de 1º ordem
+        const float periodo = taxaAmostragem / std::max(freqHz, 20.0f) - 0.5f;
+        atrasoFracionario = std::clamp(periodo, 2.0f, static_cast<float>(atraso.size() - 2));
+    }
+
+    float proximo(float excitacao) {
+        const int n = static_cast<int>(atraso.size());
+        float leituraPos = static_cast<float>(escrita) - atrasoFracionario;
+        while (leituraPos < 0.0f) leituraPos += static_cast<float>(n);
+
+        const int i0 = static_cast<int>(leituraPos);
+        const int i1 = (i0 + 1) % n;
+        const float frac = leituraPos - static_cast<float>(i0);
+        const float amostra = atraso[i0] + frac * (atraso[i1] - atraso[i0]);
+
+        // Perda dependente de frequência na terminação (ponte/pestana)
+        estadoLPF = brilho * amostra + (1.0f - brilho) * estadoLPF;
+        const float saida = excitacao + amortecimento * estadoLPF;
+
+        atraso[escrita] = saida;
+        escrita = (escrita + 1) % n;
+        return saida;
+    }
+};
+```
+
+#### 10.6.5. Voz de Bumbo / Tom Sintético (Pitch-Drop Exponencial + Saturação)
+
+Ilustra o núcleo tonal de uma voz percussiva sintética (bumbo/tom): envelope de frequência exponencial independente do envelope de amplitude, clique inicial opcional e saturação suave (`tanh`).
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+struct VozBumboSintetico {
+    float fase = 0.0f;
+    float envAmp = 0.0f;
+    float envPitch = 0.0f;
+    float envClique = 0.0f;
+
+    float freqBaseHz = 52.0f;
+    float saltoPitchHz = 140.0f;
+    float coefAmp = 0.9995f;
+    float coefPitch = 0.9965f;
+    float coefClique = 0.985f;
+    float drive = 1.6f;
+    float taxaAmostragem = 48000.0f;
+
+    static float coefDecaimentoMs(float tempoMs, float fs) {
+        const float amostras = std::max(1.0f, tempoMs * 0.001f * fs);
+        // -6.907755f ≈ ln(0.001) → decai ~60 dB no intervalo tempoMs
+        return std::exp(-6.907755f / amostras);
+    }
+
+    void disparar(float velocidade, float freqHz, float sweepHz, float decayMs, float pitchDecayMs, float fs) {
+        taxaAmostragem = fs;
+        freqBaseHz = freqHz;
+        saltoPitchHz = sweepHz;
+        coefAmp = coefDecaimentoMs(decayMs, fs);
+        coefPitch = coefDecaimentoMs(pitchDecayMs, fs);
+        coefClique = coefDecaimentoMs(4.0f, fs);
+        fase = 0.0f; // fase inicial fixa garante ataque consistente
+        envAmp = std::clamp(velocidade, 0.0f, 1.0f);
+        envPitch = 1.0f;
+        envClique = envAmp;
+    }
+
+    float proximo() {
+        if (envAmp < 1e-5f) return 0.0f;
+
+        const float freqAtual = freqBaseHz + saltoPitchHz * envPitch;
+        const float corpo = std::sin(fase * 2.0f * std::numbers::pi_v<float>) * envAmp;
+        const float clique = (envClique * 0.25f) * std::sin(fase * 6.0f * std::numbers::pi_v<float>);
+
+        fase += freqAtual / taxaAmostragem;
+        if (fase >= 1.0f) fase -= 1.0f;
+
+        envAmp *= coefAmp;
+        envPitch *= coefPitch;
+        envClique *= coefClique;
+
+        return std::tanh((corpo + clique) * drive);
+    }
+};
+```
+
+#### 10.6.6. Gerador de Ruído Percussivo Granulado + Ring Mod Metálico (Caixa / Clap / Chimbal)
+
+Demonstra o princípio de *sample-and-hold* com jitter (para dar aspereza variável à esteira/shaker) somado a modulação em anel de dois osciladores inarmônicos filtrados por passa-banda/passa-alta de 1ª/2ª ordem (SVF simples).
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+
+struct RuidoPercussivoEMetalico {
+    uint32_t estadoLCG = 0x12345678u;
+    int contagemHold = 0;
+    float ultimoRuido = 0.0f;
+
+    float faseA = 0.0f;
+    float faseB = 0.0f;
+    float s1 = 0.0f;
+    float s2 = 0.0f;
+
+    float gerarLCG() {
+        // Mesma família de congruência linear 32-bit usada em DSPs leves
+        estadoLCG = estadoLCG * 1664525u + 1013904223u;
+        return static_cast<float>(static_cast<int32_t>(estadoLCG)) * (1.0f / 2147483648.0f);
+    }
+
+    float proximo(
+        float dirt,          // [0, 1] controla o tamanho médio do grão (sample-and-hold)
+        float mixMetal,      // [0, 1] mistura entre ruído granulado e ring mod inarmônico
+        float freqBaseHz,    // frequência do oscilador metálico A
+        float razaoInarm,    // ex.: 1.471f (cowbell/chimbal metálico)
+        float cutoffHz,
+        float ressonancia,   // [0, 0.98]
+        float taxaAmostragem
+    ) {
+        if (contagemHold > 0) {
+            --contagemHold;
+        } else {
+            const float d = std::clamp(dirt, 0.0f, 1.0f);
+            const float baseHold = d * d * (0.005f * taxaAmostragem);
+            const float jitter = 0.5f * (gerarLCG() + 1.0f); // [0, 1]
+            contagemHold = static_cast<int>(baseHold + baseHold * jitter);
+            ultimoRuido = gerarLCG();
+        }
+
+        // Ring mod de duas ondas quadradas em razão inarmônica
+        const float sqA = (faseA < 0.5f) ? 1.0f : -1.0f;
+        const float sqB = (faseB < 0.5f) ? 1.0f : -1.0f;
+        const float metal = sqA * sqB;
+
+        faseA += freqBaseHz / taxaAmostragem;
+        faseB += (freqBaseHz * razaoInarm) / taxaAmostragem;
+        if (faseA >= 1.0f) faseA -= 1.0f;
+        if (faseB >= 1.0f) faseB -= 1.0f;
+
+        const float entrada = ultimoRuido * (1.0f - mixMetal) + metal * mixMetal;
+
+        // Filtro SVF TPT linear; saída passa-banda (v1) destaca esteira/metal
+        const float fc = std::min(cutoffHz / taxaAmostragem, 0.48f);
+        const float g = std::tan(fc * std::numbers::pi_v<float>);
+        const float k = 2.0f * (1.0f - std::clamp(ressonancia, 0.0f, 0.98f));
+        const float a1 = 1.0f / (1.0f + g * (g + k));
+        const float a2 = g * a1;
+        const float a3 = g * a2;
+        const float v3 = entrada - s2;
+        const float v1 = a1 * s1 + a2 * v3;
+        const float v2 = s2 + a2 * s1 + a3 * v3;
+        s1 = 2.0f * v1 - s1;
+        s2 = 2.0f * v2 - s2;
+
+        return v1;
+    }
+};
+```

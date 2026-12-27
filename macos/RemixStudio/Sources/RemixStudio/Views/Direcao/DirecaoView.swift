@@ -33,7 +33,7 @@ struct SecaoDaDirecao: View {
     }
 }
 
-/// Preparo ▸ Planejador: quem escreve o plano (Automático, Gemini, Gemini v2, Claude, Meta ou Regras), o estilo e o BPM nas regras, e o modelo
+/// Preparo ▸ Planejador: quem escreve o plano (Automático, Gemini, Gemini v2, Claude, GPT, Meta ou Regras), o estilo e o BPM nas regras, e o modelo
 /// e os níveis aceitos no Gemini.
 struct SecaoDoPlanejador: View {
     @Environment(EstudioStore.self) private var estudio
@@ -53,6 +53,7 @@ struct SecaoDoPlanejador: View {
                 Text("Gemini clássico (sem loops)").tag(TipoDePlanejador.gemini)
                 Text("Gemini v2 (skills e ferramentas)").tag(TipoDePlanejador.geminiV2)
                 Text("Claude (Claude Code)").tag(TipoDePlanejador.claudeCode)
+                Text("GPT (Codex)").tag(TipoDePlanejador.codex)
                 Text("Meta").tag(TipoDePlanejador.meta)
                 Divider()
                 Text("Regras (sem IA)").tag(TipoDePlanejador.regras)
@@ -76,6 +77,17 @@ struct SecaoDoPlanejador: View {
                 } label: {
                     LabeledContent("Modelo e esforço", value: mostrarDetalhes ? "" : resumoDoClaude)
                 }
+            case .codex:
+                Ajuda("Pelo seu Codex (assinatura do ChatGPT), com as mesmas skills e ferramentas do Gemini v2.")
+                if let situacao = estudio.situacaoDoCodex, !situacao.pronto {
+                    Aviso(texto: situacao.linhaDoLogin)
+                }
+                DisclosureGroup(isExpanded: $mostrarDetalhes) {
+                    SeletorDoModeloCodex(modelo: $estudio.ajustesDaQualidade.modeloCodex, esforco: $estudio.ajustesDaQualidade.esforcoCodex)
+                    Ajuda("A escolha é a mesma de Ajustes ▸ Qualidade e vale também para o Set.")
+                } label: {
+                    LabeledContent("Modelo e esforço", value: mostrarDetalhes ? "" : resumoDoCodex)
+                }
             case .meta:
                 Ajuda("Pela Meta, com as mesmas skills e ferramentas do v2. Os modelos de planejamento e de revisão ficam em Ajustes ▸ Meta.")
                     .help("Planejamento: \(CatalogoMeta.buscar(estudio.ajustesDaQualidade.modeloMeta)?.nome ?? estudio.ajustesDaQualidade.modeloMeta) "
@@ -85,7 +97,7 @@ struct SecaoDoPlanejador: View {
                 if !temChaveMeta { Aviso(texto: ErroMeta.mensagemSemChave, simbolo: "key.slash") }
             case .gemini, .geminiV2:
                 if estudio.opcoes.planejador == .gemini {
-                    Ajuda("Trabalha só com a voz, os chops e os stems da música. Para usar Apple Loops, escolha o Gemini v2, o Claude, a Meta ou as regras.")
+                    Ajuda("Trabalha só com a voz, os chops e os stems da música. Para usar Apple Loops, escolha o Gemini v2, o Claude, o GPT, a Meta ou as regras.")
                 }
                 if estudio.opcoes.planejador == .geminiV2 {
                     Ajuda("O modelo carrega as skills de produção e roda o lint, as prévias e o verificador dentro do orçamento de Ajustes ▸ Qualidade.")
@@ -107,6 +119,7 @@ struct SecaoDoPlanejador: View {
             if estudio.opcoes.planejador == .meta { temChaveMeta = chaves.meta.temChave() }
             // o `claude` só é consultado (versão e login, sem gastar a cota) quando o usuário escolhe o Claude
             if estudio.opcoes.planejador == .claudeCode, estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() }
+            if estudio.opcoes.planejador == .codex, estudio.situacaoDoCodex == nil { await estudio.verificarOCodex() }
         }
     }
 
@@ -122,6 +135,10 @@ struct SecaoDoPlanejador: View {
     private var resumoDoClaude: String {
         let ajustes = estudio.ajustesDaQualidade
         return ajustes.esforcoClaude.map { "\(ajustes.modeloClaude.rotulo) · \($0.rawValue)" } ?? ajustes.modeloClaude.rotulo
+    }
+
+    private var resumoDoCodex: String {
+        "\(estudio.ajustesDaQualidade.modeloCodex.rotulo) · \(estudio.ajustesDaQualidade.esforcoCodex.rawValue)"
     }
 
     @ViewBuilder private var modelo: some View {
@@ -159,7 +176,7 @@ struct SecaoDaSaida: View {
 
     var body: some View {
         @Bindable var estudio = estudio
-        let planejadorV2 = [.geminiV2, .claudeCode, .meta].contains(estudio.opcoes.planejador)
+        let planejadorV2 = [.geminiV2, .claudeCode, .codex, .meta].contains(estudio.opcoes.planejador)
         Section {
             PreviewParcial()
             Toggle("Exportar MIDI", isOn: $estudio.opcoes.exportarMIDI)
@@ -178,7 +195,7 @@ struct SecaoDaSaida: View {
             Text("Saída")
         } footer: {
             if planejadorV2 {
-                Ajuda("Com Gemini v2, Claude e Meta, o verificador confere sempre o render inteiro e a revisão é a do v2; o loop de crítica não roda.")
+                Ajuda("Com Gemini v2, Claude, GPT e Meta, o verificador confere sempre o render inteiro e a revisão é a do v2; o loop de crítica não roda.")
             }
         }
     }

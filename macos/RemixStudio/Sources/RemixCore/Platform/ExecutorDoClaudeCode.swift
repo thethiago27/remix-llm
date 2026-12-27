@@ -269,6 +269,8 @@ public enum EventoDoClaudeCode: Sendable, Equatable {
     /// `rate_limit_event`.
     case limiteDeUso(status: String?, tipo: String?, reiniciaEm: Int64?)
     case fim(FimDoClaudeCode)
+    /// A sessão usou algo que não é do app (o Codex, que não diz no início o que carregou).
+    case foraDoIsolamento(String)
     /// Outro tipo de evento, só para a atividade.
     case outro(String)
 }

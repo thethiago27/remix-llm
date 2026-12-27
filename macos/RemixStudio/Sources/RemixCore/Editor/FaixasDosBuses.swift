@@ -56,14 +56,18 @@ public enum FaixasDosBuses {
                 return papeis.contains { $0.rawValue == papel }
             }
         }
+        func temMusico(_ tipos: String...) -> Bool {
+            guard case .lista(let musicos)? = secao["instrumentos"] else { return false }
+            return musicos.contains { if case .texto(let tipo)? = campo("tipo", de: $0) { tipos.contains(tipo) } else { false } }
+        }
         switch bus {
         case "bateria":
             if case .lista(let batidas)? = secao["batidas"], !batidas.isEmpty { return true }
-            return temLoop(.bateria, .percussao) || (secao["bateria_original"]?.ehVerdadeiro ?? false) || (secao["bateria_pecas"]?.ehVerdadeiro ?? false)
-        case "baixo": return temLoop(.baixo)
+            return temLoop(.bateria, .percussao) || temMusico("bateria") || (secao["bateria_original"]?.ehVerdadeiro ?? false) || (secao["bateria_pecas"]?.ehVerdadeiro ?? false)
+        case "baixo": return temLoop(.baixo) || temMusico("baixo")
         case "harmonia": return secao["harmonia_original"]?.ehVerdadeiro ?? false
         case "chops": return temBatida(campo("padrao", de: secao["chops"]))
-        case "sintes": return temLoop(.harmonico, .textura)
+        case "sintes": return temLoop(.harmonico, .textura) || temMusico("teclas", "pad")
         case "vocal":
             guard case .texto(let modo)? = secao["vocal"] else { return false }
             return modo != "nenhum"

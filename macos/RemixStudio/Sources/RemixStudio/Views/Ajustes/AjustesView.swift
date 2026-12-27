@@ -21,7 +21,7 @@ struct AjustesView: View {
     }
 }
 
-/// Ajustes ▸ Qualidade (tarefas 33.2, 40.6 e 45.7; a seção Claude Code lê o `claude` sem gastar a cota). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e as flags
+/// Ajustes ▸ Qualidade (tarefas 33.2, 40.6 e 45.7; as seções Claude Code e Codex leem o programa instalado sem gastar a cota). O motor tem um perfil só desde a R9 (decisão do usuário em 01/12/2026), e as flags
 /// são fixas desde 22/12/2026. Aqui ficam o transporte e o `store` do Gemini (o prazo de retenção explicado antes de ligar), as interações guardadas para
 /// apagar, o orçamento do v2 e o áudio experimental, desligado por padrão e ligado só depois do aviso de privacidade. As regras estão em
 /// `AjustesDaQualidade` (com teste); a tela não foi conferida por clique.
@@ -92,6 +92,21 @@ struct AjustesQualidadeView: View {
                 }
                 Text(AjustesDaQualidade.avisoDoClaude).font(Tema.legenda).foregroundStyle(.secondary)
             }
+            Section("Codex") {
+                LabeledContent("Caminho do codex", value: estudio.situacaoDoCodex?.caminho ?? "não encontrado")
+                TextField("Caminho do codex (vazio detecta)", text: $estudio.ajustesDaQualidade.caminhoDoCodex)
+                LabeledContent("Versão", value: estudio.situacaoDoCodex?.versao ?? "—")
+                Text(estudio.situacaoDoCodex?.linhaDoLogin ?? "Ainda não verificado.").font(Tema.legenda).foregroundStyle(.secondary)
+                if let procurados = estudio.situacaoDoCodex?.procurados, !procurados.isEmpty {
+                    Text("Procurado em: " + procurados.joined(separator: ", ")).font(Tema.legenda).foregroundStyle(.secondary)
+                }
+                SeletorDoModeloCodex(modelo: $estudio.ajustesDaQualidade.modeloCodex, esforco: $estudio.ajustesDaQualidade.esforcoCodex)
+                HStack {
+                    Button("Verificar") { Task { await estudio.verificarOCodex() } }.disabled(estudio.verificandoOCodex)
+                    if estudio.verificandoOCodex { ProgressView().controlSize(.small) }
+                }
+                Text(AjustesDaQualidade.avisoDoCodex).font(Tema.legenda).foregroundStyle(.secondary)
+            }
             Section("Orçamento do planejador v2, por sessão") {
                 Stepper("Chamadas do modelo: \(orcamento.chamadasDeModelo)", value: $estudio.ajustesDaQualidade.orcamentoV2.chamadasDeModelo, in: 1...64)
                 Stepper("Execuções de ferramenta: \(orcamento.execucoesDeFerramenta)", value: $estudio.ajustesDaQualidade.orcamentoV2.execucoesDeFerramenta,
@@ -124,6 +139,9 @@ struct AjustesQualidadeView: View {
                 if estudio.opcoes.planejador == .claudeCode {
                     Label(AjustesDaQualidade.audioNaoSeAplicaAoClaude, systemImage: "ear.trianglebadge.exclamationmark")
                         .font(Tema.legenda).foregroundStyle(.orange)
+                } else if estudio.opcoes.planejador == .codex {
+                    Label(AjustesDaQualidade.audioNaoSeAplicaAoCodex, systemImage: "ear.trianglebadge.exclamationmark")
+                        .font(Tema.legenda).foregroundStyle(.orange)
                 } else if estudio.opcoes.planejador == .meta {
                     Label(AjustesDaQualidade.audioNaoSeAplicaAoMeta, systemImage: "ear.trianglebadge.exclamationmark")
                         .font(Tema.legenda).foregroundStyle(.orange)
@@ -132,6 +150,7 @@ struct AjustesQualidadeView: View {
         }
         .formStyle(.grouped)
         .task { if estudio.situacaoDoClaude == nil { await estudio.verificarOClaude() } }
+        .task { if estudio.situacaoDoCodex == nil { await estudio.verificarOCodex() } }
         .confirmationDialog("Ligar o store do Gemini?", isPresented: $confirmandoStore) {
             Button("Ligar o store") { estudio.ajustesDaQualidade.guardarNoServidor = true }
         } message: {

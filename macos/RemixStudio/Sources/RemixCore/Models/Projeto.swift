@@ -35,6 +35,8 @@ public enum OrigemDoPlano: String, Codable, Hashable, Sendable, CaseIterable {
     case geminiV2 = "gemini-v2"
     /// O planejador v2 com o Claude pelo Claude Code (tarefa 45).
     case claudeCode = "claude-code"
+    /// O planejador v2 com o GPT pelo Codex.
+    case codex
     /// O planejador v2 com a Meta Model API (Muse Wonder + Muse Ember).
     case meta
     case revisao

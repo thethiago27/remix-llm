@@ -569,10 +569,12 @@ ResultadoDoRender Renderizador::executar() {
         // vai à saída e ao master leva os volumes. Sem isso, o nivelamento de um bus desfaria o volume pedido. Com todos em 1, nada muda.
         const auto &volumes = opcoes_.volumesDoPlano;
         const auto foraDeUm = [](const auto &item) { return item.volume != 1.0; };
+        const bool instrumentos = opcoes_.flags.ligada(flags::F_INSTRUMENTOS);  // ABI 17: sem a flag ou sem partes, nada roda
         const bool temVolumes =
             std::ranges::any_of(plano_.secoes, [](const auto &s) { return s.chops && s.chops->volume != 1.0; }) ||
             std::ranges::any_of(opcoes_.loopsDoPlano, [&](const auto &s) { return std::ranges::any_of(s.itens, foraDeUm); }) ||
             std::ranges::any_of(opcoes_.batidasDoPlano, [&](const auto &s) { return std::ranges::any_of(s, foraDeUm); }) ||
+            (instrumentos && std::ranges::any_of(entrada_.partes, foraDeUm)) ||
             std::ranges::any_of(volumes, [](const auto &v) { return v != flags::VolumesDaSecao{}; });
         const auto volumesDasPecas = [&](std::size_t s) { return s < volumes.size() ? volumes[s].pecas : flags::VolumesDaSecao{}.pecas; };
         // F-FX-SEM-SUB (tarefa 34.10): os chops e os loops harmônicos sem o sub do molhado são uma cópia a mais, e o filtro outra
@@ -808,6 +810,28 @@ ResultadoDoRender Renderizador::executar() {
                         float *aereo = espacial ? aereosDosLoops.canal(c) : nullptr;
                         for (std::int64_t i = 0; i < total; ++i) {
                             dst[pos + i] += src[i] * (temVolumes ? static_cast<float>(ganho) : g);
+                            if (dstComVolumes) dstComVolumes[pos + i] += src[i] * g;
+                            if (aereo) aereo[pos + i] += src[i] * g;
+                        }
+                    }
+                }
+            }
+            // F-INSTRUMENTOS (ABI 17): o som de cada músico começa com a seção e soa inteiro, com a cauda
+            if (instrumentos) {
+                for (const auto &parte : entrada_.partes) {
+                    if (parte.secao != indiceDaSecao) continue;
+                    const bool daBateria = parte.bus == flags::BusDoInstrumento::bateria, doBaixo = parte.bus == flags::BusDoInstrumento::baixo;
+                    Audio &referencia = daBateria ? bateria : doBaixo ? baixo : sintes;
+                    Audio *comVolumes = !temVolumes ? nullptr : daBateria ? &bateriaComVolumes : doBaixo ? &baixoComVolumes : &sintesComVolumes;
+                    const std::int64_t pos = grade_.amostra(inicio), total = std::min(parte.audio->amostras, referencia.amostras - pos);
+                    const float g = static_cast<float>(parte.volume);
+                    for (int32_t c = 0; c < referencia.canais; ++c) {
+                        const float *src = parte.audio->canal(std::min(c, parte.audio->canais - 1));
+                        float *dst = referencia.canal(c);
+                        float *dstComVolumes = comVolumes ? comVolumes->canal(c) : nullptr;
+                        float *aereo = espacial && daBateria ? aereosDosLoops.canal(c) : nullptr;
+                        for (std::int64_t i = 0; i < total; ++i) {
+                            dst[pos + i] += src[i];
                             if (dstComVolumes) dstComVolumes[pos + i] += src[i] * g;
                             if (aereo) aereo[pos + i] += src[i] * g;
                         }

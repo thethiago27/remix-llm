@@ -1,0 +1,101 @@
+{
+  "id": "house", "nome": "House",
+  "faixa": {"x": [0.08, 0.92], "y": [0.10, 0.95]},
+  "bateria": {
+    "kit": "house",
+    "regras": [
+      {"no": "filtro", "marcas": ["cheio"], "papeis": ["intro", "breakdown", "breque"], "peso": 0.1},
+      {"no": "filtro", "marcas": ["vazio"], "papeis": ["drop", "build"], "peso": 0.02},
+      {"no": "filtro", "marcas": ["vazio"], "papeis": ["breakdown", "breque"], "peso": 6},
+      {"no": "acentos", "cabeca": 0.08},
+      {"no": "viradas", "a_cada": 8, "chegada": ["prato.ataque"]}
+    ],
+    "base": [
+      {"nome": "sem bumbo", "x": 0.1, "y": 0.02, "marcas": ["vazio"], "toques": {}},
+      {"nome": "quatro no chao", "x": 0.25, "y": 0.6, "toques": {"bumbo": "X... X... X... X..."}},
+      {"nome": "quatro com repique", "x": 0.6, "y": 0.75, "toques": {"bumbo": "X... X... X... X..o"}},
+      {"nome": "quatro que empurra", "x": 0.85, "y": 0.8, "marcas": ["cheio"], "toques": {"bumbo": "X... X... X..o X... X... X... X... X.o."}},
+      {"nome": "meio tempo", "x": 0.2, "y": 0.25, "toques": {"bumbo": "X... .... X... ...."}}
+    ],
+    "sistema": [
+      {"nome": "so chimbal", "x": 0.1, "y": 0.15, "toques": {"chimbal.fechado": "..o. ..o. ..o. ..o."}},
+      {"nome": "palma e aberto", "x": 0.3, "y": 0.5, "toques": {"palma": ".... X... .... X...", "chimbal.aberto": "..x. ..x. ..x. ..x."}},
+      {"nome": "palma e semicolcheias", "x": 0.6, "y": 0.7, "toques": {"palma": ".... X... .... X...", "chimbal.aberto": "..x. ..x. ..x. ..x.", "chimbal.fechado": "xo.o xo.o xo.o xo.o"}},
+      {"nome": "cheio", "x": 0.85, "y": 0.9, "marcas": ["cheio"], "toques": {"palma": ".... X... .... X..o .... X... .... X.o.", "caixa": ".... x... .... x... .... x... .... x...", "chimbal.aberto": "..x. ..x. ..x. ..x. ..x. ..x. ..x. ..xo", "chimbal.fechado": "xo.o xo.o xo.o xo.o xo.o xo.o xo.o xo.."}}
+    ],
+    "acentos": [
+      {"nome": "nada", "x": 0.15, "y": 0.2, "marcas": ["vazio"], "toques": {}},
+      {"nome": "aro no contra", "x": 0.55, "y": 0.45, "toques": {"caixa.aro": "...x ..x. ...x ...."}},
+      {"nome": "fantasmas", "x": 0.8, "y": 0.6, "toques": {"caixa.fantasma": "...o ...o .o.. ..o."}},
+      {"nome": "palma que sobra", "x": 0.7, "y": 0.8, "toques": {"palma": ".... .... .... .... .... .... ...o ..o."}}
+    ],
+    "viradas": [
+      {"nome": "tira o chao", "x": 0.15, "y": 0.3, "comeca": 12, "mantem": ["chimbal"], "toques": {}},
+      {"nome": "palmas dobradas", "x": 0.35, "y": 0.55, "comeca": 12, "mantem": ["bumbo", "chimbal"], "toques": {"palma": ".... .... .... x.xx"}},
+      {"nome": "caixa em colcheias", "x": 0.45, "y": 0.65, "comeca": 8, "mantem": ["bumbo", "chimbal.fechado"], "toques": {"caixa": ".... .... x.x. x.xx"}},
+      {"nome": "tons descendo", "x": 0.7, "y": 0.75, "comeca": 8, "mantem": ["bumbo"], "toques": {"tom.agudo": ".... .... x.x. ....", "tom.medio": ".... .... ...x x...", "tom.grave": ".... .... .... ..xx"}},
+      {"nome": "rufo curto", "x": 0.85, "y": 0.9, "comeca": 8, "mantem": ["bumbo"], "toques": {"caixa": ".... .... oxox xxXX"}}
+    ],
+    "percussao": [
+      {"nome": "nada", "x": 0.1, "y": 0.15, "marcas": ["vazio"], "toques": {}},
+      {"nome": "shaker", "x": 0.35, "y": 0.5, "toques": {"shaker": "oox. oox. oox. oox."}},
+      {"nome": "congas", "x": 0.65, "y": 0.6, "toques": {"conga.aguda": "...x ..x. .... .x..", "conga.grave": ".... .... ..x. ...x"}},
+      {"nome": "cowbell", "x": 0.8, "y": 0.8, "marcas": ["cheio"], "toques": {"cowbell": "x..x ..x. .x.. x...", "shaker": "o.x. o.x. o.x. o.x."}}
+    ]
+  },
+  "baixo": {
+    "timbre": "sintetizador", "tessitura": [28, 50], "centro": 36,
+    "macros": {
+      "sintetizador": {"corte": 0.42, "ressonancia": 0.3, "envelope": 0.45, "queda": 0.35, "sub": 0.6, "sujeira": 0.25, "sustento": 0.7},
+      "eletrico": {"brilho": 0.45, "tom": 0.5, "sujeira": 0.2}
+    },
+    "regras": [
+      {"no": "filtro", "marcas": ["calmo"], "papeis": ["intro", "breakdown", "breque"], "peso": 5},
+      {"no": "filtro", "marcas": ["calmo"], "papeis": ["drop"], "peso": 0.1},
+      {"no": "acentos", "antecipacao": 0.1, "cabeca": 0.08},
+      {"no": "figuras", "chance": 0.35},
+      {"no": "transicao_de_baixo", "chance": 0.45, "pesos": {"cromatica": 0.3, "diatonica": 0.3, "quinta": 0.3, "fantasma": 0.1}},
+      {"no": "envelope", "alvo": "brilho", "papeis": ["build"], "valores": [0.3, 0.8]},
+      {"no": "envelope", "alvo": "brilho", "papeis": ["breakdown", "intro"], "valores": [0.25, 0.4]}
+    ],
+    "padroes": [
+      {"nome": "pedal", "x": 0.1, "y": 0.15, "marcas": ["calmo"], "ritmo": "X--- ---- ---- ----", "notas": "1"},
+      {"nome": "contratempo", "x": 0.25, "y": 0.5, "ritmo": "..x- ..x- ..x- ..x-", "notas": "1"},
+      {"nome": "contratempo com oitava", "x": 0.45, "y": 0.6, "ritmo": "..x- ..x- ..x- ..xx", "notas": "1 1 8 1 5"},
+      {"nome": "rolante", "x": 0.4, "y": 0.9, "ritmo": ".xxx .xxx .xxx .xxx", "notas": "1"},
+      {"nome": "sincopado", "x": 0.65, "y": 0.65, "ritmo": "X-.x ..x- .x-. x-..", "notas": "1 1 5 8 5"},
+      {"nome": "conversa", "x": 0.85, "y": 0.75, "ritmo": "X-.x .x-. x-.x ..x- X-.x .x-. ..xx x-x-", "notas": "1 8 5 1 8 5 1 8 7 5 7 8 5"},
+      {"nome": "subida", "x": 0.6, "y": 0.6, "marcas": ["figura"], "ritmo": "X-.x ..x- x-x- x-x-", "notas": "1 1 5 1 3 5 p-1"}
+    ]
+  },
+  "teclas": {
+    "timbre": "piano_eletrico", "tessitura": [52, 81], "centro": 65,
+    "regras": [
+      {"no": "filtro", "marcas": ["calmo"], "papeis": ["intro", "breakdown", "breque"], "peso": 4},
+      {"no": "vozes", "aberturas": [[1, 3, 5], [1, 3, 5, 7], [3, 5, 7, 9]], "maximo": 4},
+      {"no": "acentos", "antecipacao": 0.2, "cabeca": 0.06},
+      {"no": "transicao_polifonica", "chance": 0.7}
+    ],
+    "padroes": [
+      {"nome": "acorde longo", "x": 0.1, "y": 0.2, "marcas": ["calmo"], "ritmo": "X--- ---- ---- ----", "notas": "*"},
+      {"nome": "duas batidas", "x": 0.35, "y": 0.5, "ritmo": "X--. ..x- -... ....", "notas": "*"},
+      {"nome": "facadas", "x": 0.55, "y": 0.7, "ritmo": "x..x ..x. .x.. x...", "notas": "*"},
+      {"nome": "contratempo", "x": 0.4, "y": 0.8, "ritmo": "..x. ..x. ..x. ..x.", "notas": "*"},
+      {"nome": "gospel", "x": 0.85, "y": 0.75, "ritmo": "X-.x .x.x -.x. x.x. X-.x .x.x -.xx .x..", "notas": "* v4 * * v3 * *"}
+    ]
+  },
+  "pad": {
+    "timbre": "pad_analogico", "tessitura": [48, 79], "centro": 62,
+    "regras": [
+      {"no": "vozes", "aberturas": [[1, 5, 10], [1, 3, 5, 9]], "maximo": 4},
+      {"no": "transicao_polifonica", "chance": 1},
+      {"no": "envelope", "alvo": "brilho", "papeis": ["build"], "valores": [0.2, 0.9]},
+      {"no": "envelope", "alvo": "expressao", "papeis": ["intro"], "valores": [0.4, 0.9]}
+    ],
+    "padroes": [
+      {"nome": "cama", "x": 0.2, "y": 0.3, "ritmo": "X--- ---- ---- ----", "notas": "*"},
+      {"nome": "respira", "x": 0.6, "y": 0.5, "ritmo": "X--- ---- ---. ....", "notas": "*"},
+      {"nome": "dedilhado", "x": 0.8, "y": 0.7, "marcas": ["dedilhado"], "ritmo": "x-x- x-x- x-x- x-x-", "notas": "v1 v2 v3 v4 v3 v2 v3 v4"}
+    ]
+  }
+}

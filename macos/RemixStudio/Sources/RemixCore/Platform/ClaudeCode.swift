@@ -20,9 +20,9 @@ public struct ModeloDoClaudeCode: RawRepresentable, Codable, Sendable, Hashable 
 
     private init(conhecido: String) { rawValue = conhecido }
 
-    private static func pareceID(_ texto: String) -> Bool {
-        let resto = texto.dropFirst(prefixoDoID.count)
-        guard texto.hasPrefix(prefixoDoID), let primeiro = resto.first, let ultimo = resto.last, primeiro != "-", primeiro != ".",
+    static func pareceID(_ texto: String, prefixo: String = prefixoDoID) -> Bool {
+        let resto = texto.dropFirst(prefixo.count)
+        guard texto.hasPrefix(prefixo), let primeiro = resto.first, let ultimo = resto.last, primeiro != "-", primeiro != ".",
               ultimo != "-", ultimo != "." else { return false }
         return resto.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }
     }
@@ -244,14 +244,14 @@ public enum ArgumentosDoClaudeCode {
 }
 
 /// A pasta temporária de uma sessão: `trabalho/` (vazia, a pasta de trabalho do `claude`), a instrução de sistema e a configuração MCP, com o token.
-/// A raiz é 0700 e os arquivos 0600. `apagar` roda em toda saída da sessão.
+/// A raiz é 0700 e os arquivos 0600. `apagar` roda em toda saída da sessão. O Codex recebe o servidor MCP pelo argv, sem o arquivo dele.
 public struct PastaDaSessaoDoClaudeCode: Sendable {
     public let raiz: URL
     public let trabalho: URL
     public let sistema: URL
     public let mcp: URL
 
-    public static func criar(sistema textoDoSistema: String, mcp textoDoMCP: String,
+    public static func criar(sistema textoDoSistema: String, mcp textoDoMCP: String?,
                              em base: URL = FileManager.default.temporaryDirectory) throws -> PastaDaSessaoDoClaudeCode {
         let fm = FileManager.default
         let raiz = base.appendingPathComponent("remix-claude-\(UUID().uuidString)", isDirectory: true)
@@ -261,6 +261,7 @@ public struct PastaDaSessaoDoClaudeCode: Sendable {
         do {
             try fm.createDirectory(at: pasta.trabalho, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             for (url, texto) in [(pasta.sistema, textoDoSistema), (pasta.mcp, textoDoMCP)] {
+                guard let texto else { continue }
                 guard fm.createFile(atPath: url.path, contents: Data(texto.utf8), attributes: [.posixPermissions: 0o600]) else {
                     throw ErroDoClaudeCode.comando("não consegui gravar \(url.lastPathComponent) na pasta temporária.")
                 }
@@ -277,13 +278,13 @@ public struct PastaDaSessaoDoClaudeCode: Sendable {
     }
 }
 
-/// Um comando curto (`--version`, `auth status`), com tempo limite.
+/// Um comando curto (`--version`, `auth status`), com tempo limite. Com `comErro`, a saída de erro vem junto.
 enum ComandoCurto {
     /// A carência entre o SIGTERM e o SIGKILL, no tempo limite e no cancelamento: são comandos de
     /// diagnóstico, então um segundo basta para quem vai sair de verdade.
     static let carenciaDoEncerramento: Duration = .seconds(1)
 
-    static func rodar(_ executavel: URL, _ argumentos: [String], ambiente: [String: String],
+    static func rodar(_ executavel: URL, _ argumentos: [String], ambiente: [String: String], comErro: Bool = false,
                       tempoLimite: Duration = .seconds(20)) async throws -> (codigo: Int32, saida: String) {
         try Task.checkCancellation()
         let processo = Process()
@@ -293,7 +294,7 @@ enum ComandoCurto {
         processo.standardInput = FileHandle.nullDevice
         let saida = Pipe()
         processo.standardOutput = saida
-        processo.standardError = FileHandle.nullDevice
+        processo.standardError = comErro ? saida : FileHandle.nullDevice
         let fim = AsyncStream<Int32>.makeStream()
         processo.terminationHandler = { fim.continuation.yield($0.terminationStatus); fim.continuation.finish() }
         do { try processo.run() } catch { throw ErroDoClaudeCode.comando("não consegui rodar \(executavel.path): \(error.localizedDescription)") }

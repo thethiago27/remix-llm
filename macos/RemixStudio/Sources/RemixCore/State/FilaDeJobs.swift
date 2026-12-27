@@ -16,11 +16,13 @@ public enum EstadoDoJob: String, Codable, Sendable, CaseIterable {
 }
 
 /// O planejador do job: automático (Gemini clássico se houver chave, senão regras; o v2 só entra no automático na Q5), Gemini clássico,
-/// regras, o Gemini v2 com skills e ferramentas (tarefa 40.5) ou o Claude pelo Claude Code (tarefa 45, as mesmas skills e ferramentas do v2).
+/// regras, o Gemini v2 com skills e ferramentas (tarefa 40.5), ou o Claude pelo Claude Code (tarefa 45), o GPT pelo Codex e a Meta, com as mesmas
+/// skills e ferramentas do v2.
 public enum TipoDePlanejador: String, Codable, Sendable, CaseIterable {
     case automatico, gemini, regras
     case geminiV2 = "gemini-v2"
     case claudeCode = "claude-code"
+    case codex
     case meta
 }
 
@@ -98,6 +100,10 @@ public struct OpcoesDoJob: Sendable, Equatable {
     public var modeloClaude = ModeloDoClaudeCode.opus
     public var esforcoClaude: EsforcoDoClaudeCode?
     public var caminhoDoClaude: String?
+    /// Ajustes ▸ Qualidade ▸ Codex: o modelo, o esforço e o caminho do `codex` (vazio: procura no PATH e nos lugares conhecidos).
+    public var modeloCodex = ModeloDoCodex.astra
+    public var esforcoCodex = EsforcoDoCodex.high
+    public var caminhoDoCodex: String?
     /// Ajustes ▸ Meta: modelo principal (padrão Muse Wonder 1.0) e modelo da revisão pós-verificador (padrão Muse Ember 1.1) com seus esforços.
     public var modeloMeta = CatalogoMeta.idPadraoPrincipal
     public var esforcoMeta: EsforcoMeta? = .high

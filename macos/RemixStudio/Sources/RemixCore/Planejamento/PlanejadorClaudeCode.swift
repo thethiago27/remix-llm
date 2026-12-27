@@ -19,6 +19,7 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
     private let aoAtivar: @Sendable () -> Void
     private let log: @Sendable (String) -> Void
     private let aoProgredir: (@Sendable (Double) -> Void)?
+    private let nomeDoModelo: String
     private(set) var estado: EstadoDaSessaoV2
     private(set) var consumo: ConsumoDoOrcamento
     private(set) var parada: MotivoDaParadaV2?
@@ -43,13 +44,14 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
     }
 
     init(contexto: ContextoDaSessaoV2, ferramentas: FerramentasV2, estado: EstadoDaSessaoV2, consumo: ConsumoDoOrcamento, esperaPeloBloco: Duration,
-         aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void, aoAtivar: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
+         nomeDoModelo: String = "Claude", aoParar: @escaping @Sendable (MotivoDaParadaV2) -> Void, aoAtivar: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
          aoProgredir: (@Sendable (Double) -> Void)?) {
         self.contexto = contexto
         self.ferramentas = ferramentas
         self.estado = estado
         self.consumo = consumo
         self.esperaPeloBloco = esperaPeloBloco
+        self.nomeDoModelo = nomeDoModelo
         self.aoParar = aoParar
         self.aoAtivar = aoAtivar
         self.log = log
@@ -58,7 +60,7 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
 
     // MARK: o servidor MCP
 
-    /// As declarações do v2 sem `ouvir_previa` (o Claude não recebe áudio).
+    /// As declarações do v2 sem `ouvir_previa` (as sessões por CLI não têm áudio).
     func listar() async -> [DeclaracaoDeFerramenta] {
         ferramentas.declaracoes(flags: contexto.flags, analise: contexto.analise, estado: estado).filter { $0.nome != FerramentasV2.ouvirPrevia }
     }
@@ -120,7 +122,7 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
             consumo.contarModelo()
             estado.anotar(.nulo)
             mensagem = Mensagem(id: b.idDaMensagem, numero: consumo.chamadasDeModelo, linha: estado.linhas.count - 1, inicio: .now)
-            log("Claude chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo).")
+            log("\(nomeDoModelo) chamada \(consumo.chamadasDeModelo) de \(consumo.limites.chamadasDeModelo).")
         }
         guard var m = mensagem else { return true }
         if !b.texto.isEmpty { m.texto.append(b.texto) }
@@ -199,19 +201,16 @@ actor SessaoDoClaudeCode: FerramentasDoServidorMCP {
     }
 }
 
-public struct PlanejadorClaudeCode: Sendable {
+/// O planejador do Claude, o primeiro que rodou por CLI.
+public typealias PlanejadorClaudeCode = PlanejadorPorCLI
+
+/// O planejador v2 com o laço numa CLI do usuário: o Claude Code ou o Codex.
+public struct PlanejadorPorCLI: Sendable {
     public typealias RegistradorDeLog = @Sendable (String) -> Void
     public typealias ObservadorDeProgresso = @Sendable (Double) -> Void
     public typealias Conferencia = @Sendable () async throws -> Void
 
-    public static let provedor = "claude-code"
-    /// A linha que vai depois da instrução de sistema do v2: os nomes das ferramentas mudam com o prefixo do servidor MCP.
-    public static let linhaDoPrefixo = "As ferramentas deste fluxo aparecem para você com o prefixo \(SessaoDoClaudeCode.prefixo) (por exemplo, "
-        + "\(SessaoDoClaudeCode.prefixo)registrar_plano). Não há outras ferramentas: nada de arquivos, terminal ou web."
-    public static let semAudio = "o Claude não recebe áudio"
-
-    public let modelo: ModeloDoClaudeCode
-    public let esforco: EsforcoDoClaudeCode?
+    let cli: any CLIDoModelo
     public let orcamento: OrcamentoV2
     /// As ferramentas do v2, sempre sem o áudio experimental.
     public let ferramentas: FerramentasV2
@@ -227,16 +226,15 @@ public struct PlanejadorClaudeCode: Sendable {
     private let aoRegistrarLog: RegistradorDeLog?
     private let aoProgredir: ObservadorDeProgresso?
 
-    /// `conferirAntes` roda antes de cada sessão (no app, `LocalizadorDoClaudeCode.conferir`: há login e é o da assinatura).
-    public init(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2,
+    /// `conferirAntes` roda antes de cada sessão (no app, o `conferir` do localizador: há login e é o da assinatura).
+    init(cli: any CLIDoModelo, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2,
                 construtorDeInstrucoes: ConstrutorDeInstrucoes = ConstrutorDeInstrucoes(),
                 executavel: URL, executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(),
                 juiz: (any JuizDeResposta)? = nil, maxRejeicoesDoJuiz: Int = 1,
                 ambiente: [String: String] = ProcessInfo.processInfo.environment, conferirAntes: Conferencia? = nil,
-                inatividade: Duration = .seconds(300), esperaPeloBloco: Duration = .seconds(10),
+                inatividade: Duration? = nil, esperaPeloBloco: Duration = .seconds(10),
                 aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) {
-        self.modelo = modelo
-        self.esforco = esforco
+        self.cli = cli
         self.orcamento = orcamento.limitado
         self.ferramentas = ferramentas.semAudioExperimental()
         self.construtorDeInstrucoes = construtorDeInstrucoes
@@ -246,15 +244,28 @@ public struct PlanejadorClaudeCode: Sendable {
         self.maxRejeicoesDoJuiz = max(0, maxRejeicoesDoJuiz)
         self.ambiente = ambiente
         self.conferirAntes = conferirAntes
-        self.inatividade = inatividade
+        self.inatividade = inatividade ?? cli.inatividade
         self.esperaPeloBloco = esperaPeloBloco
         self.aoRegistrarLog = aoRegistrarLog
         self.aoProgredir = aoProgredir
     }
 
-    public var rotuloDoModelo: String {
-        "claude \(modelo.rawValue)\(esforco.map { " [effort=\($0.rawValue)]" } ?? "")"
+    /// Pelo Claude Code.
+    public init(modelo: ModeloDoClaudeCode = .opus, esforco: EsforcoDoClaudeCode? = nil, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2,
+                executavel: URL, executor: any ExecutorDoClaudeCode = ExecutorDoClaudeCodeReal(), juiz: (any JuizDeResposta)? = nil,
+                aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) {
+        self.init(cli: ClaudeCodeCLI(modelo: modelo, esforco: esforco), orcamento: orcamento, ferramentas: ferramentas, executavel: executavel,
+                  executor: executor, juiz: juiz, aoRegistrarLog: aoRegistrarLog, aoProgredir: aoProgredir)
     }
+
+    /// Pelo Codex.
+    public init(codex modelo: ModeloDoCodex, esforco: EsforcoDoCodex, orcamento: OrcamentoV2 = .padrao, ferramentas: FerramentasV2, executavel: URL,
+                juiz: (any JuizDeResposta)? = nil, aoRegistrarLog: RegistradorDeLog? = nil, aoProgredir: ObservadorDeProgresso? = nil) {
+        self.init(cli: CodexCLI(modelo: modelo, esforco: esforco), orcamento: orcamento, ferramentas: ferramentas, executavel: executavel, juiz: juiz,
+                  aoRegistrarLog: aoRegistrarLog, aoProgredir: aoProgredir)
+    }
+
+    public var rotuloDoModelo: String { cli.rotulo }
 
     /// Planeja com as skills e as ferramentas, como o `PlanejadorGeminiV2.planejarV2`.
     public func planejarV2(_ analise: Analise, detalhes: DetalhesDaAnalise?, pedido: String, stems: Set<String>?, flags: Set<FlagDoMotor.ID>,
@@ -296,7 +307,7 @@ public struct PlanejadorClaudeCode: Sendable {
         var estado = EstadoDaSessaoV2()
         if let fluxo = ferramentas.skills.skills.first(where: { $0.id == CatalogoDeSkills.nomeDoFluxo }) { estado.anotarSkillDaInstrucao(fluxo) }
         guard limites.chamadasDeModelo > 0 else {
-            throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o Claude não foi chamado."])
+            throw PlanoInvalido(erros: ["O orçamento de chamadas de modelo acabou; o \(cli.nomeDoModelo) não foi chamado."])
         }
 
         var contextoRAG: String?
@@ -306,7 +317,7 @@ public struct PlanejadorClaudeCode: Sendable {
             aoRegistrarLog?("RAG local: \(recuperado.totalResultados) trecho(s) no contexto (\(recuperado.citacoes.joined(separator: ", ")); \(recuperado.totalIndexado) indexados).")
         }
         let comSons = contexto.flags.contains(LimitesDoPlano.flagDosSons) && (ferramentas.retratoDeSons.map { !$0.recursos.isEmpty } ?? false)
-        let rodada = RodadaDoClaudeCode(executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
+        let rodada = RodadaDoClaudeCode(cli: cli, executavel: executavel, executor: executor, ambiente: ambiente, inatividade: inatividade)
         var consumo = ConsumoDoOrcamento(limites: limites)
         var rejeicoes = RegistroDeRejeicoes(maximo: maxRejeicoesDoJuiz)
         var pedidoDaRodada = prompt
@@ -318,15 +329,15 @@ public struct PlanejadorClaudeCode: Sendable {
                 orcamento: saldo, audio: false, catalogo: ferramentas.skills,
                 comBuscaRAG: ferramentas.rag != nil, comLetra: ferramentas.letra != nil, comSons: comSons, contextoRAG: contextoRAG
             )
-            let sistema = instrucoes.textoFinal + "\n\n" + Self.linhaDoPrefixo
+            let sistema = instrucoes.textoFinal + "\n\n" + cli.linhaDoPrefixo(exemplo: "registrar_plano")
             let token = ServidorMCPLocal.novoToken()
             let limpar: @Sendable (String) -> String = { $0.replacingOccurrences(of: token, with: "[token]") }
             let registrar: @Sendable (String) -> Void = { [aoRegistrarLog] in aoRegistrarLog?(limpar($0)) }
             estado.sanitizador = limpar
-            let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: pedidoDaRodada, modelo: modelo, esforco: esforco,
-                                                       maxTurnos: saldo.chamadasDeModelo, token: token, rotulo: rotuloDoModelo, log: registrar) { aoParar, aoAtivar in
+            let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: pedidoDaRodada, maxTurnos: saldo.chamadasDeModelo,
+                                                       token: token, log: registrar) { aoParar, aoAtivar in
                 SessaoDoClaudeCode(contexto: contexto, ferramentas: ferramentas, estado: estado, consumo: consumo, esperaPeloBloco: esperaPeloBloco,
-                                   aoParar: aoParar, aoAtivar: aoAtivar, log: registrar, aoProgredir: aoProgredir)
+                                   nomeDoModelo: cli.nomeDoModelo, aoParar: aoParar, aoAtivar: aoAtivar, log: registrar, aoProgredir: aoProgredir)
             }
             motivo = try RodadaDoClaudeCode.motivo(de: fim, log: registrar)
             estado = await sessao.estado
@@ -337,7 +348,7 @@ public struct PlanejadorClaudeCode: Sendable {
                   let texto = await sessao.textoFinal, let rejeicao = try await juiz.motivoDeRejeicao(texto),
                   rejeicoes.registrar(rejeicao) else { break }
 
-            // O `claude -p` não preserva histórico. A nova rodada pode reler as skills e a análise,
+            // A CLI roda sem gravar a sessão e não preserva histórico. A nova rodada pode reler as skills e a análise,
             // mas o consumo e o registro continuam sendo os da mesma sessão do remix.
             estado.anotar(rejeicao.linha(rejeicao: rejeicoes.total))
             registrar(rejeicao.aviso)
@@ -347,14 +358,14 @@ public struct PlanejadorClaudeCode: Sendable {
         }
         try Task.checkCancellation()
         guard let melhor = estado.melhorPlano() else {
-            throw PlanoInvalido(erros: estado.ultimosErros.isEmpty ? ["O Claude encerrou sem registrar um plano válido via registrar_plano."] : estado.ultimosErros)
+            throw PlanoInvalido(erros: estado.ultimosErros.isEmpty ? ["O \(cli.nomeDoModelo) encerrou sem registrar um plano válido via registrar_plano."] : estado.ultimosErros)
         }
-        estado.linhas = estado.linhas.map { $0.comChave("provedor", .texto(Self.provedor)) }
-        aoRegistrarLog?("Claude Code: sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(estado.registros.count).")
+        estado.linhas = estado.linhas.map { $0.comChave("provedor", .texto(cli.provedor)) }
+        aoRegistrarLog?("\(cli.nome): sessão encerrada (\(motivo.rawValue)); plano do registro \(melhor.numero) de \(estado.registros.count).")
         return ResultadoDoPlanejamentoV2(
             plano: melhor.plano, registro: melhor.numero, lint: melhor.lint, verificacao: melhor.verificacao, skills: estado.skillsUsadas, consumo: consumo,
-            motivoDaParada: motivo, jsonl: estado.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: Self.semAudio, registros: estado.registros,
-            provedor: Self.provedor)
+            motivoDaParada: motivo, jsonl: estado.jsonl, idsDasInteracoes: [], vereditosDeAudio: [], audioDesligado: cli.semAudio, registros: estado.registros,
+            provedor: cli.provedor)
     }
 
     static func linhaDoInicio(_ i: InicioDoClaudeCode) -> JSONValor {

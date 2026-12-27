@@ -11,6 +11,7 @@
 #include "ponte/dominio.hpp"
 #include "ponte/protecao.hpp"
 #include "render/flags/voz_por_secao.hpp"
+#include "render/flags/instrumentos.hpp"
 #include "render/flags/flags.hpp"
 #include "render/flags/afinacao_referencia.hpp"
 #include "render/flags/bateria_pecas.hpp"
@@ -127,6 +128,15 @@ void conferirEntrada(const remix::Analise &analise, const remix::Plano &plano, c
             throw ErroDeEntrada("render: " + rotulo + " ('" + id + "') tem papel inválido.");
         }
     }
+    if (stems.num_partes < 0 || (stems.num_partes > 0 && !stems.partes)) throw ErroDeEntrada("render: tabela partes inválida.");
+    for (int32_t i = 0; i < stems.num_partes; ++i) {
+        const auto &parte = stems.partes[i];
+        const std::string rotulo = "partes[" + std::to_string(i) + "]";
+        conferirStem(parte.audio, rotulo.c_str());
+        if (parte.secao < 0 || static_cast<std::size_t>(parte.secao) >= plano.secoes.size()) throw ErroDeEntrada("render: " + rotulo + " cita uma seção que não existe.");
+        if (!parte.tipo_utf8 || !remix::flags::busDoInstrumento(parte.tipo_utf8)) throw ErroDeEntrada("render: " + rotulo + " tem tipo inválido.");
+        if (!std::isfinite(parte.volume) || parte.volume < 0.0) throw ErroDeEntrada("render: " + rotulo + " tem volume inválido.");
+    }
     for (const auto &secao : plano.secoes) {
         if (secao.compassos <= 0) throw ErroDeEntrada("render: a seção '" + secao.nome + "' precisa de compassos positivos.");
         const bool usaFonte = secao.vocal != remix::ModoVocal::nenhum || secao.bateriaOriginal || secao.harmoniaOriginal;
@@ -198,6 +208,10 @@ extern "C" RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analis
                 tabelaPapeisLoops.emplace(id, papel);
             }
             entrada.loops.push_back(remix::LoopDoCatalogo{id, &l.audio->audio, l.compassos, l.semitons, l.ganho, papel});
+        }
+        for (int32_t i = 0; i < stems->num_partes; ++i) {
+            const auto &p = stems->partes[i];
+            entrada.partes.push_back(remix::ParteDoRender{p.secao, *remix::flags::busDoInstrumento(p.tipo_utf8), &p.audio->audio, p.volume});
         }
         // "detalhes" (ABI 6): o detalhes.json da análise, que só as flags que o leem usam (tarefas 36.9, 36.11 e 36.13); sem flag, nada muda
         const json *detalhes = remix::flags::detalhesDasOpcoes(opcoes.pedido, "opcoes_render.json");

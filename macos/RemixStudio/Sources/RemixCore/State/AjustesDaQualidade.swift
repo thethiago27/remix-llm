@@ -25,6 +25,12 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public var claudeConfirmado = false
     /// O "sim" ao aviso do Claude no set, que cria remixes sozinho e gasta mais cota: à parte do aviso do remix.
     public var claudeNoSetConfirmado = false
+    /// O planejador GPT pelo Codex: o modelo, o esforço, o caminho do `codex` (vazio é detectar) e o "sim" a cada aviso, como no Claude.
+    public var modeloCodex = ModeloDoCodex.astra
+    public var esforcoCodex = EsforcoDoCodex.high
+    public var caminhoDoCodex = ""
+    public var codexConfirmado = false
+    public var codexNoSetConfirmado = false
     /// A Chave da Letra (feature da Letra, R9.1–9.3): com ela ligada, o planejador v2 recebe a letra da música. Nasce ligada; a transcrição é
     /// local e o único dado que sai do Mac é o texto da letra que vai ao planejador na nuvem.
     public var letraParaOPlanejador = true
@@ -49,14 +55,24 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         + "Ajustes ▸ Qualidade, a letra da música. A sessão gasta a cota da sua "
         + "assinatura. O app não guarda o seu login nem lê o seu e-mail, e o Claude Code não carrega os seus hooks, comandos, skills nem servidores MCP."
 
+    /// O aviso da primeira sessão do Codex.
+    public static let avisoDoCodex = "Com o planejador GPT, o app abre o seu Codex (o `codex` instalado aqui) numa sessão isolada, sem terminal e sem "
+        + "gravar arquivos, e manda à OpenAI, pela sua conta do ChatGPT, a análise da música, o pedido, o plano e, com a letra ligada em Ajustes ▸ "
+        + "Qualidade, a letra da música. A sessão gasta a cota da sua assinatura. O app não guarda o seu login nem lê o seu e-mail. O Codex não carrega "
+        + "os seus hooks, plugins, skills nem servidores MCP; só o seu `AGENTS.md` global vai junto, e o app manda o modelo ignorá-lo."
+
     /// O aviso de privacidade da Chave da Letra (feature da Letra, R9.6/9.7). A transcrição é local; só o texto sai.
     public static let avisoDaLetra = "Com a letra ligada, o planejador recebe a letra da música para guiar o arranjo. A transcrição roda no seu Mac "
         + "(nenhum áudio vai à rede): o único dado que sai é o texto da letra. O planejador Gemini v2 recebe a letra no pedido e pela ferramenta "
-        + "`ler_letra`, com o store do Google valendo como nas outras entradas; o planejador Claude a recebe pela sua conta do Claude Code, na Anthropic. "
+        + "`ler_letra`, com o store do Google valendo como nas outras entradas; o planejador Claude a recebe pela sua conta do Claude Code, na Anthropic, "
+        + "e o GPT, pela sua conta do Codex, na OpenAI. "
         + "A letra não entra no plano nem no remix: ela só muda as escolhas do planejador. Desligue para o planejador seguir sem ela."
 
     /// O que o áudio experimental diz com o Claude escolhido.
     public static let audioNaoSeAplicaAoClaude = "Não se aplica ao Claude: o Claude não recebe áudio, só o Gemini v2 (ouvir_previa)."
+
+    /// O que o áudio experimental diz com o Codex escolhido.
+    public static let audioNaoSeAplicaAoCodex = "Não se aplica ao Codex: o app não manda áudio por ele, só pelo Gemini v2 (ouvir_previa)."
 
     /// O que o áudio experimental diz com o Meta escolhido.
     public static let audioNaoSeAplicaAoMeta = "Não se aplica ao Meta: o áudio inline em ferramentas é suportado apenas pelo Gemini v2 (ouvir_previa)."
@@ -82,6 +98,11 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         caminhoDoClaude = try c.decodeIfPresent(String.self, forKey: .caminhoDoClaude) ?? ""
         claudeConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeConfirmado) ?? false
         claudeNoSetConfirmado = try c.decodeIfPresent(Bool.self, forKey: .claudeNoSetConfirmado) ?? false
+        modeloCodex = (try c.decodeIfPresent(String.self, forKey: .modeloCodex)).flatMap(ModeloDoCodex.init(rawValue:)) ?? .astra
+        esforcoCodex = (try c.decodeIfPresent(String.self, forKey: .esforcoCodex)).flatMap(EsforcoDoCodex.init(rawValue:)) ?? .high
+        caminhoDoCodex = try c.decodeIfPresent(String.self, forKey: .caminhoDoCodex) ?? ""
+        codexConfirmado = try c.decodeIfPresent(Bool.self, forKey: .codexConfirmado) ?? false
+        codexNoSetConfirmado = try c.decodeIfPresent(Bool.self, forKey: .codexNoSetConfirmado) ?? false
         letraParaOPlanejador = try c.decodeIfPresent(Bool.self, forKey: .letraParaOPlanejador) ?? true
         modeloMeta = try c.decodeIfPresent(String.self, forKey: .modeloMeta) ?? CatalogoMeta.idPadraoPrincipal
         esforcoMeta = (try c.decodeIfPresent(String.self, forKey: .esforcoMeta)).flatMap(EsforcoMeta.init(rawValue:)) ?? .high
@@ -102,6 +123,10 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         opcoes.esforcoClaude = esforcoClaude
         let caminho = caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
         opcoes.caminhoDoClaude = caminho.isEmpty ? nil : caminho
+        opcoes.modeloCodex = modeloCodex
+        opcoes.esforcoCodex = esforcoCodex
+        let codex = caminhoDoCodex.trimmingCharacters(in: .whitespacesAndNewlines)
+        opcoes.caminhoDoCodex = codex.isEmpty ? nil : codex
         opcoes.letraParaOPlanejador = letraParaOPlanejador
         opcoes.modeloMeta = modeloMeta
         opcoes.esforcoMeta = esforcoMeta
@@ -123,6 +148,18 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
     public mutating func confirmarClaudeNoSet() {
         claudeConfirmado = true
         claudeNoSetConfirmado = true
+    }
+
+    /// O mesmo para o Codex.
+    public func precisaDoAvisoDoCodex(_ acao: AcaoDoJob, _ opcoes: OpcoesDoJob, versaoAtual: Int?) -> Bool {
+        opcoes.planejador == .codex && !codexConfirmado && opcoes.planeja(acao, versaoAtual: versaoAtual)
+    }
+
+    public mutating func confirmarCodex() { codexConfirmado = true }
+
+    public mutating func confirmarCodexNoSet() {
+        codexConfirmado = true
+        codexNoSetConfirmado = true
     }
 
     /// O usuário mexeu na chave do áudio. Devolve verdadeiro quando é preciso mostrar o aviso antes (ligar sem confirmação): o áudio fica
@@ -188,6 +225,11 @@ public struct AjustesDaQualidade: Codable, Sendable, Equatable {
         case caminhoDoClaude = "caminho_do_claude"
         case claudeConfirmado = "claude_confirmado"
         case claudeNoSetConfirmado = "claude_no_set_confirmado"
+        case modeloCodex = "modelo_codex"
+        case esforcoCodex = "esforco_codex"
+        case caminhoDoCodex = "caminho_do_codex"
+        case codexConfirmado = "codex_confirmado"
+        case codexNoSetConfirmado = "codex_no_set_confirmado"
         case letraParaOPlanejador = "letra_para_o_planejador"
         case modeloMeta = "modelo_meta"
         case esforcoMeta = "esforco_meta"

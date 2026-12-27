@@ -26,6 +26,7 @@ struct PreparoDaEscuta {
     bool funk = false;         // a pegada da bateria de funk
     bool compEstudio = false;  // F-COMP-ESTUDIO
     bool fxSemSub = false;     // F-FX-SEM-SUB
+    bool parte = false;        // F-INSTRUMENTOS: a seção inteira de um músico, que o render põe no bus sem esticar nem filtrar
     std::optional<flags::ReverbDoPlano> reverbEstudio;  // F-REVERB-ESTUDIO
 };
 

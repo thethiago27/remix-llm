@@ -3,13 +3,13 @@
   "skills": [
     {
       "nome": "camadas-e-loops",
-      "versao": "0.5.0",
+      "versao": "0.6.0",
       "arquivos": {
-        "SKILL.md": "6f3c630aa9f572b3c053fa3d349f1425cea872736cec16dd2af588bb73a9bc7d",
+        "SKILL.md": "2dba61ea3007ce39bc24880baef260e64bd8cf2e162c7342838e53f24293ea9e",
         "exemplos/bom-camadas-com-loops.json": "aa5c6a0788effb86574ea532548d07cff80618ebcb6e8b8101eb9fb6ceedbd52"
       },
       "tokens_estimados": {
-        "corpo": 1621,
+        "corpo": 1828,
         "exemplos/bom-camadas-com-loops.json": 347
       }
     },

@@ -144,6 +144,7 @@ public struct RemixadorDoSet: Sendable {
         o.skillsDoPlanoManual = skills
         o.origemDoPlanoManual = switch o.planejador {
         case .claudeCode: .claudeCode
+        case .codex: .codex
         case .meta: .meta
         default: .geminiV2
         }

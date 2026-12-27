@@ -9,7 +9,7 @@ enum FonteDoPlano: Equatable {
     case regras
     /// O Gemini clássico, que pode revisar a partir da crítica.
     case classico
-    /// O laço agêntico do v2 (o Gemini v2, o Claude pelo Claude Code ou a Meta), que pode revisar a partir do verificador.
+    /// O laço agêntico do v2 (o Gemini v2, o Claude pelo Claude Code, o GPT pelo Codex ou a Meta), que pode revisar a partir do verificador.
     case agentico(TipoDePlanejador)
 
     /// "Renderizar" sem plano editado e sem versão cai no planejador escolhido, como "Gerar remix completo". O Automático usa o Gemini v2,
@@ -21,7 +21,7 @@ enum FonteDoPlano: Equatable {
         if tipo == .automatico { tipo = temChaveGemini() ? .geminiV2 : .regras }
         switch tipo {
         case .regras: return .regras
-        case .geminiV2, .claudeCode, .meta: return .agentico(tipo)
+        case .geminiV2, .claudeCode, .codex, .meta: return .agentico(tipo)
         default: return .classico
         }
     }
@@ -195,6 +195,7 @@ extension Pipeline {
         let progresso: @Sendable (Double) -> Void = { eventos.yield(.progresso(faixa.fracaoGlobal($0))) }
         let planejador: any PlanejadorAgentico = switch tipo {
         case .claudeCode: try fabricaDoClaudeCode(opcoes, preparo.ferramentas, log, progresso)
+        case .codex: try fabricaDoCodex(opcoes, preparo.ferramentas, log, progresso)
         case .meta: try fabricaDoMeta(opcoes, preparo.ferramentas, log, progresso)
         default: try fabricaDoGeminiV2(opcoes, preparo.ferramentas, log, progresso)
         }

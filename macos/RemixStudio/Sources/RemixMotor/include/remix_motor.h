@@ -96,7 +96,32 @@ typedef struct RMStemsDoRender {
     const RMAudio *bateria_pecas[4]; // kick, snare, toms, cymbals (opcionais, 44.100 Hz estéreo, ABI 7)
     const RMLoopDoCatalogo *loops;   // opcional (ABI 9): tabela de loops do Catálogo de Sons
     int32_t num_loops;               // opcional (ABI 9): número de itens em `loops`
+    const struct RMParteDoRender *partes;  // opcional (ABI 17): o som dos instrumentistas, uma parte por músico e seção (F-INSTRUMENTOS)
+    int32_t num_partes;              // opcional (ABI 17): número de itens em `partes`
 } RMStemsDoRender;
+
+// Os instrumentistas (ABI 17, F-INSTRUMENTOS). O Swift compõe as notas; o motor as interpreta e gera o som.
+typedef struct RMParteDoRender {
+    int32_t secao;            // índice em plano.secoes
+    const char *tipo_utf8;    // "baixo" vai ao bus `baixo`, "teclas" e "pad" ao `sintes` e "bateria" ao `bateria`
+    const RMAudio *audio;     // de rm_tocar_instrumento, 44.100 Hz, estéreo; a cauda pode passar do fim da seção
+    double volume;
+} RMParteDoRender;
+
+typedef struct RMNotaDoInstrumento {
+    double inicio_s;          // desde o começo da seção
+    double duracao_s;
+    double forca;             // 0 a 1
+    int32_t altura;           // MIDI
+    int32_t articulacao;      // 0 normal, 1 ligada, 2 deslizada, 3 abafada, 4 fantasma
+    int32_t peca;             // na bateria, o índice em opcoes_json.pecas; -1 nos outros
+} RMNotaDoInstrumento;
+
+/// Toca as notas de uma seção num áudio estéreo de 44.100 Hz. opcoes_json: {"tipo": "baixo", "timbre": "eletrico", "fim_s": número (onde a música
+/// para), "cauda_s": número, "semente": inteiro até 2^53, "macros": {nome: 0 a 1}, "pecas": [{nome: número}], "expressao" | "brilho" | "pedal":
+/// [[segundos, valor de 0 a 1]]}. O mesmo pedido dá as mesmas amostras.
+RMStatus rm_tocar_instrumento(RMJob *job, const RMNotaDoInstrumento *notas, int32_t num_notas, const char *opcoes_json,
+                              RMAudio **saida, RMTexto **erro) RM_NOEXCEPT;
 RMStatus rm_renderizar(RMMotor *motor, RMJob *job, const char *analise_json, const char *plano_json,
                        const RMStemsDoRender *stems, const char *opcoes_json,
                        RMRender **render, RMTexto **erro) RM_NOEXCEPT;

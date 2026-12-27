@@ -15,21 +15,14 @@ extension AutoMixDJToolExecutor: ExecutorDeSessao {
     var terminou: Bool { finalSummary != nil }
 }
 
-/// As ferramentas de uma sessão atrás do servidor MCP local, no Claude Code: uma chamada de cada vez, dentro do orçamento do v2. No set,
+/// As ferramentas de uma sessão atrás do servidor MCP local, no Claude Code ou no Codex: uma chamada de cada vez, dentro do orçamento do v2. No set,
 /// `propose_plan` fecha a sessão; sem orçamento de modelo, o processo é encerrado.
 actor SessaoDJDoClaudeCode: SessaoSupervisionadaDoClaudeCode {
-    static let linhaDoPrefixo = linhaDoPrefixo(exemplo: "propose_plan")
-
-    static func linhaDoPrefixo(exemplo: String) -> String {
-        "As ferramentas desta sessão aparecem para você com o prefixo \(SessaoDoClaudeCode.prefixo) (por exemplo, "
-            + "\(SessaoDoClaudeCode.prefixo)\(exemplo)). Não há outras ferramentas: nada de arquivos, terminal ou web."
-    }
-
     let executor: any ExecutorDeSessao
     private(set) var consumo: ConsumoDoOrcamento
     /// O último texto do modelo, o resumo quando ele termina sem `propose_plan`.
     private(set) var textoFinal = ""
-    /// O registro da sessão: o início e o fim do `claude`.
+    /// O registro da sessão: o início e o fim da CLI.
     private(set) var linhas: [JSONValor] = []
     private(set) var parada: MotivoDaParadaV2?
     private let aoParar: @Sendable (MotivoDaParadaV2) -> Void

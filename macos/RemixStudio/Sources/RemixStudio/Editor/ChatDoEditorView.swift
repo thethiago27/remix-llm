@@ -20,10 +20,10 @@ struct ChatDoEditorView: View {
             Divider()
             campo
         }
-        .confirmationDialog("Usar o seu Claude Code no chat?", isPresented: $chat.pedindoConfirmacao) {
-            Button("Usar o Claude") { chat.confirmarClaude(editor: editor) }
+        .confirmationDialog(chat.provedor == .codex ? "Usar o seu Codex no chat?" : "Usar o seu Claude Code no chat?", isPresented: $chat.pedindoConfirmacao) {
+            Button(chat.provedor == .codex ? "Usar o GPT" : "Usar o Claude") { chat.confirmarProvedor(editor: editor) }
         } message: {
-            Text(AjustesDaQualidade.avisoDoClaude + " No chat, as suas mensagens também vão, e cada uma gasta a cota.")
+            Text((chat.provedor == .codex ? AjustesDaQualidade.avisoDoCodex : AjustesDaQualidade.avisoDoClaude) + " No chat, as suas mensagens também vão, e cada uma gasta a cota.")
         }
         .confirmationDialog("Limpar a conversa?", isPresented: $confirmarLimpeza) {
             Button("Limpar", role: .destructive) { chat.limpar() }

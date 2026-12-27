@@ -7,6 +7,24 @@ public enum EstiloDeRegras: String, Sendable, CaseIterable {
     case house, brazilianBass = "brazilian_bass", pianoHouse = "piano_house", bigRoom = "big_room", funk, garage, pop, synthPop = "synth_pop"
 }
 
+private extension EstiloDeRegras {
+    /// O baixista do preset, onde o estilo dele não é o do kit.
+    var baixista: InstrumentoDoPlano {
+        var baixo = InstrumentoDoPlano(tipo: .baixo)
+        switch self {
+        case .house, .pianoHouse, .bigRoom, .funk: break
+        case .brazilianBass, .garage: baixo.estilo = "tech_house"
+        case .pop:
+            baixo.estilo = "pop"
+            baixo.timbre = "eletrico"
+        case .synthPop:
+            baixo.estilo = "pop"
+            baixo.timbre = "sintetizador"
+        }
+        return baixo
+    }
+}
+
 public struct ErroDeEstilo: Error, Equatable, Sendable, LocalizedError {
     public let mensagem: String
     public var errorDescription: String? { mensagem }
@@ -38,7 +56,8 @@ public struct PlanejadorPorRegras: Planejador {
 
     /// O plano do estilo para a análise: a voz e os chops sobre loops do Catálogo de Sons, escolhidos pelo mesmo `RanqueadorDeSons` do agente
     /// (com `F-SONS-DO-CATALOGO` e `retrato`). Onde não há loop que sirva, tocam os stems originais: `bateria_original` com o stem `drums` e
-    /// `harmonia_original` com `other`, `harmonia` ou `instrumental`. Nada é sintetizado.
+    /// `harmonia_original` com `other`, `harmonia` ou `instrumental`; e, com `F-INSTRUMENTOS`, um baixista do app onde nenhum loop de baixo combina
+    /// com os acordes.
     public func planejar(_ analise: Analise, stems: Set<String>?, flags: Set<FlagDoMotor.ID> = [],
                          retrato: RetratoDoCatalogo? = nil, indiceDeCatalogo: IndiceDoCatalogo? = nil,
                          detalhes: DetalhesDaAnalise? = nil) -> JSONValor {
@@ -50,7 +69,9 @@ public struct PlanejadorPorRegras: Planejador {
             paleta = PaletaDeLoops(analise: analise, secoes: refrao.id == verso.id ? [refrao] : [refrao, verso], bpm: bpm, kit: estilo == .funk ? .funk : .house,
                                    retrato: retrato, indice: indiceDeCatalogo, detalhes: detalhes)
         }
-        let c = Contexto(refrao: refrao, verso: verso, bpm: bpm, paleta: paleta, temBateria: stems?.contains("drums") ?? false,
+        // um baixista sem acorde medido tocaria no escuro
+        let temMusicos = flags.contains(LimitesDoPlano.flagDosInstrumentos) && analise.acordes.contains { $0.tonica >= 0 }
+        let c = Contexto(refrao: refrao, verso: verso, bpm: bpm, paleta: paleta, baixista: temMusicos ? estilo.baixista : nil, temBateria: stems?.contains("drums") ?? false,
                          temHarmonia: stems.map { !LimitesDoPlano.stemsDeHarmonia.isDisjoint(with: $0) } ?? false)
         return switch estilo {
         case .house: c.house()
@@ -144,6 +165,7 @@ private struct Contexto {
     let verso: Secao
     let bpm: Double
     let paleta: PaletaDeLoops
+    let baixista: InstrumentoDoPlano?
     let temBateria: Bool
     let temHarmonia: Bool
 
@@ -158,7 +180,7 @@ private struct Contexto {
     /// Uma seção com as `partes` que existem: o loop do papel, ou o stem original no lugar dele. Uma seção que ficaria muda toca a voz com reverb.
     func secao(_ nome: String, _ compassos: Int, _ fonte: Secao, _ vocal: String, _ partes: [Parte], chops: JSONValor? = nil,
                fx: [String] = []) -> JSONValor {
-        var loops: [JSONValor] = []
+        var loops: [JSONValor] = [], musicos: [JSONValor] = []
         var citados: Set<String> = []
         var bateriaOriginal = false, harmoniaOriginal = false
         func citar(_ id: String, _ papel: PapelDoLoop, _ volume: Double) {
@@ -173,12 +195,12 @@ private struct Contexto {
             case .percussao, .percussaoB:
                 if let id = parte == .percussao ? paleta.percussao.first : paleta.percussao.last { citar(id, .percussao, 0.7) }
             case .baixo:
-                if let id = PaletaDeLoops.combina(paleta.baixo, com: fonte.id) { citar(id, .baixo, 0.9) }
+                if let id = PaletaDeLoops.combina(paleta.baixo, com: fonte.id) { citar(id, .baixo, 0.9) } else if let baixista { musicos = [baixista.paraDict()] }
             case .harmonia:
                 if let id = PaletaDeLoops.combina(paleta.harmonico, com: fonte.id) { citar(id, .harmonico, 0.6) } else { harmoniaOriginal = temHarmonia }
             }
         }
-        let muda = vocal == "nenhum" && chops == nil && loops.isEmpty && !bateriaOriginal && !harmoniaOriginal
+        let muda = vocal == "nenhum" && chops == nil && loops.isEmpty && musicos.isEmpty && !bateriaOriginal && !harmoniaOriginal
         let modoDaVoz = muda ? "normal" : vocal
         let efeitos = muda && !fx.contains("reverb_no_vocal") ? fx + ["reverb_no_vocal"] : fx
         var s = ObjetoJSON([("nome", .texto(nome)), ("compassos", .inteiro(Int64(compassos))), ("fonte", .texto(fonte.id)), ("vocal", .texto(modoDaVoz))])
@@ -188,6 +210,7 @@ private struct Contexto {
         if harmoniaOriginal { s["harmonia_original"] = true }
         if let chops { s["chops"] = chops }
         if !loops.isEmpty { s["loops"] = .lista(loops) }
+        if !musicos.isEmpty { s["instrumentos"] = .lista(musicos) }
         return .objeto(s)
     }
 

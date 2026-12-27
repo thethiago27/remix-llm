@@ -14,13 +14,15 @@ struct RenderizadorDoJob {
     let saturacao: ResolucaoDeSaturacao
     /// Sessão de Sons (Retrato + Trava + loops) compartilhada no job.
     let sessaoDeSons: SessaoDeSonsDoJob?
+    /// Os músicos do plano; nula sem a `F-INSTRUMENTOS`.
+    let instrumentos: SessaoDeInstrumentos?
     let eventos: AsyncStream<EventoDoJob>.Continuation
     let publicador: (FaixaDeProgresso) -> @Sendable (Progresso) -> Void
 
     /// Renderiza o plano e julga a crítica; sem memória para o render, `ErroDoPipeline.memoria`.
     func renderizar(_ plano: Plano, faixa: FaixaDeProgresso) async throws -> (render: ResultadoDoRender, relatorio: RelatorioCritica, trava: TravaDeSons) {
         let render: ResultadoDoRender
-        let stemsEfetivos: StemsDoRender
+        var stemsEfetivos: StemsDoRender
         let trava: TravaDeSons
         if let sessaoDeSons {
             (stemsEfetivos, trava) = try sessaoDeSons.aplicar(em: stems, plano: plano, analise: analise, detalhes: opcoes.detalhes)
@@ -28,6 +30,7 @@ struct RenderizadorDoJob {
             stemsEfetivos = stems
             trava = TravaDeSons(assinaturaCatalogo: "", itens: [])
         }
+        if let instrumentos { stemsEfetivos = try await instrumentos.aplicar(em: stemsEfetivos, plano: plano) }
         do {
             render = try await motor.renderizar(analise: analise, plano: plano, stems: stemsEfetivos, opcoes: opcoes, progresso: publicador(faixa))
         } catch ErroDoMotor.memoria(let mensagem) {
@@ -104,7 +107,8 @@ extension Pipeline {
         let opcoesDeRender = OpcoesDeRender(buses: Self.busesDoRender(opcoes), metricasV2: true, limiteDeMemoriaMB: limiteDeMemoriaMB,
                                             flags: saturacao.flagsEfetivas, detalhes: detalhes, pesosDeSaturacao: saturacao.pasta)
         return RenderizadorDoJob(motor: motor, analise: analise, stems: stemsDoRender, opcoes: opcoesDeRender, saturacao: saturacao,
-                                 sessaoDeSons: sessaoDeSons, eventos: eventos,
+                                 sessaoDeSons: sessaoDeSons,
+                                 instrumentos: LimitesDoPlano.instrumentos(opcoes.flags, stems: stemsDoRender, analise: analise, detalhes: detalhes), eventos: eventos,
                                  publicador: { publicador($0, eventos) })
     }
 }

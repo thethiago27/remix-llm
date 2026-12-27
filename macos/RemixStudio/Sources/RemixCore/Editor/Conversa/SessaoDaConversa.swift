@@ -33,12 +33,12 @@ struct SessaoDaConversa: Sendable {
             executarFerramenta: { await executor.execute($0) }).textoFinal
     }
 
-    /// No Claude Code do usuário, com as ferramentas atrás do servidor MCP local.
-    func executar(rodada: RodadaDoClaudeCode, modelo: ModeloDoClaudeCode, esforco: EsforcoDoClaudeCode?, rotulo: String) async throws -> String {
+    /// No Claude Code ou no Codex do usuário, com as ferramentas atrás do servidor MCP local.
+    func executar(rodada: RodadaDoClaudeCode) async throws -> String {
         let (executor, orcamento, informar) = (executor, orcamento, aoInformar)
-        let sistema = instrucao + "\n\n" + SessaoDJDoClaudeCode.linhaDoPrefixo(exemplo: FerramentasDaConversa.editarPlano)
-        let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: pedido, modelo: modelo, esforco: esforco, maxTurnos: orcamento.chamadasDeModelo,
-                                                   token: ServidorMCPLocal.novoToken(), rotulo: rotulo, log: { _ in }) { aoParar, aoAtivar in
+        let sistema = instrucao + "\n\n" + rodada.cli.linhaDoPrefixo(exemplo: FerramentasDaConversa.editarPlano)
+        let (sessao, fim) = try await rodada.rodar(sistema: sistema, prompt: pedido, maxTurnos: orcamento.chamadasDeModelo,
+                                                   token: ServidorMCPLocal.novoToken(), log: { _ in }) { aoParar, aoAtivar in
             SessaoDJDoClaudeCode(executor: executor, limites: orcamento, aoParar: aoParar, aoAtivar: aoAtivar, aoInformar: { _ in },
                                  aoChamarModelo: { informar("Pensando…") })
         }

@@ -96,6 +96,10 @@ final class EstudioStore {
     /// O `claude` instalado, lido em Ajustes ▸ Qualidade ▸ Claude Code; `nil` até a primeira leitura.
     private(set) var situacaoDoClaude: SituacaoDoClaudeCode?
     private(set) var verificandoOClaude = false
+    /// O mesmo para o planejador GPT, pelo Codex: o aviso da primeira sessão (à OpenAI, pela conta do ChatGPT) e o `codex` instalado.
+    var pedidoDoAvisoDoCodex: PedidoDeJob?
+    private(set) var situacaoDoCodex: SituacaoDoCodex?
+    private(set) var verificandoOCodex = false
 
     struct PedidoDeJob: Equatable {
         let acao: AcaoDoJob
@@ -396,6 +400,10 @@ final class EstudioStore {
             pedidoDoAvisoDoClaude = pedido
             return
         }
+        if ajustesDaQualidade.precisaDoAvisoDoCodex(acao, opcoesDoPedido, versaoAtual: projeto.versaoAtual) {
+            pedidoDoAvisoDoCodex = pedido
+            return
+        }
         seguir(pedido)
     }
 
@@ -430,6 +438,23 @@ final class EstudioStore {
         let caminho = ajustesDaQualidade.caminhoDoClaude.trimmingCharacters(in: .whitespacesAndNewlines)
         situacaoDoClaude = await SituacaoDoClaudeCode.verificar(caminho: caminho.isEmpty ? nil : caminho)
         verificandoOClaude = false
+    }
+
+    /// O "sim" ao aviso da primeira sessão do Codex.
+    func confirmarAvisoDoCodex() {
+        guard let pedido = pedidoDoAvisoDoCodex else { return }
+        pedidoDoAvisoDoCodex = nil
+        ajustesDaQualidade.confirmarCodex()
+        seguir(pedido)
+    }
+
+    /// Lê o `codex` (caminho, versão e método do login) para Ajustes ▸ Qualidade ▸ Codex. Não gasta a cota da assinatura.
+    func verificarOCodex() async {
+        guard !verificandoOCodex else { return }
+        verificandoOCodex = true
+        let caminho = ajustesDaQualidade.caminhoDoCodex.trimmingCharacters(in: .whitespacesAndNewlines)
+        situacaoDoCodex = await SituacaoDoCodex.verificar(caminho: caminho.isEmpty ? nil : caminho)
+        verificandoOCodex = false
     }
 
     /// A resposta "Baixar" à pergunta dos pesos: o job segue e o pipeline baixa antes de separar.
@@ -486,6 +511,10 @@ final class EstudioStore {
         if opcoesDoJob.separador == .stemsProntos { opcoesDoJob.separador = OpcoesDoJob().separador }  // as músicas novas não têm stems prontos
         guard !ajustesDaQualidade.precisaDoAvisoDoClaude(.completo, opcoesDoJob, versaoAtual: nil) else {
             mensagem = "Gere um remix com o Claude primeiro e confirme o aviso dele; depois o lote pode usá-lo."
+            return
+        }
+        guard !ajustesDaQualidade.precisaDoAvisoDoCodex(.completo, opcoesDoJob, versaoAtual: nil) else {
+            mensagem = "Gere um remix com o GPT primeiro e confirme o aviso dele; depois o lote pode usá-lo."
             return
         }
         if opcoesDoJob.separador == .demucsNativo, await pesos.situacao() != .verificado {
@@ -955,7 +984,7 @@ final class EstudioStore {
     }
 
     /// O provedor de uma sessão de ferramentas (o set e o chat do editor), com o Automático resolvido pelas chaves no Keychain; `nil` é nenhum
-    /// provedor configurado. A Meta e o Claude usam o modelo e o esforço dos Ajustes. `uso` completa a frase do que falta ("montar o set").
+    /// provedor configurado. A Meta, o Claude e o GPT usam o modelo e o esforço dos Ajustes. `uso` completa a frase do que falta ("montar o set").
     func provedor(_ planejador: PlanejadorDoSet, uso: String, modeloGemini: String?, nivelGemini: NivelDeRaciocinio?) throws -> ProvedorDJ? {
         // o Keychain só é lido para o provedor escolhido (no Automático, a Meta só sem chave do Gemini)
         let temGemini = { !((try? self.cofreGemini.chave()) ?? "").isEmpty }
@@ -985,6 +1014,12 @@ final class EstudioStore {
             let executavel = try localizador.localizarOuFalhar()
             return .claudeCode(modelo: ajustes.modeloClaude, esforco: ajustes.esforcoClaude, executavel: executavel,
                                conferirAntes: { _ = try await localizador.conferir(executavel) })
+        case .codex:
+            let caminho = ajustes.caminhoDoCodex.trimmingCharacters(in: .whitespacesAndNewlines)
+            let localizador = LocalizadorDoCodex(configurado: caminho.isEmpty ? nil : caminho)
+            let executavel = try localizador.localizarOuFalhar()
+            return .codex(modelo: ajustes.modeloCodex, esforco: ajustes.esforcoCodex, executavel: executavel,
+                          conferirAntes: { try await localizador.conferir(executavel) })
         case .automatico:
             return nil
         }

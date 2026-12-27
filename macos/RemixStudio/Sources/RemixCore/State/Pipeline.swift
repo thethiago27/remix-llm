@@ -61,7 +61,10 @@ public struct Pipeline: Sendable {
                                                        _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorClaudeCode
     public typealias FabricaDoMeta = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
                                                 _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorMeta
-    /// A conferência do Claude Code no começo do job, antes da separação: o `claude` existe e o login é o da assinatura.
+    /// O planejador v2 com o GPT pelo Codex.
+    public typealias FabricaDoCodex = @Sendable (OpcoesDoJob, FerramentasV2, _ log: @escaping @Sendable (String) -> Void,
+                                                 _ progresso: @escaping @Sendable (Double) -> Void) throws -> PlanejadorPorCLI
+    /// A conferência do Claude Code ou do Codex no começo do job, antes da separação: o programa existe e o login é o da assinatura.
     public typealias ConferenciaDoClaudeCode = @Sendable (OpcoesDoJob) async throws -> Void
     /// O modelo de grade da F-GRADE-NEURAL instalado, ou nulo sem ele (tarefa 47.8).
     public typealias FornecedorDoModeloDeGrade = @Sendable () async throws -> (any ModeloDeGrade)?
@@ -106,8 +109,10 @@ public struct Pipeline: Sendable {
     let fabricaDoGemini: FabricaDoGemini
     let fabricaDoGeminiV2: FabricaDoGeminiV2
     let fabricaDoClaudeCode: FabricaDoClaudeCode
+    let fabricaDoCodex: FabricaDoCodex
     let fabricaDoMeta: FabricaDoMeta
     let conferenciaDoClaudeCode: ConferenciaDoClaudeCode
+    let conferenciaDoCodex: ConferenciaDoClaudeCode
     /// O modelo de beat e downbeat da F-GRADE-NEURAL (tarefa 47.8), quando instalado; os testes passam um sintético.
     let modeloDeGrade: FornecedorDoModeloDeGrade
     /// Os modelos de saturação da F-SAT-NEURAL (tarefa 47.9), quando instalados; os testes passam os sintéticos.
@@ -135,8 +140,9 @@ public struct Pipeline: Sendable {
                 armazemAB: ArmazemAB = ArmazemAB(), limiares: Limiares? = nil,
                 fabricaDoTranscritor: (@Sendable () -> any TranscritorDeVoz)? = nil, fabricaDoGemini: FabricaDoGemini? = nil,
                 fabricaDoGeminiV2: FabricaDoGeminiV2? = nil, fabricaDoClaudeCode: FabricaDoClaudeCode? = nil,
-                fabricaDoMeta: FabricaDoMeta? = nil,
-                conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
+                fabricaDoCodex: FabricaDoCodex? = nil, fabricaDoMeta: FabricaDoMeta? = nil,
+                conferenciaDoClaudeCode: ConferenciaDoClaudeCode? = nil, conferenciaDoCodex: ConferenciaDoClaudeCode? = nil,
+                modeloDeGrade: FornecedorDoModeloDeGrade? = nil,
                 pesosDeSaturacao: FornecedorDosPesosDeSaturacao? = nil, pesosDeSaturacaoV3: FornecedorDosPesosDeSaturacao? = nil,
                 separadorCoreML: FornecedorDoSeparadorCoreML? = nil,
                 modeloDePitchVocal: FornecedorDoModeloDePitchVocal? = nil,
@@ -171,6 +177,12 @@ public struct Pipeline: Sendable {
                                         executavel: executavel, juiz: JuizDeRespostaOnDevice(orcamentoDeLatencia: .seconds(2)),
                                         aoRegistrarLog: log, aoProgredir: progresso)
         }
+        self.fabricaDoCodex = fabricaDoCodex ?? { opcoes, ferramentas, log, progresso in
+            let executavel = try LocalizadorDoCodex(configurado: opcoes.caminhoDoCodex).localizarOuFalhar()
+            return PlanejadorPorCLI(codex: opcoes.modeloCodex, esforco: opcoes.esforcoCodex, orcamento: opcoes.orcamentoV2, ferramentas: ferramentas,
+                                    executavel: executavel, juiz: JuizDeRespostaOnDevice(orcamentoDeLatencia: .seconds(2)),
+                                    aoRegistrarLog: log, aoProgredir: progresso)
+        }
         self.fabricaDoMeta = fabricaDoMeta ?? { opcoes, ferramentas, log, progresso in
             try PlanejadorMeta(
                 modeloPrincipal: opcoes.modeloMeta,
@@ -201,6 +213,10 @@ public struct Pipeline: Sendable {
         self.conferenciaDoClaudeCode = conferenciaDoClaudeCode ?? { opcoes in
             let localizador = LocalizadorDoClaudeCode(configurado: opcoes.caminhoDoClaude)
             _ = try await localizador.conferir(try localizador.localizarOuFalhar())
+        }
+        self.conferenciaDoCodex = conferenciaDoCodex ?? { opcoes in
+            let localizador = LocalizadorDoCodex(configurado: opcoes.caminhoDoCodex)
+            try await localizador.conferir(try localizador.localizarOuFalhar())
         }
         self.fabricaDoTranscritor = fabricaDoTranscritor ?? { [caches] in TranscritorWhisper(pastaBase: caches.pastaDoWhisper) }
     }
@@ -345,7 +361,8 @@ public struct Pipeline: Sendable {
 
         // 6. Gravação de WAV, MIDI, stems, plano e relatório
         let gravado = try await gravarRender(estado, contexto: contexto, analise: analise, planejado: planejado, opcoesDeRender: renderizador.opcoes,
-                                             revisaoV2: resultado.revisaoV2, stems: stems.disponiveis, filtro: filtro, sessaoDeSons: sessaoDeSons)
+                                             revisaoV2: resultado.revisaoV2, stems: stems.disponiveis, filtro: filtro, sessaoDeSons: sessaoDeSons,
+                                             instrumentos: renderizador.instrumentos)
         if let lint = gravado.lint { resultado.lint = lint }
         resultado.plano = estado.dados
         resultado.versaoDoPlano = estado.numeroDaVersao

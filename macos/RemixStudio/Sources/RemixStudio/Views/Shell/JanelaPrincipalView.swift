@@ -77,6 +77,12 @@ struct JanelaPrincipalView: View {
         } message: {
             Text(AjustesDaQualidade.avisoDoClaude)
         }
+        .confirmationDialog("Usar o seu Codex como planejador?",
+                            isPresented: Binding(get: { estudio.pedidoDoAvisoDoCodex != nil }, set: { if !$0 { estudio.pedidoDoAvisoDoCodex = nil } })) {
+            Button("Usar o GPT") { estudio.confirmarAvisoDoCodex() }
+        } message: {
+            Text(AjustesDaQualidade.avisoDoCodex)
+        }
         .alert("Remix", isPresented: Binding(get: { estudio.mensagem != nil }, set: { if !$0 { estudio.mensagem = nil } })) {
             Button("OK") { estudio.mensagem = nil }
         } message: {

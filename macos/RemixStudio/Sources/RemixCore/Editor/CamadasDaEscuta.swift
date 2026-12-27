@@ -14,6 +14,23 @@ public struct ChaveDoSom: Hashable, Sendable {
     let papel: PapelDoLoop?
 }
 
+extension ChaveDoSom {
+    /// A parte de um músico: tudo o que muda as notas ou o som dela, menos o volume. Seções iguais dividem a mesma.
+    static func musico(_ instrumento: InstrumentoDoPlano, na secao: ObjetoJSON, raiz: ObjetoJSON) -> ChaveDoSom {
+        var semVolume = instrumento
+        semVolume.volume = 1
+        var contexto = ObjetoJSON([("musico", semVolume.paraDict()), ("raiz", .objeto(raiz))])
+        if case .texto(let nome)? = secao["nome"] { contexto["papel"] = .texto(PapelDaSecao.de(nome).rawValue) }
+        for chave in ["compassos", "fonte", "vocal", "loop_compassos", "fx", "breque"] { contexto[chave] = secao[chave] }
+        return ChaveDoSom(id: "musico:" + EscritorJSON.escrever(.objeto(contexto), indentacao: nil), papel: nil)
+    }
+
+    /// O último som deste músico neste lugar, que segue tocando enquanto o novo não fica pronto.
+    static func ultimo(_ tipo: TipoDeInstrumento, secao: Int, compassos: Int) -> ChaveDoSom {
+        ChaveDoSom(id: "ultimo:\(tipo.rawValue):\(secao):\(compassos)", papel: nil)
+    }
+}
+
 /// Um loop ou uma batida prontos para tocar: no andamento e no tom do plano, com o tratamento do bus.
 public struct SomDaEscuta: Sendable {
     let audio: AudioNativo
@@ -30,6 +47,15 @@ public struct SomDaEscuta: Sendable {
         case .harmonico, .textura: "sintes"
         }
     }
+
+    /// O papel cujo bus o músico usa.
+    static func papel(_ tipo: TipoDeInstrumento) -> PapelDoLoop {
+        switch tipo {
+        case .baixo: .baixo
+        case .teclas, .pad: .harmonico
+        case .bateria: .bateria
+        }
+    }
 }
 
 /// O que o motor já renderizou, separado para a escuta ao vivo remontar sem ele: a voz, a bateria original, a harmonia, os chops e os efeitos, sem os
@@ -41,7 +67,7 @@ public struct CamadasDaEscuta: Sendable {
         let inicio: Int
         /// A seção sem o nome: tudo o que muda o som dela.
         let audivel: ObjetoJSON
-        /// O que o motor precisa para as camadas dela; o resto (loops, batidas e volumes) a escuta faz sozinha.
+        /// O que o motor precisa para as camadas dela; o resto (loops, batidas, músicos e volumes) a escuta faz sozinha.
         let camada: ObjetoJSON
         let volumes: [CanalDoMixer: Double]
 
@@ -59,6 +85,8 @@ public struct CamadasDaEscuta: Sendable {
     static let canais = ["vocal": "vocal", "bateria": "escuta_bateria", "harmonia": "escuta_harmonia", "chops": "escuta_chops", "fx": "fx"]
 
     let raiz: ObjetoJSON
+    /// A raiz sem o que só muda os músicos.
+    var raizDasCamadas: ObjetoJSON { ChaveDaEscuta.raizDasCamadas(raiz) }
     let bpm: Double
     let secoes: [Secao]
     let audios: [String: AudioNativo]
@@ -110,10 +138,12 @@ enum ChaveDaEscuta {
         return sem(["secoes", "justificativa"], plano)
     }
 
+    static func raizDasCamadas(_ raiz: ObjetoJSON) -> ObjetoJSON { sem(["memento"], raiz) }
+
     static func audivel(_ secao: ObjetoJSON) -> ObjetoJSON { sem(["nome"], secao) }
 
     static func camada(_ secao: ObjetoJSON) -> ObjetoJSON {
-        var camada = sem(["nome", "loops", "batidas", "volumes", "chops"], secao)
+        var camada = sem(["nome", "loops", "batidas", "instrumentos", "volumes", "chops"], secao)
         if case .objeto(let chops)? = secao["chops"] { camada["chops"] = .objeto(sem(["volume"], chops)) }
         // os volumes das peças da bateria continuam no motor
         if case .objeto(let volumes)? = secao["volumes"] {

@@ -1,6 +1,6 @@
 import Foundation
 
-// Tarefa 45.6: o que o Pipeline pede a um planejador v2, seja o Gemini v2 (o loop é do app) ou o Claude pelo Claude Code (o loop é do `claude`, e
+// Tarefa 45.6: o que o Pipeline pede a um planejador v2, seja o Gemini v2 (o loop é do app) ou uma CLI, o Claude Code ou o Codex (o loop é dela, e
 // o app supervisiona). As duas sessões usam as mesmas ferramentas, skills e orçamento e devolvem o mesmo `ResultadoDoPlanejamentoV2`.
 
 public protocol PlanejadorAgentico: Sendable {
@@ -12,7 +12,7 @@ public protocol PlanejadorAgentico: Sendable {
     var idDoModeloDaRevisao: String { get }
     /// A origem da versão do plano.
     var origemDoPlano: OrigemDoPlano { get }
-    /// O transporte gravado na versão do plano; `nil` quando não há (o Claude Code).
+    /// O transporte gravado na versão do plano; `nil` quando não há (o Claude Code e o Codex).
     var transporteGravado: String? { get }
     /// Como o log e a etapa chamam o planejador: "Gemini v2", "Claude Code".
     var nomeParaOUsuario: String { get }
@@ -35,9 +35,9 @@ extension PlanejadorGeminiV2: PlanejadorAgentico {
     public var nomeParaOUsuario: String { "Gemini v2" }
 }
 
-extension PlanejadorClaudeCode: PlanejadorAgentico {
-    public var idDoModelo: String { modelo.rawValue }
-    public var origemDoPlano: OrigemDoPlano { .claudeCode }
+extension PlanejadorPorCLI: PlanejadorAgentico {
+    public var idDoModelo: String { cli.idDoModelo }
+    public var origemDoPlano: OrigemDoPlano { cli.origemDoPlano }
     public var transporteGravado: String? { nil }
-    public var nomeParaOUsuario: String { "Claude Code" }
+    public var nomeParaOUsuario: String { cli.nome }
 }

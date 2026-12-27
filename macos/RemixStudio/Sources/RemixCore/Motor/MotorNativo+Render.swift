@@ -38,6 +38,8 @@ public struct StemsDoRender: Sendable {
     public var bateriaPecas: [AudioNativo?]
     /// Tabela de loops do Catálogo de Sons (ABI 9, `F-SONS-DO-CATALOGO`).
     public var loops: [LoopDoCatalogoDoRender]
+    /// O som dos músicos do plano (ABI 17, `F-INSTRUMENTOS`), posto pela `SessaoDeInstrumentos`.
+    public var partes: [ParteDoRender] = []
 
     public init(vocal: AudioNativo, bateria: AudioNativo? = nil, harmonia: AudioNativo? = nil,
                 bateriaPecas: [AudioNativo?] = [nil, nil, nil, nil],
@@ -215,13 +217,20 @@ extension MotorNativo {
                         papel_utf8: papelPtr
                     ))
                 }
-                return loopsC.withUnsafeBufferPointer { buf in
+                var partesC: [RMParteDoRender] = []
+                for parte in stems.partes {
+                    guard let tipoPtr = strdup(parte.tipo.rawValue) else { throw ErroDoMotor.memoria("Memória insuficiente para as partes do render.") }
+                    stringsC.append(tipoPtr)
+                    partesC.append(RMParteDoRender(secao: Int32(parte.secao), tipo_utf8: tipoPtr, audio: parte.audio.handle, volume: parte.volume))
+                }
+                return loopsC.withUnsafeBufferPointer { buf in partesC.withUnsafeBufferPointer { partes in
                     var entrada = RMStemsDoRender(
                         vocal: stems.vocal.handle, bateria: stems.bateria?.handle, harmonia: stems.harmonia?.handle,
                         bateria_pecas: p,
-                        loops: buf.baseAddress, num_loops: Int32(buf.count))
+                        loops: buf.baseAddress, num_loops: Int32(buf.count),
+                        partes: partes.baseAddress, num_partes: Int32(partes.count))
                     return rm_renderizar(motor.ponteiro, job, analiseJSON, planoJSON, &entrada, opcoesJSON, &render, &erro)
-                }
+                } }
             }
             try verificar(status, erro: erro)
             guard let render else { throw ErroDoMotor.interno("rm_renderizar não devolveu o render.") }

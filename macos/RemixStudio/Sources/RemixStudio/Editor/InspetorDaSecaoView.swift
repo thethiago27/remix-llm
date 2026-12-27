@@ -68,6 +68,7 @@ private struct CamposDaSecao: View {
             }
             chops
             loops
+            if estudio.opcoes.flags.contains(LimitesDoPlano.flagDosInstrumentos) { MusicosDaSecao(editor: editor, secao: secao) }
             batidas
         }
         .formStyle(.grouped)
